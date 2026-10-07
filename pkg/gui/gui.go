@@ -145,6 +145,18 @@ type Gui struct {
 	// config.AppState.SidePanelSizes)
 	SidePanelSizes map[config.SidePanelLayout][]config.SidePanelSize
 
+	// The repos of multi-repo mode. It lives here and not in GuiRepoState
+	// because it must survive switching between the repos it lists.
+	repoList []*models.Repo
+
+	// Numbers the loads of repoList, so that a slow load can't overwrite a
+	// newer one. It lives here because the helpers that start a load are
+	// rebuilt on every repo switch.
+	repoListLoadSeq atomic.Int64
+
+	// The directory that multi-repo mode lists repos from. Empty when the mode is off.
+	multiRepoRoot string
+
 	PopupHandler types.IPopupHandler
 
 	// Bumped every time we switch to a different repository (in resetState).
@@ -225,6 +237,26 @@ func (self *StateAccessor) GetSidePanelSizes() map[config.SidePanelLayout][]conf
 
 func (self *StateAccessor) SetSidePanelSizes(value map[config.SidePanelLayout][]config.SidePanelSize) {
 	self.gui.SidePanelSizes = value
+}
+
+func (self *StateAccessor) GetRepoList() []*models.Repo {
+	return self.gui.repoList
+}
+
+func (self *StateAccessor) NextRepoListLoadSeq() int64 {
+	return self.gui.repoListLoadSeq.Add(1)
+}
+
+func (self *StateAccessor) IsLatestRepoListLoad(seq int64) bool {
+	return self.gui.repoListLoadSeq.Load() == seq
+}
+
+func (self *StateAccessor) GetMultiRepoRoot() string {
+	return self.gui.multiRepoRoot
+}
+
+func (self *StateAccessor) SetRepoList(repos []*models.Repo) {
+	self.gui.repoList = repos
 }
 
 func (self *StateAccessor) GetRetainOriginalDir() bool {
@@ -581,6 +613,9 @@ func (gui *Gui) toastIgnoredConfigFiles() {
 
 func (gui *Gui) onUserConfigLoaded() error {
 	userConfig := gui.Config.GetUserConfig()
+	if gui.multiRepoRoot != "" {
+		userConfig.Gui.SidePanels = config.SidePanelsForMultiRepo(userConfig.Gui.SidePanels)
+	}
 	gui.Common.SetUserConfig(userConfig)
 
 	if gui.previousLanguageConfig != userConfig.Gui.Language {
@@ -742,7 +777,7 @@ func (gui *Gui) resetState(startArgs appTypes.StartArgs) types.Context {
 
 	gui.applySidePanelConfig()
 
-	return initialContext(contextTree, startArgs, gui.git.Bisect.GetInfo().Started())
+	return initialContext(contextTree, startArgs, gui.git.Bisect.GetInfo().Started(), gui.multiRepoRoot != "")
 }
 
 func (gui *Gui) loadCachedPullRequests() []*models.GithubPullRequest {
@@ -819,8 +854,11 @@ func initialScreenMode(startArgs appTypes.StartArgs, config config.AppConfigurer
 	return types.ParseScreenMode(config.GetUserConfig().Gui.ScreenMode)
 }
 
-func initialContext(contextTree *context.ContextTree, startArgs appTypes.StartArgs, bisectStarted bool) types.IListContext {
+func initialContext(contextTree *context.ContextTree, startArgs appTypes.StartArgs, bisectStarted bool, multiRepo bool) types.IListContext {
 	var initialContext types.IListContext = contextTree.Files
+	if multiRepo {
+		initialContext = contextTree.Repos
+	}
 
 	if startArgs.BlamePath != "" || startArgs.FilterPath != "" {
 		initialContext = contextTree.LocalCommits
@@ -859,6 +897,7 @@ func NewGui(
 	updater *updates.Updater,
 	showRecentRepos bool,
 	initialDir string,
+	multiRepoRoot string,
 	test integrationTypes.IntegrationTest,
 ) (*Gui, error) {
 	gui := &Gui{
@@ -882,6 +921,7 @@ func NewGui(
 		ShowExtrasWindow: true,
 
 		InitialDir:       initialDir,
+		multiRepoRoot:    multiRepoRoot,
 		afterLayoutFuncs: make(chan func() error, 1000),
 
 		itemOperations: make(map[string]types.ItemOperation),
@@ -1280,7 +1320,7 @@ func (gui *Gui) loadNewRepo() error {
 	// the old repo's data while others already show the new one's data, so
 	// update the UI only when everything is ready, and also block input to
 	// prevent accidentally trying to act on the old, stale data.
-	options := types.RefreshOptions{DontBlockRepoSwitch: true}
+	options := types.RefreshOptions{Scope: helpers.DefaultScopesWithRepos(), DontBlockRepoSwitch: true}
 	refresh := gui.c.Refresh
 	if isFirstRefreshAfterStartup {
 		isFirstRefreshAfterStartup = false

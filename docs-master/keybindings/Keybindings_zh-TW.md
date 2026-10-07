@@ -191,6 +191,15 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` <alt+right>, <alt+f> `` | Jump forward | Go forward again to the origin of a line that you jumped back from, selecting its commit and its line again. |
 | `` / `` | 搜尋 |  |
 
+## Repositories
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <space> `` | 切換 | Switch to the selected repository. |
+| `` e `` | 編輯設定檔案 | 使用外部編輯器開啟 |
+| `` u `` | 檢查更新 |  |
+| `` / `` | 搜尋 |  |
+
 ## Stash
 
 | Key | Action | Info |

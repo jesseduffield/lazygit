@@ -23,6 +23,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/jump_history"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/main_view"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/misc"
+	"github.com/jesseduffield/lazygit/pkg/integration/tests/multi_repo"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/patch_building"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/reflog"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/remote"
@@ -680,6 +681,12 @@ var tests = []*components.IntegrationTest{
 	misc.RecentReposWithLongNames,
 	misc.StartInGitDir,
 	misc.WriteFocusStateFile,
+	multi_repo.EmptyDirFallback,
+	multi_repo.NewBranchUpdatesRow,
+	multi_repo.SkipBrokenRepos,
+	multi_repo.StartInParent,
+	multi_repo.StartInSymlinkedParent,
+	multi_repo.SwitchRepo,
 	patch_building.CopyRenamedFileDiff,
 	patch_building.DoubleClickTogglesFileInPatch,
 	patch_building.RenameSimilarityThresholdChange,
