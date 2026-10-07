@@ -358,6 +358,15 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` F `` | Agregar remoto fork | Agregar rápidamente un remoto fork reemplazando al propietario en la URL de origin y, opcionalmente, cambiar a una rama del nuevo remoto. |
 | `` / `` | Filtrar por texto en la vista actual |  |
 
+## Repositories
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <space> `` | Cambiar | Switch to the selected repository. |
+| `` e `` | Editar archivo de config | Abrir archivo en el editor externo. |
+| `` u `` | Buscar actualización |  |
+| `` / `` | Filtrar por texto en la vista actual |  |
+
 ## Resumen del commit
 
 | Key | Action | Info |

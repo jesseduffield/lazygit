@@ -10,6 +10,7 @@ const (
 
 	GLOBAL_CONTEXT_KEY           types.ContextKey = "global"
 	STATUS_CONTEXT_KEY           types.ContextKey = "status"
+	REPOS_CONTEXT_KEY            types.ContextKey = "repos"
 	SNAKE_CONTEXT_KEY            types.ContextKey = "snake"
 	FILES_CONTEXT_KEY            types.ContextKey = "files"
 	LOCAL_BRANCHES_CONTEXT_KEY   types.ContextKey = "localBranches"
@@ -50,6 +51,7 @@ const (
 var AllContextKeys = []types.ContextKey{
 	GLOBAL_CONTEXT_KEY,
 	STATUS_CONTEXT_KEY,
+	REPOS_CONTEXT_KEY,
 	FILES_CONTEXT_KEY,
 	LOCAL_BRANCHES_CONTEXT_KEY,
 	REMOTES_CONTEXT_KEY,
@@ -78,6 +80,7 @@ var AllContextKeys = []types.ContextKey{
 type ContextTree struct {
 	Global               types.Context
 	Status               types.Context
+	Repos                *ReposContext
 	Snake                types.Context
 	Files                *WorkingTreeContext
 	Menu                 *MenuContext
@@ -119,6 +122,7 @@ func (self *ContextTree) Flatten() []types.Context {
 	return []types.Context{
 		self.Global,
 		self.Status,
+		self.Repos,
 		self.Snake,
 		self.Submodules,
 		self.Worktrees,
