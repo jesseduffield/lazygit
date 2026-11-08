@@ -39,9 +39,7 @@ customCommands:
 
 		t.Views().Status().Content(Contains("sub"))
 
-		/* EXPECTED:
 		t.ExpectToast(MatchesRegexp(`^Ignored config tracked by git: .*repo.\.lazygit\.yml$`))
-		*/
 
 		t.Views().Files().IsFocused().
 			Press(keys.Universal.OptionMenu)
@@ -49,16 +47,9 @@ customCommands:
 		t.ExpectPopup().Menu().
 			Title(Equals("Keybindings")).
 			Filter("in a parent dir").
-			/* EXPECTED:
 			Lines(
 				Contains("─── Global"),
 				Contains("Command from an untracked config in a parent dir").IsSelected(),
-			)
-			ACTUAL: */
-			Lines(
-				Contains("─── Global"),
-				Contains("Command from an untracked config in a parent dir").IsSelected(),
-				Contains("Command from a tracked config in a parent dir"),
 			)
 	},
 })
