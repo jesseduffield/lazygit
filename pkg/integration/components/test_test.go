@@ -98,6 +98,9 @@ func (self *fakeGuiDriver) WaitUntilIdle() {
 func (self *fakeGuiDriver) FocusIn() {
 }
 
+func (self *fakeGuiDriver) UpdateAppStateFile(update func(*config.AppState)) {
+}
+
 func (self *fakeGuiDriver) Paste(text string) {
 }
 
