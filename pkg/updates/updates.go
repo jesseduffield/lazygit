@@ -275,10 +275,13 @@ func (u *Updater) DueReminder() *types.VersionNumber {
 	}
 
 	state := u.readAppState()
-	version := u.newerVersion(state.Updates.LatestVersion)
-	if version == nil || u.IsUpdateInstalled() ||
-		state.Updates.SkippedVersion == state.Updates.LatestVersion ||
-		u.reminderPostponed(state) {
+	version := u.pendingVersion(state)
+	if version == nil || u.reminderPostponed(state) {
+		return nil
+	}
+
+	// lazygit installs the update itself, without asking
+	if u.installsInBackground() {
 		return nil
 	}
 	return version
@@ -292,6 +295,39 @@ func (u *Updater) reminderPostponed(state *config.AppState) bool {
 	now := u.now()
 	remindAfter := state.Updates.RemindAfter
 	return now.Unix() < remindAfter && remindAfter <= startOfDayAfter(now, 1).Unix()
+}
+
+// VersionToInstallInBackground returns the version that lazygit should install
+// without asking the user, or nil if there's none. Don't call it on the UI
+// thread, because it accesses the file system.
+func (u *Updater) VersionToInstallInBackground() *types.VersionNumber {
+	version := u.pendingVersion(u.readAppState())
+	if version == nil || !u.installsInBackground() {
+		return nil
+	}
+	return version
+}
+
+// pendingVersion returns the latest version that a check found, if it is newer
+// than the running lazygit, isn't installed yet, and the user hasn't skipped it;
+// otherwise nil
+func (u *Updater) pendingVersion(state *config.AppState) *types.VersionNumber {
+	version := u.newerVersion(state.Updates.LatestVersion)
+	if version == nil || u.IsUpdateInstalled() ||
+		state.Updates.SkippedVersion == state.Updates.LatestVersion {
+		return nil
+	}
+	return version
+}
+
+// installsInBackground returns whether lazygit installs updates without asking
+// the user. This is the case if the user config asks for it, and lazygit can
+// update itself. To find out the latter, it creates a file in the folder of the
+// executable, so call it only when there is an update to install.
+func (u *Updater) installsInBackground() bool {
+	return u.installation.Kind == InstallKindRelease &&
+		u.UserConfig().Update.Method == "background" &&
+		u.CheckCanInstall() == nil
 }
 
 // RemindTomorrow keeps lazygit from showing the update menu at startup until
