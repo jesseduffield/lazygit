@@ -94,3 +94,31 @@ func isInPackageManagerFolder(path string) bool {
 		return strings.Contains(path, folder)
 	})
 }
+
+// PackageManager is a package manager that we know how to update lazygit with
+type PackageManager struct {
+	Name string
+	// The command that updates lazygit
+	UpdateCommand string
+	// Whether it can take a few days to get a new version of lazygit after we
+	// release it
+	CanBeSlow bool
+}
+
+var packageManagers = map[InstallKind]PackageManager{
+	InstallKindHomebrew:   {Name: "Homebrew", UpdateCommand: "brew upgrade lazygit", CanBeSlow: true},
+	InstallKindGoInstall:  {Name: "go install", UpdateCommand: "go install github.com/jesseduffield/lazygit@latest"},
+	InstallKindScoop:      {Name: "Scoop", UpdateCommand: "scoop update lazygit", CanBeSlow: true},
+	InstallKindWinget:     {Name: "winget", UpdateCommand: "winget upgrade JesseDuffield.lazygit", CanBeSlow: true},
+	InstallKindChocolatey: {Name: "Chocolatey", UpdateCommand: "choco upgrade lazygit", CanBeSlow: true},
+}
+
+// PackageManager returns the package manager that lazygit was installed with,
+// or nil if we don't know how to update lazygit with it
+func (self Installation) PackageManager() *PackageManager {
+	packageManager, ok := packageManagers[self.Kind]
+	if !ok {
+		return nil
+	}
+	return &packageManager
+}
