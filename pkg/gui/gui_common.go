@@ -232,6 +232,11 @@ func (self *guiCommon) WithWaitingStatus(message string, f func(gocui.Task) erro
 	return nil
 }
 
+func (self *guiCommon) WithBackgroundWaitingStatus(message string, f func() error) error {
+	self.gui.helpers.AppStatus.WithBackgroundWaitingStatus(message, f)
+	return nil
+}
+
 func (self *guiCommon) WithWaitingStatusBlockingInput(opts types.WaitingStatusOpts, f func(gocui.Task) error) error {
 	self.gui.helpers.AppStatus.WithWaitingStatusBlockingInput(opts, f)
 	return nil

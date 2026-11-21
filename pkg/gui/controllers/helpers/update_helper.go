@@ -53,7 +53,7 @@ func (self *UpdateHelper) CheckForUpdateDisabledReason() *types.DisabledReason {
 }
 
 func (self *UpdateHelper) CheckForUpdateInForeground() error {
-	return self.c.WithWaitingStatus(self.c.Tr.CheckingForUpdates, func(gocui.Task) error {
+	return self.c.WithBackgroundWaitingStatus(self.c.Tr.CheckingForUpdates, func() error {
 		newVersion, err := self.updater.CheckForUpdate()
 		if err != nil {
 			return errors.New(utils.ResolvePlaceholderString(
@@ -164,7 +164,7 @@ func (self *UpdateHelper) install(newVersion *types.VersionNumber) error {
 	status := utils.ResolvePlaceholderString(
 		self.c.Tr.InstallingUpdateStatus, map[string]string{"newVersion": newVersion.String()},
 	)
-	return self.c.WithWaitingStatus(status, func(gocui.Task) error {
+	return self.c.WithBackgroundWaitingStatus(status, func() error {
 		err := self.updater.Install(newVersion)
 		self.c.OnUIThread(func() error {
 			if err != nil {

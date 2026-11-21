@@ -81,6 +81,14 @@ func (self *AppStatusHelper) WithWaitingStatusImpl(message string, f func(gocui.
 	})
 }
 
+func (self *AppStatusHelper) WithBackgroundWaitingStatus(message string, f func() error) {
+	self.c.OnWorkerBackground(func(gocui.Task) error {
+		return self.statusMgr().WithWaitingStatus(message, self.renderAppStatus, func(*status.WaitingStatusHandle) error {
+			return f()
+		})
+	})
+}
+
 func (self *AppStatusHelper) WithWaitingStatusBlockingInput(opts types.WaitingStatusOpts, f func(gocui.Task) error) {
 	// Begin the block synchronously, before the operation is dispatched to a
 	// worker, so no keypress can slip through in between.
