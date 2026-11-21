@@ -25,6 +25,9 @@ func NewUpdateHelper(c *HelperCommon, updater *updates.Updater) *UpdateHelper {
 	}
 }
 
+// The link of the note that tells the user about an update
+const UpdateNoteLink = "lazygit-update:"
+
 func (self *UpdateHelper) OnStartup() {
 	self.c.OnWorkerBackground(func(gocui.Task) error {
 		self.updater.CleanUpAfterUpdate()
@@ -59,7 +62,22 @@ func (self *UpdateHelper) Note() string {
 	if status.AvailableVersion == nil {
 		return ""
 	}
-	return style.FgGreen.Sprint(self.c.Tr.UpdateAvailableNote)
+	return style.FgGreen.Sprint(style.PrintHyperlink(self.c.Tr.UpdateAvailableNote, UpdateNoteLink))
+}
+
+// ShowUpdateMenu shows the menu for the update that the note in the
+// bottom-right corner tells the user about
+func (self *UpdateHelper) ShowUpdateMenu() error {
+	status := self.updater.Status()
+	if status.AvailableVersion == nil {
+		return nil
+	}
+
+	self.c.OnWorker(func(gocui.Task) error {
+		self.showUpdateMenu(status.AvailableVersion)
+		return nil
+	})
+	return nil
 }
 
 func (self *UpdateHelper) CheckForUpdateDisabledReason() *types.DisabledReason {
@@ -110,11 +128,17 @@ func (self *UpdateHelper) CheckForUpdateInForeground() error {
 			return nil
 		}
 
-		menuOpts := self.updateMenuOptions(newVersion)
-		self.c.OnUIThread(func() error {
-			return self.c.Menu(menuOpts)
-		})
+		self.showUpdateMenu(newVersion)
 		return nil
+	})
+}
+
+// showUpdateMenu shows the menu that tells the user about a new version. Call
+// it on a worker, because building the menu accesses the file system.
+func (self *UpdateHelper) showUpdateMenu(newVersion *types.VersionNumber) {
+	menuOpts := self.updateMenuOptions(newVersion)
+	self.c.OnUIThread(func() error {
+		return self.c.Menu(menuOpts)
 	})
 }
 
