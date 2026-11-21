@@ -258,6 +258,11 @@ type UpdatesState struct {
 	// the latest version that it found
 	LastCheck     int64
 	LatestVersion string
+
+	// When the user responds to the update menu, lazygit doesn't show it at
+	// startup again until the next day. This is the start of that day (Unix
+	// time).
+	RemindAfter int64
 }
 
 // SidePanelSize is a size of the side panels that the user set by dragging the

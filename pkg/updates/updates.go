@@ -276,10 +276,30 @@ func (u *Updater) DueReminder() *types.VersionNumber {
 
 	state := u.readAppState()
 	version := u.newerVersion(state.Updates.LatestVersion)
-	if version == nil || u.IsUpdateInstalled() {
+	if version == nil || u.IsUpdateInstalled() ||
+		u.reminderPostponed(state) {
 		return nil
 	}
 	return version
+}
+
+// reminderPostponed returns whether the user asked to be reminded tomorrow.
+// RemindTomorrow postpones the reminder to the start of the next day; a later
+// time means that the clock was wrong when the user responded. We ignore it, so
+// that it can't keep lazygit from reminding the user until then.
+func (u *Updater) reminderPostponed(state *config.AppState) bool {
+	now := u.now()
+	remindAfter := state.Updates.RemindAfter
+	return now.Unix() < remindAfter && remindAfter <= startOfDayAfter(now, 1).Unix()
+}
+
+// RemindTomorrow keeps lazygit from showing the update menu at startup until
+// the next day
+func (u *Updater) RemindTomorrow() {
+	remindAfter := startOfDayAfter(u.now(), 1).Unix()
+	u.updateAppState(func(state *config.AppState) {
+		state.Updates.RemindAfter = remindAfter
+	})
 }
 
 // RefreshStatus reads the status from the app state, where other lazygit
@@ -328,7 +348,7 @@ func (u *Updater) readAppState() *config.AppState {
 }
 
 // Errors from saving the update state aren't worth bothering the user with; at
-// worst, we check again.
+// worst, we check or remind again.
 func (u *Updater) updateAppState(update func(state *config.AppState)) {
 	if err := u.appState.UpdateAppState(update); err != nil {
 		u.Log.Errorf("Error saving the app state: %v", err)
