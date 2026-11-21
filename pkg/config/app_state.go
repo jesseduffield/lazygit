@@ -245,9 +245,19 @@ type AppState struct {
 
 	HideCommandLog bool
 
+	Updates UpdatesState
+
 	// The sizes of the side panels that the user set by dragging the boundary
 	// between them and the main view, for each layout
 	SidePanelSizes map[SidePanelLayout][]SidePanelSize
+}
+
+// UpdatesState is what lazygit remembers about updates
+type UpdatesState struct {
+	// When the last successful check for an update happened (Unix time), and
+	// the latest version that it found
+	LastCheck     int64
+	LatestVersion string
 }
 
 // SidePanelSize is a size of the side panels that the user set by dragging the
