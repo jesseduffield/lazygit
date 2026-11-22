@@ -13,7 +13,8 @@ type InstallKind int
 
 const (
 	// A build without a release version, e.g. one built from a git checkout. We
-	// don't check for updates for these.
+	// check for updates for these only if we know which release they are based
+	// on.
 	InstallKindDevBuild InstallKind = iota
 	// Installed from one of our release archives. We can update it in place.
 	InstallKindRelease
@@ -79,15 +80,15 @@ func detectInstallKind(buildSource string, version string, executablePath string
 }
 
 // canBeReplaced returns whether we may replace the executable with the binary
-// from one of our release archives. We may for our release archives, and for
-// builds made with go install, which keeps no record of what it installed. We
-// leave a build made with go install alone if a package manager put it into a
+// from one of our release archives. We may for our release archives, for builds
+// made with go install, which keeps no record of what it installed, and for dev
+// builds. We leave the latter two alone if a package manager put them into a
 // folder of its own; mise, for example, can install with go install.
 func (self Installation) canBeReplaced() bool {
 	switch self.Kind {
 	case InstallKindRelease:
 		return true
-	case InstallKindGoInstall:
+	case InstallKindGoInstall, InstallKindDevBuild:
 		return self.ExecutablePath != "" && !isInPackageManagerFolder(normalizePath(self.ExecutablePath))
 	default:
 		return false

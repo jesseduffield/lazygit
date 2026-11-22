@@ -24,7 +24,7 @@ executable:
 | go install | build source `goInstall` (see `mergeBuildInfo`) | install in place, if we can write to the folder; also show the command |
 | Scoop, winget, Chocolatey | path of the executable | show the command |
 | Other | any other build with a release version | tell the user to check their package manager |
-| Dev build | the version isn't `X.Y.Z` | nothing; `u` is disabled |
+| Dev build | the version isn't `X.Y.Z` | like a release archive if it is based on a release, but never installs in the background; otherwise nothing, and `u` is disabled |
 
 Scoop, winget, Chocolatey, mise and others install our release archives
 unchanged, so the build source of their binaries is `binaryRelease`. We must
@@ -35,6 +35,15 @@ go install keeps no record of what it installed, so we can replace its build
 with the binary from a release archive, which is the same version. We don't if
 the build is in a package manager's folder (mise can install with go install),
 or if we don't publish release archives for the platform (`hasReleaseArchive`).
+
+A dev build compares with the release that it is based on, e.g. v0.66.3 for
+`v0.66.3+d0d00783` (see `comparableVersion` and `devBuildVersion`). The update
+menu says that it is a development build and names that release. A newer
+release can remind people who build from their own branch to rebase it, and
+those who installed a branch for testing get back to a release. lazygit never
+replaces a dev build without asking, not even with `update.method:
+background`. Builds without a tag to base them on (e.g. from a clone without
+tags, or with `go run`) don't check, and neither do integration tests.
 
 ### Checks
 
@@ -221,8 +230,15 @@ GOMODCACHE=/tmp/lg/modcache GOCACHE=/tmp/lg/gocache \
 - [ ] Dev build (`just build`, or `go install` from a branch): the
       bottom-right corner shows the release that the build is based on and
       its commit, e.g. `v0.66.3+d0d00783`, with `-dirty` if there are
-      uncommitted changes. `u` shows a popup that says why it can't check. No
-      note, and the log shows no check.
+      uncommitted changes.
+- [ ] A dev build based on an older release (build it with
+      `-ldflags='-X main.version=v0.60.0+0123abcd'`): it checks, shows the
+      note, and the menu names the release that the build is based on and
+      offers "Install now". With `update.method: background`, it doesn't
+      install without asking.
+- [ ] A dev build that isn't based on a release (`go build -buildvcs=false`):
+      `u` shows a popup that says why it can't check. No note, and the log
+      shows no check.
 
 ### Windows
 

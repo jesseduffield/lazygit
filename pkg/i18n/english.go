@@ -273,8 +273,10 @@ type TranslationSet struct {
 	UpdateAlreadyInProgress               string
 	NoUpdateAvailableTitle                string
 	NoUpdateAvailable                     string
+	NoUpdateAvailableForDevBuild          string
 	UpdateAvailableTitle                  string
 	NewVersionAvailable                   string
+	NewVersionAvailableForDevBuild        string
 	UpdateFolderNotWritable               string
 	UpdateWithPackageManager              string
 	InstallNowOrUpdateWithPackageManager  string
@@ -1510,12 +1512,14 @@ func EnglishTranslationSet() *TranslationSet {
 		CheckForUpdate:                       "Check for update",
 		CheckingForUpdates:                   "Checking for updates...",
 		UpdateCheckFailed:                    "Couldn't check for updates: {{.error}}",
-		UpdateCheckNotPossibleForDevBuild:    "This is a development build ({{.version}}), so lazygit can't check for updates.",
+		UpdateCheckNotPossibleForDevBuild:    "lazygit can't check for updates, because it doesn't know which release this development build ({{.version}}) is based on.",
 		UpdateAlreadyInProgress:              "An update is already in progress.",
 		NoUpdateAvailableTitle:               "No update available",
 		NoUpdateAvailable:                    "You have the latest version ({{.currentVersion}}).",
+		NoUpdateAvailableForDevBuild:         "This development build ({{.currentVersion}}) is based on {{.baseVersion}}. There's no newer release.",
 		UpdateAvailableTitle:                 "Update available",
 		NewVersionAvailable:                  "lazygit {{.newVersion}} is available ({{.releaseNotes}}). You have {{.currentVersion}}.",
+		NewVersionAvailableForDevBuild:       "lazygit {{.newVersion}} is available ({{.releaseNotes}}). You have a development build based on {{.baseVersion}} ({{.currentVersion}}).",
 		UpdateFolderNotWritable:              "lazygit can't update itself because you don't have write access to {{.folder}}. If you install lazygit in a folder that you can write to, it will keep itself up to date from then on.",
 		UpdateWithPackageManager:             "You installed lazygit with {{.packageManager}}. To update it, run:\n\n  {{.command}}",
 		InstallNowOrUpdateWithPackageManager: "You installed lazygit with {{.packageManager}}. You can install the update now, or update it yourself by running:\n\n  {{.command}}",

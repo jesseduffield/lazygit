@@ -6,7 +6,7 @@ import (
 )
 
 var CheckForUpdateInDevBuild = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "Checking for an update in a build that has no release version explains why it isn't possible",
+	Description:  "Checking for an update in a dev build that isn't based on a release explains why it isn't possible",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig:  func(config *config.AppConfig) {},
@@ -19,8 +19,8 @@ var CheckForUpdateInDevBuild = NewIntegrationTest(NewIntegrationTestArgs{
 		t.ExpectPopup().Alert().
 			Title(Equals("Error")).
 			Content(
-				Contains("This is a development build (").
-					Contains("), so lazygit can't check for updates."),
+				Contains("lazygit can't check for updates, because it doesn't know which release this development build (").
+					Contains(") is based on."),
 			).
 			Confirm()
 	},

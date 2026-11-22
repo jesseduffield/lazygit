@@ -12,4 +12,7 @@ const (
 	// Set by mergeBuildInfo for builds made with
 	// `go install github.com/jesseduffield/lazygit@<version>`
 	BuildSourceGoInstall = "goInstall"
+
+	// Set by the program that runs integration tests
+	BuildSourceIntegrationTest = "integration test"
 )

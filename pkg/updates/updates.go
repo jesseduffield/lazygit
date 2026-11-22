@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -58,7 +59,7 @@ type Updater struct {
 }
 
 func NewUpdater(cmn *common.Common, config config.AppConfigurer) *Updater {
-	currentVersion, _ := types.ParseVersionNumber(config.GetVersion())
+	currentVersion := comparableVersion(config.GetBuildSource(), config.GetVersion())
 	installation := DetectInstallation(config.GetBuildSource(), config.GetVersion(), executablePath())
 
 	return &Updater{
@@ -73,6 +74,25 @@ func NewUpdater(cmn *common.Common, config config.AppConfigurer) *Updater {
 		goarch:            runtime.GOARCH,
 		now:               time.Now,
 	}
+}
+
+// comparableVersion returns the version that we compare with our releases: the
+// version of a release, or the release that a dev build is based on (see
+// devBuildVersion in pkg/app). It returns nil if there is neither, and for
+// integration tests, which must not ask GitHub for anything.
+func comparableVersion(buildSource string, version string) *types.VersionNumber {
+	if buildSource == BuildSourceIntegrationTest {
+		return nil
+	}
+	if releaseVersion, err := types.ParseVersionNumber(version); err == nil {
+		return releaseVersion
+	}
+	if base, _, found := strings.Cut(version, "+"); found {
+		if baseVersion, err := types.ParseVersionNumber(base); err == nil {
+			return baseVersion
+		}
+	}
+	return nil
 }
 
 func executablePath() string {
@@ -90,7 +110,8 @@ func (u *Updater) Installation() Installation {
 	return u.installation
 }
 
-// CurrentVersion returns nil for dev builds
+// CurrentVersion returns the version that we compare with our releases; see
+// comparableVersion. For a dev build, this is the release that it is based on.
 func (u *Updater) CurrentVersion() *types.VersionNumber {
 	return u.currentVersion
 }
@@ -106,9 +127,10 @@ type Status struct {
 }
 
 // ChecksEnabled returns whether lazygit checks for updates regularly. It
-// doesn't for dev builds.
+// doesn't if it has no version to compare with our releases, e.g. for a dev
+// build that isn't based on a release.
 func (u *Updater) ChecksEnabled() bool {
-	return u.installation.Kind != InstallKindDevBuild
+	return u.currentVersion != nil
 }
 
 // CheckForUpdateIfDue checks for an update if lazygit checks regularly, and
@@ -331,10 +353,13 @@ func (u *Updater) pendingVersion(state *config.AppState) *types.VersionNumber {
 
 // installsInBackground returns whether lazygit installs updates without asking
 // the user. This is the case if the user config asks for it, and lazygit can
-// update itself. To find out the latter, it creates a file in the folder of the
+// update itself, unless it is a dev build; someone who builds lazygit
+// themselves hardly wants their build replaced without being asked. To find out
+// whether lazygit can update itself, it creates a file in the folder of the
 // executable, so call it only when there is an update to install.
 func (u *Updater) installsInBackground() bool {
-	return u.CanInstallInPlace() &&
+	return u.installation.Kind != InstallKindDevBuild &&
+		u.CanInstallInPlace() &&
 		u.UserConfig().Update.Method == "background" &&
 		u.CheckCanInstall() == nil
 }

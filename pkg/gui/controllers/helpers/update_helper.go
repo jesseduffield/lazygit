@@ -154,7 +154,7 @@ func (self *UpdateHelper) ShowUpdateMenu() error {
 }
 
 func (self *UpdateHelper) CheckForUpdateDisabledReason() *types.DisabledReason {
-	if self.updater.Installation().Kind == updates.InstallKindDevBuild {
+	if self.updater.CurrentVersion() == nil {
 		return &types.DisabledReason{
 			Text: utils.ResolvePlaceholderString(
 				self.c.Tr.UpdateCheckNotPossibleForDevBuild,
@@ -183,10 +183,17 @@ func (self *UpdateHelper) CheckForUpdateInForeground() error {
 		}
 
 		if newVersion == nil {
+			message := self.c.Tr.NoUpdateAvailable
+			if self.updater.Installation().Kind == updates.InstallKindDevBuild {
+				message = self.c.Tr.NoUpdateAvailableForDevBuild
+			}
 			self.c.OnUIThread(func() error {
 				self.c.Alert(self.c.Tr.NoUpdateAvailableTitle, utils.ResolvePlaceholderString(
-					self.c.Tr.NoUpdateAvailable,
-					map[string]string{"currentVersion": self.updater.CurrentVersion().String()},
+					message,
+					map[string]string{
+						"currentVersion": self.displayedVersion(),
+						"baseVersion":    self.updater.CurrentVersion().String(),
+					},
 				))
 				return nil
 			})
@@ -224,11 +231,16 @@ func (self *UpdateHelper) showUpdateMenu(newVersion *types.VersionNumber, remind
 // because it accesses the file system.
 func (self *UpdateHelper) updateMenuOptions(newVersion *types.VersionNumber, reminder bool) types.CreateMenuOptions {
 	installation := self.updater.Installation()
+	newVersionAvailable := self.c.Tr.NewVersionAvailable
+	if installation.Kind == updates.InstallKindDevBuild {
+		newVersionAvailable = self.c.Tr.NewVersionAvailableForDevBuild
+	}
 	paragraphs := []string{utils.ResolvePlaceholderString(
-		self.c.Tr.NewVersionAvailable,
+		newVersionAvailable,
 		map[string]string{
 			"newVersion":     newVersion.String(),
-			"currentVersion": self.updater.CurrentVersion().String(),
+			"currentVersion": self.displayedVersion(),
+			"baseVersion":    self.updater.CurrentVersion().String(),
 			"releaseNotes":   style.PrintHyperlink(self.c.Tr.ReleaseNotes, constants.Links.Releases),
 		},
 	)}
@@ -338,6 +350,15 @@ func (self *UpdateHelper) updateMenuOptions(newVersion *types.VersionNumber, rem
 			return nil
 		},
 	}
+}
+
+// displayedVersion returns the version of the running lazygit as we show it to
+// the user. For a dev build, this includes its commit.
+func (self *UpdateHelper) displayedVersion() string {
+	if self.updater.Installation().Kind == updates.InstallKindDevBuild {
+		return self.c.GetConfig().GetVersion()
+	}
+	return self.updater.CurrentVersion().String()
 }
 
 func (self *UpdateHelper) openInstallationInstructionsMenuItem() *types.MenuItem {

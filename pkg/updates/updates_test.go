@@ -44,6 +44,28 @@ func TestCheckForUpdate(t *testing.T) {
 	}
 }
 
+func TestComparableVersion(t *testing.T) {
+	scenarios := []struct {
+		buildSource string
+		version     string
+		expected    *types.VersionNumber
+	}{
+		{buildSource: "binaryRelease", version: "0.66.2", expected: &types.VersionNumber{Major: 0, Minor: 66, Patch: 2}},
+		{buildSource: "unknown", version: "v0.66.2+0123abcd", expected: &types.VersionNumber{Major: 0, Minor: 66, Patch: 2}},
+		{buildSource: "unknown", version: "v0.66.2+0123abcd-dirty", expected: &types.VersionNumber{Major: 0, Minor: 66, Patch: 2}},
+		{buildSource: "unknown", version: "0123abcd", expected: nil},
+		{buildSource: "unknown", version: "unversioned", expected: nil},
+		{buildSource: "Homebrew", version: "HEAD-0123abc", expected: nil},
+		{buildSource: "integration test", version: "v0.66.2+0123abcd", expected: nil},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.buildSource+" "+s.version, func(t *testing.T) {
+			assert.Equal(t, s.expected, comparableVersion(s.buildSource, s.version))
+		})
+	}
+}
+
 func TestCheckForUpdateIfDue(t *testing.T) {
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -136,7 +158,15 @@ func TestCheckForUpdateIfDue(t *testing.T) {
 			expectStatus: &types.VersionNumber{Major: 0, Minor: 67, Patch: 0},
 		},
 		{
-			name:        "dev build",
+			name:         "dev build based on a release",
+			version:      "v0.66.2+0123abcd",
+			method:       "prompt",
+			days:         1,
+			expectCheck:  true,
+			expectStatus: &types.VersionNumber{Major: 0, Minor: 67, Patch: 0},
+		},
+		{
+			name:        "dev build that isn't based on a release",
 			version:     "0123abcd",
 			method:      "prompt",
 			days:        1,
@@ -149,6 +179,7 @@ func TestCheckForUpdateIfDue(t *testing.T) {
 			requests = 0
 			updater := newTestUpdater(t, server, "0.66.2", Installation{Kind: InstallKindRelease})
 			updater.installation = DetectInstallation(BuildSourceRelease, s.version, "/home/user/.local/bin/lazygit")
+			updater.currentVersion = comparableVersion(BuildSourceRelease, s.version)
 			updater.UserConfig().Update.Method = s.method
 			updater.UserConfig().Update.Days = s.days
 			updater.now = func() time.Time { return now }
@@ -287,10 +318,17 @@ func TestDueReminder(t *testing.T) {
 			expected: v0670,
 		},
 		{
-			name:     "dev build",
+			name:     "dev build based on a release",
 			kind:     InstallKindDevBuild,
 			state:    config.UpdatesState{LatestVersion: "v0.67.0"},
-			expected: nil,
+			expected: v0670,
+		},
+		{
+			name:     "update.method background, dev build",
+			kind:     InstallKindDevBuild,
+			method:   "background",
+			state:    config.UpdatesState{LatestVersion: "v0.67.0"},
+			expected: v0670,
 		},
 	}
 
@@ -382,6 +420,13 @@ func TestVersionToInstallInBackground(t *testing.T) {
 			expected: v0670,
 		},
 		{
+			name:     "dev build",
+			kind:     InstallKindDevBuild,
+			method:   "background",
+			state:    config.UpdatesState{LatestVersion: "v0.67.0"},
+			expected: nil,
+		},
+		{
 			name:     "no update",
 			kind:     InstallKindRelease,
 			method:   "background",
@@ -463,6 +508,20 @@ func TestCanInstallInPlace(t *testing.T) {
 			kind:           InstallKindGoInstall,
 			executablePath: "/home/user/go/bin/lazygit",
 			goarch:         "riscv64",
+			expected:       false,
+		},
+		{
+			name:           "dev build",
+			kind:           InstallKindDevBuild,
+			executablePath: "/home/user/go/bin/lazygit",
+			goarch:         "amd64",
+			expected:       true,
+		},
+		{
+			name:           "dev build in the Nix store",
+			kind:           InstallKindDevBuild,
+			executablePath: "/nix/store/0123456789abcdef-lazygit/bin/lazygit",
+			goarch:         "amd64",
 			expected:       false,
 		},
 		{
