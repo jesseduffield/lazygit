@@ -375,6 +375,13 @@ func TestVersionToInstallInBackground(t *testing.T) {
 			expected: nil,
 		},
 		{
+			name:     "installed with go install",
+			kind:     InstallKindGoInstall,
+			method:   "background",
+			state:    config.UpdatesState{LatestVersion: "v0.67.0"},
+			expected: v0670,
+		},
+		{
 			name:     "no update",
 			kind:     InstallKindRelease,
 			method:   "background",
@@ -411,6 +418,74 @@ func TestVersionToInstallInBackground(t *testing.T) {
 			}
 
 			assert.Equal(t, s.expected, updater.VersionToInstallInBackground())
+		})
+	}
+}
+
+func TestCanInstallInPlace(t *testing.T) {
+	scenarios := []struct {
+		name           string
+		kind           InstallKind
+		executablePath string
+		goarch         string
+		expected       bool
+	}{
+		{
+			name:           "release archive",
+			kind:           InstallKindRelease,
+			executablePath: "/home/user/.local/bin/lazygit",
+			goarch:         "amd64",
+			expected:       true,
+		},
+		{
+			name:           "go install",
+			kind:           InstallKindGoInstall,
+			executablePath: "/home/user/go/bin/lazygit",
+			goarch:         "amd64",
+			expected:       true,
+		},
+		{
+			name:           "go install by mise",
+			kind:           InstallKindGoInstall,
+			executablePath: "/home/user/.local/share/mise/installs/go-github-com-jesseduffield-lazygit/0.66.2/bin/lazygit",
+			goarch:         "amd64",
+			expected:       false,
+		},
+		{
+			name:           "go install at an unknown path",
+			kind:           InstallKindGoInstall,
+			executablePath: "",
+			goarch:         "amd64",
+			expected:       false,
+		},
+		{
+			name:           "go install on a platform without release archives",
+			kind:           InstallKindGoInstall,
+			executablePath: "/home/user/go/bin/lazygit",
+			goarch:         "riscv64",
+			expected:       false,
+		},
+		{
+			name:           "Homebrew",
+			kind:           InstallKindHomebrew,
+			executablePath: "/home/linuxbrew/.linuxbrew/Cellar/lazygit/0.66.2/bin/lazygit",
+			goarch:         "amd64",
+			expected:       false,
+		},
+		{
+			name:           "distribution package",
+			kind:           InstallKindOther,
+			executablePath: "/usr/bin/lazygit",
+			goarch:         "amd64",
+			expected:       false,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			updater := newTestUpdater(t, nil, "0.66.2", Installation{Kind: s.kind, ExecutablePath: s.executablePath})
+			updater.goarch = s.goarch
+			assert.Equal(t, s.expected, updater.CanInstallInPlace())
 		})
 	}
 }

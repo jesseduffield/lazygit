@@ -52,6 +52,21 @@ func assetName(version *types.VersionNumber, goos string, goarch string) string 
 	return fmt.Sprintf("lazygit_%d.%d.%d_%s_%s.%s", version.Major, version.Minor, version.Patch, goos, arch, extension)
 }
 
+// hasReleaseArchive returns whether we publish release archives for the given
+// platform, following the builds in .goreleaser.yml
+func hasReleaseArchive(goos string, goarch string) bool {
+	switch goos {
+	case "darwin":
+		return goarch == "amd64" || goarch == "arm64"
+	case "freebsd", "linux":
+		return goarch == "amd64" || goarch == "arm64" || goarch == "arm" || goarch == "386"
+	case "windows":
+		return goarch == "amd64" || goarch == "arm64" || goarch == "386"
+	default:
+		return false
+	}
+}
+
 func assetURL(repoURL string, version *types.VersionNumber, goos string, goarch string) string {
 	return fmt.Sprintf("%s/releases/download/%s/%s", repoURL, version.String(), assetName(version, goos, goarch))
 }

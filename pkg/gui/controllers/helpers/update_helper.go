@@ -234,26 +234,28 @@ func (self *UpdateHelper) updateMenuOptions(newVersion *types.VersionNumber, rem
 	)}
 	items := []*types.MenuItem{}
 
-	packageManager := installation.PackageManager()
-	switch {
-	case installation.Kind == updates.InstallKindRelease:
+	canInstall := false
+	if self.updater.CanInstallInPlace() {
 		if err := self.updater.CheckCanInstall(); err != nil {
 			self.c.Log.Infof("Can't install the update: %v", err)
-			paragraphs = append(paragraphs, utils.ResolvePlaceholderString(
-				self.c.Tr.UpdateFolderNotWritable,
-				map[string]string{"folder": filepath.Dir(installation.ExecutablePath)},
-			))
-			items = append(items, self.openInstallationInstructionsMenuItem())
 		} else {
+			canInstall = true
 			items = append(items, &types.MenuItem{
 				Label:   self.c.Tr.InstallUpdateNow,
 				OnPress: func() error { return self.install(newVersion) },
 			})
 		}
+	}
 
+	packageManager := installation.PackageManager()
+	switch {
 	case packageManager != nil:
+		message := self.c.Tr.UpdateWithPackageManager
+		if canInstall {
+			message = self.c.Tr.InstallNowOrUpdateWithPackageManager
+		}
 		paragraphs = append(paragraphs, utils.ResolvePlaceholderString(
-			self.c.Tr.UpdateWithPackageManager,
+			message,
 			map[string]string{
 				"packageManager": packageManager.Name,
 				"command":        packageManager.UpdateCommand,
@@ -272,6 +274,15 @@ func (self *UpdateHelper) updateMenuOptions(newVersion *types.VersionNumber, rem
 				return nil
 			},
 		})
+
+	case self.updater.CanInstallInPlace():
+		if !canInstall {
+			paragraphs = append(paragraphs, utils.ResolvePlaceholderString(
+				self.c.Tr.UpdateFolderNotWritable,
+				map[string]string{"folder": filepath.Dir(installation.ExecutablePath)},
+			))
+			items = append(items, self.openInstallationInstructionsMenuItem())
+		}
 
 	default:
 		paragraphs = append(paragraphs, self.c.Tr.UpdateFromPackageManagerOrRelease)

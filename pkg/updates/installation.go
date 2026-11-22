@@ -78,6 +78,22 @@ func detectInstallKind(buildSource string, version string, executablePath string
 	}
 }
 
+// canBeReplaced returns whether we may replace the executable with the binary
+// from one of our release archives. We may for our release archives, and for
+// builds made with go install, which keeps no record of what it installed. We
+// leave a build made with go install alone if a package manager put it into a
+// folder of its own; mise, for example, can install with go install.
+func (self Installation) canBeReplaced() bool {
+	switch self.Kind {
+	case InstallKindRelease:
+		return true
+	case InstallKindGoInstall:
+		return self.ExecutablePath != "" && !isInPackageManagerFolder(normalizePath(self.ExecutablePath))
+	default:
+		return false
+	}
+}
+
 // normalizePath lets us match Windows paths on any platform, and regardless of
 // how they are capitalized
 func normalizePath(path string) string {

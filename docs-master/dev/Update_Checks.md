@@ -21,7 +21,7 @@ executable:
 |---|---|---|
 | Release | build source `binaryRelease`, not in a package manager's folder | install in place, if we can write to the folder |
 | Homebrew | build source `Homebrew`, or the path contains `/Cellar/lazygit/` | show the command |
-| go install | build source `goInstall` (see `mergeBuildInfo`) | show the command |
+| go install | build source `goInstall` (see `mergeBuildInfo`) | install in place, if we can write to the folder; also show the command |
 | Scoop, winget, Chocolatey | path of the executable | show the command |
 | Other | any other build with a release version | tell the user to check their package manager |
 | Dev build | the version isn't `X.Y.Z` | nothing; `u` is disabled |
@@ -30,6 +30,11 @@ Scoop, winget, Chocolatey, mise and others install our release archives
 unchanged, so the build source of their binaries is `binaryRelease`. We must
 not update those in place, because the package manager would then report the
 wrong version.
+
+go install keeps no record of what it installed, so we can replace its build
+with the binary from a release archive, which is the same version. We don't if
+the build is in a package manager's folder (mise can install with go install),
+or if we don't publish release archives for the platform (`hasReleaseArchive`).
 
 ### Checks
 
@@ -205,9 +210,10 @@ GOMODCACHE=/tmp/lg/modcache GOCACHE=/tmp/lg/gocache \
       package managers can take a while, and "Copy command" copies the
       command.
 - [ ] `goInstall`, or a real `go install` build (see above): `lazygit
-      --version` shows `build source=goInstall`, the menu shows
-      `go install github.com/jesseduffield/lazygit@latest`, and "Copy command"
-      copies it.
+      --version` shows `build source=goInstall`. The menu offers "Install
+      now", shows `go install github.com/jesseduffield/lazygit@latest`, and
+      "Copy command" copies it. Installing works like for a release archive;
+      afterwards, `lazygit --version` shows `build source=binaryRelease`.
 - [ ] `unknown` (Other): the menu tells the user to check their package
       manager and offers the installation instructions.
 - [ ] A binary in a mise folder (`.../mise/installs/lazygit/0.60.0/`) with

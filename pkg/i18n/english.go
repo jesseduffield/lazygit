@@ -277,6 +277,7 @@ type TranslationSet struct {
 	NewVersionAvailable                   string
 	UpdateFolderNotWritable               string
 	UpdateWithPackageManager              string
+	InstallNowOrUpdateWithPackageManager  string
 	PackageManagersCanBeSlow              string
 	UpdateFromPackageManagerOrRelease     string
 	InstallUpdateNow                      string
@@ -1517,6 +1518,7 @@ func EnglishTranslationSet() *TranslationSet {
 		NewVersionAvailable:                  "lazygit {{.newVersion}} is available ({{.releaseNotes}}). You have {{.currentVersion}}.",
 		UpdateFolderNotWritable:              "lazygit can't update itself because you don't have write access to {{.folder}}. If you install lazygit in a folder that you can write to, it will keep itself up to date from then on.",
 		UpdateWithPackageManager:             "You installed lazygit with {{.packageManager}}. To update it, run:\n\n  {{.command}}",
+		InstallNowOrUpdateWithPackageManager: "You installed lazygit with {{.packageManager}}. You can install the update now, or update it yourself by running:\n\n  {{.command}}",
 		PackageManagersCanBeSlow:             "Package managers sometimes take a few days to get a new version.",
 		UpdateFromPackageManagerOrRelease:    "If you installed lazygit with a package manager, check whether it has the new version yet. If it doesn't, you can install lazygit from our releases instead, and it will keep itself up to date from then on.",
 		InstallUpdateNow:                     "Install now",

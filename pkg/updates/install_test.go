@@ -40,8 +40,7 @@ func TestAssetName(t *testing.T) {
 	names := []string{}
 	for _, goos := range []string{"darwin", "freebsd", "linux", "windows"} {
 		for _, goarch := range []string{"arm64", "amd64", "386", "arm"} {
-			// goreleaser doesn't build these
-			if (goos == "darwin" && (goarch == "386" || goarch == "arm")) || (goos == "windows" && goarch == "arm") {
+			if !hasReleaseArchive(goos, goarch) {
 				continue
 			}
 			names = append(names, assetName(version, goos, goarch))
@@ -49,6 +48,9 @@ func TestAssetName(t *testing.T) {
 	}
 
 	assert.ElementsMatch(t, expectedNames, names)
+
+	assert.False(t, hasReleaseArchive("linux", "riscv64"))
+	assert.False(t, hasReleaseArchive("openbsd", "amd64"))
 }
 
 func TestAssetURL(t *testing.T) {

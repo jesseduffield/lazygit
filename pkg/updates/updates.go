@@ -166,16 +166,25 @@ func (u *Updater) CheckForUpdate() (*types.VersionNumber, error) {
 	return latestVersion, nil
 }
 
+// CanInstallInPlace returns whether lazygit can install updates in place of its
+// executable, as opposed to telling the user how to update it. This depends on
+// how lazygit was installed, and on whether we publish release archives for
+// this platform. Whether we have write access to the folder of the executable
+// is a separate question; see CheckCanInstall.
+func (u *Updater) CanInstallInPlace() bool {
+	return u.installation.canBeReplaced() && hasReleaseArchive(u.goos, u.goarch)
+}
+
 // CheckCanInstall returns an error if we can't install an update in place
 // because we don't have write access to the folder of the executable. Only call
-// it for InstallKindRelease.
+// it if CanInstallInPlace returns true.
 func (u *Updater) CheckCanInstall() error {
 	return checkCanReplaceExecutable(u.installation.ExecutablePath)
 }
 
 // Install downloads the given release and installs it in place of the running
-// lazygit. If an update is installed already, it does nothing. Only call it for
-// InstallKindRelease.
+// lazygit. If an update is installed already, it does nothing. Only call it if
+// CanInstallInPlace returns true.
 func (u *Updater) Install(version *types.VersionNumber) error {
 	if !u.installing.CompareAndSwap(false, true) {
 		return errors.New("an update is already in progress")
@@ -242,7 +251,7 @@ func (u *Updater) installNewExecutable(newPath string) error {
 // lazygit is restarted. Don't call it on the UI thread, because it accesses the
 // file system.
 func (u *Updater) IsUpdateInstalled() bool {
-	if u.installation.Kind != InstallKindRelease || u.executableModTime.IsZero() {
+	if !u.CanInstallInPlace() || u.executableModTime.IsZero() {
 		return false
 	}
 	modTime := fileModTime(u.installation.ExecutablePath)
@@ -325,7 +334,7 @@ func (u *Updater) pendingVersion(state *config.AppState) *types.VersionNumber {
 // update itself. To find out the latter, it creates a file in the folder of the
 // executable, so call it only when there is an update to install.
 func (u *Updater) installsInBackground() bool {
-	return u.installation.Kind == InstallKindRelease &&
+	return u.CanInstallInPlace() &&
 		u.UserConfig().Update.Method == "background" &&
 		u.CheckCanInstall() == nil
 }
@@ -413,7 +422,7 @@ func (u *Updater) WaitForInstallToFinish() {
 
 // CleanUpAfterUpdate removes files that an earlier update left behind
 func (u *Updater) CleanUpAfterUpdate() {
-	if u.installation.Kind == InstallKindRelease {
+	if u.CanInstallInPlace() {
 		cleanUpAfterUpdate(u.installation.ExecutablePath)
 	}
 }
