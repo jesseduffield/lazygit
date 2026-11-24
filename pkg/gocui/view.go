@@ -15,8 +15,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/gdamore/tcell/v3"
 	"github.com/rivo/uniseg"
+	"github.com/stefanhaller/tcell/v3"
 )
 
 // Constants for overlapping edges

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gdamore/tcell/v3"
+	"github.com/stefanhaller/tcell/v3"
 	"github.com/stretchr/testify/assert"
 )
 
