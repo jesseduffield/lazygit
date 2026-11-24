@@ -1,4 +1,4 @@
-// Copyright 2026 The TCell Authors
+// Copyright 2025 The TCell Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,8 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package vt
+package tcell
 
-import "github.com/gdamore/tcell/v3/internal/widthutil"
+import "github.com/stefanhaller/tcell/v3/tty"
 
-var textWidthOptions = widthutil.Options()
+type Tty = tty.Tty
+
+// NewDevTty obtains a default tty from the console or TTY (e.g. /dev/tty) for the process.
+func NewDevTty() (Tty, error) {
+	return tty.NewDevTty()
+}
+
+// NewDevTtyFromDev obtains a tty from the given device path. Not supported on Windows.
+func NewDevTtyFromDev(dev string) (Tty, error) {
+	return tty.NewDevTtyFromDev(dev)
+}
+
+// NewStdIoTty obtains a tty from stdin and stdout.
+func NewStdIoTty() (Tty, error) {
+	return tty.NewStdIoTty()
+}

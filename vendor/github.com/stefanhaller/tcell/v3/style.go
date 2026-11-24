@@ -18,7 +18,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gdamore/tcell/v3/color"
+	"github.com/stefanhaller/tcell/v3/color"
 )
 
 // Style represents a complete text style, including both foreground color,

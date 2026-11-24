@@ -33,8 +33,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/gdamore/tcell/v3/color"
-	"github.com/gdamore/tcell/v3/vt"
+	gencoding "github.com/gdamore/encoding"
+	"github.com/stefanhaller/tcell/v3/color"
+	"github.com/stefanhaller/tcell/v3/vt"
+	"golang.org/x/text/encoding"
 	"golang.org/x/text/transform"
 )
 
@@ -145,6 +147,19 @@ func (o OptControlStringLimit) apply(t *tScreen) {
 }
 
 // Some terminal escapes that are basically universal.
+// Final bytes and parameters for the CSI sequences that csi builds.
+const (
+	csiSGR = 'm' // select graphic rendition
+	csiCUP = 'H' // cursor position: row, column (1-based)
+
+	sgrFg8      = 30 // plus a color below 8
+	sgrBg8      = 40 // plus a color below 8
+	sgrFgExt    = 38 // extended foreground, followed by sgrColor256 or sgrColorRGB
+	sgrBgExt    = 48 // extended background, followed by sgrColor256 or sgrColorRGB
+	sgrColor256 = 5  // followed by a palette index
+	sgrColorRGB = 2  // followed by red, green, blue
+)
+
 // We would really like to be able to use private mode queries for some of
 // these but generally we've found that support for queries is not always present,
 // even when the private modes can be controlled. It appears that *all* terminals
@@ -171,33 +186,28 @@ const (
 	underColor        = "\x1b[58:5:%dm"
 	underRGB          = "\x1b[58:2::%d:%d:%dm"
 	underFg           = "\x1b[59m"
-	enableAltChars    = "\x1b(B\x1b)0"                      // set G0 as US-ASCII, G1 as DEC line drawing
-	startAltChars     = "\x0e"                              // aka Shift-Out
-	endAltChars       = "\x0f"                              // aka Shift-In
-	setFg8            = "\x1b[3%dm"                         // for colors less than 8
-	setFg256          = "\x1b[38;5;%dm"                     // for colors less than 256
-	setFgRgb          = "\x1b[38;2;%d;%d;%dm"               // for RGB
-	setBg8            = "\x1b[4%dm"                         // color colors less than 8
-	setBg256          = "\x1b[48;5;%dm"                     // for colors less than 256
-	setBgRgb          = "\x1b[48;2;%d;%d;%dm"               // for RGB
-	setFgBgRgb        = "\x1b[38;2;%d;%d;%d;48;2;%d;%d;%dm" // for RGB, in one shot
-	enterCA           = "\x1b[?1049h"                       // alternate screen
-	exitCA            = "\x1b[?1049l"                       // alternate screen
-	enterKeypad       = "\x1b[?1h\x1b="                     // Note mode 1 might not be supported everywhere
-	exitKeypad        = "\x1b[?1l\x1b>"                     // Also mode 1
-	requestWindowSize = "\x1b[18t"                          // For modern terminals
-	requestPrimaryDA  = "\x1b[c"                            // Request primary device attributes
-	requestExtAttr    = "\x1b[>q"                           // Request extended attribute (emulator name and version)
-	setClipboard      = "\x1b]52;c;%s\x1b\\"                // Clipboard content is base64
-	notifyDesktop9    = "\x1b]9;%[2]s\x1b\\"                // Args are title, body (but OSC 9 only has body)
-	notifyDesktop777  = "\x1b]777;notify;%s;%s\x1b\\"       // Most commonly supported
-	queryKittyKbd     = "\x1b[?u"                           // Query for Kitty keyboard support
-	enableKittyKbd    = "\x1b[=1u"                          // Technically this pushes
-	enableKittyKbdAdv = "\x1b[=31u"                         // disambiguation, events, alternate keys, all keys, text
-	disableKittyKbd   = "\x1b[=0u"                          // Technically this means pop previous mode
-	queryXTermKbd     = "\x1b[?4m"                          // Query for XTerm modify other keys support
-	enableXTermKbd    = "\x1b[>4;2m"                        // Enable modify other keys protocol
-	disableXTermKbd   = "\x1b[>4;0m"                        // Disable modify other keys protocol
+	enableAltChars    = "\x1b(B\x1b)0"                // set G0 as US-ASCII, G1 as DEC line drawing
+	startAltChars     = "\x0e"                        // aka Shift-Out
+	endAltChars       = "\x0f"                        // aka Shift-In
+	enterCA           = "\x1b[?1049h"                 // alternate screen
+	exitCA            = "\x1b[?1049l"                 // alternate screen
+	enterKeypad       = "\x1b[?1h\x1b="               // Note mode 1 might not be supported everywhere
+	exitKeypad        = "\x1b[?1l\x1b>"               // Also mode 1
+	requestWindowSize = "\x1b[18t"                    // For modern terminals
+	requestPixelSize  = "\x1b[14t"                    // Text area in pixels, for when the tty does not know it
+	requestPrimaryDA  = "\x1b[c"                      // Request primary device attributes
+	requestExtAttr    = "\x1b[>q"                     // Request extended attribute (emulator name and version)
+	setClipboard      = "\x1b]52;c;%s\x1b\\"          // Clipboard content is base64
+	notifyDesktop9    = "\x1b]9;%[2]s\x1b\\"          // Args are title, body (but OSC 9 only has body)
+	notifyDesktop777  = "\x1b]777;notify;%s;%s\x1b\\" // Most commonly supported
+	setPointerShape   = "\x1b]22;%s\x1b\\"            // Arg is the name of the shape
+	queryKittyKbd     = "\x1b[?u"                     // Query for Kitty keyboard support
+	enableKittyKbd    = "\x1b[=1u"                    // Technically this pushes
+	enableKittyKbdAdv = "\x1b[=31u"                   // disambiguation, events, alternate keys, all keys, text
+	disableKittyKbd   = "\x1b[=0u"                    // Technically this means pop previous mode
+	queryXTermKbd     = "\x1b[?4m"                    // Query for XTerm modify other keys support
+	enableXTermKbd    = "\x1b[>4;2m"                  // Enable modify other keys protocol
+	disableXTermKbd   = "\x1b[>4;0m"                  // Disable modify other keys protocol
 )
 
 // NewTerminfoScreenFromTty returns a Screen using a custom Tty implementation.
@@ -213,8 +223,6 @@ func NewTerminfoScreenFromTty(tty Tty, opts ...TerminfoScreenOption) (Screen, er
 		escapeTimeout:      platformEscapeTimeout(),
 	}
 
-	t.prepareCursorStyles()
-	t.prepareExtendedOSC()
 	t.buildAcsMap()
 	t.resizeQ = make(chan bool, 1)
 	t.fallback = make(map[rune]string)
@@ -247,7 +255,8 @@ type tScreen struct {
 	cursory            int
 	acs                map[rune]string
 	charset            string
-	encoder            transform.Transformer
+	encoder            transform.Transformer // nil for UTF-8
+	asciiSuperset      bool                  // the encoder passes ASCII through unchanged
 	decoder            transform.Transformer
 	fallback           map[rune]string
 	ncolor             int
@@ -257,8 +266,10 @@ type tScreen struct {
 	noColor            bool
 	legacy             bool
 	hasClipboard       bool // true if OSC 52 reported via DA1
+	answersPrimaryDA   bool // true if the terminal answered DA1 at startup
 	finiOnce           sync.Once
 	initFiniLock       sync.Mutex
+	engageLock         sync.Mutex // held while engaging or disengaging; take it before t's lock
 	enterUrl           string
 	exitUrl            string
 	setWinSize         string
@@ -267,7 +278,9 @@ type tScreen struct {
 	cursorColor        color.Color
 	cursorRGB          string
 	cursorFg           string
-	stopQ              chan struct{}
+	stopQ              chan struct{} // closed to stop mainLoop and the handling of input
+	readStopQ          chan struct{} // closed to stop inputLoop
+	inputDoneQ         chan struct{} // closed when inputLoop returns
 	eventQ             chan Event
 	initQ              chan Event
 	initted            bool
@@ -285,6 +298,8 @@ type tScreen struct {
 	title              string
 	setClipboard       string
 	notifyDesktop      string
+	setPointerShape    string
+	pointerShape       string // as requested by the application, "" for the default
 	termName           string
 	termVers           string
 	term               string // value from $TERM
@@ -407,7 +422,11 @@ func (t *tScreen) Init() error {
 
 	t.charset = getCharset()
 	if enc := GetEncoding(t.charset); enc != nil {
-		t.encoder = enc.NewEncoder()
+		// UTF-8 needs no encoder; drawCell writes valid UTF-8 as is.
+		if enc != gencoding.UTF8 && enc != encoding.Nop {
+			t.encoder = enc.NewEncoder()
+			t.asciiSuperset = isASCIISuperset(enc)
+		}
 		t.decoder = enc.NewDecoder()
 	} else {
 		return ErrNoCharset
@@ -471,6 +490,8 @@ func (t *tScreen) Init() error {
 		// these terminals are "legacy" and not expected to support most OSC functions
 		t.legacy = true
 	}
+	t.prepareCursorStyles()
+	t.prepareExtendedOSC()
 
 	t.applyEnvironmentOverrides()
 
@@ -533,6 +554,7 @@ func (t *tScreen) processInitQ() {
 					t.setClipboard = setClipboard
 				}
 				t.hasClipboard = ev.Clipboard
+				t.answersPrimaryDA = true
 				t.initted = true
 				return
 			case *eventTermName:
@@ -624,6 +646,10 @@ func (t *tScreen) prepareExtendedOSC() {
 	// newer terminals.  (There was also OSC 9 and OSC 99, but they
 	// are not as widely deployed, and OSC 9 is not unique.)
 	t.notifyDesktop = notifyDesktop777
+
+	// OSC 22 sets the shape of the mouse pointer.  Terminals disagree on
+	// the names; most of them use the names of the CSS cursor property.
+	t.setPointerShape = setPointerShape
 }
 
 func (t *tScreen) prepareCursorStyles() {
@@ -704,6 +730,26 @@ func (t *tScreen) encodeStr(s string) []byte {
 	return buf
 }
 
+// isASCIISuperset reports whether enc encodes the 7-bit ASCII range as
+// itself, as ISO 8859, KOI8 and most other encodings do (EBCDIC does not).
+func isASCIISuperset(enc encoding.Encoding) bool {
+	ascii := make([]byte, utf8.RuneSelf)
+	for i := range ascii {
+		ascii[i] = byte(i)
+	}
+	out, err := enc.NewEncoder().Bytes(ascii)
+	return err == nil && bytes.Equal(out, ascii)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
 // resolvePalette looks up a color to obtain the palette entry for it.
 func (t *tScreen) resolvePalette(c Color) Color {
 	if v, ok := t.colors[c]; ok {
@@ -740,19 +786,19 @@ func (t *tScreen) sendFgBg(fg Color, bg Color, attr AttrMask) AttrMask {
 		if fg.IsRGB() && bg.IsRGB() {
 			r1, g1, b1 := fg.RGB()
 			r2, g2, b2 := bg.RGB()
-			t.Printf(setFgBgRgb, r1, g1, b1, r2, g2, b2)
+			t.csi(csiSGR, sgrFgExt, sgrColorRGB, int(r1), int(g1), int(b1), sgrBgExt, sgrColorRGB, int(r2), int(g2), int(b2))
 			return attr
 		}
 
 		if fg.IsRGB() {
 			r, g, b := fg.RGB()
-			t.Printf(setFgRgb, r, g, b)
+			t.csi(csiSGR, sgrFgExt, sgrColorRGB, int(r), int(g), int(b))
 			fg = ColorDefault
 		}
 
 		if bg.IsRGB() {
 			r, g, b := bg.RGB()
-			t.Printf(setBgRgb, r, g, b)
+			t.csi(csiSGR, sgrBgExt, sgrColorRGB, int(r), int(g), int(b))
 			bg = ColorDefault
 		}
 	}
@@ -761,9 +807,9 @@ func (t *tScreen) sendFgBg(fg Color, bg Color, attr AttrMask) AttrMask {
 		fg = t.resolvePalette(fg)
 		fgc := fg & 0xffffff
 		if fgc < 8 {
-			t.Printf(setFg8, fgc)
+			t.csi(csiSGR, sgrFg8+int(fgc))
 		} else if fgc < 256 {
-			t.Printf(setFg256, fgc)
+			t.csi(csiSGR, sgrFgExt, sgrColor256, int(fgc))
 		}
 	}
 
@@ -771,9 +817,9 @@ func (t *tScreen) sendFgBg(fg Color, bg Color, attr AttrMask) AttrMask {
 		bg = t.resolvePalette(bg)
 		bgc := bg & 0xffffff
 		if bgc < 8 {
-			t.Printf(setBg8, bgc)
+			t.csi(csiSGR, sgrBg8+int(bgc))
 		} else if bgc < 256 {
-			t.Printf(setBg256, bgc)
+			t.csi(csiSGR, sgrBgExt, sgrColor256, int(bgc))
 		}
 	}
 
@@ -859,13 +905,15 @@ func urlNeedsEmission(oldUrl, newUrl urlInfo) bool {
 
 func (t *tScreen) drawCell(x, y int) int {
 
-	str, style, width := t.cells.Get(x, y)
+	// Check Dirty first: most cells are clean, and Get copies the style.
 	if !t.cells.Dirty(x, y) {
+		_, _, width := t.cells.Get(x, y)
 		return width
 	}
+	str, style, width := t.cells.Get(x, y)
 
 	if t.cy != y || t.cx != x {
-		t.Printf(setCursorPosition, y+1, x+1)
+		t.csi(csiCUP, y+1, x+1)
 		t.cx = x
 		t.cy = y
 	}
@@ -906,8 +954,19 @@ func (t *tScreen) drawCell(x, y int) int {
 		width = 1
 	}
 
-	buf := t.encodeStr(str)
-	str = string(buf)
+	// Skip the encoder (and its allocations) for text it would pass through
+	// unchanged.
+	switch {
+	case str[0] == encoding.ASCIISub:
+		// The encoder path treats SUB as unencodable and draws the fallback.
+		str = string(t.encodeStr(str))
+	case t.encoder == nil && utf8.ValidString(str):
+		// UTF-8 is written as is.
+	case t.asciiSuperset && isASCII(str):
+		// The encoding writes ASCII as itself.
+	default:
+		str = string(t.encodeStr(str))
+	}
 
 	if width > 1 && str == "?" {
 		// No FullWidth character support
@@ -963,8 +1022,13 @@ func (t *tScreen) HideCursor() {
 	t.ShowCursor(-1, -1)
 }
 
-func (t *tScreen) showCursor() {
+func (t *tScreen) GetCursor() (x, y int) {
+	t.Lock()
+	defer t.Unlock()
+	return t.cursorx, t.cursory
+}
 
+func (t *tScreen) showCursor() {
 	x, y := t.cursorx, t.cursory
 	w, h := t.cells.Size()
 	if x < 0 || y < 0 || x >= w || y >= h {
@@ -997,12 +1061,35 @@ func (t *tScreen) Write(b []byte) (int, error) {
 	return t.tty.Write(b)
 }
 
+// Print writes s without converting it to a []byte first.
 func (t *tScreen) Print(s string) {
-	_, _ = io.WriteString(t, s)
+	if t.buffering {
+		_, _ = t.buf.WriteString(s)
+		return
+	}
+	_, _ = io.WriteString(t.tty, s)
 }
 
 func (t *tScreen) Printf(f string, args ...any) {
 	_, _ = fmt.Fprintf(t, f, args...)
+}
+
+// csi writes ESC [ params final.  It avoids fmt, which dominates the cost of
+// drawing styled cells.
+func (t *tScreen) csi(final byte, params ...int) {
+	buf := append(t.buf.AvailableBuffer(), '\x1b', '[')
+	for i, p := range params {
+		if i > 0 {
+			buf = append(buf, ';')
+		}
+		buf = strconv.AppendInt(buf, int64(p), 10)
+	}
+	buf = append(buf, final)
+	if t.buffering {
+		_, _ = t.buf.Write(buf)
+	} else {
+		_, _ = t.tty.Write(buf)
+	}
 }
 
 func (t *tScreen) Show() {
@@ -1306,6 +1393,10 @@ func (t *tScreen) resize() {
 	t.h = ws.Height
 	t.w = ws.Width
 	t.input.SetSize(ws)
+	if t.running && t.shouldRequestPixelSize(ws) {
+		// The terminal answers in order, so the size in cells is known when the pixel size arrives.
+		t.Print(requestWindowSize + requestPixelSize)
+	}
 	if t.consoleMouse != nil {
 		t.consoleMouse.SetSize(ws.Width, ws.Height)
 	}
@@ -1390,6 +1481,10 @@ func (t *tScreen) scanInput(buf *bytes.Buffer) {
 
 func (t *tScreen) mainLoop(stopQ chan struct{}) {
 	defer t.wg.Done()
+	// Report buttons that were down when the screen was last disengaged as
+	// released, before any new input. Doing this here keeps Resume from
+	// blocking on a full event queue.
+	t.input.ReleaseButtons()
 	buf := &bytes.Buffer{}
 	var ta <-chan time.Time
 	for {
@@ -1428,16 +1523,20 @@ func (t *tScreen) mainLoop(stopQ chan struct{}) {
 	}
 }
 
-func (t *tScreen) inputLoop(stopQ chan struct{}) {
-
-	defer t.wg.Done()
+// inputLoop reads from the terminal until readStopQ is closed. It passes what
+// it reads to the main loop until stopQ or quit is closed. After that it
+// discards it, and returns early once it has read an answer to a primary
+// device attributes query (see awaitTerminal).
+func (t *tScreen) inputLoop(stopQ, readStopQ, doneQ chan struct{}) {
+	defer close(doneQ)
+	var replies primaryDAScanner
 	for {
 		readDone := make(chan bool)
 		chunk := make([]byte, 128)
 		var n int
 		var e error
 		select {
-		case <-stopQ:
+		case <-readStopQ:
 			return
 		default:
 			go func() {
@@ -1445,7 +1544,7 @@ func (t *tScreen) inputLoop(stopQ chan struct{}) {
 				close(readDone)
 			}()
 			select {
-			case <-stopQ:
+			case <-readStopQ:
 				return
 			case <-readDone:
 			}
@@ -1464,14 +1563,51 @@ func (t *tScreen) inputLoop(stopQ chan struct{}) {
 			}
 			return
 		}
-		if n > 0 {
+		if n == 0 {
+			continue
+		}
+		// Check for stopQ first, so that what the terminal sends after we
+		// stopped handling input doesn't go to keyQ just because it has room.
+		select {
+		case <-stopQ:
+		case <-t.quit:
+		default:
 			select {
 			case t.keyQ <- chunk[:n]:
+				continue
+			case <-stopQ:
 			case <-t.quit:
-				return
 			}
 		}
+		if replies.scan(chunk[:n]) {
+			return
+		}
 	}
+}
+
+// primaryDAScanner finds an answer to a primary device attributes query,
+// ESC [ ? Ps ; ... c, in what the terminal sends, which may split it anywhere.
+type primaryDAScanner struct {
+	matched int // how much of the prefix we have seen
+}
+
+func (s *primaryDAScanner) scan(input []byte) bool {
+	const prefix = "\x1b[?"
+	for _, b := range input {
+		switch {
+		case s.matched < len(prefix) && b == prefix[s.matched]:
+			s.matched++
+		case s.matched == len(prefix) && (b >= '0' && b <= '9' || b == ';'):
+		case s.matched == len(prefix) && b == 'c':
+			s.matched = 0
+			return true
+		case b == prefix[0]:
+			s.matched = 1
+		default:
+			s.matched = 0
+		}
+	}
+	return false
 }
 
 func (t *tScreen) Sync() {
@@ -1519,20 +1655,24 @@ func (t *tScreen) SetSize(w, h int) {
 func (t *tScreen) Resize(int, int, int, int) {}
 
 func (t *tScreen) Suspend() error {
+	t.engageLock.Lock()
+	defer t.engageLock.Unlock()
 	t.Lock()
 	if t.fini {
 		t.Unlock()
 		return nil
 	}
-	finish := t.disengageStart()
+	finish, resetPointerShape := t.disengageStart()
 	t.Unlock()
 	if finish {
-		t.disengageFinish()
+		t.disengageFinish(resetPointerShape)
 	}
 	return nil
 }
 
 func (t *tScreen) Resume() error {
+	t.engageLock.Lock()
+	defer t.engageLock.Unlock()
 	t.Lock()
 	defer t.Unlock()
 	if t.fini {
@@ -1569,6 +1709,7 @@ func (t *tScreen) applyKnownTerminalProfile(goos, term, termProgram string) bool
 		t.restoreTitle = ""
 		t.setTitle = "\x1b]2;%s\x1b\\"
 		t.notifyDesktop = ""
+		t.setPointerShape = ""
 		t.compat.clipboardReadUnsupported = true
 		t.termName = "st"
 		return true
@@ -1612,6 +1753,12 @@ func useVTWindowSizeQuery(goos string) bool {
 	return goos != "windows"
 }
 
+// shouldRequestPixelSize reports whether to ask the terminal for its size in pixels,
+// which the tty does not know through some layers, such as ConPTY.
+func (t *tScreen) shouldRequestPixelSize(ws WindowSize) bool {
+	return ws.PixelWidth == 0 && t.negotiate && !t.legacy && useVTWindowSizeQuery(runtime.GOOS)
+}
+
 func useXTermKeyboardQuery(goos string) bool {
 	return goos != "windows"
 }
@@ -1620,6 +1767,8 @@ func useXTermKeyboardQuery(goos string) bool {
 // Think of this is as tcell "engaging" the clutch, as it's going to be driving the
 // terminal interface.
 func (t *tScreen) engage() error {
+	t.engageLock.Lock()
+	defer t.engageLock.Unlock()
 	t.Lock()
 	defer t.Unlock()
 	return t.engageLocked()
@@ -1638,9 +1787,13 @@ func (t *tScreen) engageLocked() error {
 	}
 
 	stopQ := make(chan struct{})
+	readStopQ := make(chan struct{})
+	inputDoneQ := make(chan struct{})
 	t.stopQ = stopQ
-	t.wg.Add(2)
-	go t.inputLoop(stopQ)
+	t.readStopQ = readStopQ
+	t.inputDoneQ = inputDoneQ
+	t.wg.Add(1)
+	go t.inputLoop(stopQ, readStopQ, inputDoneQ)
 	go t.mainLoop(stopQ)
 
 	if !t.initted {
@@ -1698,7 +1851,8 @@ func (t *tScreen) engageLocked() error {
 	}
 
 	t.running = true
-	if ws, err := t.tty.WindowSize(); err == nil && ws.Width != 0 && ws.Height != 0 {
+	ws, err := t.tty.WindowSize()
+	if err == nil && ws.Width != 0 && ws.Height != 0 {
 		t.cells.Resize(ws.Width, ws.Height)
 	}
 	t.enableMouse(t.mouseFlags)
@@ -1714,8 +1868,14 @@ func (t *tScreen) engageLocked() error {
 	if t.title != "" && t.setTitle != "" {
 		t.Printf(t.setTitle, t.title)
 	}
+	if t.pointerShape != "" {
+		t.sendPointerShape(t.pointerShape)
+	}
 	if t.negotiate && !t.legacy && useVTWindowSizeQuery(runtime.GOOS) {
 		t.Print(requestWindowSize)
+	}
+	if t.shouldRequestPixelSize(ws) {
+		t.Print(requestPixelSize)
 	}
 
 	if t.inlineResize {
@@ -1731,37 +1891,46 @@ func (t *tScreen) engageLocked() error {
 // can take over the terminal interface.  This restores the TTY mode that was
 // present when the application was first started.
 func (t *tScreen) disengage() {
+	t.engageLock.Lock()
+	defer t.engageLock.Unlock()
 	t.Lock()
-	finish := t.disengageStart()
+	finish, resetPointerShape := t.disengageStart()
 	t.Unlock()
 	if finish {
-		t.disengageFinish()
+		t.disengageFinish(resetPointerShape)
 	}
 }
 
-// disengageStart begins a disengage operation while t's lock is already held.
-// It returns true when disengageFinish must be called after releasing the lock.
-func (t *tScreen) disengageStart() bool {
+// disengageStart begins a disengage operation while t's lock and engageLock
+// are held. It returns true when disengageFinish must be called after
+// releasing t's lock, and whether disengageFinish must restore the default
+// pointer shape. engageLock must stay held until disengageFinish
+// returns, so that the terminal can't be engaged again while
+// disengageFinish still works with it.
+func (t *tScreen) disengageStart() (finish bool, resetPointerShape bool) {
 	if !t.running {
-		return false
+		return false, false
 	}
 
 	t.running = false
+	// SetPointerShape sends the shape only while the screen is running, so the
+	// terminal shows the shape that is requested now.  This has to be decided
+	// while the lock is held, because the requested shape can change before
+	// disengageFinish runs.
+	resetPointerShape = t.pointerShape != ""
 	if t.inlineResize {
 		t.Print(vt.PmResizeReports.Disable())
 	} else {
 		t.tty.NotifyResize(nil)
 	}
-	stopQ := t.stopQ
-	close(stopQ)
-	_ = t.tty.Drain()
-	return true
+	close(t.stopQ)
+	return true, resetPointerShape
 }
 
 // disengageFinish completes a disengage operation after disengageStart has
 // released the running loops.
-func (t *tScreen) disengageFinish() {
-	// wait for everything to shut down
+func (t *tScreen) disengageFinish(resetPointerShape bool) {
+	// wait for the main loop to shut down
 	t.wg.Wait()
 
 	// shutdown the screen and disable special modes (e.g. mouse and bracketed paste)
@@ -1791,6 +1960,10 @@ func (t *tScreen) disengageFinish() {
 		t.Print(vt.PmWin32Input.Disable())
 	}
 
+	if resetPointerShape {
+		t.sendPointerShape("")
+	}
+
 	// t.Print(t.disableCsiU)
 	if t.useAltScreen() {
 		t.Print(t.restoreTitle)
@@ -1801,7 +1974,37 @@ func (t *tScreen) disengageFinish() {
 	t.enablePasting(false)
 	t.disableFocusReporting()
 
+	t.awaitTerminal()
+	close(t.readStopQ)
+	_ = t.tty.Drain()
+	<-t.inputDoneQ
+
 	_ = t.tty.Stop()
+}
+
+// awaitTerminal waits until the terminal has answered a primary device
+// attributes query; meanwhile, inputLoop discards what the terminal sends.
+// Terminals answer in order, so this discards the reports that the terminal
+// sent before it acted on our requests to stop sending them, which would
+// otherwise reach the program that gets the terminal next. For example, in
+// win32-input-mode the terminal reports the release of the key that made the
+// application exit, often before our request to leave that mode reaches it.
+func (t *tScreen) awaitTerminal() {
+	if !t.answersPrimaryDA {
+		return
+	}
+	select {
+	case <-t.inputDoneQ:
+		// inputLoop stopped after a failed Read, so nothing would read the
+		// answer, and it would reach the next program.
+		return
+	default:
+	}
+	t.Print(requestPrimaryDA)
+	select {
+	case <-t.inputDoneQ:
+	case <-time.After(time.Second):
+	}
 }
 
 // Beep emits a beep to the terminal.
@@ -1885,8 +2088,41 @@ func (t *tScreen) ShowNotification(title string, body string) {
 		t.Unlock()
 		return
 	}
-	t.Printf(t.notifyDesktop, stripOSCControlsIfNeeded(title), stripOSCControlsIfNeeded(body))
+	if t.notifyDesktop != "" {
+		t.Printf(t.notifyDesktop, stripOSCControlsIfNeeded(title), stripOSCControlsIfNeeded(body))
+	}
 	t.Unlock()
+}
+
+func (t *tScreen) SetPointerShape(shape string) {
+	t.Lock()
+	defer t.Unlock()
+	if t.fini {
+		return
+	}
+	shape = stripOSCControlsIfNeeded(shape)
+	if shape == t.pointerShape {
+		return
+	}
+	t.pointerShape = shape
+	if t.running {
+		t.sendPointerShape(shape)
+	}
+}
+
+// sendPointerShape emits the shape, or the default shape if it is empty.
+// Kitty and xterm also restore the default pointer for an empty name, but
+// not every terminal documents that.  The name "default" works in the
+// terminals that use CSS names, and xterm falls back to its default pointer
+// for names that it doesn't know.
+func (t *tScreen) sendPointerShape(shape string) {
+	if t.setPointerShape == "" {
+		return
+	}
+	if shape == "" {
+		shape = "default"
+	}
+	t.Printf(t.setPointerShape, shape)
 }
 
 func (t *tScreen) Terminal() (string, string) {

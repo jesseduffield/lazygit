@@ -45,13 +45,6 @@ github.com/fatih/color
 # github.com/gdamore/encoding v1.0.1
 ## explicit; go 1.9
 github.com/gdamore/encoding
-# github.com/gdamore/tcell/v3 v3.6.0
-## explicit; go 1.26.0
-github.com/gdamore/tcell/v3
-github.com/gdamore/tcell/v3/color
-github.com/gdamore/tcell/v3/internal/widthutil
-github.com/gdamore/tcell/v3/tty
-github.com/gdamore/tcell/v3/vt
 # github.com/go-errors/errors v1.5.1
 ## explicit; go 1.14
 github.com/go-errors/errors
@@ -148,6 +141,13 @@ github.com/spkg/bom
 # github.com/stefanhaller/git-todo-parser v0.0.7-0.20250905083220-c50528f08304
 ## explicit; go 1.13
 github.com/stefanhaller/git-todo-parser/todo
+# github.com/stefanhaller/tcell/v3 v3.6.1-0.20261201162537-c0ad184c2262
+## explicit; go 1.26.0
+github.com/stefanhaller/tcell/v3
+github.com/stefanhaller/tcell/v3/color
+github.com/stefanhaller/tcell/v3/internal/widthutil
+github.com/stefanhaller/tcell/v3/tty
+github.com/stefanhaller/tcell/v3/vt
 # github.com/stretchr/testify v1.12.1
 ## explicit; go 1.17
 github.com/stretchr/testify/assert
@@ -182,10 +182,10 @@ golang.org/x/sync/semaphore
 golang.org/x/sys/plan9
 golang.org/x/sys/unix
 golang.org/x/sys/windows
-# golang.org/x/term v0.46.0
+# golang.org/x/term v0.47.0
 ## explicit; go 1.26.0
 golang.org/x/term
-# golang.org/x/text v0.42.0
+# golang.org/x/text v0.43.0
 ## explicit; go 1.26.0
 golang.org/x/text/cases
 golang.org/x/text/encoding
@@ -198,8 +198,8 @@ golang.org/x/text/language
 golang.org/x/text/runes
 golang.org/x/text/transform
 golang.org/x/text/unicode/norm
-# golang.org/x/tools v0.49.0
-## explicit; go 1.25.0
+# golang.org/x/tools v0.51.0
+## explicit; go 1.26.0
 golang.org/x/tools/go/ast/astutil
 # gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c
 ## explicit; go 1.11

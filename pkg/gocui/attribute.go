@@ -4,7 +4,7 @@
 
 package gocui
 
-import "github.com/gdamore/tcell/v3"
+import "github.com/stefanhaller/tcell/v3"
 
 // Attribute affects the presentation of characters, such as color, boldness, etc.
 type Attribute uint64
