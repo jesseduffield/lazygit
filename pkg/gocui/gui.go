@@ -231,6 +231,7 @@ type Gui struct {
 	lastHoverView        *View
 	mouseCapture         *View
 	mouseGestureCanceled bool
+	wheelGate            wheelGate
 
 	// uiThreadID is the goroutine id of the main event loop, recorded when
 	// MainLoop starts. IsUIThread compares against it. Written once, read from
@@ -1829,6 +1830,9 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 				g.mouseGestureCanceled = false
 			}
 			return nil
+		}
+		if axis, isWheel := wheelAxisOfKey(ev.Key.KeyName()); isWheel {
+			return g.wheelGate.pass(g, ev, axis)
 		}
 		return g.dispatchMouseEvent(ev)
 
