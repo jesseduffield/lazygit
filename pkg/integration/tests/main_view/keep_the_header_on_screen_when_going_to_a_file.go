@@ -72,9 +72,6 @@ var KeepTheHeaderOnScreenWhenGoingToAFile = NewIntegrationTest(NewIntegrationTes
 			// only until the header is at the top.
 			Press(keys.Main.NextFile).
 			SelectedLine(Contains("+bbb01")).
-			/* EXPECTED:
 			TopVisibleLine(Contains("diff --git a/bbb.txt b/bbb.txt"))
-			ACTUAL: */
-			TopVisibleLine(Contains("diff --git a/aaa.txt b/aaa.txt"))
 	},
 })

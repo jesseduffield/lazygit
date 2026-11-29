@@ -67,10 +67,7 @@ var ShowAllOfAHunkWhenNavigatingToIt = NewIntegrationTest(NewIntegrationTestArgs
 				Contains("+added09"),
 				Contains("+added10"),
 			).
-			/* EXPECTED:
 			TopVisibleLine(Contains(" line04")).
-			ACTUAL: */
-			TopVisibleLine(Contains("diff --git a/file1 b/file1")).
 			Press(keys.Main.NextHunk).
 			SelectedLines(
 				Contains("-line60"),
@@ -92,9 +89,6 @@ var ShowAllOfAHunkWhenNavigatingToIt = NewIntegrationTest(NewIntegrationTestArgs
 				Contains("+added09"),
 				Contains("+added10"),
 			).
-			/* EXPECTED:
 			TopVisibleLine(Contains(" line04"))
-			ACTUAL: */
-			TopVisibleLine(Contains(" line01"))
 	},
 })
