@@ -45,15 +45,9 @@ var SelectFilteredFileByAbsolutePathInLinkedWorktree = NewIntegrationTest(NewInt
 		t.Views().CommitFiles().
 			IsFocused().
 			Lines(
-				/* EXPECTED:
 				Equals("▼ /"),
 				Equals("  ▼ dir"),
 				Equals("    A file2").IsSelected(),
-				Equals("  A file1"),
-				ACTUAL: */
-				Equals("▼ /").IsSelected(),
-				Equals("  ▼ dir"),
-				Equals("    A file2"),
 				Equals("  A file1"),
 			)
 	},
