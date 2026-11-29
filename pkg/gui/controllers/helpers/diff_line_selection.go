@@ -208,8 +208,10 @@ func (self *DiffLineHelper) SelectChangeBlock(
 //
 // Otherwise the block's first line has to be on screen. If it isn't, it goes to the
 // middle of the view, as a line that the view scrolls to always does. If the block's
-// last line is then below the view, the view scrolls on until it is on screen, but no
-// further than to put the first line at the top.
+// last line or the line below it is then below the view, the view scrolls on until
+// both are on screen, but no further than to put the first line at the top. The line
+// below the block shows where the block ends. Without it, a block that ends on the
+// view's bottom row would look the same as one that the view cuts off there.
 //
 // top is a line at or before start that is to stay on screen too, such as the header
 // of the file the block is in. The view then scrolls no further than to put top at the
@@ -225,8 +227,9 @@ func originShowingChangeBlock(origin, height, numLines, top, start, end int) int
 	if top < origin {
 		top = start
 	}
-	if end >= origin+height {
-		origin += min(end+1-(origin+height), top-origin)
+	last := min(end+1, numLines-1)
+	if last >= origin+height {
+		origin += min(last+1-(origin+height), top-origin)
 	}
 	return origin
 }

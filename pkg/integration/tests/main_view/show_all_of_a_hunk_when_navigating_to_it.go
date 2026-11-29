@@ -53,7 +53,8 @@ var ShowAllOfAHunkWhenNavigatingToIt = NewIntegrationTest(NewIntegrationTestArgs
 			).
 			TopVisibleLine(Contains("diff --git a/file1 b/file1")).
 			// The long hunk begins on the last two rows of the view. Going to it
-			// scrolls the view until all of the hunk is on screen.
+			// scrolls the view until all of the hunk is on screen, along with the line
+			// below it.
 			Press(keys.Main.NextHunk).
 			SelectedLines(
 				Contains("+added01"),
@@ -67,7 +68,7 @@ var ShowAllOfAHunkWhenNavigatingToIt = NewIntegrationTest(NewIntegrationTestArgs
 				Contains("+added09"),
 				Contains("+added10"),
 			).
-			TopVisibleLine(Contains(" line04")).
+			TopVisibleLine(Contains(" line05")).
 			Press(keys.Main.NextHunk).
 			SelectedLines(
 				Contains("-line60"),
@@ -75,7 +76,8 @@ var ShowAllOfAHunkWhenNavigatingToIt = NewIntegrationTest(NewIntegrationTestArgs
 			).
 			// Going back up to the long hunk puts its first line in the middle of the
 			// view, as for any jump to a line above the view. The hunk is taller than
-			// half the view, so the view scrolls on until all of it is on screen.
+			// half the view, so the view scrolls on until all of it is on screen, along
+			// with the line below it.
 			Press(keys.Main.PrevHunk).
 			SelectedLines(
 				Contains("+added01"),
@@ -89,6 +91,6 @@ var ShowAllOfAHunkWhenNavigatingToIt = NewIntegrationTest(NewIntegrationTestArgs
 				Contains("+added09"),
 				Contains("+added10"),
 			).
-			TopVisibleLine(Contains(" line04"))
+			TopVisibleLine(Contains(" line05"))
 	},
 })
