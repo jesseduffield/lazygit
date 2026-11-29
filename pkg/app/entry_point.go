@@ -175,7 +175,29 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 
 	parsedGitArg := parseGitArg(cliArgs.GitArg)
 
-	Run(appConfig, common, appTypes.NewStartArgs(cliArgs.FilterPath, parsedGitArg, cliArgs.ScreenMode, integrationTest))
+	Run(appConfig, common, appTypes.NewStartArgs(absFilterPath(cliArgs.FilterPath), parsedGitArg, cliArgs.ScreenMode, integrationTest))
+}
+
+// The filter path is relative to the directory that lazygit was started in,
+// but lazygit changes to the root of the worktree before it uses the path.
+// Make the path absolute so that it keeps pointing at the same file. Resolve
+// symlinks in the directory now, because git reports the worktree path with
+// symlinks resolved, and they can't be resolved later if the file doesn't
+// exist any more.
+func absFilterPath(path string) string {
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+
+	dir, err := os.Getwd()
+	if err != nil {
+		return path
+	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+
+	return filepath.Join(dir, path)
 }
 
 func parseCliArgsAndEnvVars() *cliArgs {
