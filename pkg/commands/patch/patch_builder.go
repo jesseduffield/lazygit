@@ -197,14 +197,12 @@ func (p *PatchBuilder) FilesInPatch() []PatchFile {
 func (p *PatchBuilder) PatchToApply(reverse bool, turnAddedFilesIntoDiffAgainstEmptyFile bool) string {
 	var patch strings.Builder
 
-	for filename, info := range p.snapshotFileInfoMap() {
+	for _, info := range p.snapshotFileInfoMap() {
 		if info.mode == UNSELECTED {
 			continue
 		}
 
-		patch.WriteString(p.RenderPatchForFile(RenderPatchForFileOpts{
-			Filename:                               filename,
-			PreviousPath:                           info.previousPath,
+		patch.WriteString(renderFilePatch(info, renderFilePatchOpts{
 			Plain:                                  true,
 			Reverse:                                reverse,
 			TurnAddedFilesIntoDiffAgainstEmptyFile: turnAddedFilesIntoDiffAgainstEmptyFile,
@@ -309,21 +307,15 @@ func (p *PatchBuilder) RemoveFileLineRange(filename string, previousPath string,
 	return nil
 }
 
-type RenderPatchForFileOpts struct {
-	Filename                               string
-	PreviousPath                           string
+type renderFilePatchOpts struct {
 	Plain                                  bool
 	Reverse                                bool
 	TurnAddedFilesIntoDiffAgainstEmptyFile bool
 }
 
-func (p *PatchBuilder) RenderPatchForFile(opts RenderPatchForFileOpts) string {
-	info, err := p.getFileInfo(opts.Filename, opts.PreviousPath)
-	if err != nil {
-		p.Log.Error(err)
-		return ""
-	}
-
+// renderFilePatch renders the part of the patch that belongs to the file with the
+// given entry.
+func renderFilePatch(info *fileInfo, opts renderFilePatchOpts) string {
 	if info.mode == UNSELECTED {
 		return ""
 	}
@@ -361,9 +353,7 @@ func (p *PatchBuilder) renderEachFilePatch(plain bool) []string {
 
 	sort.Strings(filenames)
 	patches := lo.Map(filenames, func(filename string, _ int) string {
-		return p.RenderPatchForFile(RenderPatchForFileOpts{
-			Filename:                               filename,
-			PreviousPath:                           fileInfoMap[filename].previousPath,
+		return renderFilePatch(fileInfoMap[filename], renderFilePatchOpts{
 			Plain:                                  plain,
 			Reverse:                                false,
 			TurnAddedFilesIntoDiffAgainstEmptyFile: true,
