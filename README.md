@@ -239,10 +239,6 @@ In the branches panel, lazygit can show which of your branches have an associate
 
 ## Installation
 
-[![Packaging status](https://repology.org/badge/vertical-allrepos/lazygit.svg?columns=3)](https://repology.org/project/lazygit/versions)
-
-_Most of the above packages are maintained by third parties so be sure to vet them yourself and confirm that the maintainer is a trustworthy looking person who attends local sports games and gives back to their communities with barbeque fundraisers etc_
-
 <!-- Released versions of lazygit link to this anchor, so never change it -->
 <a name="install-the-latest-release"></a>
 
@@ -261,9 +257,11 @@ tar -xzf lazygit_*_linux_x86_64.tar.gz -C ~/.local/bin lazygit
 
 On Windows, extract `lazygit.exe` from the zip archive for your platform into a folder such as `%LOCALAPPDATA%\Programs\lazygit`, and add that folder to your PATH.
 
-### Dev container feature
+### Packages
 
-If you want to use lazygit in e.g. one of your GitHub Codespaces, there is a third-party [dev container feature](https://github.com/GeorgOfenbeck/features/tree/main/src/lazygit-linuxbinary) based on the binary releases mentioned above.
+[![Packaging status](https://repology.org/badge/vertical-allrepos/lazygit.svg?columns=3)](https://repology.org/project/lazygit/versions)
+
+_Most of the above packages are maintained by third parties so be sure to vet them yourself and confirm that the maintainer is a trustworthy looking person who attends local sports games and gives back to their communities with barbeque fundraisers etc_
 
 ### Homebrew
 
@@ -549,6 +547,10 @@ go install
 ```
 
 You can also use `go run main.go` to compile and run in one go (pun definitely intended)
+
+### Dev container feature
+
+If you want to use lazygit in e.g. one of your GitHub Codespaces, there is a third-party [dev container feature](https://github.com/GeorgOfenbeck/features/tree/main/src/lazygit-linuxbinary) based on the binary releases mentioned above.
 
 ## Usage
 
