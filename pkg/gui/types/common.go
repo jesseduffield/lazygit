@@ -24,6 +24,7 @@ type ContextCommon struct {
 
 type IGuiCommon interface {
 	IPopupHandler
+	IWaitingStatus
 
 	LogAction(action string)
 	LogCommand(cmdStr string, isCommandLine bool)
@@ -179,13 +180,28 @@ type IPopupHandler interface {
 	ConfirmIf(condition bool, opts ConfirmOpts) error
 	// Shows a popup prompting the user for input.
 	Prompt(opts PromptOpts)
-	WithWaitingStatus(message string, f func(gocui.Task) error) error
-	WithWaitingStatusBlockingInput(opts WaitingStatusOpts, f func(gocui.Task) error) error
 	Menu(opts CreateMenuOptions) error
 	Toast(message string)
 	ErrorToast(message string)
 	SetToastFunc(func(string, ToastKind))
 	GetPromptInput() string
+}
+
+type IWaitingStatus interface {
+	// WithWaitingStatus wraps a function and shows a waiting status while the function is still executing
+	WithWaitingStatus(message string, f func(gocui.Task) error) error
+
+	// WithWaitingStatusBlockingInput is like WithWaitingStatus, but it also blocks
+	// keyboard input for the whole duration of the operation: keys the user presses
+	// while it runs are buffered and replayed against the post-operation state (see
+	// gocui.BeginBlockingEvents). Use it for operations whose following keypress
+	// depends on the state they produce, e.g. ones that manipulate an in-progress
+	// rebase or otherwise rewrite commits, where a racing keypress would target the
+	// wrong commit or todo.
+	//
+	// Must be called on the UI thread, so that no keypress can slip through
+	// before input is blocked.
+	WithWaitingStatusBlockingInput(opts WaitingStatusOpts, f func(gocui.Task) error) error
 }
 
 type WaitingStatusOpts struct {

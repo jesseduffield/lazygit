@@ -6,23 +6,20 @@ import (
 	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/common"
-	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 )
 
 type PopupHandler struct {
 	*common.Common
-	createPopupPanelFn               func(context.Context, types.CreatePopupPanelOpts)
-	onErrorFn                        func() error
-	popContextFn                     func()
-	currentContextFn                 func() types.Context
-	createMenuFn                     func(types.CreateMenuOptions) error
-	withWaitingStatusFn              func(message string, f func(gocui.Task) error)
-	withWaitingStatusBlockingInputFn func(opts types.WaitingStatusOpts, f func(gocui.Task) error)
-	toastFn                          func(message string, kind types.ToastKind)
-	getPromptInputFn                 func() string
-	inDemo                           func() bool
+	createPopupPanelFn func(context.Context, types.CreatePopupPanelOpts)
+	onErrorFn          func() error
+	popContextFn       func()
+	currentContextFn   func() types.Context
+	createMenuFn       func(types.CreateMenuOptions) error
+	toastFn            func(message string, kind types.ToastKind)
+	getPromptInputFn   func() string
+	inDemo             func() bool
 }
 
 var _ types.IPopupHandler = &PopupHandler{}
@@ -34,24 +31,20 @@ func NewPopupHandler(
 	popContextFn func(),
 	currentContextFn func() types.Context,
 	createMenuFn func(types.CreateMenuOptions) error,
-	withWaitingStatusFn func(message string, f func(gocui.Task) error),
-	withWaitingStatusBlockingInputFn func(opts types.WaitingStatusOpts, f func(gocui.Task) error),
 	toastFn func(message string, kind types.ToastKind),
 	getPromptInputFn func() string,
 	inDemo func() bool,
 ) *PopupHandler {
 	return &PopupHandler{
-		Common:                           common,
-		createPopupPanelFn:               createPopupPanelFn,
-		onErrorFn:                        onErrorFn,
-		popContextFn:                     popContextFn,
-		currentContextFn:                 currentContextFn,
-		createMenuFn:                     createMenuFn,
-		withWaitingStatusFn:              withWaitingStatusFn,
-		withWaitingStatusBlockingInputFn: withWaitingStatusBlockingInputFn,
-		toastFn:                          toastFn,
-		getPromptInputFn:                 getPromptInputFn,
-		inDemo:                           inDemo,
+		Common:             common,
+		createPopupPanelFn: createPopupPanelFn,
+		onErrorFn:          onErrorFn,
+		popContextFn:       popContextFn,
+		currentContextFn:   currentContextFn,
+		createMenuFn:       createMenuFn,
+		toastFn:            toastFn,
+		getPromptInputFn:   getPromptInputFn,
+		inDemo:             inDemo,
 	}
 }
 
@@ -69,16 +62,6 @@ func (self *PopupHandler) ErrorToast(message string) {
 
 func (self *PopupHandler) SetToastFunc(f func(string, types.ToastKind)) {
 	self.toastFn = f
-}
-
-func (self *PopupHandler) WithWaitingStatus(message string, f func(gocui.Task) error) error {
-	self.withWaitingStatusFn(message, f)
-	return nil
-}
-
-func (self *PopupHandler) WithWaitingStatusBlockingInput(opts types.WaitingStatusOpts, f func(gocui.Task) error) error {
-	self.withWaitingStatusBlockingInputFn(opts, f)
-	return nil
 }
 
 func (self *PopupHandler) ErrorHandler(err error) error {
