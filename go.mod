@@ -8,6 +8,8 @@ ignore ./test
 // Likewise for worktrees that are nested in the main tree.
 ignore ./.worktrees
 
+retract v0.66.4 // Snapshot of a development branch, published by mistake.
+
 require (
 	dario.cat/mergo v1.0.2
 	github.com/adrg/xdg v0.5.3
