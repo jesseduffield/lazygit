@@ -182,7 +182,11 @@ type IPopupHandler interface {
 }
 
 type IWaitingStatus interface {
-	// WithWaitingStatus wraps a function and shows a waiting status while the function is still executing
+	// WithWaitingStatus wraps a function and shows a waiting status while the
+	// function is still executing. The function runs on a worker and counts as
+	// lazygit being busy, so lazygit refuses to switch repos until it returns.
+	// The background routines pause in the meantime, so that they don't refresh
+	// from an intermediate state of the operation.
 	WithWaitingStatus(message string, f func(gocui.Task) error) error
 
 	// WithWaitingStatusBlockingInput is like WithWaitingStatus, but it also blocks
@@ -201,6 +205,9 @@ type IWaitingStatus interface {
 	// the function is executing, and also causes the given context to be
 	// redrawn periodically. This allows the operation to be visualized with a
 	// spinning loader animation (e.g. when a branch is being pushed).
+	//
+	// Like WithWaitingStatus, the function runs on a worker and counts as
+	// lazygit being busy, and the background routines pause until it returns.
 	WithInlineStatus(item HasUrn, operation ItemOperation, contextKey ContextKey, f func(gocui.Task) error) error
 }
 
