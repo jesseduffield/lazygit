@@ -98,6 +98,13 @@ usually works best on a branch of its own that the current branch is then
 rebased onto, so that it can be merged without waiting for the rest. If the fix
 is entangled with the branch's own code, it belongs in the branch.
 
+## Mutexes inside a type are fine
+
+State that many readers access, such as the model, is changed on the UI thread,
+because making every reader take a lock is impractical. If a mutex is local to
+one type, or hidden behind its API so that callers don't know about it, use the
+mutex. `PatchBuilder.mutex` and `View.writeMutex` are examples.
+
 ## No UI-thread detection in production code
 
 Don't let production code check at runtime whether it runs on the UI thread. Go
