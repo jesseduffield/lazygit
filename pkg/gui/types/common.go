@@ -126,12 +126,6 @@ type IGuiCommon interface {
 	// resized, if in accordion mode.
 	AfterLayout(f func() error)
 
-	// Wraps a function, attaching the given operation to the given item while
-	// the function is executing, and also causes the given context to be
-	// redrawn periodically. This allows the operation to be visualized with a
-	// spinning loader animation (e.g. when a branch is being pushed).
-	WithInlineStatus(item HasUrn, operation ItemOperation, contextKey ContextKey, f func(gocui.Task) error) error
-
 	// returns the gocui Gui struct. There is a good chance you don't actually want to use
 	// this struct and instead want to use another method above
 	GocuiGui() *gocui.Gui
@@ -202,6 +196,12 @@ type IWaitingStatus interface {
 	// Must be called on the UI thread, so that no keypress can slip through
 	// before input is blocked.
 	WithWaitingStatusBlockingInput(opts WaitingStatusOpts, f func(gocui.Task) error) error
+
+	// Wraps a function, attaching the given operation to the given item while
+	// the function is executing, and also causes the given context to be
+	// redrawn periodically. This allows the operation to be visualized with a
+	// spinning loader animation (e.g. when a branch is being pushed).
+	WithInlineStatus(item HasUrn, operation ItemOperation, contextKey ContextKey, f func(gocui.Task) error) error
 }
 
 type WaitingStatusOpts struct {
