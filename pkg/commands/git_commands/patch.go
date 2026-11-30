@@ -204,6 +204,10 @@ func (self *PatchCommands) DeletePatchesFromCommit(commits []*models.Commit, com
 
 func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, sourceCommitIdx int, destinationCommitIdx int) error {
 	if sourceCommitIdx < destinationCommitIdx {
+		// The patch is applied twice below. Take it only once, because the user
+		// can change it while this runs.
+		patch := self.PatchBuilder.PatchToApply(false, false)
+
 		// Passing true for keepCommitsThatBecomeEmpty: if the moved-from
 		// commit becomes empty, we want to keep it, mainly for consistency with
 		// moving the patch to a *later* commit, which behaves the same.
@@ -211,13 +215,13 @@ func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, s
 			return err
 		}
 
-		if err := self.pickCopyWithPatchInParent(commits[sourceCommitIdx]); err != nil {
+		if err := self.pickCopyWithPatchInParent(commits[sourceCommitIdx], patch); err != nil {
 			_ = self.rebase.AbortRebase()
 			return err
 		}
 
 		// apply each patch forward
-		if err := self.ApplyCustomPatch(false, false); err != nil {
+		if err := self.ApplyPatch(patch, ApplyPatchOpts{Index: true, ThreeWay: true}); err != nil {
 			// Don't abort the rebase here; this might cause conflicts, so give
 			// the user a chance to resolve them
 			return err
@@ -415,16 +419,20 @@ func (self *PatchCommands) PullPatchIntoNewCommitBefore(
 	commitSummary string,
 	commitDescription string,
 ) error {
+	// The patch is applied twice below. Take it only once, because the user can
+	// change it while this runs.
+	patch := self.PatchBuilder.PatchToApply(false, false)
+
 	if err := self.rebase.BeginInteractiveRebaseForCommit(commits, commitIdx+1, true); err != nil {
 		return err
 	}
 
-	if err := self.pickCopyWithPatchInParent(commits[commitIdx]); err != nil {
+	if err := self.pickCopyWithPatchInParent(commits[commitIdx], patch); err != nil {
 		_ = self.rebase.AbortRebase()
 		return err
 	}
 
-	if err := self.ApplyCustomPatch(false, false); err != nil {
+	if err := self.ApplyPatch(patch, ApplyPatchOpts{Index: true, ThreeWay: true}); err != nil {
 		_ = self.rebase.AbortRebase()
 		return err
 	}
@@ -446,8 +454,8 @@ func (self *PatchCommands) PullPatchIntoNewCommitBefore(
 // lines in more than one position, it may add them a second time. So we make
 // the rebase pick a copy of the commit instead, whose parent already contains
 // the patch.
-func (self *PatchCommands) pickCopyWithPatchInParent(commit *models.Commit) error {
-	copyHash, err := self.copyCommitWithPatchInParent(commit)
+func (self *PatchCommands) pickCopyWithPatchInParent(commit *models.Commit, patch string) error {
+	copyHash, err := self.copyCommitWithPatchInParent(commit, patch)
 	if err != nil {
 		return err
 	}
@@ -456,9 +464,9 @@ func (self *PatchCommands) pickCopyWithPatchInParent(commit *models.Commit) erro
 }
 
 // Creates a copy of the given commit, with the same tree, author, and message,
-// whose parent is the commit's original parent with the custom patch applied.
+// whose parent is the commit's original parent with the given patch applied.
 // It does this without touching the working tree or the index.
-func (self *PatchCommands) copyCommitWithPatchInParent(commit *models.Commit) (string, error) {
+func (self *PatchCommands) copyCommitWithPatchInParent(commit *models.Commit, patch string) (string, error) {
 	indexDir, err := os.MkdirTemp(self.os.GetTempDir(), "index")
 	if err != nil {
 		return "", err
@@ -472,7 +480,7 @@ func (self *PatchCommands) copyCommitWithPatchInParent(commit *models.Commit) (s
 		return "", err
 	}
 
-	patchFilePath, err := self.SaveTemporaryPatch(self.PatchBuilder.PatchToApply(false, false))
+	patchFilePath, err := self.SaveTemporaryPatch(patch)
 	if err != nil {
 		return "", err
 	}
