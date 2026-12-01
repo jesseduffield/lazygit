@@ -31,6 +31,16 @@ func (self *ViewDriver) getSelectedLineIdx() int {
 	return view.SelectedLineIdx()
 }
 
+// readOnUIThread runs f on the UI thread, so that f can read view state that the
+// UI thread writes. OnUIThreadAndWait returns as soon as f has run, but the main
+// loop then goes on to lay out and draw the views. readOnUIThread therefore waits
+// until lazygit is idle again, so that what the test reads next doesn't race with
+// the drawing.
+func (self *ViewDriver) readOnUIThread(f func()) {
+	self.t.gui.OnUIThreadAndWait(f)
+	self.t.gui.WaitUntilIdle()
+}
+
 // asserts that the view has the expected title
 func (self *ViewDriver) Title(expected *TextMatcher) *ViewDriver {
 	self.t.assertWithRetries(func() (bool, string) {
@@ -548,7 +558,7 @@ func (self *ViewDriver) SelectedLineIdx(expected int) *ViewDriver {
 func (self *ViewDriver) SelectedLineIdxAtLeast(expected int) *ViewDriver {
 	self.t.assertEventually(func() (bool, string) {
 		var actual int
-		self.t.gui.OnUIThreadAndWait(func() {
+		self.readOnUIThread(func() {
 			actual = self.getView().SelectedLineIdx()
 		})
 		return actual >= expected, fmt.Sprintf("%s: Expected selected line index to be at least %d, got %d", self.context, expected, actual)
@@ -594,7 +604,7 @@ func (self *ViewDriver) SelectedLineIsVisible() *ViewDriver {
 func (self *ViewDriver) OriginYAtLeast(expected int) *ViewDriver {
 	self.t.assertEventually(func() (bool, string) {
 		var actual int
-		self.t.gui.OnUIThreadAndWait(func() {
+		self.readOnUIThread(func() {
 			actual = self.getView().OriginY()
 		})
 		return actual >= expected, fmt.Sprintf("%s: Expected origin Y to be at least %d, got %d", self.context, expected, actual)

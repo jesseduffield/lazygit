@@ -89,6 +89,9 @@ func (self *fakeGuiDriver) OnUIThreadAndWait(f func()) {
 	self.onUIThread = false
 }
 
+func (self *fakeGuiDriver) WaitUntilIdle() {
+}
+
 func (self *fakeGuiDriver) FocusIn() {
 }
 

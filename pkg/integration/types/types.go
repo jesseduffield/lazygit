@@ -46,6 +46,8 @@ type GuiDriver interface {
 	// Can be used to avoid data races with the UI thread in the uncommon cases that
 	// the test driver needs to assert state while the gui is not idle.
 	OnUIThreadAndWait(func())
+	// Wait until nothing keeps lazygit busy
+	WaitUntilIdle()
 	// Simulate the terminal window regaining focus (which triggers a reload of
 	// changed config files)
 	FocusIn()
