@@ -19,6 +19,7 @@ type SidePanelResizeHelper struct {
 	c                  *HelperCommon
 	windowHelper       *WindowHelper
 	confirmationHelper *ConfirmationHelper
+	diffHelper         *DiffHelper
 
 	// The boundary as of the last layout; nil if only the side panels or only
 	// the main view are visible
@@ -59,11 +60,13 @@ func NewSidePanelResizeHelper(
 	c *HelperCommon,
 	windowHelper *WindowHelper,
 	confirmationHelper *ConfirmationHelper,
+	diffHelper *DiffHelper,
 ) *SidePanelResizeHelper {
 	return &SidePanelResizeHelper{
 		c:                  c,
 		windowHelper:       windowHelper,
 		confirmationHelper: confirmationHelper,
+		diffHelper:         diffHelper,
 	}
 }
 
@@ -217,6 +220,7 @@ func (self *SidePanelResizeHelper) onRelease(ev gocui.MouseEvent) bool {
 			sizes := ValidSidePanelSizes(state.SidePanelSizes)[layout]
 			state.SidePanelSizes[layout] = recordSidePanelSize(sizes, screenSize, size)
 		})
+		self.renderMainViewForNewWidth()
 	}
 	return true
 }
@@ -224,10 +228,23 @@ func (self *SidePanelResizeHelper) onRelease(ev gocui.MouseEvent) bool {
 // resetSizes forgets the sizes that the user set for the given layout, so that
 // the default applies again.
 func (self *SidePanelResizeHelper) resetSizes(layout config.SidePanelLayout) {
+	hadSizes := len(self.c.State().GetSidePanelSizes()[layout]) > 0
 	self.setSizes(layout, nil)
 	self.c.UpdateAppState(func(state *config.AppState) {
 		delete(state.SidePanelSizes, layout)
 	})
+	if hadSizes {
+		self.renderMainViewForNewWidth()
+	}
+}
+
+// renderMainViewForNewWidth renders the main view again once the gesture has
+// changed its width. Git lays out the diffstat to the width of the view, and so
+// do diff renderers with their own decorations, such as delta's rulers. Doing
+// this only at the end of the gesture keeps a slow renderer from running for
+// every column of a drag.
+func (self *SidePanelResizeHelper) renderMainViewForNewWidth() {
+	self.diffHelper.RenderToMainAgain()
 }
 
 func (self *SidePanelResizeHelper) setSizes(layout config.SidePanelLayout, sizes []config.SidePanelSize) {
