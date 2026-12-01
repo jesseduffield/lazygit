@@ -73,9 +73,11 @@ func (self *DiffLineHelper) EstablishSelection(mainContext *context.MainContext,
 // begins there is on screen. It only applies to a target the view has to scroll to: a
 // jump to something already on screen leaves the view alone, there being nothing to
 // gain from moving what the user is looking at. In hunk mode what ends up selected is
-// the first change block at or below the target, which a large context size can put
-// further down than a screenful; the selection is then scrolled into view as any other
-// jump's is, and the alignment gives way to that.
+// the first change block at or below the target. The view scrolls to show more of the
+// block if it is cut off at the bottom, but keeps the target on screen, so a target
+// at the top stays there. A large context size can put the block further down than a
+// screenful; the selection is then scrolled into view as any other jump's is, and the
+// alignment gives way to that.
 //
 // A jump that aligns its target to the top also scrolls the view back to the left
 // edge, whether or not the target is on screen already. Such a jump goes to a file, and
@@ -174,9 +176,11 @@ func (self *DiffLineHelper) ShowSelectionAtLine(view *gocui.View, lineIdx int, s
 // last, so the native range highlight spans the block. With no block to be found —
 // a diff with no changes in it — it falls back to a single-line selection.
 //
-// scrollIntoView brings the block's first line on screen, for the commands that mean
-// to go there; a click leaves it false, so that the view doesn't move under the mouse
-// when the block the click landed in starts above the viewport.
+// scrollIntoView brings as much of the block on screen as fits, for the commands that
+// mean to go there. If the given line comes before the block and is on screen, such as
+// the header of a file that a jump went to, it stays on screen too. A click leaves
+// scrollIntoView false, so that the view doesn't move under the mouse when the block
+// the click landed in starts above the viewport.
 func (self *DiffLineHelper) SelectChangeBlock(
 	pane types.DiffPaneContext, changeViewLine int, scrollIntoView bool,
 ) {
@@ -188,8 +192,46 @@ func (self *DiffLineHelper) SelectChangeBlock(
 		self.ShowSelectionAtLine(view, changeViewLine, scrollIntoView)
 		return
 	}
+	if scrollIntoView {
+		originY, height := pane.GetViewTrait().ViewPortYBounds()
+		view.SetOriginY(originShowingChangeBlock(
+			originY, height, view.ViewLinesHeight(), min(changeViewLine, start), start, end))
+	}
 	view.SetRangeSelectStart(end)
-	self.ShowSelectionAtLine(view, start, scrollIntoView)
+	self.ShowSelectionAtLine(view, start, false)
+}
+
+// originShowingChangeBlock returns the origin at which a view of the given height
+// shows as much as it can of the change block from view line start to view line end,
+// out of numLines lines in all. If all of them fit in the view, it shows them from the
+// first.
+//
+// Otherwise the block's first line has to be on screen. If it isn't, it goes to the
+// middle of the view, as a line that the view scrolls to always does. If the block's
+// last line or the line below it is then below the view, the view scrolls on until
+// both are on screen, but no further than to put the first line at the top. The line
+// below the block shows where the block ends. Without it, a block that ends on the
+// view's bottom row would look the same as one that the view cuts off there.
+//
+// top is a line at or before start that is to stay on screen too, such as the header
+// of the file the block is in. The view then scrolls no further than to put top at the
+// top. If top is above the view, it doesn't hold the view back. Pass start if there is
+// no such line.
+func originShowingChangeBlock(origin, height, numLines, top, start, end int) int {
+	if numLines <= height {
+		return 0
+	}
+	if start < origin || start >= origin+height {
+		origin = lo.Clamp(start-height/2, 0, numLines-height)
+	}
+	if top < origin {
+		top = start
+	}
+	last := min(end+1, numLines-1)
+	if last >= origin+height {
+		origin += min(last+1-(origin+height), top-origin)
+	}
+	return origin
 }
 
 // SelectedHunkBounds returns the change block selected in hunk mode. The range
