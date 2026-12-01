@@ -185,6 +185,11 @@ type GocuiEvent struct {
 	Start   bool
 	N       int
 
+	// WheelMod holds the keyboard modifiers that the terminal reported with a wheel
+	// event. The modifier of a wheel event's Key is ModNone, whatever modifiers are
+	// held.
+	WheelMod Modifier
+
 	// task tracks the processing of this event for idle detection. Events
 	// replayed by integration tests carry a task from the moment they are
 	// submitted (see Gui.ReplayKeyEvent); for organic events it is nil, and
@@ -390,6 +395,10 @@ func gocuiEventFromTcellEvent(tev tcell.Event) GocuiEvent {
 		}
 
 		wheeling := mouseKey == MouseWheelUp || mouseKey == MouseWheelDown || mouseKey == MouseWheelLeft || mouseKey == MouseWheelRight
+		wheelMod := ModNone
+		if wheeling {
+			wheelMod = Modifier(tev.Modifiers())
+		}
 
 		// process button events (not wheel events)
 		button &= tcell.ButtonMask(0xff)
@@ -470,11 +479,12 @@ func gocuiEventFromTcellEvent(tev tcell.Event) GocuiEvent {
 		}
 
 		return GocuiEvent{
-			Type:   eventMouse,
-			MouseX: x,
-			MouseY: y,
-			Key:    NewKey(mouseKey, "", mouseMod),
-			When:   tev.When(),
+			Type:     eventMouse,
+			MouseX:   x,
+			MouseY:   y,
+			Key:      NewKey(mouseKey, "", mouseMod),
+			When:     tev.When(),
+			WheelMod: wheelMod,
 		}
 	case *tcell.EventFocus:
 		return GocuiEvent{

@@ -56,6 +56,10 @@ func wheelAxisOfKey(key KeyName) (wheelAxis, bool) {
 // events are dropped. wheelHoldCount horizontal events in a row, or wheelHoldDuration
 // without a vertical event, make the gesture horizontal, and the held events are
 // delivered. Vertical events are never held back.
+//
+// If the user holds shift, a horizontal event can't be drift. On macOS, it comes from
+// turning a mouse's vertical wheel with shift held. The lock delivers such an event
+// right away, and it switches the gesture to horizontal.
 type wheelAxisLock struct {
 	axis           wheelAxis
 	lastEventTime  time.Time
@@ -81,13 +85,18 @@ const (
 )
 
 // accept says what to do with a wheel event on the given axis. when is the time at
-// which the event was read.
-func (l *wheelAxisLock) accept(axis wheelAxis, when time.Time) wheelAction {
+// which the event was read. shifted means that the user held shift.
+func (l *wheelAxisLock) accept(axis wheelAxis, when time.Time, shifted bool) wheelAction {
 	startsGesture := l.lastEventTime.IsZero() || when.Sub(l.lastEventTime) >= wheelGestureTimeout
 	l.lastEventTime = when
 
 	if l.holding {
-		return l.resolveHold(axis)
+		return l.resolveHold(axis, shifted)
+	}
+
+	if axis == wheelAxisHorizontal && shifted {
+		l.setAxis(axis)
+		return wheelDeliver
 	}
 
 	if startsGesture && axis == wheelAxisHorizontal {
@@ -108,7 +117,7 @@ func (l *wheelAxisLock) accept(axis wheelAxis, when time.Time) wheelAction {
 	return wheelDeliver
 }
 
-func (l *wheelAxisLock) resolveHold(axis wheelAxis) wheelAction {
+func (l *wheelAxisLock) resolveHold(axis wheelAxis, shifted bool) wheelAction {
 	if axis == wheelAxisVertical {
 		l.holding = false
 		l.setAxis(axis)
@@ -116,7 +125,7 @@ func (l *wheelAxisLock) resolveHold(axis wheelAxis) wheelAction {
 	}
 
 	l.heldCount++
-	if l.heldCount < wheelHoldCount {
+	if !shifted && l.heldCount < wheelHoldCount {
 		return wheelHold
 	}
 	l.holding = false
@@ -166,7 +175,7 @@ func (w *wheelGate) pass(g *Gui, ev *GocuiEvent, axis wheelAxis) error {
 		}
 	}
 
-	switch w.lock.accept(axis, ev.When) {
+	switch w.lock.accept(axis, ev.When, ev.WheelMod&ModShift != 0) {
 	case wheelDeliver:
 		return g.dispatchMouseEvent(ev)
 	case wheelDrop:
