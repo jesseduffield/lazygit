@@ -7,8 +7,8 @@ package gocui
 import (
 	"time"
 
-	"github.com/gdamore/tcell/v3"
-	"github.com/gdamore/tcell/v3/vt"
+	"github.com/stefanhaller/tcell/v3"
+	"github.com/stefanhaller/tcell/v3/vt"
 )
 
 // We probably don't want this being a global variable for YOLO for now

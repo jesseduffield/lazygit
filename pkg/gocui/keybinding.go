@@ -5,7 +5,7 @@
 package gocui
 
 import (
-	"github.com/gdamore/tcell/v3"
+	"github.com/stefanhaller/tcell/v3"
 )
 
 // KeyName represents special keys or keys combinations.

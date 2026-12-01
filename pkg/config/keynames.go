@@ -5,9 +5,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gdamore/tcell/v3"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/samber/lo"
+	"github.com/stefanhaller/tcell/v3"
 )
 
 // NOTE: if you make changes to this table, be sure to update
