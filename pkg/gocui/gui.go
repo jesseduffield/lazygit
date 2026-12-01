@@ -231,6 +231,7 @@ type Gui struct {
 	lastHoverView        *View
 	mouseCapture         *View
 	mouseGestureCanceled bool
+	wheelGate            wheelGate
 
 	// uiThreadID is the goroutine id of the main event loop, recorded when
 	// MainLoop starts. IsUIThread compares against it. Written once, read from
@@ -1824,152 +1825,16 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 		}
 
 	case eventMouse:
-		mx, my := ev.MouseX, ev.MouseY
 		if g.mouseGestureCanceled {
 			if ev.Key.KeyName() == MouseRelease {
 				g.mouseGestureCanceled = false
 			}
 			return nil
 		}
-		// While the mouse is captured, all mouse events go to the view that
-		// was under the pointer when the button was pressed, even if the
-		// pointer has since left it; this is what lets drag gestures keep
-		// acting on the view they started in.
-		v := g.mouseCapture
-		if v == nil {
-			var err error
-			v, err = g.VisibleViewByPosition(mx, my)
-			if err != nil {
-				break
-			}
+		if axis, isWheel := wheelAxisOfKey(ev.Key.KeyName()); isWheel {
+			return g.wheelGate.pass(g, ev, axis)
 		}
-		if ev.Key.KeyName() == MouseRelease {
-			g.releaseMouseCapture()
-		}
-
-		// newCx and newCy are relative to the view port, i.e. to the visible area of the view
-		newCx := mx - v.x0 - 1
-		newCy := my - v.y0 - 1
-		// newX and newY are relative to the view's content, independent of its scroll position
-		newX := v.contentX(newCx)
-		newY := newCy + v.oy
-		// if view is editable don't go further than the furthest character for that line
-		if v.Editable {
-			if newY < 0 {
-				newY = 0
-				newCy = -v.oy
-			} else if newY >= len(v.buf.lines) {
-				newY = len(v.buf.lines) - 1
-				newCy = newY - v.oy
-			}
-
-			visibleLineWidth := 0
-			for _, c := range v.buf.lines[newY].cells {
-				visibleLineWidth += c.width
-			}
-			if visibleLineWidth < newX {
-				newX = visibleLineWidth
-				newCx = visibleLineWidth - v.ox
-			}
-		}
-
-		if ev.Key.KeyName() == MouseLeft && (ev.Key.Mod()&ModMotion) == 0 && !v.Editable && g.openHyperlink != nil {
-			if link := v.hyperlinkAt(newX, newY); link != "" {
-				return g.openHyperlink(link, v.name)
-			}
-		}
-
-		var mouseOpts ViewMouseBindingOpts
-		if IsMouseKey(ev.Key) {
-			mouseOpts = ViewMouseBindingOpts{
-				X: newX, Y: newY, Key: ev.Key.KeyName(),
-				IsDoubleClick: g.isDoubleClick(newX, newY, ev.Key.KeyName(), v, ev.When),
-			}
-
-			// Dispatch bindings that opt into firing while a popup panel is focused
-			// before the gate below gets a chance to reject the click.
-			matched, err := g.execMouseKeybindings(v, ev, mouseOpts, true)
-			if err != nil {
-				return err
-			}
-			if matched {
-				g.recordClickInfo(newX, newY, ev.Key.KeyName(), v, ev.When)
-				return nil
-			}
-		}
-
-		if g.ShouldHandleMouseEvent != nil {
-			if !g.ShouldHandleMouseEvent(v, ev.Key.KeyName()) {
-				// Give clients a chance to reject clicks, for example clicks in inactive views
-				// when a modal panel is open.
-				break
-			}
-		}
-		// Bindings match modifiers exactly, so a gesture with a keyboard modifier held
-		// is a gesture of its own, and the bindings that act on a plain click pass it
-		// by. It therefore has to leave the view as it found it: the cursor stays where
-		// the selection is (a list view draws its selection at the cursor), and no
-		// mouse capture begins for a drag that no binding will extend. ModMotion comes
-		// from the mouse rather than the keyboard, and every drag carries it, so it is
-		// masked out here.
-		gestureIsModified := ev.Key.Mod()&^ModMotion != ModNone
-
-		if ev.Key.KeyName() == MouseLeft && ev.Key.Mod() == ModNone {
-			g.captureMouse(v)
-		}
-
-		if !IsMouseScrollKey(ev.Key.KeyName()) && ev.Key.KeyName() != MouseRelease &&
-			!gestureIsModified {
-			cursorX, cursorY := newCx, newCy
-			// A captured drag can report positions outside the view; keep the
-			// view cursor inside its bounds in that case. Handlers still get
-			// the unclamped position through the binding opts.
-			if g.mouseCapture != nil {
-				cursorX = max(0, min(cursorX, v.InnerWidth()-1))
-				cursorY = max(0, min(cursorY, v.InnerHeight()-1))
-			}
-			v.SetCursor(cursorX, cursorY)
-			if v.Editable {
-				v.TextArea.SetCursor2D(newX, newY)
-
-				// SetCursor2D might have adjusted the text area's cursor to the
-				// left to move left from a soft line break, so we need to
-				// update the view's cursor to match the text area's cursor.
-				cX, _ := v.TextArea.GetCursorXY()
-				v.SetCursorX(cX)
-			}
-		}
-
-		// Only an actual click may activate tabs; a captured drag that
-		// crosses the tab row must not switch tabs.
-		if ev.Key.KeyName() == MouseLeft && ev.Key.Mod()&ModMotion == 0 && v.Frame && my == v.y0 {
-			if len(v.Tabs) > 0 {
-				tabIndex := v.GetClickedTabIndex(mx - v.x0)
-
-				if tabIndex >= 0 {
-					for _, binding := range g.tabClickBindings {
-						if binding.viewName == v.Name() {
-							return binding.handler(tabIndex)
-						}
-					}
-				}
-			}
-		}
-
-		if IsMouseKey(ev.Key) {
-			g.recordClickInfo(newX, newY, ev.Key.KeyName(), v, ev.When)
-			matched, err := g.execMouseKeybindings(v, ev, mouseOpts, false)
-			if err != nil {
-				return err
-			}
-			if matched {
-				return nil
-			}
-		}
-
-		if err := g.execKeybindings(v, ev); err != nil {
-			return err
-		}
+		return g.dispatchMouseEvent(ev)
 
 	case eventMouseMove:
 		mx, my := ev.MouseX, ev.MouseY
@@ -1985,6 +1850,153 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 		v.onMouseMove(mx, my)
 
 	default:
+	}
+
+	return nil
+}
+
+// dispatchMouseEvent delivers a mouse event to the view that has captured the mouse,
+// or else to the view under the pointer, and runs the bindings that match the event.
+func (g *Gui) dispatchMouseEvent(ev *GocuiEvent) error {
+	mx, my := ev.MouseX, ev.MouseY
+	// While the mouse is captured, all mouse events go to the view that
+	// was under the pointer when the button was pressed, even if the
+	// pointer has since left it; this is what lets drag gestures keep
+	// acting on the view they started in.
+	v := g.mouseCapture
+	if v == nil {
+		var err error
+		v, err = g.VisibleViewByPosition(mx, my)
+		if err != nil {
+			return nil
+		}
+	}
+	if ev.Key.KeyName() == MouseRelease {
+		g.releaseMouseCapture()
+	}
+
+	// newCx and newCy are relative to the view port, i.e. to the visible area of the view
+	newCx := mx - v.x0 - 1
+	newCy := my - v.y0 - 1
+	// newX and newY are relative to the view's content, independent of its scroll position
+	newX := v.contentX(newCx)
+	newY := newCy + v.oy
+	// if view is editable don't go further than the furthest character for that line
+	if v.Editable {
+		if newY < 0 {
+			newY = 0
+			newCy = -v.oy
+		} else if newY >= len(v.buf.lines) {
+			newY = len(v.buf.lines) - 1
+			newCy = newY - v.oy
+		}
+
+		visibleLineWidth := 0
+		for _, c := range v.buf.lines[newY].cells {
+			visibleLineWidth += c.width
+		}
+		if visibleLineWidth < newX {
+			newX = visibleLineWidth
+			newCx = visibleLineWidth - v.ox
+		}
+	}
+
+	if ev.Key.KeyName() == MouseLeft && (ev.Key.Mod()&ModMotion) == 0 && !v.Editable && g.openHyperlink != nil {
+		if link := v.hyperlinkAt(newX, newY); link != "" {
+			return g.openHyperlink(link, v.name)
+		}
+	}
+
+	var mouseOpts ViewMouseBindingOpts
+	if IsMouseKey(ev.Key) {
+		mouseOpts = ViewMouseBindingOpts{
+			X: newX, Y: newY, Key: ev.Key.KeyName(),
+			IsDoubleClick: g.isDoubleClick(newX, newY, ev.Key.KeyName(), v, ev.When),
+		}
+
+		// Dispatch bindings that opt into firing while a popup panel is focused
+		// before the gate below gets a chance to reject the click.
+		matched, err := g.execMouseKeybindings(v, ev, mouseOpts, true)
+		if err != nil {
+			return err
+		}
+		if matched {
+			g.recordClickInfo(newX, newY, ev.Key.KeyName(), v, ev.When)
+			return nil
+		}
+	}
+
+	if g.ShouldHandleMouseEvent != nil {
+		if !g.ShouldHandleMouseEvent(v, ev.Key.KeyName()) {
+			// Give clients a chance to reject clicks, for example clicks in inactive views
+			// when a modal panel is open.
+			return nil
+		}
+	}
+	// Bindings match modifiers exactly, so a gesture with a keyboard modifier held
+	// is a gesture of its own, and the bindings that act on a plain click pass it
+	// by. It therefore has to leave the view as it found it: the cursor stays where
+	// the selection is (a list view draws its selection at the cursor), and no
+	// mouse capture begins for a drag that no binding will extend. ModMotion comes
+	// from the mouse rather than the keyboard, and every drag carries it, so it is
+	// masked out here.
+	gestureIsModified := ev.Key.Mod()&^ModMotion != ModNone
+
+	if ev.Key.KeyName() == MouseLeft && ev.Key.Mod() == ModNone {
+		g.captureMouse(v)
+	}
+
+	if !IsMouseScrollKey(ev.Key.KeyName()) && ev.Key.KeyName() != MouseRelease &&
+		!gestureIsModified {
+		cursorX, cursorY := newCx, newCy
+		// A captured drag can report positions outside the view; keep the
+		// view cursor inside its bounds in that case. Handlers still get
+		// the unclamped position through the binding opts.
+		if g.mouseCapture != nil {
+			cursorX = max(0, min(cursorX, v.InnerWidth()-1))
+			cursorY = max(0, min(cursorY, v.InnerHeight()-1))
+		}
+		v.SetCursor(cursorX, cursorY)
+		if v.Editable {
+			v.TextArea.SetCursor2D(newX, newY)
+
+			// SetCursor2D might have adjusted the text area's cursor to the
+			// left to move left from a soft line break, so we need to
+			// update the view's cursor to match the text area's cursor.
+			cX, _ := v.TextArea.GetCursorXY()
+			v.SetCursorX(cX)
+		}
+	}
+
+	// Only an actual click may activate tabs; a captured drag that
+	// crosses the tab row must not switch tabs.
+	if ev.Key.KeyName() == MouseLeft && ev.Key.Mod()&ModMotion == 0 && v.Frame && my == v.y0 {
+		if len(v.Tabs) > 0 {
+			tabIndex := v.GetClickedTabIndex(mx - v.x0)
+
+			if tabIndex >= 0 {
+				for _, binding := range g.tabClickBindings {
+					if binding.viewName == v.Name() {
+						return binding.handler(tabIndex)
+					}
+				}
+			}
+		}
+	}
+
+	if IsMouseKey(ev.Key) {
+		g.recordClickInfo(newX, newY, ev.Key.KeyName(), v, ev.When)
+		matched, err := g.execMouseKeybindings(v, ev, mouseOpts, false)
+		if err != nil {
+			return err
+		}
+		if matched {
+			return nil
+		}
+	}
+
+	if err := g.execKeybindings(v, ev); err != nil {
+		return err
 	}
 
 	return nil
