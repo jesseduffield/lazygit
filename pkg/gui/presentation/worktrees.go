@@ -24,7 +24,7 @@ func GetWorktreeDisplayString(tr *i18n.TranslationSet, worktree *models.Worktree
 	current := ""
 	currentColor := style.FgCyan
 	if worktree.IsCurrent {
-		current = "  *"
+		current = "*"
 		currentColor = style.FgGreen
 	}
 
