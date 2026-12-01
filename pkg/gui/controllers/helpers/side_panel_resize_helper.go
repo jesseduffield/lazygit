@@ -86,8 +86,9 @@ func (self *SidePanelResizeHelper) IsActive() bool {
 	return self.boundary != nil && (self.hovering || self.dragging)
 }
 
-// Layout finds the boundary after the views have been laid out, and highlights
-// it while the mouse hovers over it or drags it.
+// Layout finds the boundary after the views have been laid out. While the mouse
+// hovers over it or drags it, it highlights the boundary and shows a resize
+// pointer.
 func (self *SidePanelResizeHelper) Layout(
 	windowDimensions map[string]boxlayout.Dimensions,
 	arrangement SidePanelArrangement,
@@ -99,6 +100,7 @@ func (self *SidePanelResizeHelper) Layout(
 	}
 	self.updateHovering()
 	self.highlightBoundary()
+	self.updatePointerShape()
 }
 
 func (self *SidePanelResizeHelper) OnMouseMove(x, y int) {
@@ -330,6 +332,17 @@ func (self *SidePanelResizeHelper) highlightBoundary() {
 	for _, view := range self.boundary.mainViews {
 		view.EdgeHighlight = self.edgeHighlight(false)
 	}
+}
+
+func (self *SidePanelResizeHelper) updatePointerShape() {
+	shape := ""
+	if self.IsActive() {
+		shape = "ew-resize"
+		if self.boundary.arrangement.SidePanelsAbove {
+			shape = "ns-resize"
+		}
+	}
+	self.c.GocuiGui().SetPointerShape(shape)
 }
 
 // edgeHighlight returns the highlight for the edge of a side view or a main view

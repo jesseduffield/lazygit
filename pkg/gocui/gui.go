@@ -785,6 +785,13 @@ func (g *Gui) Terminal() (string, string) {
 	return g.screen.Terminal()
 }
 
+// SetPointerShape asks the terminal to show the mouse pointer in the given
+// shape, using a name from the CSS cursor property (e.g. "ew-resize"); ""
+// restores the default pointer. Terminals that don't support this ignore it.
+func (g *Gui) SetPointerShape(shape string) {
+	g.screen.SetPointerShape(shape)
+}
+
 // SetColorSchemeChangeHandler sets a function to call on the UI thread whenever
 // the terminal's colors change after startup.
 func (g *Gui) SetColorSchemeChangeHandler(handler func(DetectedColorScheme) error) {
