@@ -56,7 +56,7 @@ func TestWheelAxisLock(t *testing.T) {
 			lock := wheelAxisLock{}
 			for i, e := range s.events {
 				when := start.Add(time.Duration(e.ms) * time.Millisecond)
-				assert.Equal(t, e.action, lock.accept(e.axis, when), "event %d", i)
+				assert.Equal(t, e.action, lock.accept(e.axis, when, false), "event %d", i)
 			}
 		})
 	}
@@ -72,8 +72,9 @@ func TestWheelAxisLockHold(t *testing.T) {
 		// milliseconds since the first event
 		ms int
 		// expire checks whether the hold has expired at ms, instead of sending an event
-		expire bool
-		axis   wheelAxis
+		expire  bool
+		axis    wheelAxis
+		shifted bool
 		// for an event
 		action wheelAction
 		// for an expiry check
@@ -121,6 +122,29 @@ func TestWheelAxisLockHold(t *testing.T) {
 				{ms: 100, expire: true, expired: false},
 			},
 		},
+		{
+			name: "a horizontal event with shift held that starts a gesture isn't held",
+			steps: []step{
+				{ms: 0, axis: H, shifted: true, action: wheelDeliver},
+				{ms: 10, axis: V, action: wheelDrop},
+			},
+		},
+		{
+			name: "a horizontal event with shift held releases the held ones",
+			steps: []step{
+				{ms: 0, axis: H, action: wheelHold},
+				{ms: 10, axis: H, shifted: true, action: wheelReleaseHeld},
+				{ms: 20, axis: V, action: wheelDrop},
+			},
+		},
+		{
+			name: "a horizontal event with shift held switches a vertical gesture right away",
+			steps: []step{
+				{ms: 0, axis: V, action: wheelDeliver},
+				{ms: 10, axis: H, shifted: true, action: wheelDeliver},
+				{ms: 20, axis: V, action: wheelDrop},
+			},
+		},
 	}
 
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -132,7 +156,7 @@ func TestWheelAxisLockHold(t *testing.T) {
 				if step.expire {
 					assert.Equal(t, step.expired, lock.expireHold(when), "step %d", i)
 				} else {
-					assert.Equal(t, step.action, lock.accept(step.axis, when), "step %d", i)
+					assert.Equal(t, step.action, lock.accept(step.axis, when, step.shifted), "step %d", i)
 				}
 			}
 		})
