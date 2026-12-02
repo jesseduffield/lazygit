@@ -41,7 +41,6 @@ exec git upload-pack "$@"
 			).
 			Press(keys.Branches.FastForward)
 
-		/* EXPECTED:
 		t.ExpectPopup().Alert().
 			Title(Equals("Error")).
 			Content(Equals("Cannot fast-forward 'master' because it was checked out or switched away from while its upstream branch was being fetched")).
@@ -55,19 +54,6 @@ exec git upload-pack "$@"
 
 		t.Views().Commits().
 			Lines(
-				Contains("one"),
-			)
-		ACTUAL: */
-		t.Views().Branches().
-			Lines(
-				Contains("other"),
-				Contains("master ↓2"),
-			)
-
-		t.Views().Commits().
-			Lines(
-				Contains("three"),
-				Contains("two"),
 				Contains("one"),
 			)
 	},

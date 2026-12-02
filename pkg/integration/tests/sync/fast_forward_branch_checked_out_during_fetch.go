@@ -42,7 +42,6 @@ exec git upload-pack "$@"
 			SelectNextItem().
 			Press(keys.Branches.FastForward)
 
-		/* EXPECTED:
 		t.ExpectPopup().Alert().
 			Title(Equals("Error")).
 			Content(Equals("Cannot fast-forward 'feature' because it was checked out or switched away from while its upstream branch was being fetched")).
@@ -58,20 +57,5 @@ exec git upload-pack "$@"
 			Focus().
 			Press(keys.Universal.Refresh).
 			IsEmpty()
-		ACTUAL: */
-		t.Views().Branches().
-			Lines(
-				Contains("feature ✓").IsSelected(),
-				Contains("master"),
-			)
-
-		t.Views().Files().
-			Focus().
-			Press(keys.Universal.Refresh).
-			Lines(
-				Equals("▼ /"),
-				Equals("  D  file2"),
-				Equals("  D  file3"),
-			)
 	},
 })
