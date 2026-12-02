@@ -2,7 +2,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 
 # Lazygit 鍵盤快捷鍵
 
-## 全域快捷鍵
+## Global keybindings
 
 | Key | Action | Info |
 |-----|--------|-------------|
@@ -10,7 +10,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` <pgup>, K, <ctrl+u> (fn+up/shift+k) `` | 向上捲動主面板 |  |
 | `` <pgdown>, J, <ctrl+d> (fn+down/shift+j) `` | 向下捲動主面板 |  |
 | `` @ `` | 開啟命令記錄選單 | 檢視命令日誌的選項，例如顯示/隱藏命令日誌以及聚焦命令日誌。 |
-| `` P `` | 推送 | Push the current branch to its upstream branch. If no upstream is configured, you will be prompted to configure an upstream branch. If other branches are stacked below the current one and have commits to push, you are offered to push those too. |
+| `` P `` | Push | Push the current branch to its upstream branch. If no upstream is configured, you will be prompted to configure an upstream branch. If other branches are stacked below the current one and have commits to push, you are offered to push those too. |
 | `` p `` | 拉取 | Pull changes from the remote for the current branch. If no upstream is configured, you will be prompted to configure an upstream branch. If other branches are stacked below the current one and have changed on the remote, you are offered to update those too. |
 | `` ) `` | 提高重新命名相似度閾值 | 提高將刪除和新增對視為重新命名所需的相似度閾值。<br><br>預設值可在設定檔中透過鍵 'git.renameSimilarityThreshold' 更改。 |
 | `` ( `` | 降低重新命名相似度閾值 | 降低將刪除和新增對視為重新命名所需的相似度閾值。<br><br>預設值可在設定檔中透過鍵 'git.renameSimilarityThreshold' 更改。 |
@@ -19,7 +19,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` : `` | 執行 Shell 命令 | 調出可輸入shell命令執行的提示符。 |
 | `` <ctrl+p> `` | 檢視自訂補丁選項 |  |
 | `` m `` | 查看合併/變基選項 | 檢視目前合併或變基的中止、繼續、跳過選項。 |
-| `` R `` | 重新整理 | 重新整理Git狀態（即在背景執行`git status`、`git branch`等命令以更新面板內容）。此操作不會執行`git fetch`。 |
+| `` R `` | Refresh | Refresh the git state (i.e. run `git status`, `git branch`, etc in background to update the contents of panels). This does not run `git fetch`. |
 | `` + `` | 下一個螢幕模式（常規/半螢幕/全螢幕） |  |
 | `` _ `` | 上一個螢幕模式 |  |
 | `` \| `` | 切換差異渲染器 | 選擇已設定的差異渲染器清單中的下一個渲染器。 |
@@ -53,102 +53,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` ] `` | 下一個索引標籤 |  |
 | `` [ `` | 上一個索引標籤 |  |
 
-## 主面板（一般）
-
-| Key | Action | Info |
-|-----|--------|-------------|
-| `` <mouse wheel down> (fn+up) `` | 向下捲動 |  |
-| `` <mouse wheel up> (fn+down) `` | 向上捲動 |  |
-| `` <tab> `` | Switch diff pane | Switch to the other focused diff pane. |
-| `` a `` | 切換程式碼塊選擇 | 切換逐行選擇與程式碼塊選擇模式。 |
-| `` v `` | 切換拖曳選擇 |  |
-| `` e `` | 編輯檔案 | 使用外部編輯器開啟 |
-| `` <space> `` | 切換預存 | 切換現有行的狀態 (已預存/未預存) |
-| `` d `` | 刪除變更 (git reset) | 選取未暫存的變更時，使用 `git reset` 捨棄變更。選取已暫存的變更時，取消暫存變更。 |
-| `` E `` | 編輯程式碼塊 | 在外部編輯器中編輯選中的程式碼塊。 |
-| `` <ctrl+o> `` | Copy selected diff lines to clipboard |  |
-| `` <left>, h `` | 選擇上一段 |  |
-| `` <right>, l `` | 選擇下一段 |  |
-| `` N `` | Go to previous file |  |
-| `` n `` | Go to next file |  |
-| `` <ctrl+g> `` | Jump to file |  |
-| `` G `` | Open pull request at selected line | Open the branch's pull request in your browser, at the line the selection is on, so that you can comment on it there. Only pull requests on GitHub are found. |
-| `` <esc> `` | 退出回到側邊面板 |  |
-| `` c `` | 提交變更 | 提交暫存區變更 |
-| `` w `` | 沒有預提交 hook 就提交更改 |  |
-| `` C `` | 使用 git 編輯器提交變更 |  |
-| `` <ctrl+f> `` | 尋找 fixup 的基礎提交 | 找出目前變更所依據的提交，以便 amend/fixup。這樣不必逐一檢視分支中的提交來找出要 amend/fixup 的提交。請見文件：<https://github.com/jesseduffield/lazygit/tree/master/docs/Fixup_Commits.md> |
-| `` / `` | 搜尋 |  |
-
-## 主面板（合併）
-
-| Key | Action | Info |
-|-----|--------|-------------|
-| `` <space> `` | 挑選程式碼片段 |  |
-| `` b `` | 選取兩個區塊 |  |
-| `` <up>, k `` | 選擇上一段 |  |
-| `` <down>, j `` | 選擇下一段 |  |
-| `` <left>, h `` | 選擇上一個衝突 |  |
-| `` <right>, l `` | 選擇下一個衝突 |  |
-| `` z `` | 復原 | 撤消上次合併衝突解決。 |
-| `` e `` | 編輯檔案 | 使用外部編輯器開啟 |
-| `` o `` | 開啟檔案 | 使用預設軟體開啟 |
-| `` M `` | 檢視合併衝突選項 | 檢視用於解決合併衝突的選項。 |
-| `` <esc> `` | 返回檔案面板 |  |
-
-## 功能表
-
-| Key | Action | Info |
-|-----|--------|-------------|
-| `` <enter> `` | 執行 |  |
-| `` <esc> `` | 關閉/取消 |  |
-| `` / `` | 搜尋 |  |
-
-## 子提交
-
-| Key | Action | Info |
-|-----|--------|-------------|
-| `` <ctrl+o> `` | 複製縮略提交雜湊值到剪貼簿 |  |
-| `` <space> `` | 檢出 | 檢出所選擇的提交作為分離HEAD。 |
-| `` y `` | 複製提交屬性 | 複製提交屬性到剪貼簿(如hash、URL、diff、訊息、作者)。 |
-| `` o `` | 在瀏覽器中開啟提交 |  |
-| `` n `` | 從提交建立新分支 |  |
-| `` N `` | 移動提交至新分支 | 建立一個新分支，並將目前分支未推送的提交移動到該分支。如果您打算開始新工作但忘記先建立新分支，這會很有用。<br><br>請注意，此操作忽略選擇，新分支總是從主分支建立或堆疊在目前分支之上（您可以選擇哪種方式）。 |
-| `` w `` | 新建工作樹 |  |
-| `` g `` | 檢視重設選項 | 檢視重置選項 (soft/mixed/hard) 用於重置到選擇項。 |
-| `` C `` | 複製提交 (揀選) | 標記提交為已複製。然後，在本地提交檢視中，您可以按 `V` (Cherry-Pick) 將已複製的提交貼上到已檢出的分支中。任何時候都可以按 `<esc>` 來取消選擇。 |
-| `` <ctrl+r> `` | 重設選定的揀選 (複製) 提交 |  |
-| `` <ctrl+t> `` | 開啟外部差異工具 (git difftool) |  |
-| `` * `` | 選擇目前分支的提交 |  |
-| `` 0 `` | 聚焦主檢視 |  |
-| `` <enter> `` | 檢視所選項目的檔案 |  |
-| `` / `` | 搜尋 |  |
-
-## 子模組
-
-| Key | Action | Info |
-|-----|--------|-------------|
-| `` <ctrl+o> `` | 複製子模組名稱到剪貼簿 |  |
-| `` <enter> `` | 進入 | 進入子模組 |
-| `` d `` | 刪除 | 刪除選定的子模組及其相應的目錄。 |
-| `` u `` | 更新 | 更新子模組 |
-| `` n `` | 新增子模組 |  |
-| `` e `` | 更新子模組 URL |  |
-| `` i `` | 初始化 | 初始化子模組 |
-| `` b `` | 查看批量子模組選項 |  |
-| `` / `` | 搜尋 |  |
-
-## 工作目錄
-
-| Key | Action | Info |
-|-----|--------|-------------|
-| `` n `` | 新建工作樹 |  |
-| `` <space> `` | 切換 | 切換到選中的工作樹。 |
-| `` o `` | 在編輯器中開啟 |  |
-| `` d `` | 刪除 | 刪除選定的工作樹。這將刪除工作樹的目錄以及 .git 目錄中有關工作樹的後設資料。 |
-| `` / `` | 搜尋 |  |
-
-## 提交
+## Commits
 
 | Key | Action | Info |
 |-----|--------|-------------|
@@ -184,10 +89,164 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` w `` | 新建工作樹 |  |
 | `` g `` | 檢視重設選項 | 檢視重置選項 (soft/mixed/hard) 用於重置到選擇項。 |
 | `` C `` | 複製提交 (揀選) | 標記提交為已複製。然後，在本地提交檢視中，您可以按 `V` (Cherry-Pick) 將已複製的提交貼上到已檢出的分支中。任何時候都可以按 `<esc>` 來取消選擇。 |
-| `` <ctrl+t> `` | 開啟外部差異工具 (git difftool) |  |
+| `` <ctrl+t> `` | Open external diff tool (git difftool) |  |
 | `` * `` | 選擇目前分支的提交 |  |
 | `` 0 `` | 聚焦主檢視 |  |
 | `` <enter> `` | 檢視所選項目的檔案 |  |
+| `` / `` | 搜尋 |  |
+
+## Files
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <ctrl+o> `` | 複製檔案名稱到剪貼簿 |  |
+| `` <space> `` | Stage | Toggle staged for selected file. |
+| `` <ctrl+b> `` | 篩選檔案 (預存/未預存) |  |
+| `` y `` | 複製到剪貼簿 |  |
+| `` c `` | Commit | Commit staged changes. |
+| `` w `` | 沒有預提交 hook 就提交更改 |  |
+| `` A `` | Amend last commit |  |
+| `` C `` | Commit changes using git editor |  |
+| `` <ctrl+f> `` | Find base commit for fixup | Find the commit that your current changes are building upon, for the sake of amending/fixing up the commit. This spares you from having to look through your branch's commits one-by-one to see which commit should be amended/fixed up. See docs: <https://github.com/jesseduffield/lazygit/tree/master/docs/Fixup_Commits.md> |
+| `` e `` | 編輯 | 使用外部編輯器開啟 |
+| `` o `` | 開啟檔案 | 使用預設軟體開啟 |
+| `` i `` | 忽略或排除檔案 |  |
+| `` r `` | 重新整理檔案 |  |
+| `` s `` | 收藏 | 貯藏所有變更.若要使用其他貯藏變體,請使用檢視貯藏選項快捷鍵。 |
+| `` S `` | 檢視收藏選項 | 檢視貯藏選項（例如：貯藏所有、貯藏已暫存變更、貯藏未暫存變更）。 |
+| `` a `` | Stage all | Toggle staged/unstaged for all files in working tree. |
+| `` <enter> `` | Focus file diff / Collapse directory | If the selected item is a file, focus its diff so you can act on individual hunks or lines. If it is a directory, collapse or expand it. |
+| `` d `` | 捨棄 | 檢視選中變動進行捨棄復原 |
+| `` g `` | 檢視遠端重設選項 |  |
+| `` D `` | 重設 | 檢視工作樹的重置選項（例如：清除工作樹）。 |
+| `` ` `` | Toggle file tree view | Toggle file view between flat and tree layout. Flat layout shows all file paths in a single list, tree layout groups files by directory.<br><br>The default can be changed in the config file with the key 'gui.showFileTree'. |
+| `` <ctrl+t> `` | Open external diff tool (git difftool) |  |
+| `` M `` | 檢視合併衝突選項 | 檢視用於解決合併衝突的選項。 |
+| `` f `` | 擷取 | 同步遠端異動 |
+| `` - `` | 摺疊全部檔案 | 摺疊檔案樹中的全部目錄 |
+| `` = `` | 展開全部檔案 | 展開檔案樹中的全部目錄 |
+| `` 0 `` | 聚焦主檢視 |  |
+| `` / `` | 搜尋 |  |
+
+## Main panel (merging)
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <space> `` | 挑選程式碼片段 |  |
+| `` b `` | 選取兩個區塊 |  |
+| `` <up>, k `` | 選擇上一段 |  |
+| `` <down>, j `` | 選擇下一段 |  |
+| `` <left>, h `` | 選擇上一個衝突 |  |
+| `` <right>, l `` | 選擇下一個衝突 |  |
+| `` z `` | 復原 | 撤消上次合併衝突解決。 |
+| `` e `` | 編輯檔案 | 使用外部編輯器開啟 |
+| `` o `` | 開啟檔案 | 使用預設軟體開啟 |
+| `` M `` | 檢視合併衝突選項 | 檢視用於解決合併衝突的選項。 |
+| `` <esc> `` | 返回檔案面板 |  |
+
+## Main panel (normal)
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <mouse wheel down> (fn+up) `` | 向下捲動 |  |
+| `` <mouse wheel up> (fn+down) `` | 向上捲動 |  |
+| `` <tab> `` | Switch diff pane | Switch to the other focused diff pane. |
+| `` a `` | 切換程式碼塊選擇 | 切換逐行選擇與程式碼塊選擇模式。 |
+| `` v `` | 切換拖曳選擇 |  |
+| `` e `` | 編輯檔案 | 使用外部編輯器開啟 |
+| `` <space> `` | Stage | 切換現有行的狀態 (已預存/未預存) |
+| `` d `` | 刪除變更 (git reset) | 選取未暫存的變更時，使用 `git reset` 捨棄變更。選取已暫存的變更時，取消暫存變更。 |
+| `` E `` | 編輯程式碼塊 | 在外部編輯器中編輯選中的程式碼塊。 |
+| `` <ctrl+o> `` | Copy selected diff lines to clipboard |  |
+| `` <left>, h `` | 選擇上一段 |  |
+| `` <right>, l `` | 選擇下一段 |  |
+| `` N `` | Go to previous file |  |
+| `` n `` | Go to next file |  |
+| `` <ctrl+g> `` | Jump to file |  |
+| `` G `` | Open pull request at selected line | Open the branch's pull request in your browser, at the line the selection is on, so that you can comment on it there. Only pull requests on GitHub are found. |
+| `` <esc> `` | 退出回到側邊面板 |  |
+| `` c `` | Commit | Commit staged changes. |
+| `` w `` | 沒有預提交 hook 就提交更改 |  |
+| `` C `` | Commit changes using git editor |  |
+| `` <ctrl+f> `` | Find base commit for fixup | Find the commit that your current changes are building upon, for the sake of amending/fixing up the commit. This spares you from having to look through your branch's commits one-by-one to see which commit should be amended/fixed up. See docs: <https://github.com/jesseduffield/lazygit/tree/master/docs/Fixup_Commits.md> |
+| `` / `` | 搜尋 |  |
+
+## Stash
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <space> `` | 套用 | 將貯藏項應用到您的工作目錄。 |
+| `` g `` | 還原 | 將儲存項應用到工作目錄並刪除儲存項。 |
+| `` d `` | 捨棄 | 從貯藏列表中刪除該貯藏項。 |
+| `` n `` | 新分支 | 從選定的貯藏項建立一個新分支。這是透過 git 檢查建立貯藏項的提交，從該提交建立一個新分支，然後將貯藏項作為附加提交應用到新分支來實現的。 |
+| `` w `` | 新建工作樹 |  |
+| `` r `` | 重新命名收藏 |  |
+| `` 0 `` | 聚焦主檢視 |  |
+| `` <enter> `` | 檢視所選項目的檔案 |  |
+| `` / `` | 搜尋 |  |
+
+## Status
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` e `` | 編輯設定檔案 | 使用外部編輯器開啟 |
+| `` u `` | 檢查更新 |  |
+| `` <enter> `` | 切換到最近使用的版本庫 |  |
+| `` a `` | 顯示/迴圈所有分支日誌 |  |
+| `` A `` | 顯示/迴圈所有分支日誌（反向） |  |
+| `` 0 `` | 聚焦主檢視 |  |
+
+## 功能表
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <enter> `` | Execute |  |
+| `` <esc> `` | 關閉/取消 |  |
+| `` / `` | 搜尋 |  |
+
+## 子提交
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <ctrl+o> `` | 複製縮略提交雜湊值到剪貼簿 |  |
+| `` b `` | 查看二分選項 |  |
+| `` <space> `` | 檢出 | 檢出所選擇的提交作為分離HEAD。 |
+| `` y `` | 複製提交屬性 | 複製提交屬性到剪貼簿(如hash、URL、diff、訊息、作者)。 |
+| `` o `` | 在瀏覽器中開啟提交 |  |
+| `` n `` | 從提交建立新分支 |  |
+| `` N `` | 移動提交至新分支 | 建立一個新分支，並將目前分支未推送的提交移動到該分支。如果您打算開始新工作但忘記先建立新分支，這會很有用。<br><br>請注意，此操作忽略選擇，新分支總是從主分支建立或堆疊在目前分支之上（您可以選擇哪種方式）。 |
+| `` w `` | 新建工作樹 |  |
+| `` g `` | 檢視重設選項 | 檢視重置選項 (soft/mixed/hard) 用於重置到選擇項。 |
+| `` C `` | 複製提交 (揀選) | 標記提交為已複製。然後，在本地提交檢視中，您可以按 `V` (Cherry-Pick) 將已複製的提交貼上到已檢出的分支中。任何時候都可以按 `<esc>` 來取消選擇。 |
+| `` <ctrl+r> `` | 重設選定的揀選 (複製) 提交 |  |
+| `` <ctrl+t> `` | Open external diff tool (git difftool) |  |
+| `` * `` | 選擇目前分支的提交 |  |
+| `` 0 `` | 聚焦主檢視 |  |
+| `` <enter> `` | 檢視所選項目的檔案 |  |
+| `` / `` | 搜尋 |  |
+
+## 子模組
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <ctrl+o> `` | 複製子模組名稱到剪貼簿 |  |
+| `` <enter> `` | 進入 | 進入子模組 |
+| `` d `` | 刪除 | 刪除選定的子模組及其相應的目錄。 |
+| `` u `` | 更新 | 更新子模組 |
+| `` n `` | 新增子模組 |  |
+| `` e `` | 更新子模組 URL |  |
+| `` i `` | 初始化 | 初始化子模組 |
+| `` b `` | 查看批量子模組選項 |  |
+| `` / `` | 搜尋 |  |
+
+## 工作目錄
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` n `` | 新建工作樹 |  |
+| `` <space> `` | 切換 | 切換到選中的工作樹。 |
+| `` o `` | 在編輯器中開啟 |  |
+| `` d `` | 刪除 | 刪除選定的工作樹。這將刪除工作樹的目錄以及 .git 目錄中有關工作樹的後設資料。 |
 | `` / `` | 搜尋 |  |
 
 ## 提交摘要
@@ -207,28 +266,14 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` d `` | 捨棄 | 放棄對此檔案的提交變更。 |
 | `` o `` | 開啟檔案 | 使用預設軟體開啟 |
 | `` e `` | 編輯 | 使用外部編輯器開啟 |
-| `` <ctrl+t> `` | 開啟外部差異工具 (git difftool) |  |
+| `` <ctrl+t> `` | Open external diff tool (git difftool) |  |
 | `` <space> `` | 切換檔案是否包含在補丁中 | 切換檔案是否包含在自定義補丁中。請參閱 https://github.com/jesseduffield/lazygit#rebase-magic-custom-patches。 |
 | `` a `` | 切換所有檔案是否包含在補丁中 | 新增或刪除所有提交中的檔案到自定義的補丁中。請參閱 https://github.com/jesseduffield/lazygit#rebase-magic-custom-patches。 |
 | `` <enter> `` | Focus file diff / Toggle directory | If a file is selected, focus its diff so you can act on individual lines. If it is a directory, collapse or expand it. |
-| `` ` `` | 顯示檔案樹狀視圖 | 在平面佈局和樹佈局之間切換檔案檢視。平面佈局在單個列表中顯示所有檔案路徑，樹佈局按目錄分組檔案。<br><br>可以在設定檔中使用 'gui.showFileTree' 鍵更改預設設定。 |
+| `` ` `` | Toggle file tree view | Toggle file view between flat and tree layout. Flat layout shows all file paths in a single list, tree layout groups files by directory.<br><br>The default can be changed in the config file with the key 'gui.showFileTree'. |
 | `` - `` | 摺疊全部檔案 | 摺疊檔案樹中的全部目錄 |
 | `` = `` | 展開全部檔案 | 展開檔案樹中的全部目錄 |
 | `` 0 `` | 聚焦主檢視 |  |
-| `` / `` | 搜尋 |  |
-
-## 收藏 (Stash)
-
-| Key | Action | Info |
-|-----|--------|-------------|
-| `` <space> `` | 套用 | 將貯藏項應用到您的工作目錄。 |
-| `` g `` | 還原 | 將儲存項應用到工作目錄並刪除儲存項。 |
-| `` d `` | 捨棄 | 從貯藏列表中刪除該貯藏項。 |
-| `` n `` | 新分支 | 從選定的貯藏項建立一個新分支。這是透過 git 檢查建立貯藏項的提交，從該提交建立一個新分支，然後將貯藏項作為附加提交應用到新分支來實現的。 |
-| `` w `` | 新建工作樹 |  |
-| `` r `` | 重新命名收藏 |  |
-| `` 0 `` | 聚焦主檢視 |  |
-| `` <enter> `` | 檢視所選項目的檔案 |  |
 | `` / `` | 搜尋 |  |
 
 ## 日誌
@@ -236,6 +281,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | Key | Action | Info |
 |-----|--------|-------------|
 | `` <ctrl+o> `` | 複製縮略提交雜湊值到剪貼簿 |  |
+| `` b `` | 查看二分選項 |  |
 | `` <space> `` | 檢出 | 檢出所選擇的提交作為分離HEAD。 |
 | `` y `` | 複製提交屬性 | 複製提交屬性到剪貼簿(如hash、URL、diff、訊息、作者)。 |
 | `` o `` | 在瀏覽器中開啟提交 |  |
@@ -245,7 +291,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` g `` | 檢視重設選項 | 檢視重置選項 (soft/mixed/hard) 用於重置到選擇項。 |
 | `` C `` | 複製提交 (揀選) | 標記提交為已複製。然後，在本地提交檢視中，您可以按 `V` (Cherry-Pick) 將已複製的提交貼上到已檢出的分支中。任何時候都可以按 `<esc>` 來取消選擇。 |
 | `` <ctrl+r> `` | 重設選定的揀選 (複製) 提交 |  |
-| `` <ctrl+t> `` | 開啟外部差異工具 (git difftool) |  |
+| `` <ctrl+t> `` | Open external diff tool (git difftool) |  |
 | `` * `` | 選擇目前分支的提交 |  |
 | `` 0 `` | 聚焦主檢視 |  |
 | `` <enter> `` | 檢視提交 |  |
@@ -256,6 +302,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | Key | Action | Info |
 |-----|--------|-------------|
 | `` <ctrl+o> `` | 複製分支名稱到剪貼簿 |  |
+| `` b `` | 查看二分選項 |  |
 | `` i `` | 顯示 git-flow 選項 |  |
 | `` <space> `` | 檢出 | 檢出選定的項目。 |
 | `` n `` | 新分支 |  |
@@ -277,7 +324,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` g `` | 檢視重設選項 |  |
 | `` R `` | 重新命名分支 |  |
 | `` u `` | 檢視遠端設定 | 檢視有關遠端分支的設定（例如重設至遠端） |
-| `` <ctrl+t> `` | 開啟外部差異工具 (git difftool) |  |
+| `` <ctrl+t> `` | Open external diff tool (git difftool) |  |
 | `` 0 `` | 聚焦主檢視 |  |
 | `` <enter> `` | 檢視提交 |  |
 | `` / `` | 搜尋 |  |
@@ -287,48 +334,16 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | Key | Action | Info |
 |-----|--------|-------------|
 | `` <ctrl+o> `` | 複製標籤到剪貼簿 |  |
+| `` b `` | 查看二分選項 |  |
 | `` <space> `` | 檢出 | 檢出選擇的標籤作為分離的HEAD。 |
 | `` n `` | 建立標籤 | 基於目前提交建立一個新標籤。您將在彈窗中輸入標籤名稱和描述(可選)。 |
 | `` w `` | 新建工作樹 |  |
 | `` d `` | 刪除 | 檢視本機／遠端標籤的刪除選項。 |
 | `` P `` | 推送標籤 | 推送選擇的標籤到遠端。您將在彈窗中選擇一個遠端。 |
 | `` g `` | 重設 | 檢視重置選項 (soft/mixed/hard) 用於重置到選擇項。 |
-| `` <ctrl+t> `` | 開啟外部差異工具 (git difftool) |  |
+| `` <ctrl+t> `` | Open external diff tool (git difftool) |  |
 | `` 0 `` | 聚焦主檢視 |  |
 | `` <enter> `` | 檢視提交 |  |
-| `` / `` | 搜尋 |  |
-
-## 檔案
-
-| Key | Action | Info |
-|-----|--------|-------------|
-| `` <ctrl+o> `` | 複製檔案名稱到剪貼簿 |  |
-| `` <space> `` | 切換預存 | 切換所選檔案的暫存狀態。 |
-| `` <ctrl+b> `` | 篩選檔案 (預存/未預存) |  |
-| `` y `` | 複製到剪貼簿 |  |
-| `` c `` | 提交變更 | 提交暫存區變更 |
-| `` w `` | 沒有預提交 hook 就提交更改 |  |
-| `` A `` | 修改上次提交 |  |
-| `` C `` | 使用 git 編輯器提交變更 |  |
-| `` <ctrl+f> `` | 尋找 fixup 的基礎提交 | 找出目前變更所依據的提交，以便 amend/fixup。這樣不必逐一檢視分支中的提交來找出要 amend/fixup 的提交。請見文件：<https://github.com/jesseduffield/lazygit/tree/master/docs/Fixup_Commits.md> |
-| `` e `` | 編輯 | 使用外部編輯器開啟 |
-| `` o `` | 開啟檔案 | 使用預設軟體開啟 |
-| `` i `` | 忽略或排除檔案 |  |
-| `` r `` | 重新整理檔案 |  |
-| `` s `` | 收藏 | 貯藏所有變更.若要使用其他貯藏變體,請使用檢視貯藏選項快捷鍵。 |
-| `` S `` | 檢視收藏選項 | 檢視貯藏選項（例如：貯藏所有、貯藏已暫存變更、貯藏未暫存變更）。 |
-| `` a `` | 全部預存/取消預存 | 切換工作區中所有檔案的已暫存/未暫存狀態。 |
-| `` <enter> `` | Focus file diff / Collapse directory | If the selected item is a file, focus its diff so you can act on individual hunks or lines. If it is a directory, collapse or expand it. |
-| `` d `` | 捨棄 | 檢視選中變動進行捨棄復原 |
-| `` g `` | 檢視遠端重設選項 |  |
-| `` D `` | 重設 | 檢視工作樹的重置選項（例如：清除工作樹）。 |
-| `` ` `` | 顯示檔案樹狀視圖 | 在平面佈局和樹佈局之間切換檔案檢視。平面佈局在單個列表中顯示所有檔案路徑，樹佈局按目錄分組檔案。<br><br>可以在設定檔中使用 'gui.showFileTree' 鍵更改預設設定。 |
-| `` <ctrl+t> `` | 開啟外部差異工具 (git difftool) |  |
-| `` M `` | 檢視合併衝突選項 | 檢視用於解決合併衝突的選項。 |
-| `` f `` | 擷取 | 同步遠端異動 |
-| `` - `` | 摺疊全部檔案 | 摺疊檔案樹中的全部目錄 |
-| `` = `` | 展開全部檔案 | 展開檔案樹中的全部目錄 |
-| `` 0 `` | 聚焦主檢視 |  |
 | `` / `` | 搜尋 |  |
 
 ## 次要
@@ -339,7 +354,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` a `` | 切換程式碼塊選擇 | 切換逐行選擇與程式碼塊選擇模式。 |
 | `` v `` | 切換拖曳選擇 |  |
 | `` e `` | 編輯檔案 | 使用外部編輯器開啟 |
-| `` <space> `` | 切換預存 | 切換現有行的狀態 (已預存/未預存) |
+| `` <space> `` | Stage | 切換現有行的狀態 (已預存/未預存) |
 | `` d `` | 刪除變更 (git reset) | 選取未暫存的變更時，使用 `git reset` 捨棄變更。選取已暫存的變更時，取消暫存變更。 |
 | `` E `` | 編輯程式碼塊 | 在外部編輯器中編輯選中的程式碼塊。 |
 | `` <ctrl+o> `` | Copy selected diff lines to clipboard |  |
@@ -350,22 +365,11 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` <ctrl+g> `` | Jump to file |  |
 | `` G `` | Open pull request at selected line | Open the branch's pull request in your browser, at the line the selection is on, so that you can comment on it there. Only pull requests on GitHub are found. |
 | `` <esc> `` | 退出回到側邊面板 |  |
-| `` c `` | 提交變更 | 提交暫存區變更 |
+| `` c `` | Commit | Commit staged changes. |
 | `` w `` | 沒有預提交 hook 就提交更改 |  |
-| `` C `` | 使用 git 編輯器提交變更 |  |
-| `` <ctrl+f> `` | 尋找 fixup 的基礎提交 | 找出目前變更所依據的提交，以便 amend/fixup。這樣不必逐一檢視分支中的提交來找出要 amend/fixup 的提交。請見文件：<https://github.com/jesseduffield/lazygit/tree/master/docs/Fixup_Commits.md> |
+| `` C `` | Commit changes using git editor |  |
+| `` <ctrl+f> `` | Find base commit for fixup | Find the commit that your current changes are building upon, for the sake of amending/fixing up the commit. This spares you from having to look through your branch's commits one-by-one to see which commit should be amended/fixed up. See docs: <https://github.com/jesseduffield/lazygit/tree/master/docs/Fixup_Commits.md> |
 | `` / `` | 搜尋 |  |
-
-## 狀態
-
-| Key | Action | Info |
-|-----|--------|-------------|
-| `` e `` | 編輯設定檔案 | 使用外部編輯器開啟 |
-| `` u `` | 檢查更新 |  |
-| `` <enter> `` | 切換到最近使用的版本庫 |  |
-| `` a `` | 顯示/迴圈所有分支日誌 |  |
-| `` A `` | 顯示/迴圈所有分支日誌（反向） |  |
-| `` 0 `` | 聚焦主檢視 |  |
 
 ## 確認面板
 
@@ -408,7 +412,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` u `` | 設置為遠端 | 將此分支設為當前分支之遠端 |
 | `` s `` | 排序規則 |  |
 | `` g `` | 檢視重設選項 | 檢視重置選項 (soft/mixed/hard) 用於重置到選擇項。 |
-| `` <ctrl+t> `` | 開啟外部差異工具 (git difftool) |  |
+| `` <ctrl+t> `` | Open external diff tool (git difftool) |  |
+| `` b `` | 查看二分選項 |  |
 | `` 0 `` | 聚焦主檢視 |  |
 | `` <enter> `` | 檢視提交 |  |
 | `` / `` | 搜尋 |  |
