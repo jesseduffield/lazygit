@@ -58,7 +58,6 @@ func (self appStatusHelperTask) Continue() {
 	self.waitingStatusHandle.Show()
 }
 
-// WithWaitingStatus wraps a function and shows a waiting status while the function is still executing
 func (self *AppStatusHelper) WithWaitingStatus(message string, f func(gocui.Task) error) {
 	self.c.OnWorker(func(task gocui.Task) error {
 		return self.WithWaitingStatusImpl(message, f, task)
@@ -82,18 +81,17 @@ func (self *AppStatusHelper) WithWaitingStatusImpl(message string, f func(gocui.
 	})
 }
 
-// WithWaitingStatusBlockingInput is like WithWaitingStatus, but it also blocks
-// keyboard input for the whole duration of the operation: keys the user presses
-// while it runs are buffered and replayed against the post-operation state (see
-// gocui.BeginBlockingEvents). Use it for operations whose following keypress
-// depends on the state they produce, e.g. ones that manipulate an in-progress
-// rebase or otherwise rewrite commits, where a racing keypress would target the
-// wrong commit or todo.
-//
-// Must be called on the UI thread: the block is begun synchronously here, before
-// the operation is dispatched to a worker, so no keypress can slip through in
-// between.
+func (self *AppStatusHelper) WithBackgroundWaitingStatus(message string, f func() error) {
+	self.c.OnWorkerBackground(func(gocui.Task) error {
+		return self.statusMgr().WithWaitingStatus(message, self.renderAppStatus, func(*status.WaitingStatusHandle) error {
+			return f()
+		})
+	})
+}
+
 func (self *AppStatusHelper) WithWaitingStatusBlockingInput(opts types.WaitingStatusOpts, f func(gocui.Task) error) {
+	// Begin the block synchronously, before the operation is dispatched to a
+	// worker, so no keypress can slip through in between.
 	self.c.GocuiGui().BeginBlockingEvents()
 	if opts.HideWorkingTreeState {
 		self.modeHelper.SetSuppressWorkingTreeStateMode(true)

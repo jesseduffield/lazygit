@@ -235,7 +235,6 @@ func writeAndClose(file *os.File, content []byte) error {
 // AppState stores data between runs of the app like when the last update check
 // was performed and which other repos have been checked out
 type AppState struct {
-	LastUpdateCheck     int64
 	RecentRepos         []string
 	StartupPopupVersion int
 	LastVersion         string // this is the last version the user was using, for the purpose of showing release notes
@@ -246,9 +245,26 @@ type AppState struct {
 
 	HideCommandLog bool
 
+	Updates UpdatesState
+
 	// The sizes of the side panels that the user set by dragging the boundary
 	// between them and the main view, for each layout
 	SidePanelSizes map[SidePanelLayout][]SidePanelSize
+}
+
+// UpdatesState is what lazygit remembers about updates
+type UpdatesState struct {
+	// When the last successful check for an update happened (Unix time), and
+	// the latest version that it found
+	LastCheck     int64
+	LatestVersion string
+
+	// The version that the user doesn't want to be reminded of
+	SkippedVersion string
+	// When the user responds to the update menu in any way other than skipping
+	// the version, lazygit doesn't show it at startup again until the next
+	// day. This is the start of that day (Unix time).
+	RemindAfter int64
 }
 
 // SidePanelSize is a size of the side panels that the user set by dragging the

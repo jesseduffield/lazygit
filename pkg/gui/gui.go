@@ -156,8 +156,6 @@ type Gui struct {
 	// for accessing the gui's state from outside this package
 	stateAccessor *StateAccessor
 
-	Updating bool
-
 	c       *helpers.HelperCommon
 	helpers *helpers.Helpers
 
@@ -176,14 +174,6 @@ var _ types.IStateAccessor = new(StateAccessor)
 
 func (self *StateAccessor) GetRepoPathStack() *utils.Stack[types.RepoLocation] {
 	return self.gui.RepoPathStack
-}
-
-func (self *StateAccessor) GetUpdating() bool {
-	return self.gui.Updating
-}
-
-func (self *StateAccessor) SetUpdating(value bool) {
-	self.gui.Updating = value
 }
 
 func (self *StateAccessor) GetRepoState() types.IRepoStateAccessor {
@@ -436,6 +426,10 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 				return gui.helpers.Diff.EditFileOfDiffAtLine(filepath, lineNumber, viewname)
 			}
 			return gui.helpers.Diff.EditFilesOfDiff([]string{filepath})
+		}
+
+		if url == helpers.UpdateNoteLink {
+			return gui.helpers.Update.ShowUpdateMenu()
 		}
 
 		if entry, ok := strings.CutPrefix(url, helpers.DiffStatLinkScheme); ok {
@@ -858,10 +852,6 @@ func NewGui(
 			gui.onUIThread(func() error { return gui.createMenu(opts) })
 			return nil
 		},
-		func(message string, f func(gocui.Task) error) { gui.helpers.AppStatus.WithWaitingStatus(message, f) },
-		func(opts types.WaitingStatusOpts, f func(gocui.Task) error) {
-			gui.helpers.AppStatus.WithWaitingStatusBlockingInput(opts, f)
-		},
 		func(message string, kind types.ToastKind) { gui.helpers.AppStatus.Toast(message, kind) },
 		func() string { return gui.Views.Prompt.TextArea.GetContent() },
 		func() bool { return gui.c.InDemo() },
@@ -1076,6 +1066,10 @@ func (gui *Gui) RunAndHandleError(startArgs appTypes.StartArgs) error {
 			// process exits; reap their process trees synchronously instead
 			// so that they don't outlive lazygit.
 			oscommands.TerminateLivePtys()
+
+			// Don't exit in the middle of replacing the executable with an
+			// update, or the user might be left without a lazygit binary
+			gui.Updater.WaitForInstallToFinish()
 
 			close(gui.stopChan)
 
