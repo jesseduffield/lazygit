@@ -154,6 +154,10 @@ func (self *Shell) Merge(name string) *Shell {
 	return self.RunCommand([]string{"git", "merge", "--commit", "--no-ff", name})
 }
 
+func (self *Shell) CherryPick(ref string) *Shell {
+	return self.RunCommand([]string{"git", "cherry-pick", ref})
+}
+
 func (self *Shell) ContinueMerge() *Shell {
 	return self.RunCommand([]string{"git", "-c", "core.editor=true", "merge", "--continue"})
 }
