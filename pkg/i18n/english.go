@@ -423,6 +423,7 @@ type TranslationSet struct {
 	FwdLocalOnlyCommits                   string
 	FwdUncommittedChanges                 string
 	FwdBranchRebasingOrBisecting          string
+	FwdBranchBeingCheckedOut              string
 	PullRequestNoUpstream                 string
 	PullRequestChecksPassing              string
 	PullRequestChecksPending              string
@@ -1675,6 +1676,7 @@ func EnglishTranslationSet() *TranslationSet {
 		FwdLocalOnlyCommits:                  "Cannot fast-forward '{{.branchName}}' because it has commits which were never on its remote branch",
 		FwdUncommittedChanges:                "Cannot fast-forward '{{.branchName}}' because the worktree it is checked out in has uncommitted changes",
 		FwdBranchRebasingOrBisecting:         "Cannot fast-forward '{{.branchName}}' because it is being rebased or bisected in worktree {{.worktreeName}}",
+		FwdBranchBeingCheckedOut:             "Cannot fast-forward '{{.branchName}}' while it is being checked out",
 		PullRequestNoUpstream:                "Cannot open a pull request for a branch with no upstream",
 		PullRequestChecksPassing:             "Passing",
 		PullRequestChecksPending:             "Pending",

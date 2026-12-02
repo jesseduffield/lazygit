@@ -516,6 +516,18 @@ func (self *BranchesHelper) FastForwardBranches(branches []*models.Branch) error
 // run on the UI thread. Returns the rest, which is to be run on a worker; this
 // lets other operations include the fast-forward in their own task.
 func (self *BranchesHelper) PrepareFastForward(branches []*models.Branch) (func(gocui.Task) error, error) {
+	// The model doesn't show a branch that is being checked out as checked out
+	// yet. It would be moved like a branch that isn't, which would leave the
+	// files of the worktree at the old commit.
+	for _, branch := range branches {
+		if self.c.State().GetItemOperation(branch) == types.ItemOperationCheckingOut {
+			return nil, errors.New(utils.ResolvePlaceholderString(
+				self.c.Tr.FwdBranchBeingCheckedOut,
+				map[string]string{"branchName": branch.Name},
+			))
+		}
+	}
+
 	toForward := lo.Map(branches, func(branch *models.Branch, _ int) *branchToForward {
 		worktree, _ := self.worktreeForBranch(branch)
 		return &branchToForward{branch: branch, worktree: worktree}
@@ -710,6 +722,12 @@ func (self *BranchesHelper) AutoForwardBranches(background bool) {
 
 		isStrictlyBehind := branch.IsBehindForPull() && !branch.IsAheadForPull()
 		if !isStrictlyBehind {
+			continue
+		}
+
+		// A branch that is being checked out isn't shown as checked out yet
+		// (see PrepareFastForward)
+		if self.c.State().GetItemOperation(branch) == types.ItemOperationCheckingOut {
 			continue
 		}
 
