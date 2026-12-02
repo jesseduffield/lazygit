@@ -40,7 +40,7 @@ require (
 	github.com/stefanhaller/git-todo-parser v0.0.7-0.20250905083220-c50528f08304
 	github.com/stefanhaller/tcell/v3 v3.6.1-0.20261201162537-c0ad184c2262
 	github.com/stretchr/testify v1.12.1
-	github.com/xo/terminfo v1.2.0
+	github.com/xo/terminfo v1.3.1
 	golang.org/x/exp v0.0.0-20240719175910-8a7402abbf56
 	golang.org/x/mod v0.41.0
 	golang.org/x/sync v0.25.0
