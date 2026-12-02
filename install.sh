@@ -64,6 +64,11 @@ detect_os() {
         Linux) echo linux ;;
         Darwin) echo darwin ;;
         FreeBSD) echo freebsd ;;
+        MINGW* | MSYS* | CYGWIN*)
+            fail "This script supports Linux, macOS and FreeBSD only. On Windows, run this command instead:
+
+    powershell -c \"irm https://raw.githubusercontent.com/jesseduffield/lazygit/HEAD/install.ps1 | iex\""
+            ;;
         *) fail "This script supports Linux, macOS and FreeBSD only. You can download lazygit for other systems from $repo_url/releases." ;;
     esac
 }
