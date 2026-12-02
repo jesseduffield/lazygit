@@ -668,6 +668,7 @@ var tests = []*components.IntegrationTest{
 	submodule.Stage,
 	submodule.StageAllWithDirtySubmodule,
 	submodule.StageDirtyOnly,
+	sync.CheckOutPreviousBranchWhilePulling,
 	sync.FastForwardBehindBranch,
 	sync.FastForwardBehindBranchCheckedOut,
 	sync.FastForwardBehindBranchWithoutReflogs,
