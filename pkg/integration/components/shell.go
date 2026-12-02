@@ -158,6 +158,10 @@ func (self *Shell) CherryPick(ref string) *Shell {
 	return self.RunCommand([]string{"git", "cherry-pick", ref})
 }
 
+func (self *Shell) ContinueCherryPick() *Shell {
+	return self.RunCommand([]string{"git", "-c", "core.editor=true", "cherry-pick", "--continue"})
+}
+
 func (self *Shell) ContinueMerge() *Shell {
 	return self.RunCommand([]string{"git", "-c", "core.editor=true", "merge", "--continue"})
 }

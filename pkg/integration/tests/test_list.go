@@ -769,6 +769,8 @@ var tests = []*components.IntegrationTest{
 	undo.UndoCheckoutAndDrop,
 	undo.UndoCherryPick,
 	undo.UndoCommit,
+	undo.UndoConflictingCherryPick,
+	undo.UndoConflictingMerge,
 	undo.UndoConflictingRebase,
 	undo.UndoDrop,
 	undo.UndoMerge,
