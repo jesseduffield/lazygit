@@ -246,7 +246,7 @@ In the branches panel, lazygit can show which of your branches have an associate
 
 We recommend installing lazygit from one of our binary releases, even if your package manager has lazygit too. This allows lazygit to keep itself up to date with minimum effort. If you have installed lazygit with a package manager already, uninstall it there first.
 
-You can download binary releases for Windows, macOS (10.12+), Linux and FreeBSD [here](../../releases). Put lazygit into a folder that you can write to, or it can't update itself.
+You can download binary releases for Windows, macOS (12+), Linux and FreeBSD [here](../../releases). Put lazygit into a folder that you can write to, or it can't update itself.
 
 On macOS, Linux and FreeBSD, extract `lazygit` from the archive for your platform into a folder that is on your PATH, e.g. `~/.local/bin`:
 
