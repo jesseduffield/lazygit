@@ -129,6 +129,20 @@ func (self *TestDriver) GlobalPress(key config.Keybinding) {
 	self.press(key[0])
 }
 
+// Presses the key and waits until lazygit has handled it, but not until it is
+// idle. Use it to press a key while lazygit is still busy with a git command
+// that an earlier key started, for example one that the test holds until it
+// lets it go on; call WaitUntilIdle after that. Unlike pressing a key through a
+// view, this doesn't check which view is focused, because that can't be done
+// while lazygit is busy.
+func (self *TestDriver) PressWithoutWaitingForIdle(key config.Keybinding) {
+	self.gui.PressKeyWithoutWaitingForIdle(key[0])
+}
+
+func (self *TestDriver) WaitUntilIdle() {
+	self.gui.WaitUntilIdle()
+}
+
 // asserts that the terminal's text cursor is shown, i.e. that there is a text
 // field to type into
 func (self *TestDriver) CursorIsVisible() *TestDriver {

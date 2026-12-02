@@ -27,6 +27,10 @@ type GuiDriver interface {
 	// for lazygit to become idle only after the last one. Use it to simulate a
 	// user typing faster than lazygit processes the input.
 	PressKeysRapidly(...string)
+	// Like PressKey, but waits only until lazygit has handled the key, not until
+	// it is idle. Use it to press a key while lazygit is still busy with
+	// something that an earlier key started.
+	PressKeyWithoutWaitingForIdle(string)
 	Click(int, int)
 	// Click with a keyboard modifier held down, for the gestures that only exist
 	// as a modified click.

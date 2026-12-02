@@ -127,3 +127,30 @@ func TestTaskManagerWaitUntilIdle(t *testing.T) {
 		assert.True(t, returnsWithin(time.Second, tm.WaitUntilIdle))
 	})
 }
+
+func TestTaskManagerWaitUntilDone(t *testing.T) {
+	t.Run("returns immediately when the task is done already", func(t *testing.T) {
+		tm := newTaskManager()
+		task := tm.NewTask(false)
+		task.Done()
+		assert.True(t, returnsWithin(time.Second, func() { tm.WaitUntilDone(task) }))
+	})
+
+	t.Run("blocks while the task is busy", func(t *testing.T) {
+		tm := newTaskManager()
+		task := tm.NewTask(false)
+		assert.False(t, returnsWithin(50*time.Millisecond, func() { tm.WaitUntilDone(task) }))
+		task.Done()
+	})
+
+	t.Run("wakes up when the task is done, even if another one is still busy", func(t *testing.T) {
+		tm := newTaskManager()
+		task := tm.NewTask(false)
+		tm.NewTask(false)
+		go func() {
+			time.Sleep(10 * time.Millisecond)
+			task.Done()
+		}()
+		assert.True(t, returnsWithin(time.Second, func() { tm.WaitUntilDone(task) }))
+	})
+}

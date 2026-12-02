@@ -400,10 +400,14 @@ func (g *Gui) NewBackgroundTask() *TaskImpl {
 // processed it; the test driver relies on this when it waits for the program
 // to go idle after submitting an event. (If the task were only created once
 // the main loop picks the event up, there would be a window in which the event
-// is still in flight but nothing counts as busy.)
-func (g *Gui) ReplayKeyEvent(ev *TcellKeyEventWrapper) {
-	ev.task = g.NewTask()
+// is still in flight but nothing counts as busy.) It returns the task, so that
+// the test driver can also wait until just this event has been processed (see
+// WaitUntilDone).
+func (g *Gui) ReplayKeyEvent(ev *TcellKeyEventWrapper) *TaskImpl {
+	task := g.NewTask()
+	ev.task = task
 	g.replayedEvents.Keys <- ev
+	return task
 }
 
 // ReplayMouseEvent is like ReplayKeyEvent, but for mouse events.
@@ -438,6 +442,12 @@ func (g *Gui) Busy() bool {
 // processing before taking the next step in the test.
 func (g *Gui) WaitUntilIdle() {
 	g.taskManager.WaitUntilIdle()
+}
+
+// WaitUntilDone blocks until the given task is done, even if other tasks are
+// still busy, such as the workers that the task started.
+func (g *Gui) WaitUntilDone(task *TaskImpl) {
+	g.taskManager.WaitUntilDone(task)
 }
 
 // Close finalizes the library. It should be called after a successful
