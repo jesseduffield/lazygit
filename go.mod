@@ -19,7 +19,7 @@ require (
 	github.com/cloudfoundry/jibber_jabber v0.0.0-20151120183258-bcc4c8345a21
 	github.com/creack/pty v1.1.24
 	github.com/go-errors/errors v1.5.1
-	github.com/gookit/color v1.6.1
+	github.com/gookit/color v1.6.3
 	github.com/integrii/flaggy v1.8.0
 	github.com/jesseduffield/generics v0.0.0-20250517122708-b0b4a53a6f5c
 	github.com/jesseduffield/lazycore v0.0.0-20221012050358-03d2e40243c5
