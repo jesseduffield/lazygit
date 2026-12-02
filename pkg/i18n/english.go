@@ -129,6 +129,7 @@ type TranslationSet struct {
 	TagCheckoutTooltip                    string
 	RemoteBranchCheckoutTooltip           string
 	CantPullOrPushSameBranchTwice         string
+	CantPullOrPushWhileCheckingOut        string
 	NoChangedFiles                        string
 	SoftReset                             string
 	AlreadyCheckedOutBranch               string
@@ -1350,6 +1351,7 @@ func EnglishTranslationSet() *TranslationSet {
 		TagCheckoutTooltip:                   "Checkout the selected tag as a detached HEAD.",
 		RemoteBranchCheckoutTooltip:          "Checkout a new local branch based on the selected remote branch, or the remote branch as a detached head.",
 		CantPullOrPushSameBranchTwice:        "You cannot push or pull a branch while it is already being pushed or pulled",
+		CantPullOrPushWhileCheckingOut:       "You cannot push or pull while a branch is being checked out",
 		FileFilter:                           "Filter files by status",
 		CopyToClipboardMenu:                  "Copy to clipboard",
 		CopyFileName:                         "File name",
