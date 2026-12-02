@@ -40,6 +40,15 @@ type ReflogActionKind int
 const (
 	CHECKOUT ReflogActionKind = iota
 	COMMIT
+	// A merge, pull, cherry-pick or revert. Undoing a COMMIT keeps its changes
+	// staged, because they were staged before it was made. The changes that a
+	// MERGE brings in weren't in the working tree before, so undoing it
+	// removes them from the working tree.
+	MERGE
+	// A reset to another commit. The reflog doesn't record whether it was
+	// soft, mixed or hard, but undoing it with a hard reset and an auto-stash
+	// restores the state before it in all three cases.
+	RESET
 	REBASE
 	CURRENT_REBASE
 )
@@ -100,7 +109,7 @@ func (self *UndoController) reflogUndo() error {
 			})
 			return true, nil
 
-		case REBASE:
+		case MERGE, RESET, REBASE:
 			self.c.Confirm(types.ConfirmOpts{
 				Title:  self.c.Tr.Actions.Undo,
 				Prompt: fmt.Sprintf(self.c.Tr.HardResetAutostashPrompt, utils.ShortHash(action.from)),
@@ -154,7 +163,7 @@ func (self *UndoController) reflogRedo() error {
 		}
 
 		switch action.kind {
-		case COMMIT, REBASE:
+		case COMMIT, MERGE, RESET, REBASE:
 			self.c.Confirm(types.ConfirmOpts{
 				Title:  self.c.Tr.Actions.Redo,
 				Prompt: fmt.Sprintf(self.c.Tr.HardResetAutostashPrompt, utils.ShortHash(action.to)),
@@ -201,6 +210,7 @@ func (self *UndoController) parseReflogForActions(onUserAction func(counter int,
 	counter := 0
 	reflogCommits := self.c.Model().ReflogCommits
 	rebaseFinishCommitHash := ""
+	rebaseStartPattern := `^rebase (-i )?\(start\)|^pull( [^(]*)? \(start\):`
 	var action *reflogAction
 	for reflogCommitIdx, reflogCommit := range reflogCommits {
 		action = nil
@@ -215,17 +225,21 @@ func (self *UndoController) parseReflogForActions(onUserAction func(counter int,
 				counter++
 			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^\[lazygit redo\]`); ok {
 				counter--
-			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^rebase (-i )?\(abort\)|^rebase (-i )?\(finish\)`); ok {
+			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^rebase (-i )?\(abort\)|^rebase (-i )?(\((continue|skip)\) )?\(finish\)|^pull( [^(]*)? \(finish\):`); ok {
 				rebaseFinishCommitHash = reflogCommit.Hash()
 			} else if ok, match := utils.FindStringSubmatch(reflogCommit.Name, `^checkout: moving from ([\S]+) to ([\S]+)`); ok {
 				action = &reflogAction{kind: CHECKOUT, from: match[1], to: match[2]}
-			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^commit|^reset: moving to|^pull`); ok {
+			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^(cherry-pick|revert):|^merge |^commit \((cherry-pick|merge)\)|^pull`); ok {
+				action = &reflogAction{kind: MERGE, from: prevCommitHash, to: reflogCommit.Hash()}
+			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^reset: moving to`); ok {
+				action = &reflogAction{kind: RESET, from: prevCommitHash, to: reflogCommit.Hash()}
+			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^commit`); ok {
 				action = &reflogAction{kind: COMMIT, from: prevCommitHash, to: reflogCommit.Hash()}
-			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^rebase (-i )?\(start\)`); ok {
+			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, rebaseStartPattern); ok {
 				// if we're here then we must be currently inside an interactive rebase
 				action = &reflogAction{kind: CURRENT_REBASE, from: prevCommitHash}
 			}
-		} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^rebase (-i )?\(start\)`); ok {
+		} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, rebaseStartPattern); ok {
 			action = &reflogAction{kind: REBASE, from: prevCommitHash, to: rebaseFinishCommitHash}
 			rebaseFinishCommitHash = ""
 		}
