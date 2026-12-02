@@ -355,29 +355,7 @@ sudo eopkg install lazygit
 
 ### Debian and Ubuntu
 
-For **Debian 13 "Trixie", Sid**, and later, or **Ubuntu 25.10 "Questing Quokka"** and later:
-
-```sh
-sudo apt install lazygit
-```
-
-For **Debian 12 "Bookworm", Ubuntu 25.04 "Plucky Puffin"** and earlier:
-
-```sh
-LAZYGIT_VERSION=$(curl -s "https://api.github.com/repos/jesseduffield/lazygit/releases/latest" | \grep -Po '"tag_name": *"v\K[^"]*')
-LAZYGIT_ARCH=$(uname -m | sed -e 's/aarch64/arm64/')
-curl -Lo lazygit.tar.gz "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_linux_${LAZYGIT_ARCH}.tar.gz"
-tar xf lazygit.tar.gz lazygit
-install lazygit -D -t ~/.local/bin/
-```
-
-This installs lazygit into `~/.local/bin`, so that it can keep itself up to date. On Debian and Ubuntu, the default `~/.profile` adds this folder to your PATH if it exists when you log in.
-
-Verify the correct installation of lazygit:
-
-```sh
-lazygit --version
-```
+Recent versions of Debian and Ubuntu have lazygit packages (`sudo apt install lazygit`), but they are far behind our releases. We strongly recommend installing one of our [binary releases](#binary-releases) instead.
 
 ### Funtoo Linux
 
