@@ -675,6 +675,7 @@ var tests = []*components.IntegrationTest{
 	sync.FastForwardBehindBranchCheckedOut,
 	sync.FastForwardBehindBranchWithoutReflogs,
 	sync.FastForwardBranchBeingRebasedInWorktree,
+	sync.FastForwardBranchWhileCheckingItOut,
 	sync.FastForwardBranchesInWorktreesWithOneFailing,
 	sync.FastForwardRewrittenBranch,
 	sync.FastForwardRewrittenBranchCheckedOut,
