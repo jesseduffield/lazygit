@@ -25,10 +25,7 @@ var UndoReset = NewIntegrationTest(NewIntegrationTestArgs{
 			Tap(func() {
 				t.ExpectPopup().Confirmation().
 					Title(Equals("Undo")).
-					/* EXPECTED:
 					Content(MatchesRegexp(`Are you sure you want to hard reset to '.*'\? An auto-stash will be performed if necessary\.`)).
-					ACTUAL: */
-					Content(MatchesRegexp(`Are you sure you want to soft reset to '.*'\?`)).
 					Confirm()
 			}).
 			Lines(
@@ -37,12 +34,7 @@ var UndoReset = NewIntegrationTest(NewIntegrationTestArgs{
 			)
 
 		t.Views().Files().
-			/* EXPECTED:
 			IsEmpty()
-			ACTUAL: */
-			Lines(
-				Equals("D  file"),
-			)
 
 		t.Views().Commits().
 			Press(keys.Universal.Redo).

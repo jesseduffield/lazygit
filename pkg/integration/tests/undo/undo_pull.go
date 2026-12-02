@@ -29,10 +29,7 @@ var UndoPull = NewIntegrationTest(NewIntegrationTestArgs{
 			Tap(func() {
 				t.ExpectPopup().Confirmation().
 					Title(Equals("Undo")).
-					/* EXPECTED:
 					Content(MatchesRegexp(`Are you sure you want to hard reset to '.*'\? An auto-stash will be performed if necessary\.`)).
-					ACTUAL: */
-					Content(MatchesRegexp(`Are you sure you want to soft reset to '.*'\?`)).
 					Confirm()
 			}).
 			Lines(
@@ -40,12 +37,7 @@ var UndoPull = NewIntegrationTest(NewIntegrationTestArgs{
 			)
 
 		t.Views().Files().
-			/* EXPECTED:
 			IsEmpty()
-			ACTUAL: */
-			Lines(
-				Equals("A  file"),
-			)
 
 		t.Views().Commits().
 			Press(keys.Universal.Redo).
