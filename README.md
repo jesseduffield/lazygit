@@ -258,9 +258,13 @@ If you don't have curl, use wget:
 wget -qO- https://raw.githubusercontent.com/jesseduffield/lazygit/HEAD/install.sh | sh
 ```
 
-You can also download binary releases for Windows, macOS (12+), Linux and FreeBSD [here](../../releases). Put lazygit into a folder that you can write to, or it can't update itself.
+On Windows, this command installs the latest release into `%LOCALAPPDATA%\Programs\lazygit`. You can run it in PowerShell, Command Prompt or Git Bash:
 
-On Windows, extract `lazygit.exe` from the zip archive for your platform into a folder such as `%LOCALAPPDATA%\Programs\lazygit`, and add that folder to your PATH.
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/jesseduffield/lazygit/HEAD/install.ps1 | iex"
+```
+
+You can also download binary releases for Windows, macOS (12+), Linux and FreeBSD [here](../../releases). Put lazygit into a folder that you can write to, or it can't update itself.
 
 ### Packages
 
