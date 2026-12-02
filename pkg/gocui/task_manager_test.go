@@ -63,22 +63,22 @@ func TestTaskManagerHasBusyForegroundTaskExcept(t *testing.T) {
 	})
 }
 
-func TestTaskManagerWaitUntilIdle(t *testing.T) {
-	// returnsWithin reports whether f returns within the given duration.
-	returnsWithin := func(d time.Duration, f func()) bool {
-		done := make(chan struct{})
-		go func() {
-			f()
-			close(done)
-		}()
-		select {
-		case <-done:
-			return true
-		case <-time.After(d):
-			return false
-		}
+// returnsWithin reports whether f returns within the given duration.
+func returnsWithin(d time.Duration, f func()) bool {
+	done := make(chan struct{})
+	go func() {
+		f()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(d):
+		return false
 	}
+}
 
+func TestTaskManagerWaitUntilIdle(t *testing.T) {
 	t.Run("returns immediately when no task was ever created", func(t *testing.T) {
 		tm := newTaskManager()
 		assert.True(t, returnsWithin(time.Second, tm.WaitUntilIdle))
