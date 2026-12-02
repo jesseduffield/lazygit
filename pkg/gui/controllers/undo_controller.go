@@ -206,6 +206,7 @@ func (self *UndoController) parseReflogForActions(onUserAction func(counter int,
 	counter := 0
 	reflogCommits := self.c.Model().ReflogCommits
 	rebaseFinishCommitHash := ""
+	rebaseStartPattern := `^rebase (-i )?\(start\)`
 	var action *reflogAction
 	for reflogCommitIdx, reflogCommit := range reflogCommits {
 		action = nil
@@ -228,11 +229,11 @@ func (self *UndoController) parseReflogForActions(onUserAction func(counter int,
 				action = &reflogAction{kind: MERGE, from: prevCommitHash, to: reflogCommit.Hash()}
 			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^commit|^reset: moving to|^pull`); ok {
 				action = &reflogAction{kind: COMMIT, from: prevCommitHash, to: reflogCommit.Hash()}
-			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^rebase (-i )?\(start\)`); ok {
+			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, rebaseStartPattern); ok {
 				// if we're here then we must be currently inside an interactive rebase
 				action = &reflogAction{kind: CURRENT_REBASE, from: prevCommitHash}
 			}
-		} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^rebase (-i )?\(start\)`); ok {
+		} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, rebaseStartPattern); ok {
 			action = &reflogAction{kind: REBASE, from: prevCommitHash, to: rebaseFinishCommitHash}
 			rebaseFinishCommitHash = ""
 		}
