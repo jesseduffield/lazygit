@@ -31,29 +31,16 @@ var UndoCherryPick = NewIntegrationTest(NewIntegrationTestArgs{
 			Tap(func() {
 				t.ExpectPopup().Confirmation().
 					Title(Equals("Undo")).
-					/* EXPECTED:
 					Content(MatchesRegexp(`Are you sure you want to hard reset to '.*'\? An auto-stash will be performed if necessary\.`)).
-					ACTUAL: */
-					Content(MatchesRegexp(`Are you sure you want to soft reset to '.*'\?`)).
 					Confirm()
 			}).
 			Lines(
-				/* EXPECTED:
 				Contains("master commit").IsSelected(),
 				Contains("base"),
-				ACTUAL: */
-				Contains("base").IsSelected(),
 			)
 
 		t.Views().Files().
-			/* EXPECTED:
 			IsEmpty()
-			ACTUAL: */
-			Lines(
-				Equals("▼ /"),
-				Equals("  A  feature-file"),
-				Equals("  A  master-file"),
-			)
 
 		t.Views().Commits().
 			Press(keys.Universal.Redo).
@@ -64,21 +51,12 @@ var UndoCherryPick = NewIntegrationTest(NewIntegrationTestArgs{
 					Confirm()
 			}).
 			Lines(
-				/* EXPECTED:
 				Contains("feature commit").IsSelected(),
 				Contains("master commit"),
-				Contains("base"),
-				ACTUAL: */
-				Contains("master commit").IsSelected(),
 				Contains("base"),
 			)
 
 		t.Views().Files().
-			/* EXPECTED:
 			IsEmpty()
-			ACTUAL: */
-			Lines(
-				Equals("A  feature-file"),
-			)
 	},
 })

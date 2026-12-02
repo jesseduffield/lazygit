@@ -40,6 +40,11 @@ type ReflogActionKind int
 const (
 	CHECKOUT ReflogActionKind = iota
 	COMMIT
+	// A merge, cherry-pick or revert. Undoing a COMMIT keeps its changes
+	// staged, because they were staged before it was made. The changes that a
+	// MERGE brings in weren't in the working tree before, so undoing it
+	// removes them from the working tree.
+	MERGE
 	REBASE
 	CURRENT_REBASE
 )
@@ -100,7 +105,7 @@ func (self *UndoController) reflogUndo() error {
 			})
 			return true, nil
 
-		case REBASE:
+		case MERGE, REBASE:
 			self.c.Confirm(types.ConfirmOpts{
 				Title:  self.c.Tr.Actions.Undo,
 				Prompt: fmt.Sprintf(self.c.Tr.HardResetAutostashPrompt, utils.ShortHash(action.from)),
@@ -154,7 +159,7 @@ func (self *UndoController) reflogRedo() error {
 		}
 
 		switch action.kind {
-		case COMMIT, REBASE:
+		case COMMIT, MERGE, REBASE:
 			self.c.Confirm(types.ConfirmOpts{
 				Title:  self.c.Tr.Actions.Redo,
 				Prompt: fmt.Sprintf(self.c.Tr.HardResetAutostashPrompt, utils.ShortHash(action.to)),
@@ -219,6 +224,8 @@ func (self *UndoController) parseReflogForActions(onUserAction func(counter int,
 				rebaseFinishCommitHash = reflogCommit.Hash()
 			} else if ok, match := utils.FindStringSubmatch(reflogCommit.Name, `^checkout: moving from ([\S]+) to ([\S]+)`); ok {
 				action = &reflogAction{kind: CHECKOUT, from: match[1], to: match[2]}
+			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^(cherry-pick|revert):|^merge `); ok {
+				action = &reflogAction{kind: MERGE, from: prevCommitHash, to: reflogCommit.Hash()}
 			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^commit|^reset: moving to|^pull`); ok {
 				action = &reflogAction{kind: COMMIT, from: prevCommitHash, to: reflogCommit.Hash()}
 			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^rebase (-i )?\(start\)`); ok {
