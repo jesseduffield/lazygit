@@ -45,7 +45,7 @@ func (self *BranchesController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Handler: self.withItem(self.press),
 			GetDisabledReason: self.require(
 				self.singleItemSelected(),
-				self.notPulling,
+				self.c.Helpers().Refs.CheckoutDisabledReason,
 			),
 			Description:     self.c.Tr.Checkout,
 			Tooltip:         self.c.Tr.CheckoutTooltip,
@@ -417,18 +417,6 @@ func (self *BranchesController) press(selectedBranch *models.Branch) error {
 
 	self.c.LogAction(self.c.Tr.Actions.CheckoutBranch)
 	return self.c.Helpers().Refs.CheckoutRef(selectedBranch.Name, types.CheckoutRefOptions{})
-}
-
-func (self *BranchesController) notPulling() *types.DisabledReason {
-	currentBranch := self.c.Helpers().Refs.GetCheckedOutRef()
-	if currentBranch != nil {
-		op := self.c.State().GetItemOperation(currentBranch)
-		if op == types.ItemOperationFastForwarding || op == types.ItemOperationPulling {
-			return &types.DisabledReason{Text: self.c.Tr.CantCheckoutBranchWhilePulling}
-		}
-	}
-
-	return nil
 }
 
 func (self *BranchesController) worktreeForBranch(branch *models.Branch) (*models.Worktree, bool) {

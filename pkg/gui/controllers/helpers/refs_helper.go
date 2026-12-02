@@ -31,6 +31,18 @@ func NewRefsHelper(
 	}
 }
 
+func (self *RefsHelper) CheckoutDisabledReason() *types.DisabledReason {
+	currentBranch := self.GetCheckedOutRef()
+	if currentBranch != nil {
+		op := self.c.State().GetItemOperation(currentBranch)
+		if op == types.ItemOperationFastForwarding || op == types.ItemOperationPulling {
+			return &types.DisabledReason{Text: self.c.Tr.CantCheckoutBranchWhilePulling}
+		}
+	}
+
+	return nil
+}
+
 func (self *RefsHelper) CheckoutRef(ref string, options types.CheckoutRefOptions) error {
 	waitingStatus := options.WaitingStatus
 	if waitingStatus == "" {
