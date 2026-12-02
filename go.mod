@@ -1,6 +1,6 @@
 module github.com/jesseduffield/lazygit
 
-go 1.26.0
+go 1.26.7
 
 // This is necessary to ignore test files when executing gofumpt.
 ignore ./test
@@ -15,7 +15,7 @@ require (
 	github.com/adrg/xdg v0.5.3
 	github.com/atotto/clipboard v0.1.4
 	github.com/aybabtme/humanlog v0.4.1
-	github.com/cli/go-gh/v2 v2.16.2
+	github.com/cli/go-gh/v2 v2.17.0
 	github.com/cloudfoundry/jibber_jabber v0.0.0-20151120183258-bcc4c8345a21
 	github.com/creack/pty v1.1.24
 	github.com/go-errors/errors v1.5.1
