@@ -9,7 +9,6 @@ var UndoPullWithConflictingRebase = NewIntegrationTest(NewIntegrationTestArgs{
 	Description:  "Undo/redo a pull whose rebase was continued after resolving conflicts",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
-	GitVersion:   AtLeast("2.39.0"),
 	SetupConfig:  func(config *config.AppConfig) {},
 	SetupRepo: func(shell *Shell) {
 		shell.CreateFileAndAdd("file", "base content")
@@ -37,23 +36,15 @@ var UndoPullWithConflictingRebase = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("base"),
 			).
 			Press(keys.Universal.Undo).
-			/* EXPECTED:
 			Tap(func() {
 				t.ExpectPopup().Confirmation().
 					Title(Equals("Undo")).
 					Content(MatchesRegexp(`Are you sure you want to hard reset to '.*'\? An auto-stash will be performed if necessary\.`)).
 					Confirm()
 			}).
-			*/
 			Lines(
-				/* EXPECTED:
 				Contains("local commit 2").IsSelected(),
 				Contains("local commit 1"),
-				Contains("base"),
-				ACTUAL: */
-				Contains("local commit 2").IsSelected(),
-				Contains("local commit 1"),
-				Contains("remote commit"),
 				Contains("base"),
 			)
 
@@ -62,14 +53,12 @@ var UndoPullWithConflictingRebase = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Commits().
 			Press(keys.Universal.Redo).
-			/* EXPECTED:
 			Tap(func() {
 				t.ExpectPopup().Confirmation().
 					Title(Equals("Redo")).
 					Content(MatchesRegexp(`Are you sure you want to hard reset to '.*'\? An auto-stash will be performed if necessary\.`)).
 					Confirm()
 			}).
-			*/
 			Lines(
 				Contains("local commit 2").IsSelected(),
 				Contains("local commit 1"),

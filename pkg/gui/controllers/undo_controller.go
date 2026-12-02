@@ -206,7 +206,7 @@ func (self *UndoController) parseReflogForActions(onUserAction func(counter int,
 	counter := 0
 	reflogCommits := self.c.Model().ReflogCommits
 	rebaseFinishCommitHash := ""
-	rebaseStartPattern := `^rebase (-i )?\(start\)`
+	rebaseStartPattern := `^rebase (-i )?\(start\)|^pull( [^(]*)? \(start\):`
 	var action *reflogAction
 	for reflogCommitIdx, reflogCommit := range reflogCommits {
 		action = nil
@@ -221,7 +221,7 @@ func (self *UndoController) parseReflogForActions(onUserAction func(counter int,
 				counter++
 			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^\[lazygit redo\]`); ok {
 				counter--
-			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^rebase (-i )?\(abort\)|^rebase (-i )?(\((continue|skip)\) )?\(finish\)`); ok {
+			} else if ok, _ := utils.FindStringSubmatch(reflogCommit.Name, `^rebase (-i )?\(abort\)|^rebase (-i )?(\((continue|skip)\) )?\(finish\)|^pull( [^(]*)? \(finish\):`); ok {
 				rebaseFinishCommitHash = reflogCommit.Hash()
 			} else if ok, match := utils.FindStringSubmatch(reflogCommit.Name, `^checkout: moving from ([\S]+) to ([\S]+)`); ok {
 				action = &reflogAction{kind: CHECKOUT, from: match[1], to: match[2]}
