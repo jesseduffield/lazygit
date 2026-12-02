@@ -696,6 +696,7 @@ var tests = []*components.IntegrationTest{
 	sync.FetchAndAutoForwardBranchesWorktreeAddedAfterStartup,
 	sync.FetchPrune,
 	sync.FetchWhenSortedByDate,
+	sync.ForceCheckOutBranchWhileFastForwarding,
 	sync.ForcePush,
 	sync.ForcePushMultipleMatching,
 	sync.ForcePushMultipleUpstream,

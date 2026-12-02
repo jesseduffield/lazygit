@@ -27,7 +27,6 @@ var CheckOutBranchWhileFastForwarding = NewIntegrationTest(NewIntegrationTestArg
 		shell.Checkout("master")
 
 		shared.HoldFetches(shell)
-		shared.HoldCheckouts(shell)
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.Views().Branches().
@@ -41,13 +40,8 @@ var CheckOutBranchWhileFastForwarding = NewIntegrationTest(NewIntegrationTestArg
 		t.PressWithoutWaitingForIdle(keys.Branches.FastForward)
 		t.PressWithoutWaitingForIdle(keys.Universal.Select)
 
-		/* EXPECTED:
-		ACTUAL: */
-		shared.WaitUntilCheckoutIsHeld(t)
-
 		shared.ReleaseHeldGitCommands(t)
 
-		/* EXPECTED:
 		t.ExpectToast(Equals("Disabled: You cannot checkout a branch while it is being fast-forwarded"))
 
 		t.Views().Branches().
@@ -58,20 +52,5 @@ var CheckOutBranchWhileFastForwarding = NewIntegrationTest(NewIntegrationTestArg
 
 		t.Views().Files().
 			IsEmpty()
-		ACTUAL: */
-		t.Views().Branches().
-			Lines(
-				Contains("feature ✓").IsSelected(),
-				Contains("master"),
-			)
-
-		t.Views().Files().
-			Focus().
-			Press(keys.Universal.Refresh).
-			Lines(
-				Equals("▼ /"),
-				Equals("  D  file2"),
-				Equals("  D  file3"),
-			)
 	},
 })

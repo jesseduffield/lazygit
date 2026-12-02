@@ -44,8 +44,7 @@ func (self *BranchesController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Keys:    opts.GetKeys(opts.Config.Universal.Select),
 			Handler: self.withItem(self.press),
 			GetDisabledReason: self.require(
-				self.singleItemSelected(),
-				self.c.Helpers().Refs.CheckoutDisabledReason,
+				self.singleItemSelected(self.c.Helpers().Refs.CheckoutDisabledReason),
 			),
 			Description:     self.c.Tr.Checkout,
 			Tooltip:         self.c.Tr.CheckoutTooltip,
@@ -111,8 +110,7 @@ func (self *BranchesController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Keys:    opts.GetKeys(opts.Config.Branches.ForceCheckoutBranch),
 			Handler: self.forceCheckout,
 			GetDisabledReason: self.require(
-				self.singleItemSelected(),
-				self.c.Helpers().Refs.CheckoutDisabledReason,
+				self.singleItemSelected(self.c.Helpers().Refs.CheckoutDisabledReason),
 			),
 			Description: self.c.Tr.ForceCheckout,
 			Tooltip:     self.c.Tr.ForceCheckoutTooltip,
