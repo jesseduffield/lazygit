@@ -41,9 +41,8 @@ Windows box has only `just`).
   single one headlessly too. `just e2e-cli <name>` runs one with a visible UI
   (most useful with `--sandbox` or `--slow`). Before handing off, also run each
   integration test that you added or changed under the race detector, with
-  `LAZYGIT_RACE_DETECTOR=1 CGO_ENABLED=1 just e2e <name>`. CI runs the whole
-  suite this way, so a race in a test fails CI even if the test passes without
-  the detector.
+  `just e2e-race <name>`. CI runs the whole suite this way, so a race in a test
+  fails CI even if the test passes without the detector.
 - `just lint` — run golangci-lint. Run before every commit.
 
 ## Prefer gopls MCP tools for Go symbol questions

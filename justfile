@@ -55,6 +55,10 @@ e2e *args:
         ) + "$'" \
     } }}
 
+# Like e2e, but build lazygit with the race detector, as CI's race job does.
+e2e-race *args:
+    LAZYGIT_RACE_DETECTOR=1 CGO_ENABLED=1 {{ just_executable() }} e2e {{ args }}
+
 # Run a single integration test with a visible UI; most useful with --sandbox or --slow.
 e2e-cli *args:
     go run cmd/integration_test/main.go cli {{ args }}
