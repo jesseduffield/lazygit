@@ -607,7 +607,7 @@
           "type": "number",
           "maximum": 1,
           "minimum": 0,
-          "description": "Fraction of the total screen width to use for the left side section. You may want to pick a small number (e.g. 0.2) if you're using a narrow screen, so that you can see more of the main section.\nNumber from 0 to 1.0.",
+          "description": "Deprecated: drag the boundary between the side panels and the main view with the mouse instead.\nUntil you do that, this is the fraction of the screen width (or of its height in portrait mode) that the side panels take up.",
           "default": 0.3333
         },
         "expandFocusedSidePanel": {
@@ -3988,7 +3988,7 @@
         },
         "squashMergeMessage": {
           "type": "string",
-          "description": "The commit message to use for a squash merge commit. Can contain \"{{selectedRef}}\" and \"{{currentBranch}}\" placeholders.",
+          "description": "The commit message to use for a squash merge commit. Can contain \"{{selectedRef}}\" and \"{{currentBranch}}\" placeholders.\nIf HEAD is detached, \"{{currentBranch}}\" is the branch being rebased, or \"HEAD\" if no rebase is in progress.",
           "default": "Squash merge {{selectedRef}} into {{currentBranch}}"
         }
       },
@@ -4138,14 +4138,14 @@
             "background",
             "never"
           ],
-          "description": "One of: 'prompt' (default) | 'background' | 'never'",
+          "description": "One of: 'prompt' (default) | 'background' | 'never'\n'prompt': check for updates regularly, and remind you when there is one.\n'background': like 'prompt', but if lazygit was installed from one of our release archives, install updates without asking.\n'never': check for updates, and show a note in the bottom-right corner when there is one, but don't remind you of it.",
           "default": "prompt"
         },
         "days": {
           "type": "integer",
           "minimum": 0,
           "description": "Period in days between update checks",
-          "default": 14
+          "default": 1
         }
       },
       "additionalProperties": false,

@@ -89,12 +89,6 @@ gui:
   # a branch that is checked out in that worktree
   skipSwitchWorktreeOnCheckoutWarning: false
 
-  # Fraction of the total screen width to use for the left side section. You may
-  # want to pick a small number (e.g. 0.2) if you're using a narrow screen, so
-  # that you can see more of the main section.
-  # Number from 0 to 1.0.
-  sidePanelWidth: 0.3333
-
   # If true, increase the height of the focused side window; creating an accordion
   # effect.
   expandFocusedSidePanel: false
@@ -456,6 +450,8 @@ git:
 
     # The commit message to use for a squash merge commit. Can contain
     # "{{selectedRef}}" and "{{currentBranch}}" placeholders.
+    # If HEAD is detached, "{{currentBranch}}" is the branch being rebased, or
+    # "HEAD" if no rebase is in progress.
     squashMergeMessage: Squash merge {{selectedRef}} into {{currentBranch}}
 
   # list of branches that are considered 'main' branches, used when displaying
@@ -586,10 +582,15 @@ worktree:
 # Periodic update checks
 update:
   # One of: 'prompt' (default) | 'background' | 'never'
+  # 'prompt': check for updates regularly, and remind you when there is one.
+  # 'background': like 'prompt', but if lazygit was installed from one of our
+  # release archives, install updates without asking.
+  # 'never': check for updates, and show a note in the bottom-right corner when
+  # there is one, but don't remind you of it.
   method: prompt
 
   # Period in days between update checks
-  days: 14
+  days: 1
 
 # Background refreshes
 refresher:
