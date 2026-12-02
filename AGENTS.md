@@ -153,6 +153,21 @@ formatted, and CI only checks the tip of a branch.
 Prefer `assert.Equal` (and friends) over hand-rolled `if` checks. The failure
 messages are more useful and the intent is clearer at a glance.
 
+## Unit tests that run git must unset GIT_DIR
+
+Integration tests run git with an environment of their own (see
+`NewTestEnvironment`), but unit tests inherit the environment of `go test`. If
+a unit test runs git, directly or through the code under test, call
+`unsetGitRepoEnvVars(t)` before it does. The function is in
+`pkg/commands/git_commands/enclosing_repo_test.go`; move it to a shared place
+once a test in another package needs it.
+
+Without it, git can operate on the lazygit repository instead of the test's own
+one. `git rebase --exec` sets `GIT_DIR` when it runs in a linked worktree, so
+`git rebase -x "just check"` runs the tests with `GIT_DIR` pointing to the
+worktree's repository. A `git init` in the test's temporary directory then
+reinitializes that repository and sets `core.bare = true` in its config.
+
 ## Translatable strings use Go templates, not `%s`
 
 Never put `fmt.Sprintf`-style placeholders (`%s`, `%d`, …) in translatable
