@@ -771,6 +771,8 @@ var tests = []*components.IntegrationTest{
 	undo.UndoCommit,
 	undo.UndoDrop,
 	undo.UndoMerge,
+	undo.UndoPullWithConflictingRebase,
+	undo.UndoPullWithRebase,
 	undo.UndoRevert,
 	worktree.AddForExistingBranch,
 	worktree.AddFromBranch,

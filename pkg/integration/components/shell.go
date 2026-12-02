@@ -408,6 +408,14 @@ func (self *Shell) RemoveRemoteBranch(remoteName string, branch string) *Shell {
 	return self
 }
 
+func (self *Shell) Pull() *Shell {
+	return self.RunCommand([]string{"git", "pull", "--no-edit"})
+}
+
+func (self *Shell) ContinueRebase() *Shell {
+	return self.RunCommand([]string{"git", "-c", "core.editor=true", "rebase", "--continue"})
+}
+
 func (self *Shell) HardReset(ref string) *Shell {
 	self.RunCommand([]string{"git", "reset", "--hard", ref})
 	return self
