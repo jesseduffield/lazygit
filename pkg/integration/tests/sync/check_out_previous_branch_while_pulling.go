@@ -27,7 +27,6 @@ var CheckOutPreviousBranchWhilePulling = NewIntegrationTest(NewIntegrationTestAr
 		shell.HardReset("HEAD~2")
 
 		shared.HoldFetches(shell)
-		shared.HoldCheckouts(shell)
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.Views().Branches().
@@ -42,13 +41,8 @@ var CheckOutPreviousBranchWhilePulling = NewIntegrationTest(NewIntegrationTestAr
 		shared.WaitUntilFetchIsHeld(t)
 		t.PressWithoutWaitingForIdle(keys.Branches.CheckoutPreviousBranch)
 
-		/* EXPECTED:
-		ACTUAL: */
-		shared.WaitUntilCheckoutIsHeld(t)
-
 		shared.ReleaseHeldGitCommands(t)
 
-		/* EXPECTED:
 		t.ExpectPopup().Alert().
 			Title(Equals("Error")).
 			Content(Equals("You cannot checkout another branch while pulling the current branch")).
@@ -58,19 +52,6 @@ var CheckOutPreviousBranchWhilePulling = NewIntegrationTest(NewIntegrationTestAr
 			Lines(
 				Contains("master ✓").IsSelected(),
 				Contains("other"),
-			)
-		ACTUAL: */
-		t.Views().Branches().
-			Lines(
-				Contains("other").IsSelected(),
-				Contains("master ↓2"),
-			)
-
-		t.Views().Commits().
-			Lines(
-				Contains("three"),
-				Contains("two"),
-				Contains("one"),
 			)
 	},
 })

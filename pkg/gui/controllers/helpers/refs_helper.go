@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"text/template"
@@ -44,6 +45,10 @@ func (self *RefsHelper) CheckoutDisabledReason() *types.DisabledReason {
 }
 
 func (self *RefsHelper) CheckoutRef(ref string, options types.CheckoutRefOptions) error {
+	if disabledReason := self.CheckoutDisabledReason(); disabledReason != nil {
+		return errors.New(disabledReason.Text)
+	}
+
 	waitingStatus := options.WaitingStatus
 	if waitingStatus == "" {
 		waitingStatus = self.c.Tr.CheckingOutStatus

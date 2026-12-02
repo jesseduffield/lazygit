@@ -108,11 +108,14 @@ func (self *BranchesController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Description: self.c.Tr.CheckoutPreviousBranch,
 		},
 		{
-			Keys:              opts.GetKeys(opts.Config.Branches.ForceCheckoutBranch),
-			Handler:           self.forceCheckout,
-			GetDisabledReason: self.require(self.singleItemSelected()),
-			Description:       self.c.Tr.ForceCheckout,
-			Tooltip:           self.c.Tr.ForceCheckoutTooltip,
+			Keys:    opts.GetKeys(opts.Config.Branches.ForceCheckoutBranch),
+			Handler: self.forceCheckout,
+			GetDisabledReason: self.require(
+				self.singleItemSelected(),
+				self.c.Helpers().Refs.CheckoutDisabledReason,
+			),
+			Description: self.c.Tr.ForceCheckout,
+			Tooltip:     self.c.Tr.ForceCheckoutTooltip,
 		},
 		{
 			Keys:              opts.GetKeys(opts.Config.Universal.Remove),
