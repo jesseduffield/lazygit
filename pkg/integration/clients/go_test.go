@@ -66,6 +66,8 @@ func TestIntegration(t *testing.T) {
 		// Allow two attempts at each test to get around flakiness
 		MaxAttempts:    1,
 		LogTimingsPath: logTimingsPath,
+		// Removed only once all the parallel subtests have finished.
+		TempDir: t.TempDir(),
 	})
 
 	assert.NoError(t, err)
