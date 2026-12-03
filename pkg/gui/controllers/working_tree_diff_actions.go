@@ -76,14 +76,15 @@ func (self *WorkingTreeDiffActions) PrimaryAction(pane types.DiffPaneContext, fi
 		return nil
 	}
 
-	// Either way the patch goes to the index: forwards from the unstaged side to stage
-	// it, backwards from the staged side to take it back out.
-	opts := git_commands.ApplyPatchOpts{Reverse: onStagedSide, Cached: true}
-	patches, err := self.buildDiffLinesPatches(linesByFile, onStagedSide, opts)
+	action := stageDiffLines
+	if onStagedSide {
+		action = unstageDiffLines
+	}
+	patches, err := self.buildDiffLinesPatches(linesByFile, action)
 	if err != nil {
 		return err
 	}
-	return self.applyDiffLinesPatches(pane, firstBufferLine, patches, onStagedSide, opts)
+	return self.applyDiffLinesPatches(pane, firstBufferLine, patches, action)
 }
 
 // DiscardSelection takes the selected diff lines out of the working tree — or, on the
@@ -103,21 +104,23 @@ func (self *WorkingTreeDiffActions) DiscardSelection(pane types.DiffPaneContext,
 		return nil
 	}
 
-	// Either way the change is applied backwards; which side it is applied to decides
-	// how destructive that is. On the staged side it goes to the index; this is the
-	// same as unstaging, so nothing is lost. On the unstaged side it goes to the
-	// working tree, where the change is gone for good, so we ask first.
-	opts := git_commands.ApplyPatchOpts{Reverse: true, Cached: onStagedSide}
-	patches, err := self.buildDiffLinesPatches(linesByFile, onStagedSide, opts)
+	// On the staged side, discarding takes the lines out of the index; this is the same
+	// as unstaging, so nothing is lost. On the unstaged side it takes them out of the
+	// working tree, where they are gone for good, so we ask first.
+	action := discardUnstagedDiffLines
+	if onStagedSide {
+		action = unstageDiffLines
+	}
+	patches, err := self.buildDiffLinesPatches(linesByFile, action)
 	if err != nil {
 		return err
 	}
-	return self.c.ConfirmIf(!onStagedSide && !self.c.UserConfig().Gui.SkipDiscardChangeWarning,
+	return self.c.ConfirmIf(action == discardUnstagedDiffLines && !self.c.UserConfig().Gui.SkipDiscardChangeWarning,
 		types.ConfirmOpts{
 			Title:  self.c.Tr.DiscardChangeTitle,
 			Prompt: self.c.Tr.DiscardChangePrompt,
 			HandleConfirm: func() error {
-				return self.applyDiffLinesPatches(pane, firstBufferLine, patches, onStagedSide, opts)
+				return self.applyDiffLinesPatches(pane, firstBufferLine, patches, action)
 			},
 		})
 }
@@ -216,6 +219,49 @@ func (self *WorkingTreeDiffActions) PatchInclusion() func(types.DiffLineInfo) bo
 	return nil
 }
 
+// diffLinesAction is what is done with the selected lines of the working tree's diff.
+type diffLinesAction int
+
+const (
+	// stageDiffLines puts lines of the unstaged diff into the index.
+	stageDiffLines diffLinesAction = iota
+	// unstageDiffLines takes lines of the staged diff back out of the index.
+	unstageDiffLines
+	// discardUnstagedDiffLines takes lines of the unstaged diff out of the working tree.
+	discardUnstagedDiffLines
+)
+
+// readsStagedDiff reports whether the lines the action acts on are those of the staged
+// diff, which is where they are found again to build their patch.
+func (self diffLinesAction) readsStagedDiff() bool {
+	return self == unstageDiffLines
+}
+
+// movesLines reports whether the action moves the lines into the other side's diff,
+// rather than throwing them away.
+func (self diffLinesAction) movesLines() bool {
+	return self == stageDiffLines || self == unstageDiffLines
+}
+
+// appliesPatchBackwards reports whether the patch of the lines is applied backwards, to
+// take them out of where they are, rather than forwards, to put them somewhere.
+func (self diffLinesAction) appliesPatchBackwards() bool {
+	return self != stageDiffLines
+}
+
+// applyPatchOpts says where the patch of the lines is applied: to the index to stage or
+// unstage them, and to the working tree to discard them.
+func (self diffLinesAction) applyPatchOpts() []git_commands.ApplyPatchOpts {
+	reverse := self.appliesPatchBackwards()
+	switch self {
+	case stageDiffLines, unstageDiffLines:
+		return []git_commands.ApplyPatchOpts{{Cached: true, Reverse: reverse}}
+	case discardUnstagedDiffLines:
+		return []git_commands.ApplyPatchOpts{{Reverse: reverse}}
+	}
+	return nil
+}
+
 // fileDiffLines is the selected change lines of one file of the diff.
 type fileDiffLines struct {
 	file  *models.File
@@ -248,17 +294,15 @@ func (self *WorkingTreeDiffActions) diffLineSelection(
 	return linesByFile, self.showsStagedSide(pane), nil
 }
 
-// buildDiffLinesPatches builds the patches of the selected change lines, one per file.
-// onStagedSide says which of the file's two diffs the lines were selected in and so are
-// to be found in; opts says how they are going to be applied. If the lines of one file
-// can't be found, no file is to be acted on, so every file's patch is built before any
-// is applied.
+// buildDiffLinesPatches builds the patches for the given action on the selected change
+// lines, one per file. If the lines of one file can't be found, no file is to be acted
+// on, so every file's patch is built before any is applied.
 func (self *WorkingTreeDiffActions) buildDiffLinesPatches(
-	linesByFile []fileDiffLines, onStagedSide bool, opts git_commands.ApplyPatchOpts,
+	linesByFile []fileDiffLines, action diffLinesAction,
 ) ([]diffLinesPatch, error) {
 	patches := make([]diffLinesPatch, 0, len(linesByFile))
 	for _, fileLines := range linesByFile {
-		p, err := self.buildDiffLinesPatch(fileLines.file, fileLines.lines, onStagedSide, opts)
+		p, err := self.buildDiffLinesPatch(fileLines.file, fileLines.lines, action)
 		if err != nil {
 			return nil, err
 		}
@@ -268,33 +312,32 @@ func (self *WorkingTreeDiffActions) buildDiffLinesPatches(
 }
 
 // applyDiffLinesPatches applies the patches that buildDiffLinesPatches built, and
-// re-renders what that changed. onStagedSide and opts are the ones the patches were
-// built with. firstBufferLine is where the selection started, which is where the work
-// carries on from once the diff has changed under it.
+// re-renders what that changed. firstBufferLine is where the selection started, which is
+// where the work carries on from once the diff has changed under it.
 func (self *WorkingTreeDiffActions) applyDiffLinesPatches(
-	pane types.DiffPaneContext, firstBufferLine int,
-	patches []diffLinesPatch, onStagedSide bool, opts git_commands.ApplyPatchOpts,
+	pane types.DiffPaneContext, firstBufferLine int, patches []diffLinesPatch, action diffLinesAction,
 ) error {
 	self.c.LogAction(self.c.Tr.Actions.ApplyPatch)
 
 	acted := set.New[string]()
 	actedSideRemains := false
 	for _, p := range patches {
-		if err := self.applyDiffLinesPatch(p, opts); err != nil {
+		if err := self.applyDiffLinesPatch(p, action); err != nil {
 			return err
 		}
 		acted.Add(p.file.GetPath())
 		actedSideRemains = actedSideRemains || p.changesLeft
 	}
 	if !actedSideRemains {
-		actedSideRemains = self.anyFileHasChangesOnSide(acted, onStagedSide)
+		actedSideRemains = self.anyFileHasChangesOnSide(acted, action.readsStagedDiff())
 	}
 
 	// Whether the other side has anything decides which pane the work carries on in.
 	// If the lines were staged, they are in the index now, so that side has them. If
 	// they were discarded, the other side was not touched, so the model still
 	// describes it correctly.
-	otherSideHasChanges := opts.Cached || self.anyFileHasChangesOnSide(set.New[string](), !onStagedSide)
+	otherSideHasChanges := action.movesLines() ||
+		self.anyFileHasChangesOnSide(set.New[string](), !action.readsStagedDiff())
 
 	// The refresh below queues the re-render of the diff we just changed; this rides it,
 	// so that the selection ends up on the change that took the place of the one acted
@@ -333,15 +376,12 @@ type diffLinesPatch struct {
 	changesLeft bool
 }
 
-// buildDiffLinesPatch builds what applies the given change lines of one file — a line,
-// a hunk, a range — as a patch built from that file's own diff:
+// buildDiffLinesPatch builds what applies the given action to the given change lines of
+// one file — a line, a hunk, a range — as a patch built from that file's own diff:
 //
 //   - stage:   read the unstaged diff, apply it to the index
 //   - unstage: read the staged diff, apply it to the index backwards
-//
-// sourceCached names the diff the lines were selected in, which is where they are found
-// again; opts says how to apply what is built from them. The two are independent — a
-// discard reads one side and reverses it — so they are passed separately.
+//   - discard: read the unstaged diff, apply it to the working tree backwards
 //
 // Each selected line is looked for by where it sits in the file. This tells the two
 // halves of a modified line apart: the deletion and the addition replacing it share a
@@ -357,9 +397,9 @@ type diffLinesPatch struct {
 // one it read; either the file changed since the diff was shown, or we read the
 // lines wrongly.
 func (self *WorkingTreeDiffActions) buildDiffLinesPatch(
-	file *models.File, infos []types.DiffLineInfo, sourceCached bool, opts git_commands.ApplyPatchOpts,
+	file *models.File, infos []types.DiffLineInfo, action diffLinesAction,
 ) (diffLinesPatch, error) {
-	parsedPatch := patch.Parse(self.c.Git().WorkingTree.WorktreeFileDiff(file, git_commands.DiffModePlain, sourceCached))
+	parsedPatch := patch.Parse(self.c.Git().WorkingTree.WorktreeFileDiff(file, git_commands.DiffModePlain, action.readsStagedDiff()))
 
 	patchLineIndices := patch.ChangeLineIndicesForLines(parsedPatch,
 		lo.Map(infos, func(info types.DiffLineInfo, _ int) patch.LineIdentity {
@@ -377,13 +417,13 @@ func (self *WorkingTreeDiffActions) buildDiffLinesPatch(
 	// there rather than the deletion; the diff of an added one is its whole content,
 	// and taking that back out leaves an empty file in the index rather than an
 	// untracked one.
-	if !changesLeft && opts.Cached {
+	if !changesLeft && action.movesLines() {
 		return diffLinesPatch{file: file, wholeFile: true}, nil
 	}
 
 	patchToApply := parsedPatch.
 		Transform(patch.TransformOpts{
-			Reverse:             opts.Reverse,
+			Reverse:             action.appliesPatchBackwards(),
 			IncludedLineIndices: patchLineIndices,
 			FileNameOverride:    file.GetPath(),
 		}).
@@ -391,15 +431,20 @@ func (self *WorkingTreeDiffActions) buildDiffLinesPatch(
 	return diffLinesPatch{file: file, patch: patchToApply, changesLeft: changesLeft}, nil
 }
 
-// applyDiffLinesPatch applies what buildDiffLinesPatch built, as opts says.
-func (self *WorkingTreeDiffActions) applyDiffLinesPatch(p diffLinesPatch, opts git_commands.ApplyPatchOpts) error {
+// applyDiffLinesPatch applies what buildDiffLinesPatch built for the given action.
+func (self *WorkingTreeDiffActions) applyDiffLinesPatch(p diffLinesPatch, action diffLinesAction) error {
 	if p.wholeFile {
-		if opts.Reverse {
+		if action == unstageDiffLines {
 			return self.c.Git().WorkingTree.UnStageFile(p.file.Names(), p.file.Tracked)
 		}
 		return self.c.Git().WorkingTree.StageFile(p.file.GetPath())
 	}
-	return self.c.Git().Patch.ApplyPatch(p.patch, opts)
+	for _, opts := range action.applyPatchOpts() {
+		if err := self.c.Git().Patch.ApplyPatch(p.patch, opts); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // changeLineCount returns how many of a patch's lines are changes rather than context
