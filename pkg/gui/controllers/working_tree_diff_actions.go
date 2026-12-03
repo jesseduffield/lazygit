@@ -78,8 +78,12 @@ func (self *WorkingTreeDiffActions) PrimaryAction(pane types.DiffPaneContext, fi
 
 	// Either way the patch goes to the index: forwards from the unstaged side to stage
 	// it, backwards from the staged side to take it back out.
-	return self.applyDiffLineSelection(pane, firstBufferLine, linesByFile, onStagedSide,
-		git_commands.ApplyPatchOpts{Reverse: onStagedSide, Cached: true})
+	opts := git_commands.ApplyPatchOpts{Reverse: onStagedSide, Cached: true}
+	patches, err := self.buildDiffLinesPatches(linesByFile, onStagedSide, opts)
+	if err != nil {
+		return err
+	}
+	return self.applyDiffLinesPatches(pane, firstBufferLine, patches, onStagedSide, opts)
 }
 
 // DiscardSelection takes the selected diff lines out of the working tree — or, on the
@@ -103,13 +107,17 @@ func (self *WorkingTreeDiffActions) DiscardSelection(pane types.DiffPaneContext,
 	// how destructive that is. On the staged side it goes to the index; this is the
 	// same as unstaging, so nothing is lost. On the unstaged side it goes to the
 	// working tree, where the change is gone for good, so we ask first.
+	opts := git_commands.ApplyPatchOpts{Reverse: true, Cached: onStagedSide}
+	patches, err := self.buildDiffLinesPatches(linesByFile, onStagedSide, opts)
+	if err != nil {
+		return err
+	}
 	return self.c.ConfirmIf(!onStagedSide && !self.c.UserConfig().Gui.SkipDiscardChangeWarning,
 		types.ConfirmOpts{
 			Title:  self.c.Tr.DiscardChangeTitle,
 			Prompt: self.c.Tr.DiscardChangePrompt,
 			HandleConfirm: func() error {
-				return self.applyDiffLineSelection(pane, firstBufferLine, linesByFile, onStagedSide,
-					git_commands.ApplyPatchOpts{Reverse: true, Cached: onStagedSide})
+				return self.applyDiffLinesPatches(pane, firstBufferLine, patches, onStagedSide, opts)
 			},
 		})
 }
@@ -240,26 +248,33 @@ func (self *WorkingTreeDiffActions) diffLineSelection(
 	return linesByFile, self.showsStagedSide(pane), nil
 }
 
-// applyDiffLineSelection applies the selected change lines, a patch per file, and
-// re-renders what that changed. onStagedSide says which of the file's two diffs the
-// lines were selected in and so are to be found in; opts says how to apply them.
-// firstBufferLine is where the selection started, which is where the work carries on
-// from once the diff has changed under it.
-func (self *WorkingTreeDiffActions) applyDiffLineSelection(
-	pane types.DiffPaneContext, firstBufferLine int,
+// buildDiffLinesPatches builds the patches of the selected change lines, one per file.
+// onStagedSide says which of the file's two diffs the lines were selected in and so are
+// to be found in; opts says how they are going to be applied. If the lines of one file
+// can't be found, no file is to be acted on, so every file's patch is built before any
+// is applied.
+func (self *WorkingTreeDiffActions) buildDiffLinesPatches(
 	linesByFile []fileDiffLines, onStagedSide bool, opts git_commands.ApplyPatchOpts,
-) error {
-	// If the lines of one file can't be found, no file is acted on, so every file's
-	// patch is built before any is applied.
+) ([]diffLinesPatch, error) {
 	patches := make([]diffLinesPatch, 0, len(linesByFile))
 	for _, fileLines := range linesByFile {
 		p, err := self.buildDiffLinesPatch(fileLines.file, fileLines.lines, onStagedSide, opts)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		patches = append(patches, p)
 	}
+	return patches, nil
+}
 
+// applyDiffLinesPatches applies the patches that buildDiffLinesPatches built, and
+// re-renders what that changed. onStagedSide and opts are the ones the patches were
+// built with. firstBufferLine is where the selection started, which is where the work
+// carries on from once the diff has changed under it.
+func (self *WorkingTreeDiffActions) applyDiffLinesPatches(
+	pane types.DiffPaneContext, firstBufferLine int,
+	patches []diffLinesPatch, onStagedSide bool, opts git_commands.ApplyPatchOpts,
+) error {
 	self.c.LogAction(self.c.Tr.Actions.ApplyPatch)
 
 	acted := set.New[string]()
