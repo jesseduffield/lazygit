@@ -426,23 +426,13 @@ type diffLinesPatch struct {
 }
 
 // buildDiffLinesPatch builds what applies the given action to the given change lines of
-// one file — a line, a hunk, a range — as a patch built from that file's own diff:
-//
-//   - stage:            read the unstaged diff, apply it to the index
-//   - unstage:          read the staged diff, apply it to the index backwards
-//   - discard unstaged: read the unstaged diff, apply it to the working tree backwards
-//   - discard staged:   read the staged diff, apply it to the index and to the working
-//     tree backwards
+// one file — a line, a hunk, a range — as a patch built from that file's own diff.
 //
 // Each selected line is looked for by where it sits in the file. This tells the two
 // halves of a modified line apart: the deletion and the addition replacing it share a
 // position in the new file and differ only in being a deletion. Context lines are not
 // selected: a patch of the lines you picked keeps whatever context it needs around
 // them by itself.
-//
-// It records whether the diff it read holds changes the selection didn't cover. The
-// caller uses this to tell whether the side acted on still has anything of this file
-// in it once we are done.
 //
 // It fails if none of the lines are in the diff. The diff on screen is then not the
 // one it read; either the file changed since the diff was shown, or we read the
@@ -460,6 +450,25 @@ func (self *WorkingTreeDiffActions) buildDiffLinesPatch(
 		return diffLinesPatch{}, diffLinesNotFoundError(self.c, file.GetPath())
 	}
 
+	return self.buildPatchOfLineIndices(file, parsedPatch, patchLineIndices, action)
+}
+
+// buildPatchOfLineIndices builds what applies the given action to the change lines at
+// the given indices of the file's diff, parsedPatch, which is the diff of the side the
+// action reads:
+//
+//   - stage:            read the unstaged diff, apply it to the index
+//   - unstage:          read the staged diff, apply it to the index backwards
+//   - discard unstaged: read the unstaged diff, apply it to the working tree backwards
+//   - discard staged:   read the staged diff, apply it to the index and to the working
+//     tree backwards
+//
+// It records whether the diff holds changes that the lines don't cover. The caller uses
+// this to tell whether the side acted on still has anything of this file in it once we
+// are done.
+func (self *WorkingTreeDiffActions) buildPatchOfLineIndices(
+	file *models.File, parsedPatch *patch.Patch, patchLineIndices []int, action diffLinesAction,
+) (diffLinesPatch, error) {
 	changesLeft := len(patchLineIndices) < changeLineCount(parsedPatch)
 
 	// Acting on every change of a file is acting on the file itself, and saying so is
