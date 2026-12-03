@@ -631,6 +631,8 @@ var tests = []*components.IntegrationTest{
 	skip_hooks.AddCoAuthor,
 	skip_hooks.AmendHead,
 	skip_hooks.AmendOlderCommit,
+	skip_hooks.CommitAmendForWipCommit,
+	skip_hooks.CommitFixupForWipCommit,
 	skip_hooks.CreateAmendCommit,
 	skip_hooks.CreateFixupCommit,
 	skip_hooks.DiscardOldFileChanges,

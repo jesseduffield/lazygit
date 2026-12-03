@@ -88,14 +88,33 @@ func (self *CommitCommands) ResetToCommit(hash string, strength string, envVars 
 
 // ShouldSkipHooks returns whether a commit with the given message is made with
 // --no-verify. This is the case if its summary starts with the configured
-// prefix.
+// prefix. For a fixup!, squash! or amend! commit, it is also the case if the
+// commit that it belongs to has a subject with the prefix after an autosquash
+// rebase. So with the prefix "WIP", a fixup! commit for a WIP commit skips the
+// hooks too.
 func (self *CommitCommands) ShouldSkipHooks(summary string, description string) bool {
 	prefix := self.UserConfig().Git.SkipHookPrefix
 	if prefix == "" {
 		return false
 	}
 
-	return strings.HasPrefix(summary, prefix)
+	return strings.HasPrefix(summary, prefix) ||
+		strings.HasPrefix(subjectAfterAutosquash(summary, description), prefix)
+}
+
+// subjectAfterAutosquash returns the subject that the commit that the given
+// fixup!, squash! or amend! commit belongs to has after an autosquash rebase.
+// For a fixup! or squash! commit, this is its subject without these prefixes;
+// for an amend! commit, it is the first line of its description. For any other
+// commit, it returns the summary unchanged.
+func subjectAfterAutosquash(summary string, description string) string {
+	if strings.HasPrefix(summary, "amend! ") {
+		firstLine, _, _ := strings.Cut(strings.TrimLeft(description, "\n"), "\n")
+		return firstLine
+	}
+
+	subject, _ := IsFixupCommit(summary)
+	return subject
 }
 
 func (self *CommitCommands) CommitCmdObj(summary string, description string, forceSkipHooks bool) *oscommands.CmdObj {

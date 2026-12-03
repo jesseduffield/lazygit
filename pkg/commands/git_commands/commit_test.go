@@ -135,6 +135,105 @@ func TestCommitCommitCmdObj(t *testing.T) {
 	}
 }
 
+func TestCommitShouldSkipHooks(t *testing.T) {
+	type scenario struct {
+		testName             string
+		configSkipHookPrefix string
+		summary              string
+		description          string
+		expected             bool
+	}
+
+	scenarios := []scenario{
+		{
+			testName:             "No prefix configured",
+			configSkipHookPrefix: "",
+			summary:              "WIP: test",
+			expected:             false,
+		},
+		{
+			testName:             "Summary starts with prefix",
+			configSkipHookPrefix: "WIP",
+			summary:              "WIP: test",
+			expected:             true,
+		},
+		{
+			testName:             "Summary doesn't start with prefix",
+			configSkipHookPrefix: "WIP",
+			summary:              "test WIP",
+			expected:             false,
+		},
+		{
+			testName:             "fixup! commit for a commit with prefix",
+			configSkipHookPrefix: "WIP",
+			summary:              "fixup! WIP: test",
+			expected:             true,
+		},
+		{
+			testName:             "squash! commit for a commit with prefix",
+			configSkipHookPrefix: "WIP",
+			summary:              "squash! WIP: test",
+			expected:             true,
+		},
+		{
+			testName:             "Repeated fixup! prefixes",
+			configSkipHookPrefix: "WIP",
+			summary:              "fixup! squash! WIP: test",
+			expected:             true,
+		},
+		{
+			testName:             "fixup! commit for a commit without prefix",
+			configSkipHookPrefix: "WIP",
+			summary:              "fixup! test",
+			expected:             false,
+		},
+		{
+			testName:             "fixup! commit when the prefix is fixup!",
+			configSkipHookPrefix: "fixup!",
+			summary:              "fixup! test",
+			expected:             true,
+		},
+		{
+			testName:             "amend! commit that gives a commit the prefix",
+			configSkipHookPrefix: "WIP",
+			summary:              "amend! test",
+			description:          "WIP: test",
+			expected:             true,
+		},
+		{
+			testName:             "amend! commit that removes the prefix of a commit",
+			configSkipHookPrefix: "WIP",
+			summary:              "amend! WIP: test",
+			description:          "test\n\nWIP: more",
+			expected:             false,
+		},
+		{
+			testName:             "amend! commit description with leading blank line",
+			configSkipHookPrefix: "WIP",
+			summary:              "amend! test",
+			description:          "\nWIP: test",
+			expected:             true,
+		},
+		{
+			testName:             "amend! commit when the prefix is amend!",
+			configSkipHookPrefix: "amend!",
+			summary:              "amend! test",
+			description:          "test",
+			expected:             true,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.testName, func(t *testing.T) {
+			userConfig := config.GetDefaultConfig()
+			userConfig.Git.SkipHookPrefix = s.configSkipHookPrefix
+			instance := buildCommitCommands(commonDeps{userConfig: userConfig})
+
+			assert.Equal(t, s.expected, instance.ShouldSkipHooks(s.summary, s.description))
+		})
+	}
+}
+
 func TestCommitCommitEditorCmdObj(t *testing.T) {
 	type scenario struct {
 		testName      string

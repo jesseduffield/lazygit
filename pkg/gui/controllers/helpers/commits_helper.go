@@ -350,6 +350,7 @@ func (self *CommitsHelper) HandlePasteIntoDescription(text string) {
 	text = self.TryRemoveHardLineBreaksIfAutoWrapping(replaceTabsInPastedText(text))
 	view.TextArea.TypeString(text)
 	view.RenderTextArea()
+	self.c.Contexts().CommitMessage.RenderSubtitle()
 }
 
 // Replace each tab with four spaces, without aligning to tab stops. This works
