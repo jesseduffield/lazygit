@@ -25,6 +25,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/reflog"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/remote"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/shell_commands"
+	"github.com/jesseduffield/lazygit/pkg/integration/tests/skip_hooks"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/stash"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/status"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/submodule"
@@ -627,6 +628,8 @@ var tests = []*components.IntegrationTest{
 	shell_commands.EditHistory,
 	shell_commands.History,
 	shell_commands.OmitFromHistory,
+	skip_hooks.AmendHead,
+	skip_hooks.AmendOlderCommit,
 	stash.Apply,
 	stash.ApplyPatch,
 	stash.CreateBranch,
