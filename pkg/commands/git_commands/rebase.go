@@ -69,14 +69,14 @@ func (self *RebaseCommands) RewordCommitInEditor(commits []*models.Commit, index
 }
 
 func (self *RebaseCommands) ResetCommitAuthor(commits []*models.Commit, start, end int) error {
-	return self.GenericAmend(commits, start, end, func(_ *models.Commit) error {
-		return self.commit.ResetAuthor()
+	return self.GenericAmend(commits, start, end, func(commit *models.Commit) error {
+		return self.commit.ResetAuthor(commit)
 	})
 }
 
 func (self *RebaseCommands) SetCommitAuthor(commits []*models.Commit, start, end int, value string) error {
-	return self.GenericAmend(commits, start, end, func(_ *models.Commit) error {
-		return self.commit.SetAuthor(value)
+	return self.GenericAmend(commits, start, end, func(commit *models.Commit) error {
+		return self.commit.SetAuthor(commit, value)
 	})
 }
 

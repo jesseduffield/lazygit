@@ -33,16 +33,10 @@ var AddCoAuthor = NewIntegrationTest(NewIntegrationTestArgs{
 			Type("John Smith <jsmith@gmail.com>").
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().Main().ContainsLines(
 			Equals("    WIP commit"),
 			Equals("    "),
 			Equals("    Co-authored-by: John Smith <jsmith@gmail.com>"),
 		)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

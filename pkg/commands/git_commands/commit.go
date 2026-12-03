@@ -21,18 +21,30 @@ func NewCommitCommands(gitCommon *GitCommon) *CommitCommands {
 	}
 }
 
-// ResetAuthor resets the author of the topmost commit
-func (self *CommitCommands) ResetAuthor() error {
+// ResetAuthor resets the author of the topmost commit, which is the given one
+func (self *CommitCommands) ResetAuthor(headCommit *models.Commit) error {
+	skipHooks, err := self.shouldSkipHooksWhenAmending(headCommit)
+	if err != nil {
+		return err
+	}
+
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(skipHooks, "--no-verify").
 		Arg("--allow-empty", "--allow-empty-message", "--only", "--no-edit", "--amend", "--reset-author").
 		ToArgv()
 
 	return self.cmd.New(cmdArgs).Run()
 }
 
-// Sets the commit's author to the supplied value. Value is expected to be of the form 'Name <Email>'
-func (self *CommitCommands) SetAuthor(value string) error {
+// Sets the author of the topmost commit, which is the given one, to the supplied value. Value is expected to be of the form 'Name <Email>'
+func (self *CommitCommands) SetAuthor(headCommit *models.Commit, value string) error {
+	skipHooks, err := self.shouldSkipHooksWhenAmending(headCommit)
+	if err != nil {
+		return err
+	}
+
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(skipHooks, "--no-verify").
 		Arg("--allow-empty", "--allow-empty-message", "--only", "--no-edit", "--amend", "--author="+value).
 		ToArgv()
 
@@ -49,6 +61,7 @@ func (self *CommitCommands) AddCoAuthor(hash string, author string) error {
 	message = AddCoAuthorToMessage(message, author)
 
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(self.shouldSkipHooksForMessage(message), "--no-verify").
 		Arg("--allow-empty", "--amend", "--only", "-m", message).
 		ToArgv()
 

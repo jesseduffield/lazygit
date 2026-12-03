@@ -41,7 +41,6 @@ var ResetAuthor = NewIntegrationTest(NewIntegrationTestArgs{
 			Select(Contains("Reset author")).
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().Commits().
 			PressEscape().
 			Lines(
@@ -49,10 +48,5 @@ var ResetAuthor = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("JS").Contains("WIP two"),
 				Contains("JS").Contains("WIP one").IsSelected(),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

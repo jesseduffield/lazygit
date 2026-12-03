@@ -36,15 +36,9 @@ var SetAuthor = NewIntegrationTest(NewIntegrationTestArgs{
 			Type("John Smith <John@example.com>").
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().Commits().
 			Lines(
 				Contains("JS").Contains("WIP commit").IsSelected(),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })
