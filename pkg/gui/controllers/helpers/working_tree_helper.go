@@ -228,8 +228,10 @@ func (self *WorkingTreeHelper) HandleWIPCommitPress() error {
 	var initialMessage string
 	preservedMessage := self.c.Contexts().CommitMessage.GetPreservedMessageAndLogError()
 	if preservedMessage == "" {
-		// Use the skipHook prefix only if we don't have a preserved message
-		initialMessage = self.c.UserConfig().Git.SkipHookPrefix
+		// Use the first skipHook prefix only if we don't have a preserved message
+		if prefixes := self.c.UserConfig().Git.SkipHookPrefixes; len(prefixes) > 0 {
+			initialMessage = prefixes[0]
+		}
 	}
 	return self.HandleCommitPressWithMessage(initialMessage, true)
 }

@@ -395,6 +395,11 @@ func computeMigratedConfig(path string, content []byte, changes *ChangesSet) ([]
 		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
 	}
 
+	err = migrateSkipHookPrefix(&rootNode, changes)
+	if err != nil {
+		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
+	}
+
 	// Add more migrations here...
 
 	if reflect.DeepEqual(rootNode, originalCopy) {
@@ -656,6 +661,45 @@ func migratePagersToDiffRenderers(rootNode *yaml.Node, changes *ChangesSet) erro
 				}
 			}
 		}
+
+		return nil
+	})
+}
+
+// git.skipHookPrefixes replaced git.skipHookPrefix, a single string. Turn the
+// string into a list with one entry; an empty string meant no prefix, so it
+// becomes an empty list. If the file has git.skipHookPrefixes already, leave
+// both alone.
+func migrateSkipHookPrefix(rootNode *yaml.Node, changes *ChangesSet) error {
+	return yaml_utils.TransformNode(rootNode, []string{"git"}, func(gitNode *yaml.Node) error {
+		keyNode, valueNode := yaml_utils.LookupKey(gitNode, "skipHookPrefix")
+		if keyNode == nil || valueNode.Kind != yaml.ScalarNode || valueNode.Tag != "!!str" {
+			return nil
+		}
+
+		if newKeyNode, _ := yaml_utils.LookupKey(gitNode, "skipHookPrefixes"); newKeyNode != nil {
+			return nil
+		}
+
+		keyNode.Value = "skipHookPrefixes"
+		var content []*yaml.Node
+		if valueNode.Value != "" {
+			content = []*yaml.Node{{
+				Kind:  yaml.ScalarNode,
+				Tag:   "!!str",
+				Style: valueNode.Style,
+				Value: valueNode.Value,
+			}}
+		}
+		valueNode.Kind = yaml.SequenceNode
+		valueNode.Tag = "!!seq"
+		valueNode.Style = 0
+		valueNode.Value = ""
+		valueNode.Content = content
+		// yaml writes the line comment of a list in the wrong place, so attach
+		// it to the key
+		keyNode.LineComment, valueNode.LineComment = valueNode.LineComment, ""
+		changes.Add("Converted 'git.skipHookPrefix' to 'git.skipHookPrefixes'")
 
 		return nil
 	})

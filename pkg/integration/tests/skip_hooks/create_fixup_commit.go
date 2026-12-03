@@ -6,11 +6,11 @@ import (
 )
 
 var CreateFixupCommit = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "Create a fixup! commit when the skip-hook prefix is fixup!",
+	Description:  "Create a fixup! commit when fixup! is one of the skip-hook prefixes",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(config *config.AppConfig) {
-		config.GetUserConfig().Git.SkipHookPrefix = "fixup!"
+		config.GetUserConfig().Git.SkipHookPrefixes = []string{"WIP", "fixup!"}
 	},
 	SetupRepo: func(shell *Shell) {
 		shell.CreateFileAndAdd("file1", "file1 content")

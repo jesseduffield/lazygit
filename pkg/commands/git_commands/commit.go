@@ -7,6 +7,7 @@ import (
 	"github.com/go-errors/errors"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/samber/lo"
 )
 
 var ErrInvalidCommitIndex = errors.New("invalid commit index")
@@ -101,19 +102,16 @@ func (self *CommitCommands) ResetToCommit(hash string, strength string, envVars 
 }
 
 // ShouldSkipHooks returns whether a commit with the given message is made with
-// --no-verify. This is the case if its summary starts with the configured
-// prefix. For a fixup!, squash! or amend! commit, it is also the case if the
-// commit that it belongs to has a subject with the prefix after an autosquash
-// rebase. So with the prefix "WIP", a fixup! commit for a WIP commit skips the
-// hooks too.
+// --no-verify. This is the case if its summary starts with one of the
+// configured prefixes. For a fixup!, squash! or amend! commit, it is also the
+// case if the commit that it belongs to has a subject with one of the prefixes
+// after an autosquash rebase. So with the prefix "WIP", a fixup! commit for a
+// WIP commit skips the hooks too.
 func (self *CommitCommands) ShouldSkipHooks(summary string, description string) bool {
-	prefix := self.UserConfig().Git.SkipHookPrefix
-	if prefix == "" {
-		return false
-	}
-
-	return strings.HasPrefix(summary, prefix) ||
-		strings.HasPrefix(subjectAfterAutosquash(summary, description), prefix)
+	targetSubject := subjectAfterAutosquash(summary, description)
+	return lo.SomeBy(self.UserConfig().Git.SkipHookPrefixes, func(prefix string) bool {
+		return strings.HasPrefix(summary, prefix) || strings.HasPrefix(targetSubject, prefix)
+	})
 }
 
 func (self *CommitCommands) shouldSkipHooksForMessage(message string) bool {
