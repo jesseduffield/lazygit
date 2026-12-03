@@ -41,9 +41,8 @@ type CommitMessageViewModel struct {
 	// invoked when pressing the switch-to-editor key binding
 	onSwitchToEditor func(string) error
 
-	// the following two fields are used for the display of the "hooks disabled" subtitle
-	forceSkipHooks  bool
-	skipHooksPrefix string
+	// used for the display of the "hooks disabled" subtitle
+	skipHooks func(summary string, description string) bool
 
 	// The message typed in before cycling through history
 	// We store this separately to 'preservedMessage' because 'preservedMessage'
@@ -154,15 +153,13 @@ func (self *CommitMessageContext) SetPanelState(
 	preserveMessage bool,
 	onConfirm func(string, string) error,
 	onSwitchToEditor func(string) error,
-	forceSkipHooks bool,
-	skipHooksPrefix string,
+	skipHooks func(summary string, description string) bool,
 ) {
 	self.viewModel.selectedindex = index
 	self.viewModel.preserveMessage = preserveMessage
 	self.viewModel.onConfirm = onConfirm
 	self.viewModel.onSwitchToEditor = onSwitchToEditor
-	self.viewModel.forceSkipHooks = forceSkipHooks
-	self.viewModel.skipHooksPrefix = skipHooksPrefix
+	self.viewModel.skipHooks = skipHooks
 	self.GetView().Title = summaryTitle
 	self.c.Views().CommitDescription.Title = descriptionTitle
 
@@ -176,10 +173,10 @@ func (self *CommitMessageContext) SetPanelState(
 }
 
 func (self *CommitMessageContext) RenderSubtitle() {
-	skipHookPrefix := self.viewModel.skipHooksPrefix
 	subject := self.c.Views().CommitMessage.TextArea.GetContent()
+	description := self.c.Views().CommitDescription.TextArea.GetContent()
 	var subtitle string
-	if self.viewModel.forceSkipHooks || (skipHookPrefix != "" && strings.HasPrefix(subject, skipHookPrefix)) {
+	if self.viewModel.skipHooks != nil && self.viewModel.skipHooks(subject, description) {
 		subtitle = self.c.Tr.CommitHooksDisabledSubTitle
 	}
 	if self.c.UserConfig().Gui.CommitLength.Show {

@@ -144,13 +144,12 @@ type OpenCommitMessagePanelOpts struct {
 	OnSwitchToEditor func(string) error
 	InitialMessage   string
 
-	// The following two fields are only for the display of the "(hooks
-	// disabled)" display in the commit message panel. They have no effect on
-	// the actual behavior; make sure what you are passing in matches that.
-	// Leave unassigned if the concept of skipping hooks doesn't make sense for
-	// what you are doing, e.g. when creating a tag.
-	ForceSkipHooks  bool
-	SkipHooksPrefix string
+	// Only for the display of "(hooks disabled)" in the commit message panel.
+	// It has no effect on the actual behavior, so make sure that it matches
+	// what OnConfirm does with the message. Leave it nil if the concept of
+	// skipping hooks doesn't make sense for what you are doing, e.g. when
+	// creating a tag.
+	SkipHooks func(summary string, description string) bool
 }
 
 func (self *CommitsHelper) OpenCommitMessagePanel(opts *OpenCommitMessagePanelOpts) {
@@ -176,8 +175,7 @@ func (self *CommitsHelper) OpenCommitMessagePanel(opts *OpenCommitMessagePanelOp
 		opts.PreserveMessage,
 		onConfirm,
 		opts.OnSwitchToEditor,
-		opts.ForceSkipHooks,
-		opts.SkipHooksPrefix,
+		opts.SkipHooks,
 	)
 
 	if initialMessageIsPreserved {

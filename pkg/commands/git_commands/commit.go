@@ -86,11 +86,22 @@ func (self *CommitCommands) ResetToCommit(hash string, strength string, envVars 
 		Run()
 }
 
+// ShouldSkipHooks returns whether a commit with the given message is made with
+// --no-verify. This is the case if its summary starts with the configured
+// prefix.
+func (self *CommitCommands) ShouldSkipHooks(summary string, description string) bool {
+	prefix := self.UserConfig().Git.SkipHookPrefix
+	if prefix == "" {
+		return false
+	}
+
+	return strings.HasPrefix(summary, prefix)
+}
+
 func (self *CommitCommands) CommitCmdObj(summary string, description string, forceSkipHooks bool) *oscommands.CmdObj {
 	messageArgs := self.commitMessageArgs(summary, description)
-	skipHookPrefix := self.UserConfig().Git.SkipHookPrefix
 	cmdArgs := NewGitCmd("commit").
-		ArgIf(forceSkipHooks || (skipHookPrefix != "" && strings.HasPrefix(summary, skipHookPrefix)), "--no-verify").
+		ArgIf(forceSkipHooks || self.ShouldSkipHooks(summary, description), "--no-verify").
 		ArgIf(self.signoffFlag() != "", self.signoffFlag()).
 		Arg(messageArgs...).
 		ToArgv()

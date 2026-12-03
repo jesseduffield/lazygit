@@ -169,8 +169,9 @@ func (self *WorkingTreeHelper) HandleCommitPressWithMessage(initialMessage strin
 				OnSwitchToEditor: func(filepath string) error {
 					return self.switchFromCommitMessagePanelToEditor(filepath, forceSkipHooks)
 				},
-				ForceSkipHooks:  forceSkipHooks,
-				SkipHooksPrefix: self.c.UserConfig().Git.SkipHookPrefix,
+				SkipHooks: func(summary string, description string) bool {
+					return forceSkipHooks || self.c.Git().Commit.ShouldSkipHooks(summary, description)
+				},
 			},
 		)
 
