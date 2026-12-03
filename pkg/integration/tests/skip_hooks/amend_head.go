@@ -29,7 +29,6 @@ var AmendHead = NewIntegrationTest(NewIntegrationTestArgs{
 			Content(AnyString()).
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().Files().
 			IsEmpty()
 
@@ -41,10 +40,5 @@ var AmendHead = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Main().
 			Content(Contains("+file2 content"))
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Contains("Git command failed")).
-			Confirm()
 	},
 })

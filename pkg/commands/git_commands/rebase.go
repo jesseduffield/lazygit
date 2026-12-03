@@ -311,7 +311,14 @@ func (self *RebaseCommands) getHashOfLastCommitMade() (string, error) {
 func (self *RebaseCommands) AmendTo(commits []*models.Commit, commitIndex int) error {
 	commit := commits[commitIndex]
 
-	if err := self.commit.CreateFixupCommit(commit.Hash()); err != nil {
+	// The fixup commit is squashed into the commit right away, so skip the
+	// hooks if they would be skipped when amending the commit directly
+	skipHooks, err := self.commit.shouldSkipHooksWhenAmending(commit)
+	if err != nil {
+		return err
+	}
+
+	if err := self.commit.createFixupCommit(commit.Hash(), skipHooks); err != nil {
 		return err
 	}
 

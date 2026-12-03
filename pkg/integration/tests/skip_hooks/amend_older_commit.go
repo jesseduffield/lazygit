@@ -33,7 +33,6 @@ var AmendOlderCommit = NewIntegrationTest(NewIntegrationTestArgs{
 			Content(AnyString()).
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().Files().
 			IsEmpty()
 
@@ -45,10 +44,5 @@ var AmendOlderCommit = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Main().
 			Content(Contains("+file3 content"))
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

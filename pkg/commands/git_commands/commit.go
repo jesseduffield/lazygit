@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/go-errors/errors"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 )
 
@@ -100,6 +101,33 @@ func (self *CommitCommands) ShouldSkipHooks(summary string, description string) 
 
 	return strings.HasPrefix(summary, prefix) ||
 		strings.HasPrefix(subjectAfterAutosquash(summary, description), prefix)
+}
+
+func (self *CommitCommands) shouldSkipHooksForMessage(message string) bool {
+	summary, description, _ := strings.Cut(message, "\n")
+	return self.ShouldSkipHooks(summary, description)
+}
+
+// shouldSkipHooksWhenAmending returns whether amending the given commit without
+// changing its message is done with --no-verify.
+func (self *CommitCommands) shouldSkipHooksWhenAmending(commit *models.Commit) (bool, error) {
+	// The description matters only for amend! commits, so ask git for it only
+	// then
+	if !strings.HasPrefix(commit.Name, "amend! ") {
+		return self.ShouldSkipHooks(commit.Name, ""), nil
+	}
+
+	return self.ShouldSkipHooksWhenAmendingRef(commit.Hash())
+}
+
+// ShouldSkipHooksWhenAmendingRef is like shouldSkipHooksWhenAmending, but asks
+// git for the message of the commit that ref points to.
+func (self *CommitCommands) ShouldSkipHooksWhenAmendingRef(ref string) (bool, error) {
+	message, err := self.GetCommitMessage(ref)
+	if err != nil {
+		return false, err
+	}
+	return self.shouldSkipHooksForMessage(message), nil
 }
 
 // subjectAfterAutosquash returns the subject that the commit that the given
@@ -259,11 +287,12 @@ func (self *CommitCommands) GetCommitsOneline(hashes []string) (string, error) {
 
 // AmendHead amends HEAD with whatever is staged in your working tree
 func (self *CommitCommands) AmendHead() error {
-	return self.AmendHeadCmdObj().Run()
+	return self.AmendHeadCmdObj(false).Run()
 }
 
-func (self *CommitCommands) AmendHeadCmdObj() *oscommands.CmdObj {
+func (self *CommitCommands) AmendHeadCmdObj(skipHooks bool) *oscommands.CmdObj {
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(skipHooks, "--no-verify").
 		Arg("--amend", "--no-edit", "--allow-empty", "--allow-empty-message").
 		ToArgv()
 
@@ -313,7 +342,14 @@ func (self *CommitCommands) Revert(hashes []string, isMerge bool) error {
 
 // CreateFixupCommit creates a commit that fixes up a previous commit
 func (self *CommitCommands) CreateFixupCommit(hash string) error {
-	cmdArgs := NewGitCmd("commit").Arg("--fixup=" + hash).ToArgv()
+	return self.createFixupCommit(hash, false)
+}
+
+func (self *CommitCommands) createFixupCommit(hash string, skipHooks bool) error {
+	cmdArgs := NewGitCmd("commit").
+		ArgIf(skipHooks, "--no-verify").
+		Arg("--fixup=" + hash).
+		ToArgv()
 
 	return self.cmd.New(cmdArgs).Run()
 }
