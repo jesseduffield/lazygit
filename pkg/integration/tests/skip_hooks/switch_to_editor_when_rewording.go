@@ -28,15 +28,9 @@ var SwitchToEditorWhenRewording = NewIntegrationTest(NewIntegrationTestArgs{
 			Type(" reworded").
 			SwitchToEditor()
 
-		/* EXPECTED:
 		t.Views().Commits().
 			Lines(
 				Contains("WIP commit reworded"),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

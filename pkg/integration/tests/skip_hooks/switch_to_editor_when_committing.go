@@ -29,15 +29,9 @@ var SwitchToEditorWhenCommitting = NewIntegrationTest(NewIntegrationTestArgs{
 			Type("WIP commit").
 			SwitchToEditor()
 
-		/* EXPECTED:
 		t.Views().Commits().
 			Lines(
 				Contains("WIP commit"),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

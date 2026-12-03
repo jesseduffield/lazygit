@@ -123,7 +123,9 @@ func tryRemoveHardLineBreaks(message string, autoWrapWidth int) string {
 }
 
 func (self *CommitsHelper) SwitchToEditor() error {
-	message := self.joinCommitMessageAndDescription(self.getCommitSummary(), self.getCommitDescription())
+	summary := self.getCommitSummary()
+	description := self.getCommitDescription()
+	message := self.joinCommitMessageAndDescription(summary, description)
 	filepath := filepath.Join(self.c.OS().GetTempDir(), self.c.Git().RepoPaths.RepoName(), time.Now().Format("Jan _2 15.04.05.000000000")+".msg")
 	err := self.c.OS().CreateFileWithContent(filepath, message)
 	if err != nil {
@@ -132,7 +134,7 @@ func (self *CommitsHelper) SwitchToEditor() error {
 
 	self.CloseCommitMessagePanel()
 
-	return self.c.Contexts().CommitMessage.SwitchToEditor(filepath)
+	return self.c.Contexts().CommitMessage.SwitchToEditor(filepath, summary, description)
 }
 
 type OpenCommitMessagePanelOpts struct {
@@ -141,7 +143,7 @@ type OpenCommitMessagePanelOpts struct {
 	DescriptionTitle string
 	PreserveMessage  bool
 	OnConfirm        func(summary string, description string) error
-	OnSwitchToEditor func(string) error
+	OnSwitchToEditor func(filepath string, summary string, description string) error
 	InitialMessage   string
 
 	// Only for the display of "(hooks disabled)" in the commit message panel.

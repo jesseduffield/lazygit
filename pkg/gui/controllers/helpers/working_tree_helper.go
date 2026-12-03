@@ -166,8 +166,8 @@ func (self *WorkingTreeHelper) HandleCommitPressWithMessage(initialMessage strin
 				OnConfirm: func(summary string, description string) error {
 					return self.handleCommit(summary, description, forceSkipHooks)
 				},
-				OnSwitchToEditor: func(filepath string) error {
-					return self.switchFromCommitMessagePanelToEditor(filepath, forceSkipHooks)
+				OnSwitchToEditor: func(filepath string, summary string, description string) error {
+					return self.switchFromCommitMessagePanelToEditor(filepath, summary, description, forceSkipHooks)
 				},
 				SkipHooks: func(summary string, description string) bool {
 					return forceSkipHooks || self.c.Git().Commit.ShouldSkipHooks(summary, description)
@@ -194,7 +194,7 @@ func (self *WorkingTreeHelper) handleCommit(summary string, description string, 
 		})
 }
 
-func (self *WorkingTreeHelper) switchFromCommitMessagePanelToEditor(filepath string, forceSkipHooks bool) error {
+func (self *WorkingTreeHelper) switchFromCommitMessagePanelToEditor(filepath string, summary string, description string, forceSkipHooks bool) error {
 	// We won't be able to tell whether the commit was successful, because
 	// RunSubprocessAndRefresh doesn't return the error (it opens an error alert
 	// itself and returns nil on error). But even if we could, we wouldn't have
@@ -205,7 +205,7 @@ func (self *WorkingTreeHelper) switchFromCommitMessagePanelToEditor(filepath str
 
 	self.c.LogAction(self.c.Tr.Actions.Commit)
 	return self.c.RunSubprocessAndRefresh(
-		self.c.Git().Commit.CommitInEditorWithMessageFileCmdObj(filepath, forceSkipHooks),
+		self.c.Git().Commit.CommitInEditorWithMessageFileCmdObj(filepath, summary, description, forceSkipHooks),
 	)
 }
 

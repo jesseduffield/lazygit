@@ -39,7 +39,7 @@ type CommitMessageViewModel struct {
 	// invoked when pressing enter in the commit message panel
 	onConfirm func(string, string) error
 	// invoked when pressing the switch-to-editor key binding
-	onSwitchToEditor func(string) error
+	onSwitchToEditor func(filepath string, summary string, description string) error
 
 	// used for the display of the "hooks disabled" subtitle
 	skipHooks func(summary string, description string) bool
@@ -152,7 +152,7 @@ func (self *CommitMessageContext) SetPanelState(
 	descriptionTitle string,
 	preserveMessage bool,
 	onConfirm func(string, string) error,
-	onSwitchToEditor func(string) error,
+	onSwitchToEditor func(filepath string, summary string, description string) error,
 	skipHooks func(summary string, description string) bool,
 ) {
 	self.viewModel.selectedindex = index
@@ -192,8 +192,8 @@ func getBufferLength(subject string) string {
 	return " " + strconv.Itoa(strings.Count(subject, "")-1) + " "
 }
 
-func (self *CommitMessageContext) SwitchToEditor(message string) error {
-	return self.viewModel.onSwitchToEditor(message)
+func (self *CommitMessageContext) SwitchToEditor(filepath string, summary string, description string) error {
+	return self.viewModel.onSwitchToEditor(filepath, summary, description)
 }
 
 func (self *CommitMessageContext) CanSwitchToEditor() bool {

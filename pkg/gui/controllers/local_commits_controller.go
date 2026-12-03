@@ -964,10 +964,10 @@ func (self *LocalCommitsController) reword(commit *models.Commit) error {
 	return nil
 }
 
-func (self *LocalCommitsController) switchFromCommitMessagePanelToEditor(filepath string) error {
+func (self *LocalCommitsController) switchFromCommitMessagePanelToEditor(filepath string, summary string, description string) error {
 	if self.isSelectedHeadCommit() {
 		return self.c.RunSubprocessAndRefresh(
-			self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath))
+			self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath, summary, description))
 	}
 
 	err := self.c.Git().Rebase.BeginInteractiveRebaseForCommit(self.c.Model().Commits, self.context().GetSelectedLineIdx(), false)
@@ -977,7 +977,7 @@ func (self *LocalCommitsController) switchFromCommitMessagePanelToEditor(filepat
 
 	// now the selected commit should be our head so we'll amend it with the new message
 	err = self.c.RunSubprocessAndRefresh(
-		self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath))
+		self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath, summary, description))
 	if err != nil {
 		return err
 	}

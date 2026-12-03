@@ -173,14 +173,21 @@ func (self *CommitCommands) RewordLastCommitInEditorCmdObj() *oscommands.CmdObj 
 	return self.cmd.New(NewGitCmd("commit").Arg("--allow-empty", "--amend", "--only").ToArgv())
 }
 
-func (self *CommitCommands) RewordLastCommitInEditorWithMessageFileCmdObj(tmpMessageFile string) *oscommands.CmdObj {
+// RewordLastCommitInEditorWithMessageFileCmdObj opens the editor with the
+// message in tmpMessageFile, which holds the given summary and description.
+// These decide whether the hooks are skipped. The user may still change the
+// message in the editor, and the decision doesn't take that into account.
+func (self *CommitCommands) RewordLastCommitInEditorWithMessageFileCmdObj(tmpMessageFile string, summary string, description string) *oscommands.CmdObj {
 	return self.cmd.New(NewGitCmd("commit").
+		ArgIf(self.ShouldSkipHooks(summary, description), "--no-verify").
 		Arg("--allow-empty", "--amend", "--only", "--edit", "--file="+tmpMessageFile).ToArgv())
 }
 
-func (self *CommitCommands) CommitInEditorWithMessageFileCmdObj(tmpMessageFile string, forceSkipHooks bool) *oscommands.CmdObj {
+// CommitInEditorWithMessageFileCmdObj is like
+// RewordLastCommitInEditorWithMessageFileCmdObj, but for a new commit.
+func (self *CommitCommands) CommitInEditorWithMessageFileCmdObj(tmpMessageFile string, summary string, description string, forceSkipHooks bool) *oscommands.CmdObj {
 	return self.cmd.New(NewGitCmd("commit").
-		ArgIf(forceSkipHooks, "--no-verify").
+		ArgIf(forceSkipHooks || self.ShouldSkipHooks(summary, description), "--no-verify").
 		Arg("--edit").
 		Arg("--file="+tmpMessageFile).
 		ArgIf(self.signoffFlag() != "", self.signoffFlag()).
