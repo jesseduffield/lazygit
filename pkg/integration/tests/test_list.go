@@ -640,6 +640,8 @@ var tests = []*components.IntegrationTest{
 	skip_hooks.ResetAuthor,
 	skip_hooks.Reword,
 	skip_hooks.SetAuthor,
+	skip_hooks.SwitchToEditorWhenCommitting,
+	skip_hooks.SwitchToEditorWhenRewording,
 	stash.Apply,
 	stash.ApplyPatch,
 	stash.CreateBranch,
