@@ -43,10 +43,7 @@ var MovePatchToNewCommitBefore = NewIntegrationTest(NewIntegrationTestArgs{
 			Type("WIP new commit")
 
 		t.Views().CommitMessage().
-			/* EXPECTED:
 			Subtitle(Contains("(hooks disabled)"))
-			ACTUAL: */
-			Subtitle(DoesNotContain("(hooks disabled)"))
 
 		t.ExpectPopup().CommitMessagePanel().
 			Confirm()
