@@ -187,6 +187,10 @@ func (self *ConfigCommands) GetRebaseUpdateRefs() bool {
 	return self.gitConfig.GetBool("rebase.updateRefs")
 }
 
+func (self *ConfigCommands) GetDiffMnemonicPrefix() bool {
+	return self.gitConfig.GetBool("diff.mnemonicPrefix")
+}
+
 func (self *ConfigCommands) GetMergeFF() string {
 	return self.gitConfig.Get("merge.ff")
 }

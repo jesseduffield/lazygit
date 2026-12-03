@@ -578,6 +578,7 @@ var tests = []*components.IntegrationTest{
 	main_view.StageDeletedFile,
 	main_view.StageDiffLines,
 	main_view.StageDiffLinesOfAPathWithASpace,
+	main_view.StageDiffLinesOfAnUntrackedFileWithMnemonicPrefixes,
 	main_view.StageDiffLinesWithCustomPrefixes,
 	main_view.StageDiffLinesWithMnemonicPrefixes,
 	main_view.StageDiffLinesWithNoPrefixes,
