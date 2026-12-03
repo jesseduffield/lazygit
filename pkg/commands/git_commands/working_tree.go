@@ -408,6 +408,11 @@ func (self *WorkingTreeCommands) WorktreeFileDiffCmdObj(node models.IFile, mode 
 		Arg(fmt.Sprintf("--color=%s", mode.colorArg(self.diffRendererConfigManager))).
 		ArgIf(cached, "--cached").
 		ArgIf(noIndex, "--no-index").
+		// With diff.mnemonicPrefix, git puts 1/ and 2/ in front of the paths of a
+		// --no-index diff, for its first and second argument. Not every diff
+		// renderer strips these, and it then names the file 2/<path>. So use the
+		// prefixes that git uses for the file once it is added with --intent-to-add.
+		ArgIf(noIndex && self.config.GetDiffMnemonicPrefix(), "--src-prefix=i/", "--dst-prefix=w/").
 		Arg("--").
 		ArgIf(noIndex, "/dev/null").
 		Arg(paths...).

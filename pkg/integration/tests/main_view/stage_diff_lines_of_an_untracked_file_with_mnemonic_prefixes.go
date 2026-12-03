@@ -30,10 +30,7 @@ var StageDiffLinesOfAnUntrackedFileWithMnemonicPrefixes = NewIntegrationTest(New
 		t.Views().Main().
 			IsFocused().
 			ContainsLines(
-				/* EXPECTED:
 				Equals("diff --git i/file1 w/file1"),
-				ACTUAL: */
-				Equals("diff --git 1/file1 2/file1"),
 			).
 			SelectedLines(
 				Contains("+one"),
