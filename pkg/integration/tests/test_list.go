@@ -350,6 +350,7 @@ var tests = []*components.IntegrationTest{
 	file.DiscardAllChangesOfSquashMerge,
 	file.DiscardAllDirChanges,
 	file.DiscardAllDirChangesWhenFiltering,
+	file.DiscardMenuExplainsDisabledItems,
 	file.DiscardNestedRepositories,
 	file.DiscardRangeSelect,
 	file.DiscardStagedChanges,

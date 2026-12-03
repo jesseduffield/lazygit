@@ -1941,9 +1941,9 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 		),
 	}
 
-	if !someNodesHaveStagedChanges(selectedNodes) || !someNodesHaveUnstagedChanges(selectedNodes) {
-		discardUnstagedChangesItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.DiscardUnstagedDisabled}
-	}
+	discardUnstagedChangesItem.DisabledReason = discardOnlyDisabledReason(
+		someNodesHaveUnstagedChanges(selectedNodes), someNodesHaveStagedChanges(selectedNodes),
+		self.c.Tr.NoUnstagedChangesToDiscard, self.c.Tr.DiscardOnlyUnstagedSameAsAll)
 
 	menuItems := []*types.MenuItem{
 		&discardAllChangesItem,
@@ -1951,6 +1951,24 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 	}
 
 	return self.c.Menu(types.CreateMenuOptions{Title: self.c.Tr.DiscardChangesTitle, Items: menuItems})
+}
+
+// discardOnlyDisabledReason disables an item of the discard menu that discards only the
+// staged or only the unstaged changes of the selected items: if there are no such
+// changes, there is nothing for it to do, and if there are no changes of the other kind,
+// it would do the same as discarding all changes. "Discard all changes" is the item for
+// that. It comes first and is always enabled, so that pressing enter in the menu always
+// discards all changes of whatever is selected.
+func discardOnlyDisabledReason(
+	hasChangesToDiscard bool, hasChangesToKeep bool, nothingToDiscard string, sameAsAll string,
+) *types.DisabledReason {
+	if !hasChangesToDiscard {
+		return &types.DisabledReason{Text: nothingToDiscard}
+	}
+	if !hasChangesToKeep {
+		return &types.DisabledReason{Text: sameAsAll}
+	}
+	return nil
 }
 
 // confirmDiscardingNestedRepositories calls discard, but asks first if
