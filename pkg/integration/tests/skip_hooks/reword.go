@@ -30,24 +30,15 @@ var Reword = NewIntegrationTest(NewIntegrationTestArgs{
 			Type(" reworded")
 
 		t.Views().CommitMessage().
-			/* EXPECTED:
 			Subtitle(Contains("(hooks disabled)"))
-			ACTUAL: */
-			Subtitle(DoesNotContain("(hooks disabled)"))
 
 		t.ExpectPopup().CommitMessagePanel().
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().Commits().
 			Lines(
 				Contains("head commit"),
 				Contains("WIP commit reworded").IsSelected(),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

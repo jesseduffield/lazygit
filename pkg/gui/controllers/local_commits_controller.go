@@ -957,6 +957,7 @@ func (self *LocalCommitsController) reword(commit *models.Commit) error {
 			PreserveMessage:  false,
 			OnConfirm:        self.handleReword,
 			OnSwitchToEditor: self.switchFromCommitMessagePanelToEditor,
+			SkipHooks:        self.c.Git().Commit.ShouldSkipHooks,
 		},
 	)
 

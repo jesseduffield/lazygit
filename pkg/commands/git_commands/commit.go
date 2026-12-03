@@ -192,6 +192,7 @@ func (self *CommitCommands) RewordLastCommit(summary string, description string)
 	messageArgs := self.commitMessageArgs(summary, description)
 
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(self.ShouldSkipHooks(summary, description), "--no-verify").
 		Arg("--allow-empty", "--amend", "--only").
 		Arg(messageArgs...).
 		ToArgv()
