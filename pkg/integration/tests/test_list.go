@@ -638,6 +638,7 @@ var tests = []*components.IntegrationTest{
 	skip_hooks.MovePatchToIndex,
 	skip_hooks.MovePatchToLaterCommit,
 	skip_hooks.MovePatchToNewCommit,
+	skip_hooks.MovePatchToNewCommitBefore,
 	skip_hooks.RemovePatchFromCommit,
 	skip_hooks.ResetAuthor,
 	skip_hooks.Reword,
