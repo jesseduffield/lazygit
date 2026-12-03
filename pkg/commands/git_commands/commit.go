@@ -298,9 +298,15 @@ func (self *CommitCommands) GetCommitsOneline(hashes []string) (string, error) {
 	return self.cmd.New(cmdArgs).DontLog().RunWithOutput()
 }
 
-// AmendHead amends HEAD with whatever is staged in your working tree
-func (self *CommitCommands) AmendHead() error {
-	return self.AmendHeadCmdObj(false).Run()
+// AmendHead amends HEAD, which is the given commit, with whatever is staged in
+// your working tree
+func (self *CommitCommands) AmendHead(headCommit *models.Commit) error {
+	skipHooks, err := self.shouldSkipHooksWhenAmending(headCommit)
+	if err != nil {
+		return err
+	}
+
+	return self.AmendHeadCmdObj(skipHooks).Run()
 }
 
 func (self *CommitCommands) AmendHeadCmdObj(skipHooks bool) *oscommands.CmdObj {

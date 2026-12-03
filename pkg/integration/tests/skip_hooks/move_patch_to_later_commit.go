@@ -46,7 +46,6 @@ var MovePatchToLaterCommit = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Common().SelectPatchOption(Contains("Move patch to selected commit"))
 
-		/* EXPECTED:
 		t.Views().Commits().
 			IsFocused().
 			Lines(
@@ -62,10 +61,5 @@ var MovePatchToLaterCommit = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("file1"),
 				Contains("file3"),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

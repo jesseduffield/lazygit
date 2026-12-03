@@ -41,17 +41,11 @@ var MovePatchToNewCommit = NewIntegrationTest(NewIntegrationTestArgs{
 			Type("WIP new commit").
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().Commits().
 			IsFocused().
 			Lines(
 				Contains("WIP new commit").IsSelected(),
 				Contains("WIP commit"),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

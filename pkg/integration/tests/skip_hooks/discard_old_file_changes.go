@@ -40,16 +40,10 @@ var DiscardOldFileChanges = NewIntegrationTest(NewIntegrationTestArgs{
 			Content(AnyString()).
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().CommitFiles().
 			IsFocused().
 			Lines(
 				Contains("file2"),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

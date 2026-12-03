@@ -37,7 +37,6 @@ var MovePatchToIndex = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Common().SelectPatchOption(Contains("Move patch out into index"))
 
-		/* EXPECTED:
 		t.Views().CommitFiles().
 			Lines(
 				Contains("file2"),
@@ -47,10 +46,5 @@ var MovePatchToIndex = NewIntegrationTest(NewIntegrationTestArgs{
 			Lines(
 				Contains("A").Contains("file1"),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

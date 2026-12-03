@@ -648,7 +648,7 @@ func (self *RebaseCommands) DiscardOldFileChanges(commits []*models.Commit, comm
 	}
 
 	// amend the commit
-	err := self.commit.AmendHead()
+	err := self.commit.AmendHead(commits[commitIndex])
 	if err != nil {
 		return err
 	}

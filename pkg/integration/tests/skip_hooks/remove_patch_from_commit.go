@@ -37,15 +37,9 @@ var RemovePatchFromCommit = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Common().SelectPatchOption(Contains("Remove patch from original commit"))
 
-		/* EXPECTED:
 		t.Views().CommitFiles().
 			Lines(
 				Contains("file2"),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })
