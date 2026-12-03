@@ -246,16 +246,25 @@ In the branches panel, lazygit can show which of your branches have an associate
 
 We recommend installing lazygit from one of our binary releases, even if your package manager has lazygit too. This allows lazygit to keep itself up to date with minimum effort. If you have installed lazygit with a package manager already, uninstall it there first.
 
-You can download binary releases for Windows, macOS (10.12+), Linux and FreeBSD [here](../../releases). Put lazygit into a folder that you can write to, or it can't update itself.
-
-On macOS, Linux and FreeBSD, extract `lazygit` from the archive for your platform into a folder that is on your PATH, e.g. `~/.local/bin`:
+On macOS, Linux and FreeBSD, this command installs the latest release into `~/.local/bin`:
 
 ```sh
-mkdir -p ~/.local/bin
-tar -xzf lazygit_*_linux_x86_64.tar.gz -C ~/.local/bin lazygit
+curl -fsSL https://raw.githubusercontent.com/jesseduffield/lazygit/HEAD/install.sh | sh
 ```
 
-On Windows, extract `lazygit.exe` from the zip archive for your platform into a folder such as `%LOCALAPPDATA%\Programs\lazygit`, and add that folder to your PATH.
+If you don't have curl, use wget:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/jesseduffield/lazygit/HEAD/install.sh | sh
+```
+
+On Windows, this command installs the latest release into `%LOCALAPPDATA%\Programs\lazygit`. You can run it in PowerShell, Command Prompt or Git Bash:
+
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/jesseduffield/lazygit/HEAD/install.ps1 | iex"
+```
+
+You can also download binary releases for Windows, macOS (12+), Linux and FreeBSD [here](../../releases). Put lazygit into a folder that you can write to, or it can't update itself.
 
 ### Packages
 
@@ -350,29 +359,7 @@ sudo eopkg install lazygit
 
 ### Debian and Ubuntu
 
-For **Debian 13 "Trixie", Sid**, and later, or **Ubuntu 25.10 "Questing Quokka"** and later:
-
-```sh
-sudo apt install lazygit
-```
-
-For **Debian 12 "Bookworm", Ubuntu 25.04 "Plucky Puffin"** and earlier:
-
-```sh
-LAZYGIT_VERSION=$(curl -s "https://api.github.com/repos/jesseduffield/lazygit/releases/latest" | \grep -Po '"tag_name": *"v\K[^"]*')
-LAZYGIT_ARCH=$(uname -m | sed -e 's/aarch64/arm64/')
-curl -Lo lazygit.tar.gz "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_linux_${LAZYGIT_ARCH}.tar.gz"
-tar xf lazygit.tar.gz lazygit
-install lazygit -D -t ~/.local/bin/
-```
-
-This installs lazygit into `~/.local/bin`, so that it can keep itself up to date. On Debian and Ubuntu, the default `~/.profile` adds this folder to your PATH if it exists when you log in.
-
-Verify the correct installation of lazygit:
-
-```sh
-lazygit --version
-```
+Recent versions of Debian and Ubuntu have lazygit packages (`sudo apt install lazygit`), but they are far behind our releases. We strongly recommend installing one of our [binary releases](#binary-releases) instead.
 
 ### Funtoo Linux
 
