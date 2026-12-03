@@ -34,6 +34,8 @@ var DiscardMenuExplainsDisabledItems = NewIntegrationTest(NewIntegrationTestArgs
 					Tooltip(Contains("Discard all changes in 'untracked', whether they are staged or not.")).
 					Select(Contains("Discard only unstaged changes")).
 					Tooltip(Contains("Disabled: There are no staged changes, so this would be the same as discarding all changes.")).
+					Select(Contains("Discard only staged changes")).
+					Tooltip(Contains("Disabled: There are no staged changes to discard.")).
 					Cancel()
 			}).
 			NavigateToLine(Contains("staged")).
@@ -43,6 +45,8 @@ var DiscardMenuExplainsDisabledItems = NewIntegrationTest(NewIntegrationTestArgs
 					Title(Equals("Discard changes")).
 					Select(Contains("Discard only unstaged changes")).
 					Tooltip(Contains("Disabled: There are no unstaged changes to discard.")).
+					Select(Contains("Discard only staged changes")).
+					Tooltip(Contains("Disabled: There are no unstaged changes, so this would be the same as discarding all changes.")).
 					Cancel()
 			})
 	},

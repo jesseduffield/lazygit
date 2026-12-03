@@ -352,6 +352,8 @@ var tests = []*components.IntegrationTest{
 	file.DiscardAllDirChangesWhenFiltering,
 	file.DiscardMenuExplainsDisabledItems,
 	file.DiscardNestedRepositories,
+	file.DiscardOnlyStagedChanges,
+	file.DiscardOnlyStagedChangesAllOrNothing,
 	file.DiscardRangeSelect,
 	file.DiscardStagedChanges,
 	file.DiscardUnstagedDirChanges,

@@ -1945,12 +1945,57 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 		someNodesHaveUnstagedChanges(selectedNodes), someNodesHaveStagedChanges(selectedNodes),
 		self.c.Tr.NoUnstagedChangesToDiscard, self.c.Tr.DiscardOnlyUnstagedSameAsAll)
 
+	discardStagedChangesItem := types.MenuItem{
+		Label: self.c.Tr.DiscardOnlyStagedChanges,
+		OnPress: func() error {
+			self.c.LogAction(self.c.Tr.Actions.DiscardAllStagedChangesInFile)
+
+			if err := self.diffActions.DiscardStagedChangesOfFiles(filesWithStagedChangesToDiscard(selectedNodes)); err != nil {
+				return err
+			}
+
+			if self.context().IsSelectingRange() {
+				self.context().CancelRangeSelect()
+			}
+
+			self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.FILES, types.WORKTREES}})
+			return nil
+		},
+		Keys: menuKey('s'),
+		Tooltip: utils.ResolvePlaceholderString(
+			self.c.Tr.DiscardOnlyStagedTooltip,
+			map[string]string{
+				"path": self.formattedPaths(selectedNodes),
+			},
+		),
+		DisabledReason: discardOnlyDisabledReason(
+			len(filesWithStagedChangesToDiscard(selectedNodes)) > 0, someNodesHaveUnstagedChanges(selectedNodes),
+			self.c.Tr.NoStagedChangesToDiscard, self.c.Tr.DiscardOnlyStagedSameAsAll),
+	}
+
 	menuItems := []*types.MenuItem{
 		&discardAllChangesItem,
 		&discardUnstagedChangesItem,
+		&discardStagedChangesItem,
 	}
 
 	return self.c.Menu(types.CreateMenuOptions{Title: self.c.Tr.DiscardChangesTitle, Items: menuItems})
+}
+
+// filesWithStagedChangesToDiscard returns the files under the given nodes that have
+// staged changes. A file with merge conflicts has none, even though the first letter of
+// its status isn't a space: its two letters say what each side of the merge did.
+func filesWithStagedChangesToDiscard(nodes []*filetree.FileNode) []*models.File {
+	var files []*models.File
+	for _, node := range nodes {
+		_ = node.ForEachFile(func(file *models.File) error {
+			if file.HasStagedChanges && !file.HasMergeConflicts {
+				files = append(files, file)
+			}
+			return nil
+		})
+	}
+	return files
 }
 
 // discardOnlyDisabledReason disables an item of the discard menu that discards only the

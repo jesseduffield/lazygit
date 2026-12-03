@@ -504,6 +504,32 @@ func (self *WorkingTreeDiffActions) buildPatchOfLineIndices(
 	return diffLinesPatch{file: file, patch: patchToApply, changesLeft: changesLeft}, nil
 }
 
+// DiscardStagedChangesOfFiles takes all staged changes of the given files out of both
+// the index and the working tree, and keeps their unstaged changes. If it can't do this
+// for one of the files, it does nothing, and says why.
+func (self *WorkingTreeDiffActions) DiscardStagedChangesOfFiles(files []*models.File) error {
+	patches := make([]diffLinesPatch, 0, len(files))
+	for _, file := range files {
+		parsedPatch := patch.Parse(self.c.Git().WorkingTree.WorktreeFileDiff(file, git_commands.DiffModePlain, true))
+		p, err := self.buildPatchOfLineIndices(file, parsedPatch, changeLineIndices(parsedPatch), discardStagedDiffLines)
+		if err != nil {
+			return err
+		}
+		patches = append(patches, p)
+	}
+
+	if err := self.checkDiscardStagedDiffLines(patches); err != nil {
+		return err
+	}
+
+	for _, p := range patches {
+		if err := self.applyDiffLinesPatch(p, discardStagedDiffLines); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // applyDiffLinesPatch applies what buildDiffLinesPatch built for the given action.
 func (self *WorkingTreeDiffActions) applyDiffLinesPatch(p diffLinesPatch, action diffLinesAction) error {
 	if p.wholeFile {
@@ -522,6 +548,14 @@ func (self *WorkingTreeDiffActions) applyDiffLinesPatch(p diffLinesPatch, action
 		}
 	}
 	return nil
+}
+
+// changeLineIndices returns the indices of a patch's lines that are changes rather than
+// context or header.
+func changeLineIndices(p *patch.Patch) []int {
+	return lo.FilterMap(p.Lines(), func(line *patch.PatchLine, idx int) (int, bool) {
+		return idx, line.IsAddition() || line.IsDeletion()
+	})
 }
 
 // changeLineCount returns how many of a patch's lines are changes rather than context
