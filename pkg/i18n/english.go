@@ -125,9 +125,11 @@ type TranslationSet struct {
 	Checkout                              string
 	CheckoutTooltip                       string
 	CantCheckoutBranchWhilePulling        string
+	CantCheckoutBranchBeingFastForwarded  string
 	TagCheckoutTooltip                    string
 	RemoteBranchCheckoutTooltip           string
 	CantPullOrPushSameBranchTwice         string
+	CantPullOrPushWhileCheckingOut        string
 	NoChangedFiles                        string
 	SoftReset                             string
 	AlreadyCheckedOutBranch               string
@@ -422,6 +424,8 @@ type TranslationSet struct {
 	FwdLocalOnlyCommits                   string
 	FwdUncommittedChanges                 string
 	FwdBranchRebasingOrBisecting          string
+	FwdBranchBeingCheckedOut              string
+	FwdCheckoutChangedDuringFetch         string
 	PullRequestNoUpstream                 string
 	PullRequestChecksPassing              string
 	PullRequestChecksPending              string
@@ -1343,9 +1347,11 @@ func EnglishTranslationSet() *TranslationSet {
 		Checkout:                             "Checkout",
 		CheckoutTooltip:                      "Checkout selected item.",
 		CantCheckoutBranchWhilePulling:       "You cannot checkout another branch while pulling the current branch",
+		CantCheckoutBranchBeingFastForwarded: "You cannot checkout a branch while it is being fast-forwarded",
 		TagCheckoutTooltip:                   "Checkout the selected tag as a detached HEAD.",
 		RemoteBranchCheckoutTooltip:          "Checkout a new local branch based on the selected remote branch, or the remote branch as a detached head.",
 		CantPullOrPushSameBranchTwice:        "You cannot push or pull a branch while it is already being pushed or pulled",
+		CantPullOrPushWhileCheckingOut:       "You cannot push or pull while a branch is being checked out",
 		FileFilter:                           "Filter files by status",
 		CopyToClipboardMenu:                  "Copy to clipboard",
 		CopyFileName:                         "File name",
@@ -1673,6 +1679,8 @@ func EnglishTranslationSet() *TranslationSet {
 		FwdLocalOnlyCommits:                  "Cannot fast-forward '{{.branchName}}' because it has commits which were never on its remote branch",
 		FwdUncommittedChanges:                "Cannot fast-forward '{{.branchName}}' because the worktree it is checked out in has uncommitted changes",
 		FwdBranchRebasingOrBisecting:         "Cannot fast-forward '{{.branchName}}' because it is being rebased or bisected in worktree {{.worktreeName}}",
+		FwdBranchBeingCheckedOut:             "Cannot fast-forward '{{.branchName}}' while it is being checked out",
+		FwdCheckoutChangedDuringFetch:        "Cannot fast-forward '{{.branchName}}' because it was checked out or switched away from while its upstream branch was being fetched",
 		PullRequestNoUpstream:                "Cannot open a pull request for a branch with no upstream",
 		PullRequestChecksPassing:             "Passing",
 		PullRequestChecksPending:             "Pending",

@@ -44,8 +44,7 @@ func (self *BranchesController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Keys:    opts.GetKeys(opts.Config.Universal.Select),
 			Handler: self.withItem(self.press),
 			GetDisabledReason: self.require(
-				self.singleItemSelected(),
-				self.notPulling,
+				self.singleItemSelected(self.c.Helpers().Refs.CheckoutDisabledReason),
 			),
 			Description:     self.c.Tr.Checkout,
 			Tooltip:         self.c.Tr.CheckoutTooltip,
@@ -108,11 +107,13 @@ func (self *BranchesController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Description: self.c.Tr.CheckoutPreviousBranch,
 		},
 		{
-			Keys:              opts.GetKeys(opts.Config.Branches.ForceCheckoutBranch),
-			Handler:           self.forceCheckout,
-			GetDisabledReason: self.require(self.singleItemSelected()),
-			Description:       self.c.Tr.ForceCheckout,
-			Tooltip:           self.c.Tr.ForceCheckoutTooltip,
+			Keys:    opts.GetKeys(opts.Config.Branches.ForceCheckoutBranch),
+			Handler: self.forceCheckout,
+			GetDisabledReason: self.require(
+				self.singleItemSelected(self.c.Helpers().Refs.CheckoutDisabledReason),
+			),
+			Description: self.c.Tr.ForceCheckout,
+			Tooltip:     self.c.Tr.ForceCheckoutTooltip,
 		},
 		{
 			Keys:              opts.GetKeys(opts.Config.Universal.Remove),
@@ -417,18 +418,6 @@ func (self *BranchesController) press(selectedBranch *models.Branch) error {
 
 	self.c.LogAction(self.c.Tr.Actions.CheckoutBranch)
 	return self.c.Helpers().Refs.CheckoutRef(selectedBranch.Name, types.CheckoutRefOptions{})
-}
-
-func (self *BranchesController) notPulling() *types.DisabledReason {
-	currentBranch := self.c.Helpers().Refs.GetCheckedOutRef()
-	if currentBranch != nil {
-		op := self.c.State().GetItemOperation(currentBranch)
-		if op == types.ItemOperationFastForwarding || op == types.ItemOperationPulling {
-			return &types.DisabledReason{Text: self.c.Tr.CantCheckoutBranchWhilePulling}
-		}
-	}
-
-	return nil
 }
 
 func (self *BranchesController) worktreeForBranch(branch *models.Branch) (*models.Worktree, bool) {

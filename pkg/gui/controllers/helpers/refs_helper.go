@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"text/template"
@@ -31,7 +32,40 @@ func NewRefsHelper(
 	}
 }
 
+// Returns why the given branch can't be checked out right now, or nil if it
+// can. The branch is nil if the ref to check out isn't a local branch.
+func (self *RefsHelper) CheckoutDisabledReason(branch *models.Branch) *types.DisabledReason {
+	currentBranch := self.GetCheckedOutRef()
+	if currentBranch != nil {
+		op := self.c.State().GetItemOperation(currentBranch)
+		if op == types.ItemOperationFastForwarding || op == types.ItemOperationPulling {
+			return &types.DisabledReason{Text: self.c.Tr.CantCheckoutBranchWhilePulling}
+		}
+	}
+
+	// Fast-forwarding a branch that isn't checked out moves only the branch.
+	// If it got checked out in the meantime, the files would stay at the old
+	// commit. (A pull fast-forwards the branches stacked below the current
+	// one this way too.)
+	if branch != nil {
+		op := self.c.State().GetItemOperation(branch)
+		if op == types.ItemOperationFastForwarding || op == types.ItemOperationPulling {
+			return &types.DisabledReason{Text: self.c.Tr.CantCheckoutBranchBeingFastForwarded}
+		}
+	}
+
+	return nil
+}
+
 func (self *RefsHelper) CheckoutRef(ref string, options types.CheckoutRefOptions) error {
+	localBranch, found := lo.Find(self.c.Model().Branches, func(branch *models.Branch) bool {
+		return branch.Name == ref
+	})
+
+	if disabledReason := self.CheckoutDisabledReason(localBranch); disabledReason != nil {
+		return errors.New(disabledReason.Text)
+	}
+
 	waitingStatus := options.WaitingStatus
 	if waitingStatus == "" {
 		waitingStatus = self.c.Tr.CheckingOutStatus
@@ -62,10 +96,6 @@ func (self *RefsHelper) CheckoutRef(ref string, options types.CheckoutRefOptions
 			SelectTopReflogCommit: true,
 		})
 	}
-
-	localBranch, found := lo.Find(self.c.Model().Branches, func(branch *models.Branch) bool {
-		return branch.Name == ref
-	})
 
 	withCheckoutStatus := func(f func(gocui.Task) error) error {
 		if found {

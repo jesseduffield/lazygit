@@ -36,17 +36,30 @@ func (self *GuiDriver) PressKeysRapidly(keyStrs ...string) {
 	self.CheckAllToastsAcknowledged()
 
 	for _, keyStr := range keyStrs {
-		key, ok := config.KeyFromLabel(keyStr)
-		if !ok {
-			self.Fail("Unrecognized key: " + keyStr)
-		}
-
-		self.gui.g.ReplayKeyEvent(gocui.NewTcellKeyEventWrapper(
-			tcell.NewEventKey(tcell.Key(key.KeyName()), key.Str(), tcell.ModMask(key.Mod())),
-		))
+		self.replayKey(keyStr)
 	}
 
 	self.waitTillIdle()
+}
+
+// PressKeyWithoutWaitingForIdle presses the given key and waits until lazygit
+// has handled it, but not until it is idle. Work that the key started, such as
+// a git command on a worker, may still be running.
+func (self *GuiDriver) PressKeyWithoutWaitingForIdle(keyStr string) {
+	self.CheckAllToastsAcknowledged()
+
+	self.gui.g.WaitUntilDone(self.replayKey(keyStr))
+}
+
+func (self *GuiDriver) replayKey(keyStr string) *gocui.TaskImpl {
+	key, ok := config.KeyFromLabel(keyStr)
+	if !ok {
+		self.Fail("Unrecognized key: " + keyStr)
+	}
+
+	return self.gui.g.ReplayKeyEvent(gocui.NewTcellKeyEventWrapper(
+		tcell.NewEventKey(tcell.Key(key.KeyName()), key.Str(), tcell.ModMask(key.Mod())),
+	))
 }
 
 func (self *GuiDriver) Click(x, y int) {
