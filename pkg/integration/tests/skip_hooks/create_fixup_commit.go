@@ -32,16 +32,10 @@ var CreateFixupCommit = NewIntegrationTest(NewIntegrationTestArgs{
 			Select(Contains("fixup! commit")).
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().Commits().
 			Lines(
 				Contains("fixup! commit"),
 				Contains("commit").IsSelected(),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Equals("exit status 1")).
-			Confirm()
 	},
 })

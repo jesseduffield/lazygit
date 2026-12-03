@@ -1652,7 +1652,7 @@ func (self *LocalCommitsController) createFixupCommit(commit *models.Commit) err
 							Message:              self.c.Tr.CreatingFixupCommitStatus,
 							HideWorkingTreeState: true,
 						}, func(gocui.Task) error {
-							if err := self.c.Git().Commit.CreateFixupCommit(commit.Hash()); err != nil {
+							if err := self.c.Git().Commit.CreateFixupCommit(commit); err != nil {
 								return err
 							}
 
@@ -1774,6 +1774,9 @@ func (self *LocalCommitsController) createAmendCommit(commit *models.Commit, inc
 				})
 			},
 			OnSwitchToEditor: nil,
+			SkipHooks: func(summary string, _ string) bool {
+				return self.c.Git().Commit.ShouldSkipHooksForAmendCommit(originalSubject, summary)
+			},
 		},
 	)
 

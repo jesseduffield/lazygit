@@ -368,8 +368,10 @@ func (self *CommitCommands) Revert(hashes []string, isMerge bool) error {
 }
 
 // CreateFixupCommit creates a commit that fixes up a previous commit
-func (self *CommitCommands) CreateFixupCommit(hash string) error {
-	return self.createFixupCommit(hash, false)
+func (self *CommitCommands) CreateFixupCommit(commit *models.Commit) error {
+	// This is the subject that git gives the fixup commit
+	subject := "fixup! " + commit.Name
+	return self.createFixupCommit(commit.Hash(), self.ShouldSkipHooks(subject, ""))
 }
 
 func (self *CommitCommands) createFixupCommit(hash string, skipHooks bool) error {
@@ -408,6 +410,14 @@ func IsFixupCommit(subject string) (string, bool) {
 	return subject, false
 }
 
+// ShouldSkipHooksForAmendCommit returns whether CreateAmendCommit skips the
+// hooks.
+func (self *CommitCommands) ShouldSkipHooksForAmendCommit(originalSubject string, newSubject string) bool {
+	// Only the first line of the amend! commit's description matters, and this
+	// is the new subject
+	return self.ShouldSkipHooks("amend! "+originalSubject, newSubject)
+}
+
 // CreateAmendCommit creates a commit that changes the commit message of a previous commit
 func (self *CommitCommands) CreateAmendCommit(originalSubject, newSubject, newDescription string, includeFileChanges bool) error {
 	description := newSubject
@@ -415,6 +425,7 @@ func (self *CommitCommands) CreateAmendCommit(originalSubject, newSubject, newDe
 		description += "\n\n" + newDescription
 	}
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(self.ShouldSkipHooksForAmendCommit(originalSubject, newSubject), "--no-verify").
 		Arg("-m", "amend! "+originalSubject).
 		Arg("-m", description).
 		ArgIf(!includeFileChanges, "--only", "--allow-empty").

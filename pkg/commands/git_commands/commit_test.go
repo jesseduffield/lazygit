@@ -3,8 +3,10 @@ package git_commands
 import (
 	"testing"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/config"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -270,18 +272,44 @@ func TestCommitCommitEditorCmdObj(t *testing.T) {
 
 func TestCommitCreateFixupCommit(t *testing.T) {
 	type scenario struct {
-		testName string
-		hash     string
-		runner   *oscommands.FakeCmdObjRunner
-		test     func(error)
+		testName             string
+		hash                 string
+		subject              string
+		configSkipHookPrefix string
+		runner               *oscommands.FakeCmdObjRunner
+		test                 func(error)
 	}
 
 	scenarios := []scenario{
 		{
-			testName: "valid case",
-			hash:     "12345",
+			testName:             "valid case",
+			hash:                 "12345",
+			subject:              "subject",
+			configSkipHookPrefix: "WIP",
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"commit", "--fixup=12345"}, "", nil),
+			test: func(err error) {
+				assert.NoError(t, err)
+			},
+		},
+		{
+			testName:             "commit with skip-hook prefix",
+			hash:                 "12345",
+			subject:              "WIP subject",
+			configSkipHookPrefix: "WIP",
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"commit", "--no-verify", "--fixup=12345"}, "", nil),
+			test: func(err error) {
+				assert.NoError(t, err)
+			},
+		},
+		{
+			testName:             "skip-hook prefix fixup!",
+			hash:                 "12345",
+			subject:              "subject",
+			configSkipHookPrefix: "fixup!",
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"commit", "--no-verify", "--fixup=12345"}, "", nil),
 			test: func(err error) {
 				assert.NoError(t, err)
 			},
@@ -290,8 +318,11 @@ func TestCommitCreateFixupCommit(t *testing.T) {
 
 	for _, s := range scenarios {
 		t.Run(s.testName, func(t *testing.T) {
-			instance := buildCommitCommands(commonDeps{runner: s.runner})
-			s.test(instance.CreateFixupCommit(s.hash))
+			userConfig := config.GetDefaultConfig()
+			userConfig.Git.SkipHookPrefix = s.configSkipHookPrefix
+			instance := buildCommitCommands(commonDeps{userConfig: userConfig, runner: s.runner})
+			commit := models.NewCommit(&utils.StringPool{}, models.NewCommitOpts{Hash: s.hash, Name: s.subject})
+			s.test(instance.CreateFixupCommit(commit))
 			s.runner.CheckForMissingCalls()
 		})
 	}
@@ -325,6 +356,15 @@ func TestCommitCreateAmendCommit(t *testing.T) {
 			includeFileChanges: true,
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"commit", "-m", "amend! original subject", "-m", "new subject\n\nnew description"}, "", nil),
+		},
+		{
+			testName:           "new subject with skip-hook prefix",
+			originalSubject:    "original subject",
+			newSubject:         "WIP new subject",
+			newDescription:     "",
+			includeFileChanges: true,
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"commit", "--no-verify", "-m", "amend! original subject", "-m", "WIP new subject"}, "", nil),
 		},
 		{
 			testName:           "without file changes",
