@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -87,9 +89,8 @@ func (self *WorkingTreeDiffActions) PrimaryAction(pane types.DiffPaneContext, fi
 	return self.applyDiffLinesPatches(pane, firstBufferLine, patches, action)
 }
 
-// DiscardSelection takes the selected diff lines out of the working tree — or, on the
-// staged side, out of the index, which is where "discard this" means "I don't want it
-// staged".
+// DiscardSelection throws the selected diff lines away: on the unstaged side out of the
+// working tree, and on the staged side out of both the index and the working tree.
 func (self *WorkingTreeDiffActions) DiscardSelection(pane types.DiffPaneContext, firstBufferLine int, lastBufferLine int) error {
 	if self.c.UserConfig().Git.DiffContextSize == 0 {
 		return fmt.Errorf(self.c.Tr.Actions.NotEnoughContextToDiscard,
@@ -104,18 +105,25 @@ func (self *WorkingTreeDiffActions) DiscardSelection(pane types.DiffPaneContext,
 		return nil
 	}
 
-	// On the staged side, discarding takes the lines out of the index; this is the same
-	// as unstaging, so nothing is lost. On the unstaged side it takes them out of the
-	// working tree, where they are gone for good, so we ask first.
 	action := discardUnstagedDiffLines
 	if onStagedSide {
-		action = unstageDiffLines
+		action = discardStagedDiffLines
 	}
 	patches, err := self.buildDiffLinesPatches(linesByFile, action)
 	if err != nil {
 		return err
 	}
-	return self.c.ConfirmIf(action == discardUnstagedDiffLines && !self.c.UserConfig().Gui.SkipDiscardChangeWarning,
+
+	// Staged lines can't be taken out of the working tree if unstaged changes are in
+	// the same place. If that is so for some of the files, none is to be acted on, and
+	// it is better to say so than to ask something that can't be done.
+	if action == discardStagedDiffLines {
+		if err := self.checkDiscardStagedDiffLines(patches); err != nil {
+			return err
+		}
+	}
+
+	return self.c.ConfirmIf(!self.c.UserConfig().Gui.SkipDiscardChangeWarning,
 		types.ConfirmOpts{
 			Title:  self.c.Tr.DiscardChangeTitle,
 			Prompt: self.c.Tr.DiscardChangePrompt,
@@ -125,8 +133,9 @@ func (self *WorkingTreeDiffActions) DiscardSelection(pane types.DiffPaneContext,
 		})
 }
 
-// DiscardSelectionDisabledReason is nil: a change of the working tree can always be
-// thrown away, and one in the index always taken back out of it.
+// DiscardSelectionDisabledReason is nil. Whether staged lines can be discarded depends
+// on the unstaged changes near them, and finding that out takes running git. The command
+// itself does that, and says why if it can't discard them.
 func (self *WorkingTreeDiffActions) DiscardSelectionDisabledReason(types.DiffPaneContext) *types.DisabledReason {
 	return nil
 }
@@ -229,12 +238,15 @@ const (
 	unstageDiffLines
 	// discardUnstagedDiffLines takes lines of the unstaged diff out of the working tree.
 	discardUnstagedDiffLines
+	// discardStagedDiffLines takes lines of the staged diff out of both the index and the
+	// working tree.
+	discardStagedDiffLines
 )
 
 // readsStagedDiff reports whether the lines the action acts on are those of the staged
 // diff, which is where they are found again to build their patch.
 func (self diffLinesAction) readsStagedDiff() bool {
-	return self == unstageDiffLines
+	return self == unstageDiffLines || self == discardStagedDiffLines
 }
 
 // movesLines reports whether the action moves the lines into the other side's diff,
@@ -249,8 +261,14 @@ func (self diffLinesAction) appliesPatchBackwards() bool {
 	return self != stageDiffLines
 }
 
-// applyPatchOpts says where the patch of the lines is applied: to the index to stage or
-// unstage them, and to the working tree to discard them.
+// applyPatchOpts says where the patch of the lines is applied, in this order: to the
+// index to stage or unstage them, to the working tree to discard unstaged ones, and to
+// both to discard staged ones.
+//
+// git apply --index would do the last in one go, but it refuses whenever the file has
+// unstaged changes at all, wherever they are. The index goes first. If the working tree
+// refuses the patch even though it was found to apply, the lines are left unstaged
+// rather than gone.
 func (self diffLinesAction) applyPatchOpts() []git_commands.ApplyPatchOpts {
 	reverse := self.appliesPatchBackwards()
 	switch self {
@@ -258,6 +276,8 @@ func (self diffLinesAction) applyPatchOpts() []git_commands.ApplyPatchOpts {
 		return []git_commands.ApplyPatchOpts{{Cached: true, Reverse: reverse}}
 	case discardUnstagedDiffLines:
 		return []git_commands.ApplyPatchOpts{{Reverse: reverse}}
+	case discardStagedDiffLines:
+		return []git_commands.ApplyPatchOpts{{Cached: true, Reverse: reverse}, {Reverse: reverse}}
 	}
 	return nil
 }
@@ -309,6 +329,35 @@ func (self *WorkingTreeDiffActions) buildDiffLinesPatches(
 		patches = append(patches, p)
 	}
 	return patches, nil
+}
+
+// checkDiscardStagedDiffLines finds out whether the patches for discarding staged lines
+// apply, without applying them. It fails, naming the files, if any of them doesn't.
+func (self *WorkingTreeDiffActions) checkDiscardStagedDiffLines(patches []diffLinesPatch) error {
+	var blockedPaths []string
+	for _, p := range patches {
+		if p.wholeFile {
+			continue
+		}
+		for _, opts := range discardStagedDiffLines.applyPatchOpts() {
+			opts.Check = true
+			if err := self.c.Git().Patch.ApplyPatch(p.patch, opts); err != nil {
+				blockedPaths = append(blockedPaths, p.file.GetPath())
+				break
+			}
+		}
+	}
+
+	if len(blockedPaths) > 0 {
+		return discardStagedLinesBlockedError(self.c, blockedPaths)
+	}
+	return nil
+}
+
+func discardStagedLinesBlockedError(c *ControllerCommon, paths []string) error {
+	quotedPaths := lo.Map(paths, func(path string, _ int) string { return "'" + path + "'" })
+	return errors.New(utils.ResolvePlaceholderString(c.Tr.DiscardStagedLinesBlocked,
+		map[string]string{"paths": strings.Join(quotedPaths, ", ")}))
 }
 
 // applyDiffLinesPatches applies the patches that buildDiffLinesPatches built, and
@@ -379,9 +428,11 @@ type diffLinesPatch struct {
 // buildDiffLinesPatch builds what applies the given action to the given change lines of
 // one file — a line, a hunk, a range — as a patch built from that file's own diff:
 //
-//   - stage:   read the unstaged diff, apply it to the index
-//   - unstage: read the staged diff, apply it to the index backwards
-//   - discard: read the unstaged diff, apply it to the working tree backwards
+//   - stage:            read the unstaged diff, apply it to the index
+//   - unstage:          read the staged diff, apply it to the index backwards
+//   - discard unstaged: read the unstaged diff, apply it to the working tree backwards
+//   - discard staged:   read the staged diff, apply it to the index and to the working
+//     tree backwards
 //
 // Each selected line is looked for by where it sits in the file. This tells the two
 // halves of a modified line apart: the deletion and the addition replacing it share a
@@ -417,8 +468,21 @@ func (self *WorkingTreeDiffActions) buildDiffLinesPatch(
 	// there rather than the deletion; the diff of an added one is its whole content,
 	// and taking that back out leaves an empty file in the index rather than an
 	// untracked one.
-	if !changesLeft && action.movesLines() {
-		return diffLinesPatch{file: file, wholeFile: true}, nil
+	//
+	// Discarding every staged change of a file that has no unstaged ones is discarding
+	// all of its changes, and that is done to the file as a whole too. A file that does
+	// have unstaged changes has to be acted on with the patch, so that those stay. A
+	// modified file can be; an added, deleted or renamed one can't, since its unstaged
+	// changes are changes to what the staged ones bring.
+	if !changesLeft {
+		switch {
+		case action.movesLines():
+			return diffLinesPatch{file: file, wholeFile: true}, nil
+		case action == discardStagedDiffLines && !file.HasUnstagedChanges:
+			return diffLinesPatch{file: file, wholeFile: true}, nil
+		case action == discardStagedDiffLines && !strings.HasPrefix(file.ShortStatus, "M"):
+			return diffLinesPatch{}, discardStagedLinesBlockedError(self.c, []string{file.GetPath()})
+		}
 	}
 
 	patchToApply := parsedPatch.
@@ -434,10 +498,14 @@ func (self *WorkingTreeDiffActions) buildDiffLinesPatch(
 // applyDiffLinesPatch applies what buildDiffLinesPatch built for the given action.
 func (self *WorkingTreeDiffActions) applyDiffLinesPatch(p diffLinesPatch, action diffLinesAction) error {
 	if p.wholeFile {
-		if action == unstageDiffLines {
+		switch action {
+		case unstageDiffLines:
 			return self.c.Git().WorkingTree.UnStageFile(p.file.Names(), p.file.Tracked)
+		case discardStagedDiffLines:
+			return self.c.Git().WorkingTree.DiscardAllFileChanges(p.file)
+		default:
+			return self.c.Git().WorkingTree.StageFile(p.file.GetPath())
 		}
-		return self.c.Git().WorkingTree.StageFile(p.file.GetPath())
 	}
 	for _, opts := range action.applyPatchOpts() {
 		if err := self.c.Git().Patch.ApplyPatch(p.patch, opts); err != nil {
