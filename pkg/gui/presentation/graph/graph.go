@@ -157,26 +157,27 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 		}
 	}
 
+	// Spots only ever get added to these sets, so the first spot that is
+	// available can only move to the right. Searching on from the last one
+	// we found saves us from scanning all spots to its left again for
+	// every pipe.
+	nextAvailablePosForContinuingPipe := int16(0)
 	getNextAvailablePosForContinuingPipe := func() int16 {
-		i := int16(0)
-		for {
-			if !traversedSpots.includes(i) {
-				return i
-			}
-			i++
+		for traversedSpots.includes(nextAvailablePosForContinuingPipe) {
+			nextAvailablePosForContinuingPipe++
 		}
+		return nextAvailablePosForContinuingPipe
 	}
 
+	nextAvailablePosForNewPipe := int16(0)
 	getNextAvailablePosForNewPipe := func() int16 {
-		i := int16(0)
-		for {
-			// a newly created pipe is not allowed to end on a spot that's already taken,
-			// nor on a spot that's been traversed by a continuing pipe.
-			if !takenSpots.includes(i) && !traversedSpotsForContinuingPipes.includes(i) {
-				return i
-			}
-			i++
+		// a newly created pipe is not allowed to end on a spot that's already taken,
+		// nor on a spot that's been traversed by a continuing pipe.
+		for takenSpots.includes(nextAvailablePosForNewPipe) ||
+			traversedSpotsForContinuingPipes.includes(nextAvailablePosForNewPipe) {
+			nextAvailablePosForNewPipe++
 		}
+		return nextAvailablePosForNewPipe
 	}
 
 	traverse := func(from, to int16) {
