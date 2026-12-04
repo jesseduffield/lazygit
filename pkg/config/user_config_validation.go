@@ -57,6 +57,9 @@ func (config *UserConfig) Validate() error {
 	if err := validateDiffRenderers(config.Git.DiffRenderers); err != nil {
 		return err
 	}
+	if err := validateSkipHookPrefixes(config.Git.SkipHookPrefixes); err != nil {
+		return err
+	}
 	if err := validateKeybindings(config.Keybinding); err != nil {
 		return err
 	}
@@ -114,6 +117,13 @@ func validateSpinner(spinner SpinnerConfig) error {
 		return utils.StringWidth(frame) != firstWidth
 	}) {
 		return errors.New("All gui.spinner.frames entries must have the same width.")
+	}
+	return nil
+}
+
+func validateSkipHookPrefixes(prefixes []string) error {
+	if slices.Contains(prefixes, "") {
+		return errors.New("git.skipHookPrefixes: a prefix must not be empty, because it would match every commit.")
 	}
 	return nil
 }

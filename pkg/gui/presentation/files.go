@@ -3,6 +3,8 @@ package presentation
 import (
 	"strings"
 
+	"github.com/jesseduffield/generics/set"
+
 	"github.com/gookit/color"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
@@ -29,12 +31,68 @@ func RenderFileTree(
 	showRootItem bool,
 	tr *i18n.TranslationSet,
 ) []string {
-	collapsedPaths := tree.CollapsedPaths()
-	return renderAux(tree.GetRoot().Raw(), collapsedPaths, -1, -1, func(node *filetree.Node[models.File], treeDepth int, visualDepth int, isCollapsed bool) string {
-		fileNode := filetree.NewFileNode(node)
+	sections := []filetree.FileTreeSectionInfo{
+		{Section: filetree.NoSection, Root: tree.GetRoot(), CollapsedPaths: tree.CollapsedPaths()},
+	}
+	if sectionedTree, ok := tree.(interface {
+		Sections() []filetree.FileTreeSectionInfo
+	}); ok {
+		sections = sectionedTree.Sections()
+	}
 
-		return getFileLine(isCollapsed, fileNode.GetHasUnstagedChanges(), fileNode.GetHasStagedChanges(), treeDepth, visualDepth, showNumstat, showFileIcons, submoduleConfigs, node, customIconsConfig, showRootItem, tr)
-	})
+	lines := make([]string, 0, tree.Len())
+	for i, section := range sections {
+		// In sections mode, a file is drawn in the color of a file with both
+		// staged and unstaged changes if it belongs in the other section too, even
+		// if a filter hides that section. A directory is if it contains such a
+		// file, or if the other section has files in it.
+		var otherSectionPaths *set.Set[string]
+		otherSection := filetree.NoSection
+		if len(sections) == 2 {
+			otherSectionPaths = pathsInSection(sections[1-i].Root)
+			otherSection = sections[1-i].Section
+		}
+
+		// A conflicted file shows both letters of its status, so while the section
+		// has one, every row gets two columns for the status, to keep the names
+		// aligned.
+		wideStatus := section.Section == filetree.UnstagedSection && section.Root != nil &&
+			section.Root.SomeFile(func(file *models.File) bool { return file.HasMergeConflicts })
+
+		lines = append(lines, renderAux(section.Root.Raw(), section.CollapsedPaths, -1, -1, func(node *filetree.Node[models.File], treeDepth int, visualDepth int, isCollapsed bool) string {
+			fileNode := filetree.NewFileNode(node)
+			hasUnstagedChanges, hasStagedChanges := fileNode.GetHasUnstagedChanges(), fileNode.GetHasStagedChanges()
+			if otherSectionPaths != nil {
+				inOtherSection := fileNode.SomeFile(func(file *models.File) bool {
+					return filetree.FileIsInSection(file, otherSection)
+				}) || (!node.IsFile() && otherSectionPaths.Includes(node.GetInternalPath()))
+				hasUnstagedChanges = section.Section == filetree.UnstagedSection || inOtherSection
+				hasStagedChanges = section.Section == filetree.StagedSection || inOtherSection
+			}
+
+			return getFileLine(isCollapsed, hasUnstagedChanges, hasStagedChanges, section.Section, wideStatus, treeDepth, visualDepth, showNumstat, showFileIcons, submoduleConfigs, node, customIconsConfig, showRootItem, tr)
+		})...)
+	}
+	return lines
+}
+
+// pathsInSection returns the internal paths of the files of a section and of all
+// the directories that contain them.
+func pathsInSection(root *filetree.FileNode) *set.Set[string] {
+	paths := set.New[string]()
+	if root == nil {
+		return paths
+	}
+
+	for _, leaf := range root.GetLeaves() {
+		path := leaf.GetInternalPath()
+		paths.Add(path)
+		for i := strings.LastIndex(path, "/"); i >= 0; i = strings.LastIndex(path, "/") {
+			path = path[:i]
+			paths.Add(path)
+		}
+	}
+	return paths
 }
 
 func RenderCommitFileTree(
@@ -115,6 +173,8 @@ func getFileLine(
 	isCollapsed bool,
 	hasUnstagedChanges bool,
 	hasStagedChanges bool,
+	section filetree.FileTreeSection,
+	wideStatus bool,
 	treeDepth int,
 	visualDepth int,
 	showNumstat,
@@ -156,7 +216,7 @@ func getFileLine(
 		// Sprinting the space at the end in the specific style is for the sake of
 		// when a reverse style is used in the theme, which looks ugly if you just
 		// use the default style
-		output += indentation + formatFileStatus(file, nameColor) + nameColor.Sprint(" ")
+		output += indentation + formatFileStatus(file, nameColor, section, wideStatus) + nameColor.Sprint(" ")
 	}
 
 	isSubmodule := file != nil && file.IsSubmodule(submoduleConfigs)
@@ -209,7 +269,26 @@ func fileLabel(file *models.File, isSubmodule bool, tr *i18n.TranslationSet) str
 	}
 }
 
-func formatFileStatus(file *models.File, restColor style.TextStyle) string {
+func formatFileStatus(file *models.File, restColor style.TextStyle, section filetree.FileTreeSection, wideStatus bool) string {
+	// In a section, only the side of the status that the section is about is
+	// shown; the other side is shown on the file's row in the other section. A
+	// conflicted file is in the unstaged section only, and its two letters belong
+	// together, so it shows both.
+	switch section {
+	case filetree.UnstagedSection:
+		if file.HasMergeConflicts {
+			break
+		}
+		padding := ""
+		if wideStatus {
+			padding = restColor.Sprint(" ")
+		}
+		return padding + theme.UnstagedChangesColor.Sprint(file.ShortStatus[1:2])
+	case filetree.StagedSection:
+		return style.FgGreen.Sprint(file.ShortStatus[0:1])
+	case filetree.NoSection:
+	}
+
 	firstChar := file.ShortStatus[0:1]
 	firstCharCl := style.FgGreen
 	switch firstChar {

@@ -189,3 +189,7 @@ func (self *ListContextTrait) TotalContentHeight() int {
 func (self *ListContextTrait) IndexForGotoBottom() int {
 	return self.list.Len() - 1
 }
+
+func (self *ListContextTrait) IndexForGotoTop() int {
+	return 0
+}

@@ -90,7 +90,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` v `` | 드래그 선택 전환 |  |
 | `` e `` | 파일 편집 | 외부 편집기에서 파일 열기. |
 | `` <space> `` | Staged 전환 | 선택한 행을 staged / unstaged |
-| `` d `` | 변경을 삭제 (git reset) | When unstaged change is selected, discard the change using `git reset`. When staged change is selected, unstage the change. |
+| `` d `` | 변경을 삭제 (git reset) | Discard the selected change. If it is staged, discard it from both the index and the working tree. |
 | `` E `` | Edit hunk | Edit selected hunk in external editor. |
 | `` <ctrl+o> `` | Copy selected diff lines to clipboard |  |
 | `` <left>, h `` | 이전 hunk를 선택 |  |
@@ -186,7 +186,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` v `` | 드래그 선택 전환 |  |
 | `` e `` | 파일 편집 | 외부 편집기에서 파일 열기. |
 | `` <space> `` | Staged 전환 | 선택한 행을 staged / unstaged |
-| `` d `` | 변경을 삭제 (git reset) | When unstaged change is selected, discard the change using `git reset`. When staged change is selected, unstage the change. |
+| `` d `` | 변경을 삭제 (git reset) | Discard the selected change. If it is staged, discard it from both the index and the working tree. |
 | `` E `` | Edit hunk | Edit selected hunk in external editor. |
 | `` <ctrl+o> `` | Copy selected diff lines to clipboard |  |
 | `` <left>, h `` | 이전 hunk를 선택 |  |

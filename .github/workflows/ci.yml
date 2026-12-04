@@ -197,9 +197,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.event.pull_request.head.ref }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: ${{ env.PR_FETCH_DEPTH }}
 
       - name: Check for fixups
         run: |
-          ./scripts/check_for_fixups.sh ${{ github.event.pull_request.base.ref }}
+          ./scripts/check_for_fixups.sh

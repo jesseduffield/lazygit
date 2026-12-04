@@ -177,6 +177,11 @@ func (self *IntegrationTest) ShouldRunForGitVersion(version *git_commands.GitVer
 }
 
 func (self *IntegrationTest) SetupConfig(config *config.AppConfig) {
+	// PROTOTYPE: the tests are written for the files panel without sections,
+	// which is no longer the default.
+	config.GetUserConfig().Gui.ShowStagedFilesSeparately = false
+	config.GetUserConfig().Gui.ExitMainViewAfterLastChangeOfFile = false
+
 	self.setupConfig(config)
 }
 

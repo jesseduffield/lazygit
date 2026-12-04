@@ -28,6 +28,7 @@ func (gui *Gui) commitMessageEditor(v *gocui.View, key gocui.Key) bool {
 func (gui *Gui) commitDescriptionEditor(v *gocui.View, key gocui.Key) bool {
 	matched := gui.handleEditorKeypress(v, key, true)
 	v.RenderTextArea()
+	gui.c.Contexts().CommitMessage.RenderSubtitle()
 	return matched
 }
 

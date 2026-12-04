@@ -25,6 +25,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/reflog"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/remote"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/shell_commands"
+	"github.com/jesseduffield/lazygit/pkg/integration/tests/skip_hooks"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/stash"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/status"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/submodule"
@@ -296,7 +297,10 @@ var tests = []*components.IntegrationTest{
 	file.DiscardAllChangesOfSquashMerge,
 	file.DiscardAllDirChanges,
 	file.DiscardAllDirChangesWhenFiltering,
+	file.DiscardMenuExplainsDisabledItems,
 	file.DiscardNestedRepositories,
+	file.DiscardOnlyStagedChanges,
+	file.DiscardOnlyStagedChangesAllOrNothing,
 	file.DiscardRangeSelect,
 	file.DiscardStagedChanges,
 	file.DiscardUnstagedDirChanges,
@@ -463,6 +467,10 @@ var tests = []*components.IntegrationTest{
 	main_view.DiscardFromACommitOnlyWhereItCanBeRewritten,
 	main_view.DiscardLineFromAddedFileInCommit,
 	main_view.DiscardLinesFromACommit,
+	main_view.DiscardStagedAddedFiles,
+	main_view.DiscardStagedDiffLinesKeepingUnstagedOnes,
+	main_view.DiscardStagedDiffLinesNextToUnstagedOnes,
+	main_view.DiscardStagedRangeSpanningFiles,
 	main_view.DragRangeWithAutoscroll,
 	main_view.DragSelectsDiffLineRange,
 	main_view.EditClickedDiffLine,
@@ -627,6 +635,25 @@ var tests = []*components.IntegrationTest{
 	shell_commands.EditHistory,
 	shell_commands.History,
 	shell_commands.OmitFromHistory,
+	skip_hooks.AddCoAuthor,
+	skip_hooks.AmendHead,
+	skip_hooks.AmendOlderCommit,
+	skip_hooks.CommitAmendForWipCommit,
+	skip_hooks.CommitFixupForWipCommit,
+	skip_hooks.CreateAmendCommit,
+	skip_hooks.CreateFixupCommit,
+	skip_hooks.DiscardOldFileChanges,
+	skip_hooks.MovePatchToEarlierCommit,
+	skip_hooks.MovePatchToIndex,
+	skip_hooks.MovePatchToLaterCommit,
+	skip_hooks.MovePatchToNewCommit,
+	skip_hooks.MovePatchToNewCommitBefore,
+	skip_hooks.RemovePatchFromCommit,
+	skip_hooks.ResetAuthor,
+	skip_hooks.Reword,
+	skip_hooks.SetAuthor,
+	skip_hooks.SwitchToEditorWhenCommitting,
+	skip_hooks.SwitchToEditorWhenRewording,
 	stash.Apply,
 	stash.ApplyPatch,
 	stash.CreateBranch,

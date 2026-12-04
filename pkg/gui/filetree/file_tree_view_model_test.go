@@ -18,7 +18,7 @@ func TestSetStatusFilterPreservingSelection(t *testing.T) {
 	}
 	viewModel := NewFileTreeViewModel(
 		func() []*models.File { return files },
-		common.NewDummyCommon(),
+		dummyCommonWithoutSections(),
 		false,
 	)
 	viewModel.SetTree()
@@ -55,6 +55,7 @@ func TestSetTreeSelectsNewFileWhenSelectedRenameSplits(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			userConfig := config.GetDefaultConfig()
 			userConfig.Gui.ShowRootItemInFileTree = s.showRootItem
+			userConfig.Gui.ShowStagedFilesSeparately = false
 			cmn := common.NewDummyCommonWithUserConfig(userConfig)
 
 			files := []*models.File{
@@ -102,6 +103,7 @@ func TestSetTreeFollowsRenameIntoCollapsedDir(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			userConfig := config.GetDefaultConfig()
 			userConfig.Gui.ShowRootItemInFileTree = s.showRootItem
+			userConfig.Gui.ShowStagedFilesSeparately = false
 			cmn := common.NewDummyCommonWithUserConfig(userConfig)
 
 			files := []*models.File{
@@ -184,7 +186,7 @@ func TestSetTreeKeepsSelectionAcrossCompressionChanges(t *testing.T) {
 	for _, s := range scenarios {
 		t.Run(s.name, func(t *testing.T) {
 			files := toFiles(s.filesBefore)
-			cmn := common.NewDummyCommon()
+			cmn := dummyCommonWithoutSections()
 			viewModel := NewFileTreeViewModel(
 				func() []*models.File { return files },
 				cmn,
@@ -202,4 +204,12 @@ func TestSetTreeKeepsSelectionAcrossCompressionChanges(t *testing.T) {
 			assert.Equal(t, s.expectedPath, viewModel.GetSelectedPath())
 		})
 	}
+}
+
+// PROTOTYPE: these tests are about the files panel without sections, which is
+// no longer the default.
+func dummyCommonWithoutSections() *common.Common {
+	userConfig := config.GetDefaultConfig()
+	userConfig.Gui.ShowStagedFilesSeparately = false
+	return common.NewDummyCommonWithUserConfig(userConfig)
 }

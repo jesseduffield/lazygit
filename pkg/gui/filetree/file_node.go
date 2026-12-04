@@ -8,6 +8,10 @@ import (
 // FileNode wraps a node and provides some file-specific methods for it.
 type FileNode struct {
 	*Node[models.File]
+
+	// The section of the files panel that the node is in. The same file can be
+	// in both sections, so this is not something the node itself knows.
+	Section FileTreeSection
 }
 
 var _ models.IFile = &FileNode{}

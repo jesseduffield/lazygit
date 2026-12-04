@@ -5,7 +5,9 @@ import (
 	"strings"
 
 	"github.com/go-errors/errors"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/samber/lo"
 )
 
 var ErrInvalidCommitIndex = errors.New("invalid commit index")
@@ -20,18 +22,30 @@ func NewCommitCommands(gitCommon *GitCommon) *CommitCommands {
 	}
 }
 
-// ResetAuthor resets the author of the topmost commit
-func (self *CommitCommands) ResetAuthor() error {
+// ResetAuthor resets the author of the topmost commit, which is the given one
+func (self *CommitCommands) ResetAuthor(headCommit *models.Commit) error {
+	skipHooks, err := self.shouldSkipHooksWhenAmending(headCommit)
+	if err != nil {
+		return err
+	}
+
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(skipHooks, "--no-verify").
 		Arg("--allow-empty", "--allow-empty-message", "--only", "--no-edit", "--amend", "--reset-author").
 		ToArgv()
 
 	return self.cmd.New(cmdArgs).Run()
 }
 
-// Sets the commit's author to the supplied value. Value is expected to be of the form 'Name <Email>'
-func (self *CommitCommands) SetAuthor(value string) error {
+// Sets the author of the topmost commit, which is the given one, to the supplied value. Value is expected to be of the form 'Name <Email>'
+func (self *CommitCommands) SetAuthor(headCommit *models.Commit, value string) error {
+	skipHooks, err := self.shouldSkipHooksWhenAmending(headCommit)
+	if err != nil {
+		return err
+	}
+
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(skipHooks, "--no-verify").
 		Arg("--allow-empty", "--allow-empty-message", "--only", "--no-edit", "--amend", "--author="+value).
 		ToArgv()
 
@@ -48,6 +62,7 @@ func (self *CommitCommands) AddCoAuthor(hash string, author string) error {
 	message = AddCoAuthorToMessage(message, author)
 
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(self.shouldSkipHooksForMessage(message), "--no-verify").
 		Arg("--allow-empty", "--amend", "--only", "-m", message).
 		ToArgv()
 
@@ -86,11 +101,65 @@ func (self *CommitCommands) ResetToCommit(hash string, strength string, envVars 
 		Run()
 }
 
+// ShouldSkipHooks returns whether a commit with the given message is made with
+// --no-verify. This is the case if its summary starts with one of the
+// configured prefixes. For a fixup!, squash! or amend! commit, it is also the
+// case if the commit that it belongs to has a subject with one of the prefixes
+// after an autosquash rebase. So with the prefix "WIP", a fixup! commit for a
+// WIP commit skips the hooks too.
+func (self *CommitCommands) ShouldSkipHooks(summary string, description string) bool {
+	targetSubject := subjectAfterAutosquash(summary, description)
+	return lo.SomeBy(self.UserConfig().Git.SkipHookPrefixes, func(prefix string) bool {
+		return strings.HasPrefix(summary, prefix) || strings.HasPrefix(targetSubject, prefix)
+	})
+}
+
+func (self *CommitCommands) shouldSkipHooksForMessage(message string) bool {
+	summary, description, _ := strings.Cut(message, "\n")
+	return self.ShouldSkipHooks(summary, description)
+}
+
+// shouldSkipHooksWhenAmending returns whether amending the given commit without
+// changing its message is done with --no-verify.
+func (self *CommitCommands) shouldSkipHooksWhenAmending(commit *models.Commit) (bool, error) {
+	// The description matters only for amend! commits, so ask git for it only
+	// then
+	if !strings.HasPrefix(commit.Name, "amend! ") {
+		return self.ShouldSkipHooks(commit.Name, ""), nil
+	}
+
+	return self.ShouldSkipHooksWhenAmendingRef(commit.Hash())
+}
+
+// ShouldSkipHooksWhenAmendingRef is like shouldSkipHooksWhenAmending, but asks
+// git for the message of the commit that ref points to.
+func (self *CommitCommands) ShouldSkipHooksWhenAmendingRef(ref string) (bool, error) {
+	message, err := self.GetCommitMessage(ref)
+	if err != nil {
+		return false, err
+	}
+	return self.shouldSkipHooksForMessage(message), nil
+}
+
+// subjectAfterAutosquash returns the subject that the commit that the given
+// fixup!, squash! or amend! commit belongs to has after an autosquash rebase.
+// For a fixup! or squash! commit, this is its subject without these prefixes;
+// for an amend! commit, it is the first line of its description. For any other
+// commit, it returns the summary unchanged.
+func subjectAfterAutosquash(summary string, description string) string {
+	if strings.HasPrefix(summary, "amend! ") {
+		firstLine, _, _ := strings.Cut(strings.TrimLeft(description, "\n"), "\n")
+		return firstLine
+	}
+
+	subject, _ := IsFixupCommit(summary)
+	return subject
+}
+
 func (self *CommitCommands) CommitCmdObj(summary string, description string, forceSkipHooks bool) *oscommands.CmdObj {
 	messageArgs := self.commitMessageArgs(summary, description)
-	skipHookPrefix := self.UserConfig().Git.SkipHookPrefix
 	cmdArgs := NewGitCmd("commit").
-		ArgIf(forceSkipHooks || (skipHookPrefix != "" && strings.HasPrefix(summary, skipHookPrefix)), "--no-verify").
+		ArgIf(forceSkipHooks || self.ShouldSkipHooks(summary, description), "--no-verify").
 		ArgIf(self.signoffFlag() != "", self.signoffFlag()).
 		Arg(messageArgs...).
 		ToArgv()
@@ -102,14 +171,21 @@ func (self *CommitCommands) RewordLastCommitInEditorCmdObj() *oscommands.CmdObj 
 	return self.cmd.New(NewGitCmd("commit").Arg("--allow-empty", "--amend", "--only").ToArgv())
 }
 
-func (self *CommitCommands) RewordLastCommitInEditorWithMessageFileCmdObj(tmpMessageFile string) *oscommands.CmdObj {
+// RewordLastCommitInEditorWithMessageFileCmdObj opens the editor with the
+// message in tmpMessageFile, which holds the given summary and description.
+// These decide whether the hooks are skipped. The user may still change the
+// message in the editor, and the decision doesn't take that into account.
+func (self *CommitCommands) RewordLastCommitInEditorWithMessageFileCmdObj(tmpMessageFile string, summary string, description string) *oscommands.CmdObj {
 	return self.cmd.New(NewGitCmd("commit").
+		ArgIf(self.ShouldSkipHooks(summary, description), "--no-verify").
 		Arg("--allow-empty", "--amend", "--only", "--edit", "--file="+tmpMessageFile).ToArgv())
 }
 
-func (self *CommitCommands) CommitInEditorWithMessageFileCmdObj(tmpMessageFile string, forceSkipHooks bool) *oscommands.CmdObj {
+// CommitInEditorWithMessageFileCmdObj is like
+// RewordLastCommitInEditorWithMessageFileCmdObj, but for a new commit.
+func (self *CommitCommands) CommitInEditorWithMessageFileCmdObj(tmpMessageFile string, summary string, description string, forceSkipHooks bool) *oscommands.CmdObj {
 	return self.cmd.New(NewGitCmd("commit").
-		ArgIf(forceSkipHooks, "--no-verify").
+		ArgIf(forceSkipHooks || self.ShouldSkipHooks(summary, description), "--no-verify").
 		Arg("--edit").
 		Arg("--file="+tmpMessageFile).
 		ArgIf(self.signoffFlag() != "", self.signoffFlag()).
@@ -121,6 +197,7 @@ func (self *CommitCommands) RewordLastCommit(summary string, description string)
 	messageArgs := self.commitMessageArgs(summary, description)
 
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(self.ShouldSkipHooks(summary, description), "--no-verify").
 		Arg("--allow-empty", "--amend", "--only").
 		Arg(messageArgs...).
 		ToArgv()
@@ -227,13 +304,20 @@ func (self *CommitCommands) GetCommitsOneline(hashes []string) (string, error) {
 	return self.cmd.New(cmdArgs).DontLog().RunWithOutput()
 }
 
-// AmendHead amends HEAD with whatever is staged in your working tree
-func (self *CommitCommands) AmendHead() error {
-	return self.AmendHeadCmdObj().Run()
+// AmendHead amends HEAD, which is the given commit, with whatever is staged in
+// your working tree
+func (self *CommitCommands) AmendHead(headCommit *models.Commit) error {
+	skipHooks, err := self.shouldSkipHooksWhenAmending(headCommit)
+	if err != nil {
+		return err
+	}
+
+	return self.AmendHeadCmdObj(skipHooks).Run()
 }
 
-func (self *CommitCommands) AmendHeadCmdObj() *oscommands.CmdObj {
+func (self *CommitCommands) AmendHeadCmdObj(skipHooks bool) *oscommands.CmdObj {
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(skipHooks, "--no-verify").
 		Arg("--amend", "--no-edit", "--allow-empty", "--allow-empty-message").
 		ToArgv()
 
@@ -282,10 +366,54 @@ func (self *CommitCommands) Revert(hashes []string, isMerge bool) error {
 }
 
 // CreateFixupCommit creates a commit that fixes up a previous commit
-func (self *CommitCommands) CreateFixupCommit(hash string) error {
-	cmdArgs := NewGitCmd("commit").Arg("--fixup=" + hash).ToArgv()
+func (self *CommitCommands) CreateFixupCommit(commit *models.Commit) error {
+	// This is the subject that git gives the fixup commit
+	subject := "fixup! " + commit.Name
+	return self.createFixupCommit(commit.Hash(), self.ShouldSkipHooks(subject, ""))
+}
+
+func (self *CommitCommands) createFixupCommit(hash string, skipHooks bool) error {
+	cmdArgs := NewGitCmd("commit").
+		ArgIf(skipHooks, "--no-verify").
+		Arg("--fixup=" + hash).
+		ToArgv()
 
 	return self.cmd.New(cmdArgs).Run()
+}
+
+// Check whether the given subject line is the subject of a fixup commit, and
+// returns (trimmedSubject, true) if so (where trimmedSubject is the subject
+// with all fixup prefixes removed), or (subject, false) if not.
+func IsFixupCommit(subject string) (string, bool) {
+	prefixes := []string{"fixup! ", "squash! ", "amend! "}
+	trimPrefix := func(s string) (string, bool) {
+		for _, prefix := range prefixes {
+			if trimmedSubject, ok := strings.CutPrefix(s, prefix); ok {
+				return trimmedSubject, true
+			}
+		}
+		return s, false
+	}
+
+	if subject, wasTrimmed := trimPrefix(subject); wasTrimmed {
+		for {
+			// handle repeated prefixes like "fixup! amend! fixup! Subject"
+			if subject, wasTrimmed = trimPrefix(subject); !wasTrimmed {
+				break
+			}
+		}
+		return subject, true
+	}
+
+	return subject, false
+}
+
+// ShouldSkipHooksForAmendCommit returns whether CreateAmendCommit skips the
+// hooks.
+func (self *CommitCommands) ShouldSkipHooksForAmendCommit(originalSubject string, newSubject string) bool {
+	// Only the first line of the amend! commit's description matters, and this
+	// is the new subject
+	return self.ShouldSkipHooks("amend! "+originalSubject, newSubject)
 }
 
 // CreateAmendCommit creates a commit that changes the commit message of a previous commit
@@ -295,6 +423,7 @@ func (self *CommitCommands) CreateAmendCommit(originalSubject, newSubject, newDe
 		description += "\n\n" + newDescription
 	}
 	cmdArgs := NewGitCmd("commit").
+		ArgIf(self.ShouldSkipHooksForAmendCommit(originalSubject, newSubject), "--no-verify").
 		Arg("-m", "amend! "+originalSubject).
 		Arg("-m", description).
 		ArgIf(!includeFileChanges, "--only", "--allow-empty").

@@ -164,6 +164,10 @@ type GuiConfig struct {
 	FileTreeSortCaseSensitive bool `yaml:"fileTreeSortCaseSensitive"`
 	// If true, show the number of lines changed per file in the Files view
 	ShowNumstatInFilesView bool `yaml:"showNumstatInFilesView"`
+	// If true, the Files view shows files with unstaged changes and files with staged changes in two separate sections. A file that has both appears in both sections. The main view then never splits for a file in the Files view, so 'splitDiff' doesn't apply.
+	ShowStagedFilesSeparately bool `yaml:"showStagedFilesSeparately"`
+	// PROTOTYPE: If true, staging or unstaging the last change of a file in the focused main view returns to the Files view, instead of carrying on with the next file of the same section. Only relevant if 'showStagedFilesSeparately' is true.
+	ExitMainViewAfterLastChangeOfFile bool `yaml:"exitMainViewAfterLastChangeOfFile"`
 	// If true, show a random tip in the command log when Lazygit starts
 	ShowRandomTip bool `yaml:"showRandomTip"`
 	// If true, show the command log
@@ -326,8 +330,8 @@ type GitConfig struct {
 	Merging MergingConfig `yaml:"merging"`
 	// list of branches that are considered 'main' branches, used when displaying commits
 	MainBranches []string `yaml:"mainBranches" jsonschema:"uniqueItems=true"`
-	// Prefix to use when skipping hooks. E.g. if set to 'WIP', then pre-commit hooks will be skipped when the commit message starts with 'WIP'
-	SkipHookPrefix string `yaml:"skipHookPrefix"`
+	// Prefixes to use when skipping hooks. E.g. if set to ['WIP'], then pre-commit hooks will be skipped when the commit message starts with 'WIP'. The first entry in the array will be used for the "Commit changes without pre-commit hook" command.
+	SkipHookPrefixes []string `yaml:"skipHookPrefixes" jsonschema:"uniqueItems=true"`
 	// If true, periodically fetch from remote
 	AutoFetch bool `yaml:"autoFetch"`
 	// If true, periodically refresh files and submodules
@@ -931,6 +935,8 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 			FileTreeSortOrder:                   "mixed",
 			FileTreeSortCaseSensitive:           true,
 			ShowNumstatInFilesView:              false,
+			ShowStagedFilesSeparately:           true,
+			ExitMainViewAfterLastChangeOfFile:   true,
 			ShowRandomTip:                       true,
 			ShowIcons:                           false,
 			NerdFontsVersion:                    "",
@@ -979,7 +985,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 			},
 			LocalBranchSortOrder:         "date",
 			RemoteBranchSortOrder:        "date",
-			SkipHookPrefix:               "WIP",
+			SkipHookPrefixes:             []string{"WIP"},
 			MainBranches:                 []string{"master", "main"},
 			AutoFetch:                    true,
 			AutoRefresh:                  true,

@@ -11,6 +11,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/controllers/helpers"
+	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
@@ -293,6 +294,10 @@ func (self *MainViewController) Context() types.Context {
 }
 
 func (self *MainViewController) togglePanel() error {
+	if files, ok := self.sidePanelBeneath().(*context.WorkingTreeContext); ok && files.IsSectioned() {
+		return self.goToCounterpartRow(files)
+	}
+
 	if !self.otherContext.GetView().Visible {
 		return nil
 	}
@@ -305,6 +310,30 @@ func (self *MainViewController) togglePanel() error {
 	if isDiff {
 		self.c.Helpers().DiffLine.EstablishSelection(self.otherContext, -1)
 	}
+	return nil
+}
+
+// goToCounterpartRow selects the row of the selected file in the other section of
+// the files panel, if the file has changes on the other side too. The main view then
+// shows that side, and the focus moves into the pane that shows it.
+func (self *MainViewController) goToCounterpartRow(files *context.WorkingTreeContext) error {
+	node := files.GetSelected()
+	if node == nil {
+		return nil
+	}
+
+	other := filetree.StagedSection
+	if node.Section == filetree.StagedSection {
+		other = filetree.UnstagedSection
+	}
+	files.ExpandToPathInSection(node.GetInternalPath(), other)
+	idx, found := files.GetIndexForPathInSection(node.GetInternalPath(), other)
+	if !found {
+		return nil
+	}
+
+	files.SetSelection(idx)
+	self.c.PostRefreshUpdate(files)
 	return nil
 }
 

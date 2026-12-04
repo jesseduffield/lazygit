@@ -3,8 +3,10 @@ package git_commands
 import (
 	"testing"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/config"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -51,72 +53,72 @@ func TestCommitResetToCommit(t *testing.T) {
 
 func TestCommitCommitCmdObj(t *testing.T) {
 	type scenario struct {
-		testName             string
-		summary              string
-		forceSkipHooks       bool
-		description          string
-		configSignoff        bool
-		configSkipHookPrefix string
-		expectedArgs         []string
+		testName               string
+		summary                string
+		forceSkipHooks         bool
+		description            string
+		configSignoff          bool
+		configSkipHookPrefixes []string
+		expectedArgs           []string
 	}
 
 	scenarios := []scenario{
 		{
-			testName:             "Commit",
-			summary:              "test",
-			forceSkipHooks:       false,
-			configSignoff:        false,
-			configSkipHookPrefix: "",
-			expectedArgs:         []string{"commit", "-m", "test"},
+			testName:               "Commit",
+			summary:                "test",
+			forceSkipHooks:         false,
+			configSignoff:          false,
+			configSkipHookPrefixes: []string{},
+			expectedArgs:           []string{"commit", "-m", "test"},
 		},
 		{
-			testName:             "Commit with --no-verify flag < only prefix",
-			summary:              "WIP: test",
-			forceSkipHooks:       false,
-			configSignoff:        false,
-			configSkipHookPrefix: "WIP",
-			expectedArgs:         []string{"commit", "--no-verify", "-m", "WIP: test"},
+			testName:               "Commit with --no-verify flag < only prefix",
+			summary:                "WIP: test",
+			forceSkipHooks:         false,
+			configSignoff:          false,
+			configSkipHookPrefixes: []string{"WIP"},
+			expectedArgs:           []string{"commit", "--no-verify", "-m", "WIP: test"},
 		},
 		{
-			testName:             "Commit with --no-verify flag < skip flag and prefix",
-			summary:              "WIP: test",
-			forceSkipHooks:       true,
-			configSignoff:        false,
-			configSkipHookPrefix: "WIP",
-			expectedArgs:         []string{"commit", "--no-verify", "-m", "WIP: test"},
+			testName:               "Commit with --no-verify flag < skip flag and prefix",
+			summary:                "WIP: test",
+			forceSkipHooks:         true,
+			configSignoff:          false,
+			configSkipHookPrefixes: []string{"WIP"},
+			expectedArgs:           []string{"commit", "--no-verify", "-m", "WIP: test"},
 		},
 		{
-			testName:             "Commit with --no-verify flag < skip flag no prefix",
-			summary:              "test",
-			forceSkipHooks:       true,
-			configSignoff:        false,
-			configSkipHookPrefix: "WIP",
-			expectedArgs:         []string{"commit", "--no-verify", "-m", "test"},
+			testName:               "Commit with --no-verify flag < skip flag no prefix",
+			summary:                "test",
+			forceSkipHooks:         true,
+			configSignoff:          false,
+			configSkipHookPrefixes: []string{"WIP"},
+			expectedArgs:           []string{"commit", "--no-verify", "-m", "test"},
 		},
 		{
-			testName:             "Commit with multiline message",
-			summary:              "line1",
-			forceSkipHooks:       false,
-			description:          "line2",
-			configSignoff:        false,
-			configSkipHookPrefix: "",
-			expectedArgs:         []string{"commit", "-m", "line1", "-m", "line2"},
+			testName:               "Commit with multiline message",
+			summary:                "line1",
+			forceSkipHooks:         false,
+			description:            "line2",
+			configSignoff:          false,
+			configSkipHookPrefixes: []string{},
+			expectedArgs:           []string{"commit", "-m", "line1", "-m", "line2"},
 		},
 		{
-			testName:             "Commit with signoff",
-			summary:              "test",
-			forceSkipHooks:       false,
-			configSignoff:        true,
-			configSkipHookPrefix: "",
-			expectedArgs:         []string{"commit", "--signoff", "-m", "test"},
+			testName:               "Commit with signoff",
+			summary:                "test",
+			forceSkipHooks:         false,
+			configSignoff:          true,
+			configSkipHookPrefixes: []string{},
+			expectedArgs:           []string{"commit", "--signoff", "-m", "test"},
 		},
 		{
-			testName:             "Commit with signoff and no-verify",
-			summary:              "WIP: test",
-			forceSkipHooks:       true,
-			configSignoff:        true,
-			configSkipHookPrefix: "WIP",
-			expectedArgs:         []string{"commit", "--no-verify", "--signoff", "-m", "WIP: test"},
+			testName:               "Commit with signoff and no-verify",
+			summary:                "WIP: test",
+			forceSkipHooks:         true,
+			configSignoff:          true,
+			configSkipHookPrefixes: []string{"WIP"},
+			expectedArgs:           []string{"commit", "--no-verify", "--signoff", "-m", "WIP: test"},
 		},
 	}
 
@@ -124,13 +126,118 @@ func TestCommitCommitCmdObj(t *testing.T) {
 		t.Run(s.testName, func(t *testing.T) {
 			userConfig := config.GetDefaultConfig()
 			userConfig.Git.Commit.SignOff = s.configSignoff
-			userConfig.Git.SkipHookPrefix = s.configSkipHookPrefix
+			userConfig.Git.SkipHookPrefixes = s.configSkipHookPrefixes
 
 			runner := oscommands.NewFakeRunner(t).ExpectGitArgs(s.expectedArgs, "", nil)
 			instance := buildCommitCommands(commonDeps{userConfig: userConfig, runner: runner})
 
 			assert.NoError(t, instance.CommitCmdObj(s.summary, s.description, s.forceSkipHooks).Run())
 			runner.CheckForMissingCalls()
+		})
+	}
+}
+
+func TestCommitShouldSkipHooks(t *testing.T) {
+	type scenario struct {
+		testName               string
+		configSkipHookPrefixes []string
+		summary                string
+		description            string
+		expected               bool
+	}
+
+	scenarios := []scenario{
+		{
+			testName:               "No prefix configured",
+			configSkipHookPrefixes: []string{},
+			summary:                "WIP: test",
+			expected:               false,
+		},
+		{
+			testName:               "Summary starts with prefix",
+			configSkipHookPrefixes: []string{"WIP"},
+			summary:                "WIP: test",
+			expected:               true,
+		},
+		{
+			testName:               "Summary doesn't start with prefix",
+			configSkipHookPrefixes: []string{"WIP"},
+			summary:                "test WIP",
+			expected:               false,
+		},
+		{
+			testName:               "Summary starts with second prefix",
+			configSkipHookPrefixes: []string{"WIP", "fixup!"},
+			summary:                "fixup! test",
+			expected:               true,
+		},
+		{
+			testName:               "fixup! commit for a commit with prefix",
+			configSkipHookPrefixes: []string{"WIP"},
+			summary:                "fixup! WIP: test",
+			expected:               true,
+		},
+		{
+			testName:               "squash! commit for a commit with prefix",
+			configSkipHookPrefixes: []string{"WIP"},
+			summary:                "squash! WIP: test",
+			expected:               true,
+		},
+		{
+			testName:               "Repeated fixup! prefixes",
+			configSkipHookPrefixes: []string{"WIP"},
+			summary:                "fixup! squash! WIP: test",
+			expected:               true,
+		},
+		{
+			testName:               "fixup! commit for a commit without prefix",
+			configSkipHookPrefixes: []string{"WIP"},
+			summary:                "fixup! test",
+			expected:               false,
+		},
+		{
+			testName:               "fixup! commit when the prefix is fixup!",
+			configSkipHookPrefixes: []string{"fixup!"},
+			summary:                "fixup! test",
+			expected:               true,
+		},
+		{
+			testName:               "amend! commit that gives a commit the prefix",
+			configSkipHookPrefixes: []string{"WIP"},
+			summary:                "amend! test",
+			description:            "WIP: test",
+			expected:               true,
+		},
+		{
+			testName:               "amend! commit that removes the prefix of a commit",
+			configSkipHookPrefixes: []string{"WIP"},
+			summary:                "amend! WIP: test",
+			description:            "test\n\nWIP: more",
+			expected:               false,
+		},
+		{
+			testName:               "amend! commit description with leading blank line",
+			configSkipHookPrefixes: []string{"WIP"},
+			summary:                "amend! test",
+			description:            "\nWIP: test",
+			expected:               true,
+		},
+		{
+			testName:               "amend! commit when the prefix is amend!",
+			configSkipHookPrefixes: []string{"amend!"},
+			summary:                "amend! test",
+			description:            "test",
+			expected:               true,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.testName, func(t *testing.T) {
+			userConfig := config.GetDefaultConfig()
+			userConfig.Git.SkipHookPrefixes = s.configSkipHookPrefixes
+			instance := buildCommitCommands(commonDeps{userConfig: userConfig})
+
+			assert.Equal(t, s.expected, instance.ShouldSkipHooks(s.summary, s.description))
 		})
 	}
 }
@@ -171,18 +278,44 @@ func TestCommitCommitEditorCmdObj(t *testing.T) {
 
 func TestCommitCreateFixupCommit(t *testing.T) {
 	type scenario struct {
-		testName string
-		hash     string
-		runner   *oscommands.FakeCmdObjRunner
-		test     func(error)
+		testName               string
+		hash                   string
+		subject                string
+		configSkipHookPrefixes []string
+		runner                 *oscommands.FakeCmdObjRunner
+		test                   func(error)
 	}
 
 	scenarios := []scenario{
 		{
-			testName: "valid case",
-			hash:     "12345",
+			testName:               "valid case",
+			hash:                   "12345",
+			subject:                "subject",
+			configSkipHookPrefixes: []string{"WIP"},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"commit", "--fixup=12345"}, "", nil),
+			test: func(err error) {
+				assert.NoError(t, err)
+			},
+		},
+		{
+			testName:               "commit with skip-hook prefix",
+			hash:                   "12345",
+			subject:                "WIP subject",
+			configSkipHookPrefixes: []string{"WIP"},
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"commit", "--no-verify", "--fixup=12345"}, "", nil),
+			test: func(err error) {
+				assert.NoError(t, err)
+			},
+		},
+		{
+			testName:               "skip-hook prefix fixup!",
+			hash:                   "12345",
+			subject:                "subject",
+			configSkipHookPrefixes: []string{"fixup!"},
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"commit", "--no-verify", "--fixup=12345"}, "", nil),
 			test: func(err error) {
 				assert.NoError(t, err)
 			},
@@ -191,8 +324,11 @@ func TestCommitCreateFixupCommit(t *testing.T) {
 
 	for _, s := range scenarios {
 		t.Run(s.testName, func(t *testing.T) {
-			instance := buildCommitCommands(commonDeps{runner: s.runner})
-			s.test(instance.CreateFixupCommit(s.hash))
+			userConfig := config.GetDefaultConfig()
+			userConfig.Git.SkipHookPrefixes = s.configSkipHookPrefixes
+			instance := buildCommitCommands(commonDeps{userConfig: userConfig, runner: s.runner})
+			commit := models.NewCommit(&utils.StringPool{}, models.NewCommitOpts{Hash: s.hash, Name: s.subject})
+			s.test(instance.CreateFixupCommit(commit))
 			s.runner.CheckForMissingCalls()
 		})
 	}
@@ -226,6 +362,15 @@ func TestCommitCreateAmendCommit(t *testing.T) {
 			includeFileChanges: true,
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"commit", "-m", "amend! original subject", "-m", "new subject\n\nnew description"}, "", nil),
+		},
+		{
+			testName:           "new subject with skip-hook prefix",
+			originalSubject:    "original subject",
+			newSubject:         "WIP new subject",
+			newDescription:     "",
+			includeFileChanges: true,
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"commit", "--no-verify", "-m", "amend! original subject", "-m", "WIP new subject"}, "", nil),
 		},
 		{
 			testName:           "without file changes",
@@ -493,6 +638,52 @@ func TestAddCoAuthorToDescription(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			result := AddCoAuthorToDescription(s.description, "John Doe <john@doe.com>")
 			assert.Equal(t, s.expectedResult, result)
+		})
+	}
+}
+
+func TestIsFixupCommit(t *testing.T) {
+	scenarios := []struct {
+		subject                string
+		expectedTrimmedSubject string
+		expectedIsFixup        bool
+	}{
+		{
+			subject:                "Bla",
+			expectedTrimmedSubject: "Bla",
+			expectedIsFixup:        false,
+		},
+		{
+			subject:                "fixup Bla",
+			expectedTrimmedSubject: "fixup Bla",
+			expectedIsFixup:        false,
+		},
+		{
+			subject:                "fixup! Bla",
+			expectedTrimmedSubject: "Bla",
+			expectedIsFixup:        true,
+		},
+		{
+			subject:                "fixup! fixup! Bla",
+			expectedTrimmedSubject: "Bla",
+			expectedIsFixup:        true,
+		},
+		{
+			subject:                "amend! squash! Bla",
+			expectedTrimmedSubject: "Bla",
+			expectedIsFixup:        true,
+		},
+		{
+			subject:                "fixup!",
+			expectedTrimmedSubject: "fixup!",
+			expectedIsFixup:        false,
+		},
+	}
+	for _, s := range scenarios {
+		t.Run(s.subject, func(t *testing.T) {
+			trimmedSubject, isFixupCommit := IsFixupCommit(s.subject)
+			assert.Equal(t, s.expectedTrimmedSubject, trimmedSubject)
+			assert.Equal(t, s.expectedIsFixup, isFixupCommit)
 		})
 	}
 }

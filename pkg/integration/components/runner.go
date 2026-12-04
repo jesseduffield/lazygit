@@ -32,6 +32,12 @@ type RunTestArgs struct {
 	// write to a file rather than stdout/stderr because `go test` captures
 	// those and only shows them with -v. Empty disables it.
 	LogTimingsPath string
+	// The directory that lazygit is built into, and that the race detector writes
+	// its logs to. It has to be the run's own, so that no other run, in this
+	// checkout or another one, can replace the binary while this one uses it. It
+	// has to stay until all tests have finished, which can be after RunTests
+	// returns, so the caller creates it and removes it.
+	TempDir string
 }
 
 // This function lets you run tests either from within `go test` or from a regular binary.
@@ -123,7 +129,7 @@ func runTest(
 
 	// Print race detector log regardless of the command's exit status
 	if args.RaceDetector {
-		logPath := fmt.Sprintf("%s.%d", raceDetectorLogsPath(), pid)
+		logPath := fmt.Sprintf("%s.%d", raceDetectorLogsPath(args), pid)
 		if bytes, err := os.ReadFile(logPath); err == nil {
 			args.Logf("Race detector log:\n" + string(bytes))
 		}
@@ -178,7 +184,7 @@ func buildLazygit(testArgs RunTestArgs) error {
 	if testArgs.CodeCoverageDir != "" {
 		args = append(args, "-cover")
 	}
-	args = append(args, "-o", tempLazygitPath(), filepath.FromSlash("pkg/integration/clients/injector/main.go"))
+	args = append(args, "-o", tempLazygitPath(testArgs), filepath.FromSlash("pkg/integration/clients/injector/main.go"))
 	osCommand := oscommands.NewDummyOSCommand()
 	return osCommand.Cmd.New(args).Run()
 }
@@ -266,7 +272,7 @@ func getLazygitCommand(
 	})
 
 	cmdArgs := make([]string, 0, 3+len(resolvedExtraArgs))
-	cmdArgs = append(cmdArgs, tempLazygitPath(), "-debug", "--use-config-dir="+paths.Config())
+	cmdArgs = append(cmdArgs, tempLazygitPath(args), "-debug", "--use-config-dir="+paths.Config())
 	cmdArgs = append(cmdArgs, resolvedExtraArgs...)
 
 	// Use a limited environment for test isolation, including pass through
@@ -298,7 +304,7 @@ func getLazygitCommand(
 	}
 	// Set a race detector log path only to avoid spamming the terminal with the
 	// logs. We are not showing this anywhere yet.
-	cmdObj.AddEnvVars(fmt.Sprintf("GORACE=log_path=%s", raceDetectorLogsPath()))
+	cmdObj.AddEnvVars(fmt.Sprintf("GORACE=log_path=%s", raceDetectorLogsPath(args)))
 	if test.ExtraEnvVars() != nil {
 		for key, value := range test.ExtraEnvVars() {
 			resolvedValue := utils.ResolvePlaceholderString(value, map[string]string{
@@ -318,12 +324,12 @@ func getLazygitCommand(
 	return cmdObj.GetCmd(), nil
 }
 
-func tempLazygitPath() string {
-	return filepath.Join("/tmp", "lazygit", "test_lazygit")
+func tempLazygitPath(args RunTestArgs) string {
+	return filepath.Join(args.TempDir, "test_lazygit")
 }
 
-func raceDetectorLogsPath() string {
-	return filepath.Join("/tmp", "lazygit", "race_log")
+func raceDetectorLogsPath(args RunTestArgs) string {
+	return filepath.Join(args.TempDir, "race_log")
 }
 
 func findOrCreateDir(path string) {

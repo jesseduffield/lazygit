@@ -27,6 +27,10 @@ type ListCursor struct {
 	// Get the length of the list. We use this to clamp the selection so that
 	// the selected index is always valid
 	getLength func() int
+	// If set, a range selection can't extend beyond the first and last index
+	// that this returns for the index where the range starts. This keeps a
+	// range within one section of a list that has several.
+	getRangeBounds func(index int) (int, int)
 }
 
 func NewListCursor(getLength func() int) *ListCursor {
@@ -40,6 +44,21 @@ func NewListCursor(getLength func() int) *ListCursor {
 
 var _ types.IListCursor = (*ListCursor)(nil)
 
+func (self *ListCursor) SetRangeBounds(getRangeBounds func(index int) (int, int)) {
+	self.getRangeBounds = getRangeBounds
+}
+
+func (self *ListCursor) clampToRangeBounds() {
+	if self.getRangeBounds == nil || !self.IsSelectingRange() {
+		return
+	}
+
+	start, end := self.getRangeBounds(self.rangeStartIdx)
+	if end >= start {
+		self.selectedIdx = lo.Clamp(self.selectedIdx, start, end)
+	}
+}
+
 func (self *ListCursor) GetSelectedLineIdx() int {
 	return self.selectedIdx
 }
@@ -51,6 +70,7 @@ func (self *ListCursor) GetSelectedLineIdx() int {
 // the top of the list and the previous selection
 func (self *ListCursor) SetSelectedLineIdx(value int) {
 	self.selectedIdx = self.clampValue(value)
+	self.clampToRangeBounds()
 }
 
 // Sets the selected index and cancels the range. You almost always want to use
@@ -71,6 +91,7 @@ func (self *ListCursor) SetSelectionRangeAndMode(selectedIdx, rangeStartIdx int,
 	} else {
 		self.rangeSelectMode = mode
 	}
+	self.clampToRangeBounds()
 }
 
 // Returns the selectedIdx, the rangeStartIdx, and the mode of the current selection.

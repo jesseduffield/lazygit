@@ -134,6 +134,8 @@ type ApplyPatchOpts struct {
 	Cached   bool
 	Index    bool
 	Reverse  bool
+	// Only find out whether the patch applies, without applying it
+	Check bool
 }
 
 func (self *PatchCommands) ApplyCustomPatch(reverse bool, turnAddedFilesIntoDiffAgainstEmptyFile bool) error {
@@ -161,10 +163,17 @@ func (self *PatchCommands) applyPatchFile(filepath string, opts ApplyPatchOpts) 
 		ArgIf(opts.Cached, "--cached").
 		ArgIf(opts.Index, "--index").
 		ArgIf(opts.Reverse, "--reverse").
+		ArgIf(opts.Check, "--check").
 		Arg(filepath).
 		ToArgv()
 
-	return self.cmd.New(cmdArgs).Run()
+	cmdObj := self.cmd.New(cmdArgs)
+	if opts.Check {
+		// Asking whether something can be done isn't doing it, so it isn't something
+		// for the command log.
+		cmdObj = cmdObj.DontLog()
+	}
+	return cmdObj.Run()
 }
 
 func (self *PatchCommands) SaveTemporaryPatch(patch string) (string, error) {
@@ -189,7 +198,7 @@ func (self *PatchCommands) DeletePatchesFromCommit(commits []*models.Commit, com
 	}
 
 	// time to amend the selected commit
-	if err := self.commit.AmendHead(); err != nil {
+	if err := self.commit.AmendHead(commits[commitIndex]); err != nil {
 		return err
 	}
 
@@ -228,7 +237,7 @@ func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, s
 		}
 
 		// amend the destination commit
-		if err := self.commit.AmendHead(); err != nil {
+		if err := self.commit.AmendHead(commits[destinationCommitIdx]); err != nil {
 			return err
 		}
 
@@ -276,7 +285,7 @@ func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, s
 	}
 
 	// amend the source commit
-	if err := self.commit.AmendHead(); err != nil {
+	if err := self.commit.AmendHead(commits[sourceCommitIdx]); err != nil {
 		return err
 	}
 
@@ -300,7 +309,7 @@ func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, s
 		}
 
 		// amend the destination commit
-		if err := self.commit.AmendHead(); err != nil {
+		if err := self.commit.AmendHead(commits[destinationCommitIdx]); err != nil {
 			return err
 		}
 
@@ -334,7 +343,7 @@ func (self *PatchCommands) MovePatchIntoIndex(commits []*models.Commit, commitId
 	}
 
 	// amend the commit
-	if err := self.commit.AmendHead(); err != nil {
+	if err := self.commit.AmendHead(commits[commitIdx]); err != nil {
 		return err
 	}
 
@@ -386,7 +395,7 @@ func (self *PatchCommands) PullPatchIntoNewCommit(
 	}
 
 	// amend the commit
-	if err := self.commit.AmendHead(); err != nil {
+	if err := self.commit.AmendHead(commits[commitIdx]); err != nil {
 		return err
 	}
 

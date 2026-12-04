@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jesseduffield/generics/set"
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -177,14 +178,14 @@ func removeFixupCommits(commits []*models.Commit) []*models.Commit {
 	}
 
 	// If the last found commit is itself a fixup, don't eliminate anything.
-	baseSubject, lastIsFixup := IsFixupCommit(commits[len(commits)-1].Name)
+	baseSubject, lastIsFixup := git_commands.IsFixupCommit(commits[len(commits)-1].Name)
 	if lastIsFixup {
 		return commits
 	}
 
 	// need to go backwards because we are mutating the slice as we go
 	for i := len(commits) - 2; i >= 0; i-- {
-		subject, isFixup := IsFixupCommit(commits[i].Name)
+		subject, isFixup := git_commands.IsFixupCommit(commits[i].Name)
 		if isFixup && subject == baseSubject {
 			commits = utils.Remove(commits, i)
 		}
@@ -381,31 +382,4 @@ func (self *FixupHelper) findCommit(commits []*models.Commit, hash string) (*mod
 	return lo.FindIndexOf(commits, func(commit *models.Commit) bool {
 		return commit.Hash() == hash
 	})
-}
-
-// Check whether the given subject line is the subject of a fixup commit, and
-// returns (trimmedSubject, true) if so (where trimmedSubject is the subject
-// with all fixup prefixes removed), or (subject, false) if not.
-func IsFixupCommit(subject string) (string, bool) {
-	prefixes := []string{"fixup! ", "squash! ", "amend! "}
-	trimPrefix := func(s string) (string, bool) {
-		for _, prefix := range prefixes {
-			if trimmedSubject, ok := strings.CutPrefix(s, prefix); ok {
-				return trimmedSubject, true
-			}
-		}
-		return s, false
-	}
-
-	if subject, wasTrimmed := trimPrefix(subject); wasTrimmed {
-		for {
-			// handle repeated prefixes like "fixup! amend! fixup! Subject"
-			if subject, wasTrimmed = trimPrefix(subject); !wasTrimmed {
-				break
-			}
-		}
-		return subject, true
-	}
-
-	return subject, false
 }
