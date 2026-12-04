@@ -297,6 +297,13 @@ type TranslationSet struct {
 	RemindMeTomorrow                      string
 	SkipThisVersion                       string
 	TurnOffUpdateReminders                string
+	WriteCommitGraphTitle                 string
+	WriteCommitGraphPrompt                string
+	WriteCommitGraphNow                   string
+	DontOfferCommitGraphAgain             string
+	WritingCommitGraphStatus              string
+	CommitGraphWritten                    string
+	LearnMore                             string
 	IntroPopupMessage                     string
 	NonReloadableConfigWarningTitle       string
 	NonReloadableConfigWarning            string
@@ -1238,6 +1245,7 @@ type Actions struct {
 	BisectSkip                       string
 	BisectMark                       string
 	AddWorktree                      string
+	WriteCommitGraph                 string
 }
 
 const englishIntroPopupMessage = `
@@ -1545,6 +1553,13 @@ func EnglishTranslationSet() *TranslationSet {
 		RemindMeTomorrow:                     "Remind me tomorrow",
 		SkipThisVersion:                      "Skip this version",
 		TurnOffUpdateReminders:               "To turn off these reminders, set update.method to never in your config file.",
+		WriteCommitGraphTitle:                "Load commits faster",
+		WriteCommitGraphPrompt:               "Loading the commits took {{.duration}}, because this repository has no commit-graph file ({{.learnMore}}). Creating one would speed this up considerably.\n\nWriting it takes a while in a large repository, but you only need to do it once.",
+		WriteCommitGraphNow:                  "Write commit-graph",
+		DontOfferCommitGraphAgain:            "Don't ask again for this repository",
+		WritingCommitGraphStatus:             "Writing commit-graph",
+		CommitGraphWritten:                   "Commit-graph written",
+		LearnMore:                            "learn more",
 		IntroPopupMessage:                    englishIntroPopupMessage,
 		NonReloadableConfigWarningTitle:      "Config changed",
 		NonReloadableConfigWarning:           englishNonReloadableConfigWarning,
@@ -2442,6 +2457,7 @@ func EnglishTranslationSet() *TranslationSet {
 			BisectSkip:                       "Bisect skip",
 			BisectMark:                       "Bisect mark",
 			AddWorktree:                      "Add worktree",
+			WriteCommitGraph:                 "Write commit-graph",
 		},
 		Bisect: Bisect{
 			Mark:                        "Mark current commit (%s) as %s",
