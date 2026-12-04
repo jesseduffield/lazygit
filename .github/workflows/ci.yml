@@ -202,4 +202,4 @@ jobs:
 
       - name: Check for fixups
         run: |
-          ./scripts/check_for_fixups.sh ${{ github.event.pull_request.base.ref }}
+          ./scripts/check_for_fixups.sh
