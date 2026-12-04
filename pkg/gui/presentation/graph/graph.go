@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -132,12 +131,9 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 	}
 
 	// a taken spot is one where a current pipe is ending on
-	// Note: this set and similar ones below use int instead of int16 because
-	// that's much more efficient. We cast the int16 values we store in these
-	// sets to int on every access.
-	takenSpots := set.New[int]()
+	takenSpots := columnSet{}
 	// a traversed spot is one where a current pipe is starting on, ending on, or passing through
-	traversedSpots := set.New[int]()
+	traversedSpots := columnSet{}
 
 	var toHash *string
 	if commit.IsFirstCommit() {
@@ -154,17 +150,17 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 		style:    getStyle(commit),
 	})
 
-	traversedSpotsForContinuingPipes := set.New[int]()
+	traversedSpotsForContinuingPipes := columnSet{}
 	for _, pipe := range currentPipes {
 		if !equalHashes(pipe.toHash, commit.HashPtr()) {
-			traversedSpotsForContinuingPipes.Add(int(pipe.toPos))
+			traversedSpotsForContinuingPipes.add(pipe.toPos)
 		}
 	}
 
 	getNextAvailablePosForContinuingPipe := func() int16 {
 		i := int16(0)
 		for {
-			if !traversedSpots.Includes(int(i)) {
+			if !traversedSpots.includes(i) {
 				return i
 			}
 			i++
@@ -176,7 +172,7 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 		for {
 			// a newly created pipe is not allowed to end on a spot that's already taken,
 			// nor on a spot that's been traversed by a continuing pipe.
-			if !takenSpots.Includes(int(i)) && !traversedSpotsForContinuingPipes.Includes(int(i)) {
+			if !takenSpots.includes(i) && !traversedSpotsForContinuingPipes.includes(i) {
 				return i
 			}
 			i++
@@ -189,9 +185,9 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 			left, right = right, left
 		}
 		for i := left; i <= right; i++ {
-			traversedSpots.Add(int(i))
+			traversedSpots.add(i)
 		}
-		takenSpots.Add(int(to))
+		takenSpots.add(to)
 	}
 
 	for _, pipe := range currentPipes {
@@ -234,7 +230,7 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 				style:    getStyle(commit),
 			})
 
-			takenSpots.Add(int(availablePos))
+			takenSpots.add(availablePos)
 		}
 	}
 
@@ -243,7 +239,7 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 			// continuing on, potentially moving left to fill in a blank spot
 			last := pipe.toPos
 			for i := pipe.toPos; i > pos; i-- {
-				if takenSpots.Includes(int(i)) || traversedSpots.Includes(int(i)) {
+				if takenSpots.includes(i) || traversedSpots.includes(i) {
 					break
 				}
 				last = i
@@ -269,6 +265,24 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 	})
 
 	return newPipes
+}
+
+// A set of columns of the graph
+type columnSet struct {
+	words []uint64
+}
+
+func (self *columnSet) add(column int16) {
+	word := int(column) / 64
+	if word >= len(self.words) {
+		self.words = append(self.words, make([]uint64, word+1-len(self.words))...)
+	}
+	self.words[word] |= 1 << (column % 64)
+}
+
+func (self *columnSet) includes(column int16) bool {
+	word := int(column) / 64
+	return word < len(self.words) && self.words[word]&(1<<(column%64)) != 0
 }
 
 func renderPipeSet(
