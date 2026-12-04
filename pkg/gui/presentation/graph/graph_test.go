@@ -933,6 +933,54 @@ func BenchmarkRenderCommitGraph(b *testing.B) {
 	}
 }
 
+// In large repositories such as the linux kernel, hundreds of lines run
+// through each row of the graph
+func BenchmarkGetPipeSetsWithManyLines(b *testing.B) {
+	oldColorLevel := color.ForceSetColorLevel(terminfo.ColorLevelMillions)
+	defer color.ForceSetColorLevel(oldColorLevel)
+
+	hashPool := &utils.StringPool{}
+
+	commits := generateCommitsWithManyLines(hashPool, 300, 40)
+	getStyle := func(commit *models.Commit) *style.TextStyle {
+		return authors.AuthorStyle(commit.AuthorName)
+	}
+	b.ResetTimer()
+	for b.Loop() {
+		GetPipeSets(commits, getStyle)
+	}
+}
+
+// generateCommitsWithManyLines returns lineCount chains of commits with depth
+// commits each, side by side, so that each row of the graph has lineCount
+// lines. Every seventh commit also merges a commit from the next chain. All
+// chains end in a common root commit.
+func generateCommitsWithManyLines(hashPool *utils.StringPool, lineCount int, depth int) []*models.Commit {
+	hash := func(line int, level int) string {
+		if level == depth {
+			return "root"
+		}
+		return fmt.Sprintf("%d-%d", line, level)
+	}
+
+	commits := make([]*models.Commit, 0, lineCount*depth+1)
+	for level := range depth {
+		for line := range lineCount {
+			parents := []string{hash(line, level+1)}
+			if len(commits)%7 == 0 && level+3 < depth {
+				parents = append(parents, hash((line+1)%lineCount, level+3))
+			}
+			commits = append(commits, models.NewCommit(hashPool, models.NewCommitOpts{
+				Hash:       hash(line, level),
+				AuthorName: fmt.Sprintf("Author %d", line%10),
+				Parents:    parents,
+			}))
+		}
+	}
+
+	return append(commits, models.NewCommit(hashPool, models.NewCommitOpts{Hash: "root", AuthorName: "Root"}))
+}
+
 func generateCommits(hashPool *utils.StringPool, count int) []*models.Commit {
 	rnd := rand.New(rand.NewSource(1234))
 	pool := []*models.Commit{models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a", AuthorName: "A"})}
