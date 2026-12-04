@@ -14,8 +14,23 @@ func loadCommits(
 	parseLogLine func(string) (*models.Commit, bool),
 ) ([]*models.Commit, error) {
 	commits := []*models.Commit{}
+	err := streamCommits(cmd, filterPath, parseLogLine, func(commit *models.Commit) bool {
+		commits = append(commits, commit)
+		return false
+	})
+	return commits, err
+}
 
+// streamCommits is loadCommits for a caller that wants each commit as soon as
+// git outputs it. If onCommit returns true, it stops.
+func streamCommits(
+	cmd *oscommands.CmdObj,
+	filterPath string,
+	parseLogLine func(string) (*models.Commit, bool),
+	onCommit func(*models.Commit) bool,
+) error {
 	var commit *models.Commit
+	stopped := false
 	var filterPaths []string
 	// A string pool that stores interned strings to reduce memory usage
 	pool := make(map[string]string)
@@ -39,7 +54,7 @@ func loadCommits(
 					return path
 				})
 			}
-			commits = append(commits, commit)
+			stopped = onCommit(commit)
 			commit = nil
 			filterPaths = nil
 		}
@@ -51,6 +66,9 @@ func loadCommits(
 
 		if line[0] == '+' {
 			finishLastCommit()
+			if stopped {
+				return true, nil
+			}
 			var stop bool
 			commit, stop = parseLogLine(line[1:])
 			if stop {
@@ -69,6 +87,8 @@ func loadCommits(
 		}
 		return false, nil
 	})
-	finishLastCommit()
-	return commits, err
+	if !stopped {
+		finishLastCommit()
+	}
+	return err
 }
