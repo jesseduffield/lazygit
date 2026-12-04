@@ -957,16 +957,17 @@ func (self *LocalCommitsController) reword(commit *models.Commit) error {
 			PreserveMessage:  false,
 			OnConfirm:        self.handleReword,
 			OnSwitchToEditor: self.switchFromCommitMessagePanelToEditor,
+			SkipHooks:        self.c.Git().Commit.ShouldSkipHooks,
 		},
 	)
 
 	return nil
 }
 
-func (self *LocalCommitsController) switchFromCommitMessagePanelToEditor(filepath string) error {
+func (self *LocalCommitsController) switchFromCommitMessagePanelToEditor(filepath string, summary string, description string) error {
 	if self.isSelectedHeadCommit() {
 		return self.c.RunSubprocessAndRefresh(
-			self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath))
+			self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath, summary, description))
 	}
 
 	err := self.c.Git().Rebase.BeginInteractiveRebaseForCommit(self.c.Model().Commits, self.context().GetSelectedLineIdx(), false)
@@ -976,7 +977,7 @@ func (self *LocalCommitsController) switchFromCommitMessagePanelToEditor(filepat
 
 	// now the selected commit should be our head so we'll amend it with the new message
 	err = self.c.RunSubprocessAndRefresh(
-		self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath))
+		self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath, summary, description))
 	if err != nil {
 		return err
 	}
@@ -1651,7 +1652,7 @@ func (self *LocalCommitsController) createFixupCommit(commit *models.Commit) err
 							Message:              self.c.Tr.CreatingFixupCommitStatus,
 							HideWorkingTreeState: true,
 						}, func(gocui.Task) error {
-							if err := self.c.Git().Commit.CreateFixupCommit(commit.Hash()); err != nil {
+							if err := self.c.Git().Commit.CreateFixupCommit(commit); err != nil {
 								return err
 							}
 
@@ -1773,6 +1774,9 @@ func (self *LocalCommitsController) createAmendCommit(commit *models.Commit, inc
 				})
 			},
 			OnSwitchToEditor: nil,
+			SkipHooks: func(summary string, _ string) bool {
+				return self.c.Git().Commit.ShouldSkipHooksForAmendCommit(originalSubject, summary)
+			},
 		},
 	)
 
@@ -1866,7 +1870,7 @@ func countSquashableCommitsAbove(commits []*models.Commit, selectedIdx int, reba
 	// For each commit _above_ the selection, ...
 	for i, commit := range commits[0:selectedIdx] {
 		// ... see if it is a fixup commit, and get the base subject it applies to
-		if baseSubject, isFixup := helpers.IsFixupCommit(commit.Name); isFixup {
+		if baseSubject, isFixup := git_commands.IsFixupCommit(commit.Name); isFixup {
 			// Then, for each commit after the fixup, up to and including the
 			// rebase start commit, see if we find the base commit
 			for _, baseCommit := range commits[i+1 : rebaseStartIdx+1] {

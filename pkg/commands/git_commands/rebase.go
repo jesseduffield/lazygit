@@ -69,14 +69,14 @@ func (self *RebaseCommands) RewordCommitInEditor(commits []*models.Commit, index
 }
 
 func (self *RebaseCommands) ResetCommitAuthor(commits []*models.Commit, start, end int) error {
-	return self.GenericAmend(commits, start, end, func(_ *models.Commit) error {
-		return self.commit.ResetAuthor()
+	return self.GenericAmend(commits, start, end, func(commit *models.Commit) error {
+		return self.commit.ResetAuthor(commit)
 	})
 }
 
 func (self *RebaseCommands) SetCommitAuthor(commits []*models.Commit, start, end int, value string) error {
-	return self.GenericAmend(commits, start, end, func(_ *models.Commit) error {
-		return self.commit.SetAuthor(value)
+	return self.GenericAmend(commits, start, end, func(commit *models.Commit) error {
+		return self.commit.SetAuthor(commit, value)
 	})
 }
 
@@ -311,7 +311,14 @@ func (self *RebaseCommands) getHashOfLastCommitMade() (string, error) {
 func (self *RebaseCommands) AmendTo(commits []*models.Commit, commitIndex int) error {
 	commit := commits[commitIndex]
 
-	if err := self.commit.CreateFixupCommit(commit.Hash()); err != nil {
+	// The fixup commit is squashed into the commit right away, so skip the
+	// hooks if they would be skipped when amending the commit directly
+	skipHooks, err := self.commit.shouldSkipHooksWhenAmending(commit)
+	if err != nil {
+		return err
+	}
+
+	if err := self.commit.createFixupCommit(commit.Hash(), skipHooks); err != nil {
 		return err
 	}
 
@@ -641,7 +648,7 @@ func (self *RebaseCommands) DiscardOldFileChanges(commits []*models.Commit, comm
 	}
 
 	// amend the commit
-	err := self.commit.AmendHead()
+	err := self.commit.AmendHead(commits[commitIndex])
 	if err != nil {
 		return err
 	}

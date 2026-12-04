@@ -189,7 +189,7 @@ func (self *PatchCommands) DeletePatchesFromCommit(commits []*models.Commit, com
 	}
 
 	// time to amend the selected commit
-	if err := self.commit.AmendHead(); err != nil {
+	if err := self.commit.AmendHead(commits[commitIndex]); err != nil {
 		return err
 	}
 
@@ -228,7 +228,7 @@ func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, s
 		}
 
 		// amend the destination commit
-		if err := self.commit.AmendHead(); err != nil {
+		if err := self.commit.AmendHead(commits[destinationCommitIdx]); err != nil {
 			return err
 		}
 
@@ -276,7 +276,7 @@ func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, s
 	}
 
 	// amend the source commit
-	if err := self.commit.AmendHead(); err != nil {
+	if err := self.commit.AmendHead(commits[sourceCommitIdx]); err != nil {
 		return err
 	}
 
@@ -300,7 +300,7 @@ func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, s
 		}
 
 		// amend the destination commit
-		if err := self.commit.AmendHead(); err != nil {
+		if err := self.commit.AmendHead(commits[destinationCommitIdx]); err != nil {
 			return err
 		}
 
@@ -334,7 +334,7 @@ func (self *PatchCommands) MovePatchIntoIndex(commits []*models.Commit, commitId
 	}
 
 	// amend the commit
-	if err := self.commit.AmendHead(); err != nil {
+	if err := self.commit.AmendHead(commits[commitIdx]); err != nil {
 		return err
 	}
 
@@ -386,7 +386,7 @@ func (self *PatchCommands) PullPatchIntoNewCommit(
 	}
 
 	// amend the commit
-	if err := self.commit.AmendHead(); err != nil {
+	if err := self.commit.AmendHead(commits[commitIdx]); err != nil {
 		return err
 	}
 
