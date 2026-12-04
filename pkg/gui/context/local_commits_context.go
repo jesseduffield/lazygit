@@ -18,6 +18,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/icons"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -672,17 +673,21 @@ func searchModelCommits(caseSensitive bool, commits []*models.Commit, columnPosi
 		return []gocui.SearchPosition{}
 	}
 
-	normalize := lo.Ternary(caseSensitive, func(s string) string { return s }, strings.ToLower)
+	contains := lo.Ternary(caseSensitive, strings.Contains, utils.LowercaseContains)
 	return lo.FilterMap(commits, func(commit *models.Commit, idx int) (gocui.SearchPosition, bool) {
+		// Hashes are lowercase, so they need no normalizing
+		if !strings.Contains(commit.Hash(), searchStr) &&
+			!contains(commit.Name, searchStr) &&
+			!contains(commit.ExtraInfo, searchStr) { // allow searching for tags
+			return gocui.SearchPosition{}, false
+		}
+
 		// The XStart and XEnd values are only used if the search string can't
 		// be found in the view. This can really only happen if the user is
 		// searching for a commit hash that is longer than the truncated hash
 		// that we render. So we just set the XStart and XEnd values to the
 		// start and end of the commit hash column, which is the second one.
-		result := gocui.SearchPosition{XStart: columnPositions[1], XEnd: columnPositions[2] - 1, Y: modelToViewIndex(idx)}
-		return result, strings.Contains(normalize(commit.Hash()), searchStr) ||
-			strings.Contains(normalize(commit.Name), searchStr) ||
-			strings.Contains(normalize(commit.ExtraInfo), searchStr) // allow searching for tags
+		return gocui.SearchPosition{XStart: columnPositions[1], XEnd: columnPositions[2] - 1, Y: modelToViewIndex(idx)}, true
 	})
 }
 
