@@ -214,16 +214,7 @@ func getReservedColumnWidths(
 	bisectInfo *git_commands.BisectInfo,
 ) reservedColumnWidths {
 	result := reservedColumnWidths{}
-
-	for _, commit := range commits {
-		result.hash = max(result.hash, utils.StringWidth(getHashText(commit, hashLength)))
-		if commit.IsTODO() {
-			result.action = max(result.action, utils.StringWidth(getActionText(commit)))
-		}
-		bisectStatus := getBisectStatus(commit.Hash(), bisectInfo)
-		result.bisect = max(result.bisect,
-			utils.StringWidth(getBisectStatusText(bisectStatus, bisectInfo)))
-	}
+	result.widen(commits, hashLength, bisectInfo)
 
 	if fullDescription {
 		// Formatting the date of every commit on every render would be too
@@ -240,6 +231,23 @@ func getReservedColumnWidths(
 	}
 
 	return result
+}
+
+// widen makes the hash, bisect and action columns wide enough for commits
+func (self *reservedColumnWidths) widen(
+	commits []*models.Commit,
+	hashLength int,
+	bisectInfo *git_commands.BisectInfo,
+) {
+	for _, commit := range commits {
+		self.hash = max(self.hash, utils.StringWidth(getHashText(commit, hashLength)))
+		if commit.IsTODO() {
+			self.action = max(self.action, utils.StringWidth(getActionText(commit)))
+		}
+		bisectStatus := getBisectStatus(commit.Hash(), bisectInfo)
+		self.bisect = max(self.bisect,
+			utils.StringWidth(getBisectStatusText(bisectStatus, bisectInfo)))
+	}
 }
 
 // precondition: slice is not empty
