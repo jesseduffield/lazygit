@@ -6,11 +6,11 @@ import (
 )
 
 var CreateAmendCommit = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "Create an amend! commit when the skip-hook prefix is amend!",
+	Description:  "Create an amend! commit when amend! is one of the skip-hook prefixes",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(config *config.AppConfig) {
-		config.GetUserConfig().Git.SkipHookPrefix = "amend!"
+		config.GetUserConfig().Git.SkipHookPrefixes = []string{"WIP", "amend!"}
 	},
 	SetupRepo: func(shell *Shell) {
 		shell.EmptyCommit("commit")
