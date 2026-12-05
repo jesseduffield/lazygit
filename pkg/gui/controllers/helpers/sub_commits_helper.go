@@ -1,7 +1,6 @@
 package helpers
 
 import (
-	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -32,19 +31,8 @@ type ViewSubCommitsOpts struct {
 }
 
 func (self *SubCommitsHelper) ViewSubCommits(opts ViewSubCommitsOpts) error {
-	commits, err := self.c.Git().Loaders.CommitLoader.GetCommits(
-		git_commands.GetCommitsOptions{
-			Limit:                   commitLimit,
-			FilterPath:              self.c.Modes().Filtering.GetPath(),
-			FilterAuthor:            self.c.Modes().Filtering.GetAuthor(),
-			IncludeRebaseCommits:    false,
-			RefName:                 opts.Ref.FullRefName(),
-			RefForPushedStatus:      opts.Ref,
-			RefToShowDivergenceFrom: opts.RefToShowDivergenceFrom,
-			MainBranches:            self.c.Model().MainBranches,
-			HashPool:                self.c.Model().HashPool,
-		},
-	)
+	commits, limit, err := getSubCommits(
+		self.refreshHelper.subCommitStateFor(opts.Ref, opts.RefToShowDivergenceFrom, true), self.c.Git())
 	if err != nil {
 		return err
 	}
@@ -63,7 +51,7 @@ func (self *SubCommitsHelper) ViewSubCommits(opts ViewSubCommitsOpts) error {
 	subCommitsContext.SetRef(opts.Ref)
 	subCommitsContext.SetRefToShowDivergenceFrom(opts.RefToShowDivergenceFrom)
 	subCommitsContext.SetLimitCommits(true)
-	subCommitsContext.SetLoadedCommitLimit(commitLimit)
+	subCommitsContext.SetLoadedCommitLimit(limit)
 	subCommitsContext.SetShowBranchHeads(opts.ShowBranchHeads)
 	subCommitsContext.ClearSearchString()
 	subCommitsContext.GetView().ClearSearch()

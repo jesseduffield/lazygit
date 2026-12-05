@@ -1153,11 +1153,21 @@ type capturedSubCommitState struct {
 // captureSubCommitState reads the sub-commits refresh's inputs into an immutable
 // snapshot. It must run on the UI thread.
 func (self *RefreshHelper) captureSubCommitState() capturedSubCommitState {
+	return self.subCommitStateFor(
+		self.c.Contexts().SubCommits.GetRef(),
+		self.c.Contexts().SubCommits.GetRefToShowDivergenceFrom(),
+		self.c.Contexts().SubCommits.GetLimitCommits(),
+	)
+}
+
+// subCommitStateFor returns the inputs for loading the commits of ref for the
+// sub-commits panel. It must run on the UI thread.
+func (self *RefreshHelper) subCommitStateFor(ref models.Ref, refToShowDivergenceFrom string, limitCommits bool) capturedSubCommitState {
 	return capturedSubCommitState{
 		load:                    self.subCommitLoads.start(),
-		ref:                     self.c.Contexts().SubCommits.GetRef(),
-		limitCommits:            self.c.Contexts().SubCommits.GetLimitCommits(),
-		refToShowDivergenceFrom: self.c.Contexts().SubCommits.GetRefToShowDivergenceFrom(),
+		ref:                     ref,
+		limitCommits:            limitCommits,
+		refToShowDivergenceFrom: refToShowDivergenceFrom,
 		filterPath:              self.c.Modes().Filtering.GetPath(),
 		filterAuthor:            self.c.Modes().Filtering.GetAuthor(),
 		mainBranches:            self.c.Model().MainBranches,
@@ -1165,13 +1175,12 @@ func (self *RefreshHelper) captureSubCommitState() capturedSubCommitState {
 	}
 }
 
-func (self *RefreshHelper) refreshSubCommitsWithLimit(captured capturedSubCommitState, env refreshEnv) error {
-	if captured.ref == nil {
-		return nil
-	}
-
+// getSubCommits loads the commits for the sub-commits panel that captured
+// describes. It also returns the limit that it loaded them with, or 0 if it
+// loaded all of them.
+func getSubCommits(captured capturedSubCommitState, git *commands.GitCommand) ([]*models.Commit, int, error) {
 	limit := lo.Ternary(captured.limitCommits, commitLimit, 0)
-	commits, err := env.git.Loaders.CommitLoader.GetCommits(
+	commits, err := git.Loaders.CommitLoader.GetCommits(
 		git_commands.GetCommitsOptions{
 			Limit:                   limit,
 			FilterPath:              captured.filterPath,
@@ -1184,6 +1193,15 @@ func (self *RefreshHelper) refreshSubCommitsWithLimit(captured capturedSubCommit
 			HashPool:                captured.hashPool,
 		},
 	)
+	return commits, limit, err
+}
+
+func (self *RefreshHelper) refreshSubCommitsWithLimit(captured capturedSubCommitState, env refreshEnv) error {
+	if captured.ref == nil {
+		return nil
+	}
+
+	commits, limit, err := getSubCommits(captured, env.git)
 	if err != nil {
 		return err
 	}
