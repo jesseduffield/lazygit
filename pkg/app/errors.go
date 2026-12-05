@@ -16,7 +16,7 @@ type errorMapping struct {
 
 // knownError takes an error and tells us whether it's an error that we know about where we can print a nicely formatted version of it rather than panicking with a stack trace
 func knownError(tr *i18n.TranslationSet, err error) (string, bool) {
-	var quitWithMessage types.ErrQuitWithMessage
+	var quitWithMessage *types.ErrQuitWithMessage
 	if errors.As(err, &quitWithMessage) {
 		return quitWithMessage.Message, true
 	}
