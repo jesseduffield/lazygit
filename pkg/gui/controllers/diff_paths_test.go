@@ -111,3 +111,13 @@ func TestDiffPathsForNode(t *testing.T) {
 		})
 	}
 }
+
+func TestWithPreviousPaths(t *testing.T) {
+	previousPaths := map[string]string{"new": "old", "dir/renamed": "other/original"}
+	paths := []string{"new", "unchanged", "dir/renamed"}
+
+	assert.Equal(t,
+		[]string{"new", "unchanged", "dir/renamed", "old", "other/original"},
+		withPreviousPaths(paths, func(path string) string { return previousPaths[path] }))
+	assert.Equal(t, []string{"new", "unchanged", "dir/renamed"}, paths)
+}

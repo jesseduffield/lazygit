@@ -43,10 +43,7 @@ var CopyDiffLinesOfRenamedFile = NewIntegrationTest(NewIntegrationTestArgs{
 			).
 			Press(keys.Universal.CopyToClipboard)
 
-		/* EXPECTED:
 		expectClipboard(t, Equals(" 3\n-4\n+FOUR\n"))
-		ACTUAL: */
-		expectClipboard(t, Equals("3\nFOUR\n"))
 
 		t.Views().Files().
 			Focus().
@@ -66,9 +63,6 @@ var CopyDiffLinesOfRenamedFile = NewIntegrationTest(NewIntegrationTestArgs{
 			).
 			Press(keys.Universal.CopyToClipboard)
 
-		/* EXPECTED:
 		expectClipboard(t, Equals(" 5\n-6\n+SIX\n"))
-		ACTUAL: */
-		expectClipboard(t, Equals("5\nSIX\n"))
 	},
 })
