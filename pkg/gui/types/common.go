@@ -531,10 +531,10 @@ type ErrQuitWithMessage struct {
 	Message string
 }
 
-func (e ErrQuitWithMessage) Error() string {
+func (e *ErrQuitWithMessage) Error() string {
 	return e.Message
 }
 
-func (e ErrQuitWithMessage) Unwrap() error {
+func (e *ErrQuitWithMessage) Unwrap() error {
 	return gocui.ErrQuit
 }

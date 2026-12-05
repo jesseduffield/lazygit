@@ -94,10 +94,10 @@ type ErrKeybindingNotHandled struct {
 	DisabledReason *DisabledReason
 }
 
-func (e ErrKeybindingNotHandled) Error() string {
+func (e *ErrKeybindingNotHandled) Error() string {
 	return e.DisabledReason.Text
 }
 
-func (e ErrKeybindingNotHandled) Unwrap() error {
+func (e *ErrKeybindingNotHandled) Unwrap() error {
 	return gocui.ErrKeybindingNotHandled
 }
