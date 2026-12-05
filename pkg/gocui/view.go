@@ -383,12 +383,13 @@ type contentPos struct {
 // contentPosOf returns where the given view line sits in the content. Only call
 // this with a lock on writeMutex, and with the view lines up to date.
 func (v *View) contentPosOf(viewLine int) contentPos {
-	if viewLine < 0 || viewLine >= len(v.viewLines) {
+	vline, ok := v.viewLineAt(viewLine)
+	if !ok {
 		return contentPos{}
 	}
 	return contentPos{
-		line:    v.viewLines[viewLine].linesY,
-		segment: v.viewLines[viewLine].linesX,
+		line:    vline.linesY,
+		segment: vline.linesX,
 		ok:      true,
 	}
 }
@@ -724,7 +725,7 @@ func (v *View) FocusPoint(cx int, cy int, scrollIntoView bool) {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	lineCount := len(v.viewLines)
+	lineCount := v.viewLineCount()
 	if cy < 0 || cy > lineCount {
 		return
 	}
@@ -1871,7 +1872,7 @@ func (v *View) FreezeScrollbarHeight() {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	v.scrollbarHeightFloor = len(v.viewLines)
+	v.scrollbarHeightFloor = v.viewLineCount()
 }
 
 // UnfreezeScrollbarHeight clears the height held by FreezeScrollbarHeight, so
@@ -1893,7 +1894,7 @@ func (v *View) scrollbarContentHeight() int {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	return max(len(v.viewLines), v.scrollbarHeightFloor)
+	return max(v.viewLineCount(), v.scrollbarHeightFloor)
 }
 
 func (v *View) rewind() {
@@ -1972,14 +1973,14 @@ func (v *View) updateSearchPositions() {
 			for _, result := range v.searcher.modelSearchResults {
 				// This code only works when v.Wrap is false.
 
-				if result.Y >= len(v.buf.lines) {
+				if result.Y >= v.contentLineCount() {
 					break
 				}
 
 				// If a view line exists for this line index:
-				if v.buf.lines[result.Y].cells != nil {
+				if line := v.contentLine(result.Y); line != nil && line.cells != nil {
 					// search this view line for the search string
-					positions := searchPositionsForLine(v.buf.lines[result.Y].cells, result.Y)
+					positions := searchPositionsForLine(line.cells, result.Y)
 					if len(positions) > 0 {
 						// If we found any occurrences, add them
 						v.searcher.searchPositions = append(v.searcher.searchPositions, positions...)
@@ -2001,8 +2002,9 @@ func (v *View) updateSearchPositions() {
 			}
 		} else {
 			v.refreshViewLinesIfNeeded()
-			for y, line := range v.viewLines {
-				v.searcher.searchPositions = append(v.searcher.searchPositions, searchPositionsForLine(line.line, y)...)
+			for y := range v.viewLineCount() {
+				vline, _ := v.viewLineAt(y)
+				v.searcher.searchPositions = append(v.searcher.searchPositions, searchPositionsForLine(vline.line, y)...)
 			}
 		}
 	}
@@ -2055,13 +2057,14 @@ func (v *View) draw(isWindowFocused bool) {
 		v.SetOriginY(visibleViewLinesHeight - maxY)
 	}
 
-	if len(v.viewLines) == 0 {
+	viewLineCount := v.viewLineCount()
+	if viewLineCount == 0 {
 		return
 	}
 
 	start := v.oy
-	if start > len(v.viewLines)-1 {
-		start = len(v.viewLines) - 1
+	if start > viewLineCount-1 {
+		start = viewLineCount - 1
 	}
 
 	emptyCell := cell{chr: " ", width: 1, fgColor: ColorDefault, bgColor: ColorDefault}
@@ -2069,10 +2072,8 @@ func (v *View) draw(isWindowFocused bool) {
 	gutterWidth := v.inclusionGutterWidth()
 	searchMatches := v.searcher.matchWalker(v.oy)
 
-	for y, vline := range v.viewLines[start:] {
-		if y >= maxY {
-			break
-		}
+	for y := 0; y < maxY && start+y < viewLineCount; y++ {
+		vline, _ := v.viewLineAt(start + y)
 
 		// Decide the colors used for cells past the end of vline.line:
 		// the source line's trailingFillAttributes (set by '\x1b[K') if
@@ -2324,11 +2325,7 @@ func (v *View) BufferLines() []string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	lines := make([]string, len(v.buf.lines))
-	for i, l := range v.buf.lines {
-		lines[i] = l.cells.String()
-	}
-	return lines
+	return v.contentLineTexts()
 }
 
 // MarkedLines returns the lines of the view's content that the inclusion gutter is
@@ -2343,9 +2340,9 @@ func (v *View) MarkedLines() []string {
 	}
 
 	lines := []string{}
-	for i, line := range v.buf.lines {
-		if i < len(v.inclusionGutterMarks) && v.inclusionGutterMarks[i] {
-			lines = append(lines, line.cells.String())
+	for i := range min(v.contentLineCount(), len(v.inclusionGutterMarks)) {
+		if v.inclusionGutterMarks[i] {
+			lines = append(lines, v.lineContentAtIdx(i))
 		}
 	}
 	return lines
@@ -2498,7 +2495,7 @@ func (v *View) Buffer() string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	return linesToString(v.buf.lines)
+	return strings.Join(v.contentLineTexts(), "\n")
 }
 
 // ViewBufferLines returns the lines in the view's internal
@@ -2509,11 +2506,7 @@ func (v *View) ViewBufferLines() []string {
 
 	v.refreshViewLinesIfNeeded()
 
-	lines := make([]string, len(v.viewLines))
-	for i, l := range v.viewLines {
-		lines[i] = cells(l.line).String()
-	}
-	return lines
+	return v.viewLineTexts()
 }
 
 // LinesHeight is the count of view lines (i.e. lines excluding wrapping)
@@ -2521,7 +2514,7 @@ func (v *View) LinesHeight() int {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	return len(v.buf.lines)
+	return v.contentLineCount()
 }
 
 // ViewLinesHeight is the count of view lines (i.e. lines including wrapping)
@@ -2530,18 +2523,64 @@ func (v *View) ViewLinesHeight() int {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	return len(v.viewLines)
+	return v.viewLineCount()
 }
 
 // ViewBuffer returns a string with the contents of the view's buffer that is
 // shown to the user.
 func (v *View) ViewBuffer() string {
-	strs := make([]string, len(v.viewLines))
-	for i := range v.viewLines {
-		strs[i] = cells(v.viewLines[i].line).String()
-	}
+	return strings.Join(v.viewLineTexts(), "\n")
+}
 
-	return strings.Join(strs, "\n")
+// contentLineCount returns the number of lines of the view's content. Only call
+// this with a lock on writeMutex.
+func (v *View) contentLineCount() int {
+	return len(v.buf.lines)
+}
+
+// contentLine returns line idx of the view's content, or nil if there is no such
+// line. Only call this with a lock on writeMutex.
+func (v *View) contentLine(idx int) *lineType {
+	if idx < 0 || idx >= len(v.buf.lines) {
+		return nil
+	}
+	return &v.buf.lines[idx]
+}
+
+// contentLineTexts returns the text of every line of the view's content. Only call
+// this with a lock on writeMutex.
+func (v *View) contentLineTexts() []string {
+	texts := make([]string, v.contentLineCount())
+	for i := range texts {
+		texts[i] = v.lineContentAtIdx(i)
+	}
+	return texts
+}
+
+// viewLineCount returns the number of view lines. Only call this with a lock on
+// writeMutex, and with the view lines up to date.
+func (v *View) viewLineCount() int {
+	return len(v.viewLines)
+}
+
+// viewLineAt returns view line y, or false if there is no such line. Only call
+// this with a lock on writeMutex, and with the view lines up to date.
+func (v *View) viewLineAt(y int) (viewLine, bool) {
+	if y < 0 || y >= len(v.viewLines) {
+		return viewLine{}, false
+	}
+	return v.viewLines[y], true
+}
+
+// viewLineTexts returns the text of every view line. Only call this with a lock on
+// writeMutex, and with the view lines up to date.
+func (v *View) viewLineTexts() []string {
+	texts := make([]string, v.viewLineCount())
+	for y := range texts {
+		vline, _ := v.viewLineAt(y)
+		texts[y] = cells(vline.line).String()
+	}
+	return texts
 }
 
 // applySelTextColor adds the attributes of selTextColor to fgColor, and
@@ -2633,15 +2672,6 @@ func lineWrap(line []cell, columns int) [][]cell {
 	return lines
 }
 
-func linesToString(lines []lineType) string {
-	str := make([]string, len(lines))
-	for i := range lines {
-		str[i] = lines[i].cells.String()
-	}
-
-	return strings.Join(str, "\n")
-}
-
 // GetClickedTabIndex tells us which tab was clicked
 func (v *View) GetClickedTabIndex(x int) int {
 	if len(v.Tabs) <= 1 {
@@ -2706,7 +2736,7 @@ func (v *View) SelectedLines() []string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	if len(v.buf.lines) == 0 {
+	if v.contentLineCount() == 0 {
 		return nil
 	}
 
@@ -2730,7 +2760,10 @@ func (v *View) SelectedLines() []string {
 }
 
 func (v *View) lineContentAtIdx(idx int) string {
-	return v.buf.lines[idx].cells.String()
+	if line := v.contentLine(idx); line != nil {
+		return line.cells.String()
+	}
+	return ""
 }
 
 // bufferLineForViewLine maps a view line index, which counts the wrapped
@@ -2739,11 +2772,12 @@ func (v *View) lineContentAtIdx(idx int) string {
 func (v *View) bufferLineForViewLine(y int) (int, bool) {
 	v.refreshViewLinesIfNeeded()
 
-	if y < 0 || y >= len(v.viewLines) {
+	vline, ok := v.viewLineAt(y)
+	if !ok {
 		return 0, false
 	}
 
-	return v.viewLines[y].linesY, true
+	return vline.linesY, true
 }
 
 func (v *View) SelectedPoint() (int, int) {
@@ -3114,9 +3148,9 @@ func (v *View) onMouseMove(x int, y int) {
 	newX := v.contentX(newCx)
 	newY := newCy + v.oy
 
-	if newY >= 0 && newY <= len(v.viewLines)-1 && newX >= 0 && newX <= len(v.viewLines[newY].line)-1 {
+	if vline, ok := v.viewLineAt(newY); ok && newX >= 0 && newX <= len(vline.line)-1 {
 		if v.lastHoverPosition == nil || v.lastHoverPosition.x != newX || v.lastHoverPosition.y != newY {
-			v.hoveredHyperlink = v.findHyperlinkAt(newX, newY)
+			v.hoveredHyperlink = findHyperlinkAt(vline.line, newX, newY)
 		}
 		v.lastHoverPosition = &pos{x: newX, y: newY}
 	} else {
@@ -3131,25 +3165,28 @@ func (v *View) hyperlinkAt(x, y int) string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	if y < 0 || y >= len(v.viewLines) || x < 0 || x >= len(v.viewLines[y].line) {
+	vline, ok := v.viewLineAt(y)
+	if !ok || x < 0 || x >= len(vline.line) {
 		return ""
 	}
 
-	return v.viewLines[y].line[x].hyperlink()
+	return vline.line[x].hyperlink()
 }
 
-func (v *View) findHyperlinkAt(x, y int) *SearchPosition {
-	linkStr := v.viewLines[y].line[x].hyperlink()
+// findHyperlinkAt returns the extent of the hyperlink at column x of line, which
+// is view line y, or nil if there is none
+func findHyperlinkAt(line []cell, x, y int) *SearchPosition {
+	linkStr := line[x].hyperlink()
 	if linkStr == "" {
 		return nil
 	}
 
 	xStart := x
-	for xStart > 0 && v.viewLines[y].line[xStart-1].hyperlink() == linkStr {
+	for xStart > 0 && line[xStart-1].hyperlink() == linkStr {
 		xStart--
 	}
 	xEnd := x + 1
-	for xEnd < len(v.viewLines[y].line) && v.viewLines[y].line[xEnd].hyperlink() == linkStr {
+	for xEnd < len(line) && line[xEnd].hyperlink() == linkStr {
 		xEnd++
 	}
 
