@@ -163,6 +163,9 @@ func TestListThatRendersOnlyTheItemsOnScreen(t *testing.T) {
 	v.OverwriteLines(5, "f\ng\nh")
 	assert.Equal(t, 10, v.ViewLinesHeight())
 	assert.Equal(t, []string{"f  ", "g  ", "h  "}, visibleRows())
+	// The view keeps only the lines that the list rendered last
+	assert.Equal(t, []string{"", "", "", "", "", "f", "g", "h", "", ""}, v.BufferLines())
+	assert.Len(t, v.buf.lines, 3)
 
 	// The list got shorter
 	v.SetOrigin(0, 0)
