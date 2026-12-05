@@ -2,9 +2,8 @@ package patch
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
-
-	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 // Captures, in order: the old start, the old length (omitted by git when it is
@@ -20,8 +19,7 @@ func Parse(patchStr string) *Patch {
 
 	var currentHunk *Hunk
 	for _, line := range lines {
-		if strings.HasPrefix(line, "@@") {
-			oldStart, oldLength, newStart, newLength, headerContext := headerInfo(line)
+		if oldStart, oldLength, newStart, newLength, headerContext, ok := headerInfo(line); ok {
 
 			currentHunk = &Hunk{
 				oldStart:          oldStart,
@@ -45,25 +43,34 @@ func Parse(patchStr string) *Patch {
 	}
 }
 
-func headerInfo(header string) (oldStart int, oldLength int, newStart int, newLength int, headerContext string) {
+// headerInfo parses a unified diff hunk header line. ok is false for a line that isn't one, e.g. the
+// "@@@ -1,2 -1,2 +1,3 @@@" of a combined diff, or a line of a rendered diff that merely starts with "@@".
+func headerInfo(header string) (oldStart int, oldLength int, newStart int, newLength int, headerContext string, ok bool) {
 	match := hunkHeaderRegexp.FindStringSubmatch(header)
+	if match == nil {
+		return 0, 0, 0, 0, "", false
+	}
 
-	oldStart = utils.MustConvertToInt(match[1])
-	oldLength = declaredLength(match[2])
-	newStart = utils.MustConvertToInt(match[3])
-	newLength = declaredLength(match[4])
+	var err1, err2, err3, err4 error
+	oldStart, err1 = strconv.Atoi(match[1])
+	oldLength, err2 = declaredLength(match[2])
+	newStart, err3 = strconv.Atoi(match[3])
+	newLength, err4 = declaredLength(match[4])
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+		return 0, 0, 0, 0, "", false
+	}
 	headerContext = match[5]
 
-	return oldStart, oldLength, newStart, newLength, headerContext
+	return oldStart, oldLength, newStart, newLength, headerContext, true
 }
 
 // declaredLength parses a length capture of a hunk header, which git omits when
 // it is 1 (e.g. "@@ -0,0 +1 @@").
-func declaredLength(match string) int {
+func declaredLength(match string) (int, error) {
 	if match == "" {
-		return 1
+		return 1, nil
 	}
-	return utils.MustConvertToInt(match)
+	return strconv.Atoi(match)
 }
 
 func newHunkLine(line string) *PatchLine {
