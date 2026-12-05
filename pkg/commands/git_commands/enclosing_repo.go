@@ -90,7 +90,9 @@ func escapeGlob(name string) string {
 	for _, r := range name {
 		switch r {
 		case '*', '?', '[':
-			result.WriteString("[" + string(r) + "]")
+			result.WriteString("[")
+			result.WriteRune(r)
+			result.WriteString("]")
 		case '\\':
 			// Inside a bracket expression, a backslash escapes the next
 			// character. A file name can only contain a backslash on systems

@@ -243,7 +243,7 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 				return nil
 			}
 
-			return types.ErrQuitWithMessage{
+			return &types.ErrQuitWithMessage{
 				Message: utils.ResolvePlaceholderString(
 					self.c.Tr.RepoDirNoLongerExists, map[string]string{"path": path},
 				),
