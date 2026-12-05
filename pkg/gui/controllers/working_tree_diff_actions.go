@@ -451,3 +451,24 @@ func (self *WorkingTreeDiffActions) anyFileHasChangesOnSide(except *set.Set[stri
 	})
 	return found
 }
+
+var _ lineOriginSource = &WorkingTreeDiffActions{}
+
+// lineOriginDiff returns the diff that pane shows: the staged or the unstaged changes of
+// the files that the panel has selected.
+func (self *WorkingTreeDiffActions) lineOriginDiff(pane types.DiffPaneContext) (git_commands.DiffSides, bool) {
+	if self.context().GetSelected() == nil {
+		return git_commands.DiffSides{}, false
+	}
+	if self.showsStagedSide(pane) {
+		return git_commands.DiffOfStagedChanges(), true
+	}
+	return git_commands.DiffOfUnstagedChanges(), true
+}
+
+// showLineOrigin selects the commit of origin in the commits panel, which has every
+// commit that the working tree is built on, and the line of origin in the commit's diff.
+// The focus moves to the diff of the commits panel.
+func (self *WorkingTreeDiffActions) showLineOrigin(origin git_commands.LineOrigin) {
+	self.c.Helpers().LineOrigin.ShowOriginInCommitList(self.c.Contexts().LocalCommits, origin)
+}

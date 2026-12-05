@@ -589,6 +589,7 @@ var tests = []*components.IntegrationTest{
 	main_view.ShowAnotherLongDiffAfterScrollingFarDown,
 	main_view.ShowOriginOfLine,
 	main_view.ShowOriginOfLineInCommitFiles,
+	main_view.ShowOriginOfLineInFilesPanel,
 	main_view.ShowOriginOfLineInRenamedFile,
 	main_view.ShowOriginOfLineInSubCommits,
 	main_view.ShowOriginOfLineNotInTheList,
