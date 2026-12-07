@@ -70,11 +70,22 @@ func (self *StatusManager) WithLowPriorityWaitingStatus(message string, renderFu
 }
 
 func (self *StatusManager) withWaitingStatus(message string, lowPriority bool, renderFunc func(), f func(*WaitingStatusHandle) error) error {
-	handle := &WaitingStatusHandle{statusManager: self, message: message, lowPriority: lowPriority, renderFunc: renderFunc, id: -1}
-	handle.Show()
+	handle := self.showWaitingStatus(message, lowPriority, renderFunc)
 	defer handle.Hide()
 
 	return f(handle)
+}
+
+// ShowWaitingStatus shows a waiting status until Hide is called on the handle
+// that it returns
+func (self *StatusManager) ShowWaitingStatus(message string, renderFunc func()) *WaitingStatusHandle {
+	return self.showWaitingStatus(message, false, renderFunc)
+}
+
+func (self *StatusManager) showWaitingStatus(message string, lowPriority bool, renderFunc func()) *WaitingStatusHandle {
+	handle := &WaitingStatusHandle{statusManager: self, message: message, lowPriority: lowPriority, renderFunc: renderFunc, id: -1}
+	handle.Show()
+	return handle
 }
 
 func (self *StatusManager) AddToastStatus(message string, kind types.ToastKind) int {
