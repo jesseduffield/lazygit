@@ -34,9 +34,6 @@ var RefreshUpdatesTheDiffBehindAPopup = NewIntegrationTest(NewIntegrationTestArg
 
 		t.Views().Main().
 			IsFocused().
-			/* EXPECTED:
 			Content(Contains("+three"))
-			ACTUAL: */
-			Content(Contains("+two"))
 	},
 })
