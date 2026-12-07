@@ -557,6 +557,7 @@ var tests = []*components.IntegrationTest{
 	main_view.PatchMarksShowWheneverTheirDiffIsOnScreen,
 	main_view.RangeSelectDiffLines,
 	main_view.RawFallbackUnderAnExternalDiff,
+	main_view.RefreshUpdatesTheDiffBehindAPopup,
 	main_view.RemoveContentChangeFromRenamedFile,
 	main_view.RemoveLinesFromTheCustomPatch,
 	main_view.RemovePartOfAddedFileFromCommit,
