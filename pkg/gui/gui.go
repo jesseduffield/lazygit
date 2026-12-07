@@ -1085,7 +1085,10 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 
 	gui.waitForIntro.Add(1)
 
-	gui.BackgroundRoutineMgr.startBackgroundRoutines()
+	// With --blame, lazygit is started to show where a line came from, and a
+	// fetch doesn't help with that. The fetches at the fetch interval still
+	// happen, since the user may go on to use lazygit for other things.
+	gui.BackgroundRoutineMgr.startBackgroundRoutines(startArgs.BlamePath == "")
 
 	gui.Helpers().SuspendResume.InstallResumeSignalHandler()
 
