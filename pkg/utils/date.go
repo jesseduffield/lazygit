@@ -36,6 +36,10 @@ var periods = []period{
 }
 
 func formatSecondsAgo(secondsAgo int64) string {
+	// A timestamp in the future has no meaningful age. It can happen if the
+	// clock of the machine that wrote it was ahead, or if ours is behind.
+	secondsAgo = max(secondsAgo, 0)
+
 	for i, period := range periods {
 		if i == 0 {
 			continue
