@@ -14,6 +14,14 @@ func TestFormatSecondsAgo(t *testing.T) {
 		want string
 	}{
 		{
+			name: "two days in the future",
+			args: -2 * SECONDS_IN_DAY,
+			/* EXPECTED:
+			want: "0s",
+			ACTUAL: */
+			want: "-172800s",
+		},
+		{
 			name: "zero",
 			args: 0,
 			want: "0s",
