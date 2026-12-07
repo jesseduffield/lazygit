@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"runtime/debug"
 
 	"github.com/jesseduffield/lazygit/pkg/cleanup"
 	"golang.org/x/term"
@@ -56,4 +57,22 @@ func waitForKey() {
 		_ = term.Restore(fd, state)
 	}
 	fmt.Println()
+}
+
+// waitForKeyOnPanic lets the user read a panic of the main goroutine before
+// lazygit quits, if the LAZYGIT_PAUSE_ON_ERROR environment variable is set. It
+// prints the panic and its stack, and quits through exit with exit code 2, as
+// the Go runtime does. Defer it at the start of the main goroutine.
+//
+// A panic on another goroutine still quits right away. If it waited for a key,
+// the main goroutine would go on running the UI in the meantime.
+func waitForKeyOnPanic() {
+	if os.Getenv(pauseOnErrorEnvVar) == "" {
+		return
+	}
+
+	if r := recover(); r != nil {
+		fmt.Fprintf(os.Stderr, "panic: %v\n\n%s", r, debug.Stack())
+		exit(2)
+	}
 }
