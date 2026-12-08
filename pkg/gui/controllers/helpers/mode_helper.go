@@ -207,8 +207,9 @@ func (self *ModeHelper) setFiltering(setFilter func()) error {
 			self.c.Modes().Filtering.SetSelectedCommitHash(
 				self.c.Contexts().LocalCommits.GetSelectedCommitHash())
 		},
-		func() {
+		func() error {
 			self.c.Contexts().LocalCommits.SetSelection(0)
+			return nil
 		},
 	)
 }
@@ -218,7 +219,7 @@ func (self *ModeHelper) ClearFiltering() error {
 
 	return self.changeFiltering(
 		self.c.Modes().Filtering.Reset,
-		func() {
+		func() error {
 			// Find the commit that was last selected in filtering mode, and select it again after refreshing
 			if !self.c.Contexts().LocalCommits.SelectCommitByHash(selectedCommitHash) {
 				// If we couldn't find it (either because no commit was selected
@@ -227,6 +228,7 @@ func (self *ModeHelper) ClearFiltering() error {
 				// before we entered filtering
 				self.c.Contexts().LocalCommits.SelectCommitByHash(self.c.Modes().Filtering.GetSelectedCommitHash())
 			}
+			return nil
 		},
 	)
 }
@@ -250,7 +252,7 @@ func (self *ModeHelper) ClearFiltering() error {
 // change, which is where they meant them to go, and it keeps a second filter
 // change from racing this one — they would both refresh with whichever filter
 // happened to be set when their git commands ran.
-func (self *ModeHelper) changeFiltering(setFilter func(), selectCommit func()) error {
+func (self *ModeHelper) changeFiltering(setFilter func(), selectCommit func() error) error {
 	setFilter()
 
 	filtering := self.c.Modes().Filtering.Active()
@@ -271,9 +273,9 @@ func (self *ModeHelper) changeFiltering(setFilter func(), selectCommit func()) e
 					repoState.SetScreenMode(types.SCREEN_NORMAL)
 				}
 
-				selectCommit()
+				err := selectCommit()
 				self.c.PostRefreshUpdate(self.c.Contexts().LocalCommits)
-				return nil
+				return err
 			},
 		})
 		return nil
