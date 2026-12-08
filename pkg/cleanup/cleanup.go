@@ -1,8 +1,10 @@
 // Package cleanup removes what lazygit leaves behind, such as its temp dir,
-// when a signal terminates it. That happens when the terminal that lazygit
-// runs in closes (SIGHUP, or SIGTERM on Windows), when another process asks it
-// to quit (SIGTERM), or when the user presses ctrl+c before the UI has started
-// (SIGINT), for example while lazygit asks whether to create a repo.
+// when it quits without returning from its main function. A signal terminates
+// it when the terminal that it runs in closes (SIGHUP, or SIGTERM on Windows),
+// when another process asks it to quit (SIGTERM), or when the user presses
+// ctrl+c before the UI has started (SIGINT), for example while lazygit asks
+// whether to create a repo. It quits with os.Exit when it can't start, for
+// example.
 package cleanup
 
 import (
@@ -24,9 +26,10 @@ var (
 )
 
 // OnTermination registers f to run when a signal terminates lazygit, if
-// HandleTerminationSignals was called. The functions run in the reverse order
-// of their registration, like deferred calls. f mustn't depend on the UI
-// thread, which may be blocked, or busy with what f cleans up.
+// HandleTerminationSignals was called, or when lazygit calls Run before it
+// quits with os.Exit. The functions run in the reverse order of their
+// registration, like deferred calls. f mustn't depend on the UI thread, which
+// may be blocked, or busy with what f cleans up.
 func OnTermination(f func()) {
 	mutex.Lock()
 	defer mutex.Unlock()
@@ -47,7 +50,7 @@ func HandleTerminationSignals() {
 		case sig = <-signals:
 		case sig = <-interrupts:
 		}
-		runCleanups()
+		Run()
 		terminate(sig.(syscall.Signal))
 	})
 }
@@ -60,11 +63,15 @@ func StopHandlingInterrupts() {
 	signal.Stop(interrupts)
 }
 
-func runCleanups() {
+// Run runs the functions that OnTermination registered, unless they ran
+// already. Call it before quitting with os.Exit, which skips deferred calls. A
+// signal that comes in meanwhile terminates lazygit only after they ran.
+func Run() {
 	mutex.Lock()
 	defer mutex.Unlock()
 
 	for _, f := range slices.Backward(cleanups) {
 		f()
 	}
+	cleanups = nil
 }
