@@ -17,6 +17,7 @@ import (
 	"github.com/integrii/flaggy"
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	appTypes "github.com/jesseduffield/lazygit/pkg/app/types"
+	"github.com/jesseduffield/lazygit/pkg/cleanup"
 	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/env"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -139,6 +140,8 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		os.Exit(0)
 	}
 
+	cleanup.HandleTerminationSignals()
+
 	tempDirBase := getTempDirBase()
 	tempDir, err := os.MkdirTemp(tempDirBase, "lazygit-*")
 	if err != nil {
@@ -149,6 +152,7 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		log.Fatal(err.Error())
 	}
 	defer os.RemoveAll(tempDir)
+	cleanup.OnTermination(func() { _ = os.RemoveAll(tempDir) })
 
 	appConfig, err := config.NewAppConfig("lazygit", buildInfo.Version, buildInfo.Commit, buildInfo.Date, buildInfo.BuildSource, cliArgs.Debug, tempDir)
 	if err != nil {

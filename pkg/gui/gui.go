@@ -17,6 +17,7 @@ import (
 
 	"github.com/jesseduffield/lazycore/pkg/boxlayout"
 	appTypes "github.com/jesseduffield/lazygit/pkg/app/types"
+	"github.com/jesseduffield/lazygit/pkg/cleanup"
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_config"
@@ -997,6 +998,7 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 	if err != nil {
 		return err
 	}
+	cleanup.StopHandlingInterrupts()
 
 	gui.g = g
 	defer gui.g.Close()
