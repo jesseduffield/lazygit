@@ -17,6 +17,7 @@ import (
 	"github.com/integrii/flaggy"
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	appTypes "github.com/jesseduffield/lazygit/pkg/app/types"
+	"github.com/jesseduffield/lazygit/pkg/cleanup"
 	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/env"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -61,28 +62,28 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 
 	if cliArgs.RepoPath != "" {
 		if cliArgs.WorkTree != "" || cliArgs.GitDir != "" {
-			log.Fatal("--path option is incompatible with the --work-tree and --git-dir options")
+			fatal("--path option is incompatible with the --work-tree and --git-dir options")
 		}
 
 		absRepoPath, err := filepath.Abs(cliArgs.RepoPath)
 		if err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 
 		if isRepo, err := isDirectoryAGitRepository(absRepoPath); err != nil || !isRepo {
-			log.Fatal(absRepoPath + " is not a valid git repository.")
+			fatal(absRepoPath + " is not a valid git repository.")
 		}
 
 		cliArgs.GitDir = filepath.Join(absRepoPath, ".git")
 		err = os.Chdir(absRepoPath)
 		if err != nil {
-			log.Fatalf("Failed to change directory to %s: %v", absRepoPath, err)
+			fatalf("Failed to change directory to %s: %v", absRepoPath, err)
 		}
 	} else if cliArgs.WorkTree != "" {
 		env.SetWorkTreeEnv(cliArgs.WorkTree)
 
 		if err := os.Chdir(cliArgs.WorkTree); err != nil {
-			log.Fatalf("Failed to change directory to %s: %v", cliArgs.WorkTree, err)
+			fatalf("Failed to change directory to %s: %v", cliArgs.WorkTree, err)
 		}
 	}
 
@@ -110,7 +111,7 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	if cliArgs.PrintVersionInfo {
 		gitVersion := getGitVersionInfo()
 		fmt.Printf("commit=%s, build date=%s, build source=%s, version=%s, os=%s, arch=%s, git version=%s\n", buildInfo.Commit, buildInfo.Date, buildInfo.BuildSource, buildInfo.Version, runtime.GOOS, runtime.GOARCH, gitVersion)
-		os.Exit(0)
+		exit(0)
 	}
 
 	if cliArgs.PrintDefaultConfig {
@@ -118,41 +119,44 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		encoder := yaml.NewEncoder(&buf)
 		err := encoder.Encode(config.GetDefaultConfigForPlatform(config.KeybindingPlatform()))
 		if err != nil {
-			log.Fatal(err.Error())
+			fatal(err.Error())
 		}
 		fmt.Printf("%s\n", buf.String())
-		os.Exit(0)
+		exit(0)
 	}
 
 	if cliArgs.PrintConfigDir {
 		fmt.Printf("%s\n", config.ConfigDir())
-		os.Exit(0)
+		exit(0)
 	}
 
 	if cliArgs.TailLogs {
 		logPath, err := config.LogPath()
 		if err != nil {
-			log.Fatal(err.Error())
+			fatal(err.Error())
 		}
 
 		tail.TailLogs(logPath)
-		os.Exit(0)
+		exit(0)
 	}
+
+	cleanup.HandleTerminationSignals()
 
 	tempDirBase := getTempDirBase()
 	tempDir, err := os.MkdirTemp(tempDirBase, "lazygit-*")
 	if err != nil {
 		if os.IsPermission(err) {
-			log.Fatalf("Your temp directory (%s) is not writeable. Try if rebooting your machine fixes this.", tempDirBase)
+			fatalf("Your temp directory (%s) is not writeable. Try if rebooting your machine fixes this.", tempDirBase)
 		}
 
-		log.Fatal(err.Error())
+		fatal(err.Error())
 	}
 	defer os.RemoveAll(tempDir)
+	cleanup.OnTermination(func() { _ = os.RemoveAll(tempDir) })
 
 	appConfig, err := config.NewAppConfig("lazygit", buildInfo.Version, buildInfo.Commit, buildInfo.Date, buildInfo.BuildSource, cliArgs.Debug, tempDir)
 	if err != nil {
-		log.Fatal(err.Error())
+		fatal(err.Error())
 	}
 
 	if integrationTest != nil {
@@ -167,7 +171,7 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 
 	common, err := NewCommon(appConfig, logger)
 	if err != nil {
-		log.Fatal(err)
+		fatal(err)
 	}
 
 	if cliArgs.Profile {
@@ -290,7 +294,7 @@ func parseGitArg(gitArg string) appTypes.GitArg {
 		string(appTypes.GitArgStash),
 	}
 
-	log.Fatalf("Invalid git arg value: '%s'. Must be one of the following values: %s. e.g. 'lazygit status'. See 'lazygit --help'.",
+	fatalf("Invalid git arg value: '%s'. Must be one of the following values: %s. e.g. 'lazygit status'. See 'lazygit --help'.",
 		gitArg,
 		strings.Join(permittedValues, ", "),
 	)

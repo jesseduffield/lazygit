@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,13 +50,13 @@ func Run(
 
 	if err != nil {
 		if errorMessage, known := knownError(common.Tr, err); known {
-			log.Fatal(errorMessage)
+			fatal(errorMessage)
 		}
 		newErr := errors.Wrap(err, 0)
 		stackTrace := newErr.ErrorStack()
 		app.Log.Error(stackTrace)
 
-		log.Fatalf("%s: %s\n\n%s", common.Tr.ErrorOccurred, constants.Links.Issues, stackTrace)
+		fatalf("%s: %s\n\n%s", common.Tr.ErrorOccurred, constants.Links.Issues, stackTrace)
 	}
 }
 
@@ -81,7 +80,7 @@ func NewLogger(debug bool) *logrus.Entry {
 	if debug {
 		logPath, err := config.LogPath()
 		if err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 		return logs.NewDevelopmentLogger(logPath)
 	}
@@ -230,10 +229,10 @@ func (app *App) setupRepo(
 			shouldInitRepo = false
 		case "quit":
 			fmt.Fprintln(os.Stderr, app.Tr.NotARepository)
-			os.Exit(1)
+			exit(1)
 		default:
 			fmt.Fprintln(os.Stderr, app.Tr.IncorrectNotARepository)
-			os.Exit(1)
+			exit(1)
 		}
 
 		if shouldInitRepo {
@@ -254,7 +253,7 @@ func (app *App) setupRepo(
 		}
 
 		fmt.Fprintln(os.Stderr, app.Tr.NoRecentRepositories)
-		os.Exit(1)
+		exit(1)
 	}
 
 	// Run this afterward so that the previous repo creation steps can run without this interfering
@@ -265,7 +264,7 @@ func (app *App) setupRepo(
 		response, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 
 		if shouldOpenRecent := strings.Trim(response, " \r\n") == "y"; !shouldOpenRecent {
-			os.Exit(0)
+			exit(0)
 		}
 
 		if openRecentRepo(app) {
@@ -273,7 +272,7 @@ func (app *App) setupRepo(
 		}
 
 		fmt.Println(app.Tr.NoRecentRepositories)
-		os.Exit(1)
+		exit(1)
 	}
 
 	return false, nil
