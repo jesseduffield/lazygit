@@ -50,6 +50,12 @@ func (self *ReposHelper) EnterSubmodule(submodule *models.SubmoduleConfig) error
 		return nil
 	}
 
+	return self.enterSubmoduleAt(submodule.FullPath())
+}
+
+// enterSubmoduleAt switches to the submodule of the current repo whose
+// worktree is at path. Escape goes back to the current repo from there.
+func (self *ReposHelper) enterSubmoduleAt(path string) error {
 	wd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -59,7 +65,7 @@ func (self *ReposHelper) EnterSubmodule(submodule *models.SubmoduleConfig) error
 		GitLocationEnvVars: self.c.Git().RepoPaths.GitLocationEnvVars(),
 	})
 
-	return self.switchTo(submodule.FullPath(), self.c.Tr.ErrRepositoryMovedOrDeleted, context.NO_CONTEXT)
+	return self.switchTo(path, self.c.Tr.ErrRepositoryMovedOrDeleted, context.NO_CONTEXT)
 }
 
 // What a repo has checked out. Exactly one of the two fields is set.
@@ -271,12 +277,18 @@ func (self *ReposHelper) recentRepoMenuItem(entry recentRepoEntry, widths recent
 			if self.switchRefusedBecauseBusy() {
 				return nil
 			}
-			// if we were in a submodule, we want to forget about that stack of repos
-			// so that hitting escape in the new repo does nothing
-			self.c.State().GetRepoPathStack().Clear()
-			return self.switchTo(entry.path, self.c.Tr.ErrRepositoryMovedOrDeleted, context.NO_CONTEXT)
+			return self.switchToOtherRepo(entry.path)
 		},
 	}
+}
+
+// switchToOtherRepo switches to the repo or worktree at path, which isn't a
+// submodule of the current repo
+func (self *ReposHelper) switchToOtherRepo(path string) error {
+	// if we were in a submodule, we want to forget about that stack of repos
+	// so that hitting escape in the new repo does nothing
+	self.c.State().GetRepoPathStack().Clear()
+	return self.switchTo(path, self.c.Tr.ErrRepositoryMovedOrDeleted, context.NO_CONTEXT)
 }
 
 func (self *ReposHelper) CreateRecentReposMenu() error {
