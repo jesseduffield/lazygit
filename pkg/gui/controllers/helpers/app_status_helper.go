@@ -60,15 +60,17 @@ func (self appStatusHelperTask) Continue() {
 
 func (self *AppStatusHelper) WithWaitingStatus(message string, f func(gocui.Task) error) {
 	self.c.OnWorker(func(task gocui.Task) error {
-		return self.WithWaitingStatusImpl(message, f, task)
+		return self.WithWaitingStatusImpl(message, false, f, task)
 	})
 }
 
 // WithWaitingStatusImpl is WithWaitingStatus for callers that already run on a
 // goroutine of their own (e.g. the auto-fetch poller) rather than wanting the
 // work dispatched to a worker. task is used to hide the status while the task
-// is paused; it may be nil for callers whose f ignores its task.
-func (self *AppStatusHelper) WithWaitingStatusImpl(message string, f func(gocui.Task) error, task gocui.Task) error {
+// is paused; it may be nil for callers whose f ignores its task. lowPriority is
+// for work that lazygit does on its own; see
+// StatusManager.WithLowPriorityWaitingStatus.
+func (self *AppStatusHelper) WithWaitingStatusImpl(message string, lowPriority bool, f func(gocui.Task) error, task gocui.Task) error {
 	// A waiting status means lazygit is driving a git operation itself (often
 	// one that internally runs a rebase and continues it). Pause the background
 	// routines for its duration so they don't refresh from an intermediate
@@ -76,7 +78,11 @@ func (self *AppStatusHelper) WithWaitingStatusImpl(message string, f func(gocui.
 	self.c.PauseBackgroundRefreshes(true)
 	defer self.c.PauseBackgroundRefreshes(false)
 
-	return self.statusMgr().WithWaitingStatus(message, self.renderAppStatus, func(waitingStatusHandle *status.WaitingStatusHandle) error {
+	withWaitingStatus := self.statusMgr().WithWaitingStatus
+	if lowPriority {
+		withWaitingStatus = self.statusMgr().WithLowPriorityWaitingStatus
+	}
+	return withWaitingStatus(message, self.renderAppStatus, func(waitingStatusHandle *status.WaitingStatusHandle) error {
 		return f(appStatusHelperTask{task, waitingStatusHandle})
 	})
 }
@@ -98,7 +104,7 @@ func (self *AppStatusHelper) WithWaitingStatusBlockingInput(opts types.WaitingSt
 	}
 	self.c.OnWorker(func(task gocui.Task) error {
 		defer self.endBlockingInput(opts.HideWorkingTreeState)
-		return self.WithWaitingStatusImpl(opts.Message, f, task)
+		return self.WithWaitingStatusImpl(opts.Message, false, f, task)
 	})
 }
 

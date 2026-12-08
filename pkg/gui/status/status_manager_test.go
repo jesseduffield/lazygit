@@ -51,3 +51,37 @@ func TestStatusStringShowsNewestWaitingStatusWithoutToasts(t *testing.T) {
 		})
 	})
 }
+
+func TestStatusStringShowsWaitingStatusAboveLaterLowPriorityOne(t *testing.T) {
+	statusManager := NewStatusManager()
+
+	_ = statusManager.WithWaitingStatus("Rebasing", func() {}, func(*WaitingStatusHandle) error {
+		return statusManager.WithLowPriorityWaitingStatus("Fetching", func() {}, func(*WaitingStatusHandle) error {
+			message, _ := statusManager.GetStatusString(config.GetDefaultConfig())
+			assert.Regexp(t, "^Rebasing ", message)
+			return nil
+		})
+	})
+}
+
+func TestStatusStringShowsLowPriorityWaitingStatusIfThereIsNoOther(t *testing.T) {
+	statusManager := NewStatusManager()
+
+	_ = statusManager.WithLowPriorityWaitingStatus("Fetching", func() {}, func(*WaitingStatusHandle) error {
+		message, _ := statusManager.GetStatusString(config.GetDefaultConfig())
+		assert.Regexp(t, "^Fetching ", message)
+		return nil
+	})
+}
+
+func TestStatusStringShowsToastAboveLowPriorityWaitingStatus(t *testing.T) {
+	statusManager := NewStatusManager()
+
+	_ = statusManager.WithLowPriorityWaitingStatus("Fetching", func() {}, func(*WaitingStatusHandle) error {
+		statusManager.AddToastStatus("toast", types.ToastKindError)
+
+		message, _ := statusManager.GetStatusString(config.GetDefaultConfig())
+		assert.Equal(t, "toast", message)
+		return nil
+	})
+}

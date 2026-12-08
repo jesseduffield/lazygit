@@ -30,12 +30,13 @@ type StatusManager struct {
 type WaitingStatusHandle struct {
 	statusManager *StatusManager
 	message       string
+	lowPriority   bool
 	renderFunc    func()
 	id            int
 }
 
 func (self *WaitingStatusHandle) Show() {
-	self.id = self.statusManager.addStatus(self.message, "waiting", types.ToastKindStatus)
+	self.id = self.statusManager.addStatus(self.message, "waiting", types.ToastKindStatus, self.lowPriority)
 	self.renderFunc()
 }
 
@@ -48,6 +49,8 @@ type appStatus struct {
 	statusType string
 	color      gocui.Attribute
 	id         int
+	// A status with low priority is shown only while there is no other status
+	lowPriority bool
 }
 
 func NewStatusManager() *StatusManager {
@@ -55,7 +58,19 @@ func NewStatusManager() *StatusManager {
 }
 
 func (self *StatusManager) WithWaitingStatus(message string, renderFunc func(), f func(*WaitingStatusHandle) error) error {
-	handle := &WaitingStatusHandle{statusManager: self, message: message, renderFunc: renderFunc, id: -1}
+	return self.withWaitingStatus(message, false, renderFunc, f)
+}
+
+// WithLowPriorityWaitingStatus is WithWaitingStatus for work that lazygit does
+// on its own, such as an automatic fetch. Its status is shown only while there
+// is no other status, so that it doesn't hide the status of something that the
+// user is waiting for.
+func (self *StatusManager) WithLowPriorityWaitingStatus(message string, renderFunc func(), f func(*WaitingStatusHandle) error) error {
+	return self.withWaitingStatus(message, true, renderFunc, f)
+}
+
+func (self *StatusManager) withWaitingStatus(message string, lowPriority bool, renderFunc func(), f func(*WaitingStatusHandle) error) error {
+	handle := &WaitingStatusHandle{statusManager: self, message: message, lowPriority: lowPriority, renderFunc: renderFunc, id: -1}
 	handle.Show()
 	defer handle.Hide()
 
@@ -63,7 +78,7 @@ func (self *StatusManager) WithWaitingStatus(message string, renderFunc func(), 
 }
 
 func (self *StatusManager) AddToastStatus(message string, kind types.ToastKind) int {
-	id := self.addStatus(message, "toast", kind)
+	id := self.addStatus(message, "toast", kind, false)
 
 	go utils.Safe(func() {
 		delay := lo.Ternary(kind == types.ToastKindError, time.Second*4, time.Second*2)
@@ -88,6 +103,11 @@ func (self *StatusManager) GetStatusString(userConfig *config.UserConfig) (strin
 	topStatus, found := lo.Find(self.statuses, func(status appStatus) bool {
 		return status.statusType == "toast"
 	})
+	if !found {
+		topStatus, found = lo.Find(self.statuses, func(status appStatus) bool {
+			return !status.lowPriority
+		})
+	}
 	if !found {
 		topStatus = self.statuses[0]
 	}
@@ -137,7 +157,7 @@ func (self *StatusManager) ReleaseRenderLoopIfEmpty() bool {
 	return true
 }
 
-func (self *StatusManager) addStatus(message string, statusType string, kind types.ToastKind) int {
+func (self *StatusManager) addStatus(message string, statusType string, kind types.ToastKind, lowPriority bool) int {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
 
@@ -150,10 +170,11 @@ func (self *StatusManager) addStatus(message string, statusType string, kind typ
 	}
 
 	newStatus := appStatus{
-		message:    message,
-		statusType: statusType,
-		color:      color,
-		id:         id,
+		message:     message,
+		statusType:  statusType,
+		color:       color,
+		id:          id,
+		lowPriority: lowPriority,
 	}
 	self.statuses = append([]appStatus{newStatus}, self.statuses...)
 
