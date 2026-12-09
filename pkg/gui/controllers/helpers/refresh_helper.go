@@ -54,6 +54,8 @@ type RefreshHelper struct {
 	// inputs, so that a load that read the filter before it changed counts as
 	// an earlier one.
 	commitLoads loadSequence
+	// The same for the loads of the reflog
+	reflogLoads loadSequence
 }
 
 func NewRefreshHelper(
@@ -697,6 +699,8 @@ func getScopeNames(scopes []types.RefreshableView) []string {
 // the UI thread before the git work runs. The existing reflog slices feed the
 // incremental fetch (we only load entries newer than the ones we already have).
 type capturedReflogState struct {
+	// The number of the load in reflogLoads
+	load                  int64
 	reflogCommits         []*models.Commit
 	filteredReflogCommits []*models.Commit
 	hashPool              *utils.StringPool
@@ -709,6 +713,7 @@ type capturedReflogState struct {
 // snapshot. It must run on the UI thread.
 func (self *RefreshHelper) captureReflogState() capturedReflogState {
 	return capturedReflogState{
+		load:                  self.reflogLoads.start(),
 		reflogCommits:         self.c.Model().ReflogCommits,
 		filteredReflogCommits: self.c.Model().FilteredReflogCommits,
 		hashPool:              self.c.Model().HashPool,
@@ -1636,6 +1641,10 @@ func (self *RefreshHelper) refreshReflogCommits(captured capturedReflogState, en
 	}
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.reflogLoads.apply(captured.load) {
+			return
+		}
+
 		self.c.Model().ReflogCommits = reflogCommits
 		self.c.Model().FilteredReflogCommits = filteredReflogCommits
 		// Setting the selection here, in the same bounce that writes the list,

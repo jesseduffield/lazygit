@@ -55,10 +55,7 @@ var ClearFilterWhileRefreshing = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().ReflogCommits().
 			Focus().
 			TopLines(
-				/* EXPECTED:
 				Contains("checkout: moving from master to other"),
-				ACTUAL: */
-				Contains("commit: both files"),
 			)
 	},
 })
