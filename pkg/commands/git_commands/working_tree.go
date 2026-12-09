@@ -12,6 +12,7 @@ import (
 	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -327,8 +328,8 @@ func (self *WorkingTreeCommands) removeEmptyDirs(removedFilePaths []string, sele
 
 func isUnderSelectedDir(path string, selectedDirs []string) bool {
 	isSubdir := func(parent, child string) bool {
-		rel, err := filepath.Rel(parent, child)
-		return err == nil && !strings.HasPrefix(rel, "..")
+		_, ok := utils.RelPathInside(parent, child)
+		return ok
 	}
 
 	return lo.SomeBy(selectedDirs, func(selectedDir string) bool {

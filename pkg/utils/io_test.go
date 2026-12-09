@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -54,4 +55,20 @@ func Test_forEachLineInStream(t *testing.T) {
 			assert.EqualValues(t, s.expectedLines, lines)
 		})
 	}
+}
+
+func TestRelPathInside(t *testing.T) {
+	rel, ok := RelPathInside("/repo", "/repo/dir/file.txt")
+	assert.True(t, ok)
+	assert.Equal(t, filepath.Join("dir", "file.txt"), rel)
+
+	rel, ok = RelPathInside("/repo", "/repo")
+	assert.True(t, ok)
+	assert.Equal(t, ".", rel)
+
+	_, ok = RelPathInside("/repo", "/other/file.txt")
+	assert.False(t, ok)
+
+	_, ok = RelPathInside("/repo/dir", "/repo/file.txt")
+	assert.False(t, ok)
 }

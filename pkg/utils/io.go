@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 func ForEachLineInFile(path string, f func(string, int)) error {
@@ -27,4 +29,14 @@ func forEachLineInStream(reader io.Reader, f func(string, int)) {
 		}
 		f(line, i)
 	}
+}
+
+// RelPathInside returns the path of path relative to dir, and whether path is
+// dir itself or inside it
+func RelPathInside(dir string, path string) (string, bool) {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return "", false
+	}
+	return rel, true
 }

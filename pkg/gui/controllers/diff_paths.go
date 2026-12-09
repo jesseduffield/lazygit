@@ -171,8 +171,8 @@ func diffLinesNotFoundError(c *ControllerCommon, path string) error {
 // of the file: relative to the worktree, with forward slashes. It is "" for a path that
 // is no file of this repo, which a diff renderer's own naming of a line can produce.
 func repoRelativePath(worktreePath string, absolutePath string) string {
-	relativePath, err := filepath.Rel(worktreePath, absolutePath)
-	if err != nil || strings.HasPrefix(relativePath, "..") {
+	relativePath, ok := utils.RelPathInside(worktreePath, absolutePath)
+	if !ok {
 		return ""
 	}
 	return filepath.ToSlash(relativePath)
