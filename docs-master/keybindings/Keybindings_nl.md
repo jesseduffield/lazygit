@@ -83,6 +83,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` f `` | Fetch | Fetch changes from remote. |
 | `` - `` | Collapse all files | Collapse all directories in the files tree |
 | `` = `` | Vouw alle bestanden uit | Vouw alle mappen in de bestandsstructuur uit |
+| `` <alt+left> `` | Jump back | Go back to where you showed the origin of a line from, selecting its commit and its line again. |
+| `` <alt+right> `` | Jump forward | Go forward again to the origin of a line that you jumped back from, selecting its commit and its line again. |
 | `` 0 `` | Focus main view |  |
 | `` / `` | Filter the current view by text |  |
 
@@ -181,6 +183,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` T `` | Tag commit | Maak een nieuwe tag die naar de geselecteerde commit wijst. Je wordt gevraagd om een tag naam en optionele omschrijving. |
 | `` <ctrl+l> `` | Log opties weergeven | View options for commit log e.g. changing sort order, hiding the git graph, showing the whole git graph. |
 | `` G `` | Open pull request in browser |  |
+| `` <alt+left> `` | Jump back | Go back to where you showed the origin of a line from, selecting its commit and its line again. |
+| `` <alt+right> `` | Jump forward | Go forward again to the origin of a line that you jumped back from, selecting its commit and its line again. |
 | `` <space> `` | Uitchecken | Check de geselecteerde branch uit als een detached HEAD. |
 | `` y `` | Copy commit attribute to clipboard | Copy commit attribute to clipboard (e.g. hash, URL, diff, message, author). |
 | `` o `` | Open commit in browser |  |
@@ -252,6 +256,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` w `` | Commit veranderingen zonder pre-commit hook |  |
 | `` C `` | Commit veranderingen met de git editor |  |
 | `` <ctrl+f> `` | Find base commit for fixup | Vind de commit waar je huidige wijzigingen bovenop zijn gebouwd met als doel die commit te amenden/fixen. Hierdoor hoef je dit niet met de hand te doen. Zie: <https://github.com/jesseduffield/lazygit/tree/master/docs/Fixup_Commits.md> |
+| `` <alt+left> `` | Jump back | Go back to where you showed the origin of a line from, selecting its commit and its line again. |
+| `` <alt+right> `` | Jump forward | Go forward again to the origin of a line that you jumped back from, selecting its commit and its line again. |
 | `` / `` | Start met zoeken |  |
 
 ## Reflog
@@ -331,6 +337,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` w `` | Commit veranderingen zonder pre-commit hook |  |
 | `` C `` | Commit veranderingen met de git editor |  |
 | `` <ctrl+f> `` | Find base commit for fixup | Vind de commit waar je huidige wijzigingen bovenop zijn gebouwd met als doel die commit te amenden/fixen. Hierdoor hoef je dit niet met de hand te doen. Zie: <https://github.com/jesseduffield/lazygit/tree/master/docs/Fixup_Commits.md> |
+| `` <alt+left> `` | Jump back | Go back to where you showed the origin of a line from, selecting its commit and its line again. |
+| `` <alt+right> `` | Jump forward | Go forward again to the origin of a line that you jumped back from, selecting its commit and its line again. |
 | `` / `` | Start met zoeken |  |
 
 ## Stash
@@ -364,6 +372,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 |-----|--------|-------------|
 | `` <ctrl+o> `` | Copy abbreviated commit hash to clipboard |  |
 | `` b `` | View bisect options |  |
+| `` <alt+left> `` | Jump back | Go back to where you showed the origin of a line from, selecting its commit and its line again. |
+| `` <alt+right> `` | Jump forward | Go forward again to the origin of a line that you jumped back from, selecting its commit and its line again. |
 | `` <space> `` | Uitchecken | Check de geselecteerde branch uit als een detached HEAD. |
 | `` y `` | Copy commit attribute to clipboard | Copy commit attribute to clipboard (e.g. hash, URL, diff, message, author). |
 | `` o `` | Open commit in browser |  |

@@ -3172,6 +3172,34 @@
           ],
           "default": "\u003cctrl+g\u003e"
         },
+        "jumpBack": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003calt+left\u003e"
+        },
+        "jumpForward": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003calt+right\u003e"
+        },
         "nextMatch": {
           "oneOf": [
             {

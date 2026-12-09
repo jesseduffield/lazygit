@@ -522,6 +522,8 @@ type KeybindingUniversalConfig struct {
 	JumpToBlock       []Keybinding `yaml:"jumpToBlock"`
 	FocusMainView     Keybinding   `yaml:"focusMainView"`
 	JumpToFile        Keybinding   `yaml:"jumpToFile"`
+	JumpBack          Keybinding   `yaml:"jumpBack"`
+	JumpForward       Keybinding   `yaml:"jumpForward"`
 	NextMatch         Keybinding   `yaml:"nextMatch"`
 	PrevMatch         Keybinding   `yaml:"prevMatch"`
 	StartSearch       Keybinding   `yaml:"startSearch"`
@@ -1051,6 +1053,8 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				JumpToBlock:                       []Keybinding{{"1"}, {"2"}, {"3"}, {"4"}, {"5"}},
 				FocusMainView:                     Keybinding{"0"},
 				JumpToFile:                        Keybinding{"<ctrl+g>"},
+				JumpBack:                          Keybinding{"<alt+left>"},
+				JumpForward:                       Keybinding{"<alt+right>"},
 				NextMatch:                         Keybinding{"n"},
 				PrevMatch:                         Keybinding{"N"},
 				StartSearch:                       Keybinding{"/"},

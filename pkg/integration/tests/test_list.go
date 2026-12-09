@@ -19,6 +19,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/filter_by_author"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/filter_by_path"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/interactive_rebase"
+	"github.com/jesseduffield/lazygit/pkg/integration/tests/jump_history"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/main_view"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/misc"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/patch_building"
@@ -448,6 +449,13 @@ var tests = []*components.IntegrationTest{
 	interactive_rebase.SwapInRebaseWithConflictAndEdit,
 	interactive_rebase.SwapWithConflict,
 	interactive_rebase.ViewFilesOfTodoEntries,
+	jump_history.JumpBackAfterJumpingFromAnotherCommit,
+	jump_history.JumpBackAndForward,
+	jump_history.JumpBackToARangeAndFromCommitFiles,
+	jump_history.JumpBackToARewrittenCommit,
+	jump_history.JumpBackToTheFilesPanel,
+	jump_history.JumpForwardFromTheFilesPanel,
+	jump_history.JumpHistoryOfSubCommits,
 	main_view.AdvanceAfterStagingShiftsLineNumbers,
 	main_view.ApplyCustomPatch,
 	main_view.ApplyCustomPatchInReverse,

@@ -716,6 +716,8 @@ keybinding:
       - "5"
     focusMainView: "0"
     jumpToFile: <ctrl+g>
+    jumpBack: <alt+left>
+    jumpForward: <alt+right>
     nextMatch: "n"
     prevMatch: "N"
     startSearch: /

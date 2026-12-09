@@ -274,6 +274,16 @@ func (gui *Gui) resetHelpersAndControllers() {
 		controllers.AttachControllers(context, controllers.NewBasicCommitsController(common, context))
 	}
 
+	for _, context := range []types.Context{
+		gui.State.Contexts.LocalCommits,
+		gui.State.Contexts.SubCommits,
+		gui.State.Contexts.Files,
+		gui.State.Contexts.Normal,
+		gui.State.Contexts.NormalSecondary,
+	} {
+		controllers.AttachControllers(context, controllers.NewJumpHistoryController(common, context))
+	}
+
 	controllers.AttachControllers(gui.State.Contexts.ReflogCommits,
 		reflogCommitsController,
 	)

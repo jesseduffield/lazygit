@@ -19,6 +19,8 @@ type SubCommitsContext struct {
 	*ListContextTrait
 	*DynamicTitleBuilder
 	*SearchTrait
+
+	jumpHistory JumpHistory
 }
 
 var (
@@ -201,6 +203,12 @@ func (self *SubCommitsViewModel) SetShowBranchHeads(value bool) {
 
 func (self *SubCommitsViewModel) GetShowBranchHeads() bool {
 	return self.showBranchHeads
+}
+
+// JumpHistory returns the history of the jumps to the origins of lines that
+// the panel made since it was opened
+func (self *SubCommitsContext) JumpHistory() *JumpHistory {
+	return &self.jumpHistory
 }
 
 func (self *SubCommitsContext) CanRebase() bool {

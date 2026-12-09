@@ -469,6 +469,15 @@ func (self *WorkingTreeDiffActions) lineOriginDiff(pane types.DiffPaneContext) (
 // showLineOrigin selects the commit of origin in the commits panel, which has every
 // commit that the working tree is built on, and the line of origin in the commit's diff.
 // The focus moves to the diff of the commits panel.
-func (self *WorkingTreeDiffActions) showLineOrigin(origin git_commands.LineOrigin) {
-	self.c.Helpers().LineOrigin.ShowOriginInCommitList(self.c.Contexts().LocalCommits, origin)
+//
+// The jump is recorded in the jump history of the commits panel, together with the
+// commits that the panel had selected. Going back there selects them again, so that
+// the panel doesn't stay far down in the history.
+func (self *WorkingTreeDiffActions) showLineOrigin(
+	pane types.DiffPaneContext, line types.DiffLineInfo, origin git_commands.LineOrigin,
+) {
+	commits := self.c.Contexts().LocalCommits
+	from := self.c.Helpers().CommitJump.PlaceOfSelection(commits, line)
+	from.Diff = lo.Ternary(self.showsStagedSide(pane), context.JumpDiffOfStagedChanges, context.JumpDiffOfUnstagedChanges)
+	self.c.Helpers().LineOrigin.ShowOriginInCommitList(commits, origin, from)
 }
