@@ -808,6 +808,7 @@ type capturedCommitState struct {
 	// The number of the load of the commits panel
 	load                 int64
 	commitLog            *git_commands.CommitLog
+	subCommitLog         *git_commands.CommitLog
 	showWholeGitGraph    bool
 	filterPath           string
 	filterAuthor         string
@@ -826,6 +827,7 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 	return capturedCommitState{
 		load:                 self.localCommits.loads.start(),
 		commitLog:            self.c.Model().CommitLog,
+		subCommitLog:         self.c.Model().SubCommitLog,
 		showWholeGitGraph:    self.c.Contexts().LocalCommits.GetShowWholeGitGraph(),
 		filterPath:           self.c.Modes().Filtering.GetPath(),
 		filterAuthor:         self.c.Modes().Filtering.GetAuthor(),
@@ -912,6 +914,9 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		},
 		firstBatchSize,
 		captured.commitLog,
+		// The sub-commits panel may show the log of the branch that was just
+		// checked out
+		captured.subCommitLog,
 	)
 	if err != nil {
 		return err
@@ -1139,8 +1144,10 @@ type capturedSubCommitState struct {
 	filterAuthor            string
 	mainBranches            *git_commands.MainBranches
 	hashPool                *utils.StringPool
-	// The log whose commits the panel shows now, for reusing them
-	log *git_commands.CommitLog
+	// The logs whose commits the panel and the commits panel show now, for
+	// reusing them
+	log             *git_commands.CommitLog
+	commitsPanelLog *git_commands.CommitLog
 }
 
 // captureSubCommitState reads the sub-commits refresh's inputs into an immutable
@@ -1164,12 +1171,14 @@ func (self *RefreshHelper) subCommitStateFor(ref models.Ref, refToShowDivergence
 		mainBranches:            self.c.Model().MainBranches,
 		hashPool:                self.c.Model().HashPool,
 		log:                     self.c.Model().SubCommitLog,
+		commitsPanelLog:         self.c.Model().CommitLog,
 	}
 }
 
 // getSubCommits loads the commits for the sub-commits panel that captured
-// describes: the first batch of them, or the commits of captured.log if it can
-// reuse them, and a continuation that loads the others. See LoadCommitLog.
+// describes: the first batch of them, or the commits of the logs of captured
+// if it can reuse them, and a continuation that loads the others. See
+// LoadCommitLog.
 func getSubCommits(captured capturedSubCommitState, git *commands.GitCommand) (
 	[]*models.Commit, *git_commands.CommitLog, *git_commands.CommitLogContinuation, error,
 ) {
@@ -1191,7 +1200,7 @@ func getSubCommits(captured capturedSubCommitState, git *commands.GitCommand) (
 		return commits, nil, nil, err
 	}
 
-	return git.Loaders.CommitLoader.LoadCommitLog(opts, firstCommitBatchSize, captured.log)
+	return git.Loaders.CommitLoader.LoadCommitLog(opts, firstCommitBatchSize, captured.log, captured.commitsPanelLog)
 }
 
 func (self *RefreshHelper) refreshSubCommits(captured capturedSubCommitState, env refreshEnv) error {

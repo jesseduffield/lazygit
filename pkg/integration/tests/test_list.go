@@ -113,6 +113,7 @@ var tests = []*components.IntegrationTest{
 	branch.ShowDivergenceFromUpstream,
 	branch.ShowDivergenceFromUpstreamNoDivergence,
 	branch.ShowDivergenceFromUpstreamWithManyLocalCommits,
+	branch.ShowSubCommitsOfBranchSharingCommitsWithHead,
 	branch.SortLocalBranches,
 	branch.SortLocalBranchesInStackOrder,
 	branch.SortRemoteBranches,
