@@ -649,6 +649,21 @@ func (v *View) UpdateSearchResults(str string, modelSearchResults []SearchPositi
 	}
 }
 
+// AppendSearchResults adds the matches of the current search in content that
+// was appended to the view's model. They must all come after the matches that
+// the view has. The current match stays the same.
+func (v *View) AppendSearchResults(modelSearchResults []SearchPosition) {
+	v.writeMutex.Lock()
+	defer v.writeMutex.Unlock()
+
+	if v.searcher.searchString == "" || v.searcher.modelSearchResults == nil || len(modelSearchResults) == 0 {
+		return
+	}
+
+	v.searcher.modelSearchResults = append(v.searcher.modelSearchResults, modelSearchResults...)
+	v.searcher.positionsStale = true
+}
+
 // Search starts a search for str and goes to its first match after the cursor. See
 // UpdateSearchResults for what modelSearchResults is.
 func (v *View) Search(str string, modelSearchResults []SearchPosition) {

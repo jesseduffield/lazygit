@@ -185,3 +185,25 @@ func BenchmarkDrawViewWithManySearchMatches(b *testing.B) {
 		v.draw(true)
 	}
 }
+
+func TestAppendSearchResults(t *testing.T) {
+	v := NewView("name", 0, 0, 40, 10, OutputNormal)
+	writeLines(v, "ab", "cd", "ab", "", "")
+	v.Search("ab", []SearchPosition{{XStart: 0, XEnd: 2, Y: 0}, {XStart: 0, XEnd: 2, Y: 2}})
+	_ = v.gotoNextMatch()
+	index, total := v.GetSearchStatus()
+	assert.Equal(t, 1, index)
+	assert.Equal(t, 2, total)
+
+	// Two more lines arrive in the model; the view hasn't rendered them
+	v.AppendSearchResults([]SearchPosition{{XStart: 0, XEnd: 2, Y: 4}})
+	index, total = v.GetSearchStatus()
+	assert.Equal(t, 1, index, "the current match stays the same")
+	assert.Equal(t, 3, total)
+
+	// Results for a search that isn't going on are ignored
+	v.ClearSearch()
+	v.AppendSearchResults([]SearchPosition{{XStart: 0, XEnd: 2, Y: 4}})
+	_, total = v.GetSearchStatus()
+	assert.Equal(t, 0, total)
+}
