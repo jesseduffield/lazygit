@@ -38,6 +38,9 @@ type commitListPanel interface {
 	// they can't be reused
 	log() *git_commands.CommitLog
 	setCommits(commits []*models.Commit, log *git_commands.CommitLog)
+	// isOpen returns whether the user is in the panel, so that it is worth
+	// loading more commits for it
+	isOpen() bool
 	// scope returns what a refresh of the commits of the panel refreshes
 	scope() types.RefreshableView
 }
@@ -46,6 +49,15 @@ type commitListPanel interface {
 type commitListPanelContext interface {
 	commitListContext
 	types.IAppendableSearchableContext
+}
+
+// shownLog returns the log whose commits the panel shows, or nil if the panel
+// isn't open. It must be called on the UI thread.
+func (self *commitList) shownLog() *git_commands.CommitLog {
+	if !self.panel.isOpen() {
+		return nil
+	}
+	return self.panel.log()
 }
 
 // reload loads the commits of the list afresh, without reusing those of its
@@ -77,6 +89,53 @@ func (self commitsPanel) setCommits(commits []*models.Commit, log *git_commands.
 	self.c.Model().CommitLog = log
 }
 
+func (self commitsPanel) isOpen() bool {
+	return true
+}
+
 func (self commitsPanel) scope() types.RefreshableView {
 	return types.COMMITS
+}
+
+// subCommitsPanel is the sub-commits panel, which shows the log of a branch, a
+// tag or a commit
+type subCommitsPanel struct {
+	c *HelperCommon
+}
+
+func (self subCommitsPanel) context() commitListPanelContext {
+	return self.c.Contexts().SubCommits
+}
+
+func (self subCommitsPanel) commits() []*models.Commit {
+	return self.c.Model().SubCommits
+}
+
+func (self subCommitsPanel) log() *git_commands.CommitLog {
+	return self.c.Model().SubCommitLog
+}
+
+func (self subCommitsPanel) setCommits(commits []*models.Commit, log *git_commands.CommitLog) {
+	self.c.Model().SubCommits = commits
+	self.c.Model().SubCommitLog = log
+}
+
+// isOpen returns whether the window of the panel shows it, or the files of one
+// of its commits
+func (self subCommitsPanel) isOpen() bool {
+	subCommits := self.c.Contexts().SubCommits
+	viewName, _ := self.c.State().GetRepoState().GetWindowViewNameMap().Get(subCommits.GetWindowName())
+	switch viewName {
+	case subCommits.GetViewName():
+		return true
+	case self.c.Contexts().CommitFiles.GetViewName():
+		parent := self.c.Contexts().CommitFiles.GetParentContext()
+		return parent != nil && parent.GetKey() == subCommits.GetKey()
+	default:
+		return false
+	}
+}
+
+func (self subCommitsPanel) scope() types.RefreshableView {
+	return types.SUB_COMMITS
 }

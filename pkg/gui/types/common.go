@@ -423,6 +423,8 @@ type Model struct {
 	// The commits of Commits that git log returned, with what the next
 	// refresh needs to reuse them; nil if it can't
 	CommitLog *git_commands.CommitLog
+	// The same for SubCommits
+	SubCommitLog *git_commands.CommitLog
 
 	BisectInfo                          *git_commands.BisectInfo
 	WorkingTreeStateAtLastCommitRefresh models.WorkingTreeState

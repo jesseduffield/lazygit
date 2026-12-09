@@ -20,27 +20,6 @@ import (
 	"github.com/stefanhaller/git-todo-parser/todo"
 )
 
-// If the selection gets this close to the end of the commits that we loaded,
-// we load all the rest
-const loadAllCommitsMargin = 100
-
-type canLoadAllCommits interface {
-	GetSelectedLineIdx() int
-	GetLimitCommits() bool
-	SetLimitCommits(value bool)
-	GetLoadedCommitLimit() int
-}
-
-// If we loaded only the first commits of a list, and the selection gets close to
-// the end of them, load all of them.
-func loadAllCommitsIfSelectionIsNearEnd(c *ControllerCommon, context canLoadAllCommits, scope types.RefreshableView) {
-	limit := context.GetLoadedCommitLimit()
-	if context.GetLimitCommits() && limit > 0 && context.GetSelectedLineIdx() > limit-loadAllCommitsMargin {
-		context.SetLimitCommits(false)
-		c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{scope}})
-	}
-}
-
 // How long a commit move may take before the drop indicator switches to a
 // "moving commits here" spinner; quick moves stay free of flicker.
 const commitDragMovingIndicatorDelay = 200 * time.Millisecond

@@ -37,6 +37,9 @@ type RefreshHelper struct {
 	// The commits panel. The sequence of its loads includes those of only the
 	// commits of a rebase.
 	localCommits *commitList
+	// The sub-commits panel. Opening the panel loads its commits outside of a
+	// refresh.
+	subCommits *commitList
 
 	// Tracks repos for which the user has dismissed the "select base GitHub remote"
 	// prompt, to avoid re-prompting on every subsequent refresh within the same session.
@@ -57,9 +60,6 @@ type RefreshHelper struct {
 	reflogLoads loadSequence
 	// The same for the loads of the files and the submodules
 	fileLoads loadSequence
-	// The same for the loads of the sub-commits panel. Opening the panel loads
-	// its commits outside of a refresh.
-	subCommitLoads loadSequence
 	// The same for the loads of the stash entries
 	stashLoads loadSequence
 	// The same for the loads of the files of a commit
@@ -94,6 +94,7 @@ func NewRefreshHelper(
 		searchHelper:         searchHelper,
 		commitGraphHelper:    commitGraphHelper,
 		localCommits:         newCommitList(c, commitsPanel{c}),
+		subCommits:           newCommitList(c, subCommitsPanel{c}),
 	}
 }
 
@@ -495,7 +496,7 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 		}) {
 			return
 		}
-		refresh("sub commits", func() { _ = self.refreshSubCommitsWithLimit(capturedSubCommits, env) })
+		refresh("sub commits", func() { _ = self.refreshSubCommits(capturedSubCommits, env) })
 	}
 
 	// reason we're not doing this if the COMMITS type is included is that if the COMMITS type _is_ included we will refresh the commit files context anyway
@@ -794,10 +795,9 @@ func (self *RefreshHelper) refreshReflogAndBranches(capturedReflog capturedReflo
 }
 
 // The number of commits that the commits and sub-commits views load before
-// they show them, to keep things fast. The commits view goes on loading the
-// others in the background; the sub-commits view loads them when the user
-// scrolls near the end.
-const commitLimit = 300
+// they show them, to keep things fast. They go on loading the others in the
+// background.
+const firstCommitBatchSize = 300
 
 // capturedCommitState holds everything the commits refresh reads from the
 // model, contexts, and modes. It is gathered on the UI thread (see
@@ -1131,15 +1131,16 @@ func bisectCommitToSelect(bisectInfo *git_commands.BisectInfo) string {
 // inputs, gathered on the UI thread (see captureSubCommitState) before the git
 // work is dispatched to a worker.
 type capturedSubCommitState struct {
-	// The number of the load in subCommitLoads
+	// The number of the load of the sub-commits panel
 	load                    int64
 	ref                     models.Ref
-	limitCommits            bool
 	refToShowDivergenceFrom string
 	filterPath              string
 	filterAuthor            string
 	mainBranches            *git_commands.MainBranches
 	hashPool                *utils.StringPool
+	// The log whose commits the panel shows now, for reusing them
+	log *git_commands.CommitLog
 }
 
 // captureSubCommitState reads the sub-commits refresh's inputs into an immutable
@@ -1148,69 +1149,109 @@ func (self *RefreshHelper) captureSubCommitState() capturedSubCommitState {
 	return self.subCommitStateFor(
 		self.c.Contexts().SubCommits.GetRef(),
 		self.c.Contexts().SubCommits.GetRefToShowDivergenceFrom(),
-		self.c.Contexts().SubCommits.GetLimitCommits(),
 	)
 }
 
 // subCommitStateFor returns the inputs for loading the commits of ref for the
 // sub-commits panel. It must run on the UI thread.
-func (self *RefreshHelper) subCommitStateFor(ref models.Ref, refToShowDivergenceFrom string, limitCommits bool) capturedSubCommitState {
+func (self *RefreshHelper) subCommitStateFor(ref models.Ref, refToShowDivergenceFrom string) capturedSubCommitState {
 	return capturedSubCommitState{
-		load:                    self.subCommitLoads.start(),
+		load:                    self.subCommits.loads.start(),
 		ref:                     ref,
-		limitCommits:            limitCommits,
 		refToShowDivergenceFrom: refToShowDivergenceFrom,
 		filterPath:              self.c.Modes().Filtering.GetPath(),
 		filterAuthor:            self.c.Modes().Filtering.GetAuthor(),
 		mainBranches:            self.c.Model().MainBranches,
 		hashPool:                self.c.Model().HashPool,
+		log:                     self.c.Model().SubCommitLog,
 	}
 }
 
 // getSubCommits loads the commits for the sub-commits panel that captured
-// describes. It also returns the limit that it loaded them with, or 0 if it
-// loaded all of them.
-func getSubCommits(captured capturedSubCommitState, git *commands.GitCommand) ([]*models.Commit, int, error) {
+// describes: the first batch of them, or the commits of captured.log if it can
+// reuse them, and a continuation that loads the others. See LoadCommitLog.
+func getSubCommits(captured capturedSubCommitState, git *commands.GitCommand) (
+	[]*models.Commit, *git_commands.CommitLog, *git_commands.CommitLogContinuation, error,
+) {
+	opts := git_commands.GetCommitsOptions{
+		FilterPath:              captured.filterPath,
+		FilterAuthor:            captured.filterAuthor,
+		IncludeRebaseCommits:    false,
+		RefName:                 captured.ref.FullRefName(),
+		RefToShowDivergenceFrom: captured.refToShowDivergenceFrom,
+		RefForPushedStatus:      captured.ref,
+		MainBranches:            captured.mainBranches,
+		HashPool:                captured.hashPool,
+	}
+
 	// The divergence view sorts the commits into its sections, so it needs all
-	// of them
-	limit := lo.Ternary(captured.limitCommits && captured.refToShowDivergenceFrom == "", commitLimit, 0)
-	commits, err := git.Loaders.CommitLoader.GetCommits(
-		git_commands.GetCommitsOptions{
-			Limit:                   limit,
-			FilterPath:              captured.filterPath,
-			FilterAuthor:            captured.filterAuthor,
-			IncludeRebaseCommits:    false,
-			RefName:                 captured.ref.FullRefName(),
-			RefToShowDivergenceFrom: captured.refToShowDivergenceFrom,
-			RefForPushedStatus:      captured.ref,
-			MainBranches:            captured.mainBranches,
-			HashPool:                captured.hashPool,
-		},
-	)
-	return commits, limit, err
+	// of them at once
+	if captured.refToShowDivergenceFrom != "" {
+		commits, err := git.Loaders.CommitLoader.GetCommits(opts)
+		return commits, nil, nil, err
+	}
+
+	return git.Loaders.CommitLoader.LoadCommitLog(opts, firstCommitBatchSize, captured.log)
 }
 
-func (self *RefreshHelper) refreshSubCommitsWithLimit(captured capturedSubCommitState, env refreshEnv) error {
+func (self *RefreshHelper) refreshSubCommits(captured capturedSubCommitState, env refreshEnv) error {
 	if captured.ref == nil {
 		return nil
 	}
 
-	commits, limit, err := getSubCommits(captured, env.git)
+	// Whatever it loads would be replaced by what we load now
+	self.subCommits.background.cancel(captured.load)
+
+	commits, commitLog, more, err := getSubCommits(captured, env.git)
 	if err != nil {
 		return err
 	}
 	self.onUIThreadUnlessRepoChanged(env, func() {
-		if !self.subCommitLoads.apply(captured.load) {
+		if !self.subCommits.loads.apply(captured.load) {
 			return
 		}
 
-		self.c.Model().SubCommits = commits
-		self.c.Contexts().SubCommits.SetLoadedCommitLimit(limit)
-		self.RefreshAuthors(commits)
+		self.setSubCommits(commits, commitLog)
 	})
 
 	self.refreshView(self.c.Contexts().SubCommits, env)
+
+	if more != nil {
+		self.loadMoreInBackground(self.subCommits, captured.load, commitLog, more, env)
+	}
 	return nil
+}
+
+// loadSubCommits loads the commits of ref for the sub-commits panel: the first
+// batch of them right away, and the others in the background. It must run on
+// the UI thread.
+func (self *RefreshHelper) loadSubCommits(ref models.Ref, refToShowDivergenceFrom string) error {
+	state := self.subCommitStateFor(ref, refToShowDivergenceFrom)
+
+	// Whatever it loads would be replaced by what we load now
+	self.subCommits.background.cancel(state.load)
+
+	env := refreshEnv{generation: self.c.State().GetRepoGeneration(), git: self.c.Git()}
+	commits, commitLog, more, err := getSubCommits(state, env.git)
+	if err != nil {
+		return err
+	}
+	// The refreshes that are still running load the commits of the ref that
+	// the panel showed before
+	self.subCommits.loads.dropStartedLoads()
+	self.setSubCommits(commits, commitLog)
+
+	if more != nil {
+		self.loadMoreInBackground(self.subCommits, state.load, commitLog, more, env)
+	}
+	return nil
+}
+
+// setSubCommits makes commits, which are the commits of commitLog, the commits
+// of the sub-commits panel. It must run on the UI thread.
+func (self *RefreshHelper) setSubCommits(commits []*models.Commit, commitLog *git_commands.CommitLog) {
+	self.subCommits.panel.setCommits(commits, commitLog)
+	self.RefreshAuthors(commits)
 }
 
 func (self *RefreshHelper) RefreshAuthors(commits []*models.Commit) {
@@ -1948,14 +1989,14 @@ func (self *RefreshHelper) refForLog(env refreshEnv) (string, *git_commands.Bise
 // firstBatchSizeForLog returns how many commits the commits view loads before
 // it shows them
 func (self *RefreshHelper) firstBatchSizeForLog(refName string, bisectInfo *git_commands.BisectInfo, env refreshEnv) int {
-	firstBatchSize := commitLimit
+	firstBatchSize := firstCommitBatchSize
 	if hash := bisectCommitToSelect(bisectInfo); hash != "" {
 		// Show the commit that the user needs to look at, and as many commits
 		// after it as we show from the top otherwise. This way we can select it
 		// right away.
 		count, err := env.git.Bisect.CountCommitsAbove(hash, refName)
 		if err == nil {
-			firstBatchSize = count + commitLimit
+			firstBatchSize = count + firstCommitBatchSize
 		} else {
 			self.c.Log.Warnf("Failed to count the commits above the bisect commit to select: %v", err)
 		}

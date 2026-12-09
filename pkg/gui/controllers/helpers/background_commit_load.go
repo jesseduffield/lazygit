@@ -93,7 +93,7 @@ func (self *RefreshHelper) loadMoreInBackground(
 			previous := shown
 			shown = extended
 			self.onUIThreadUnlessRepoChanged(env, func() {
-				if list.panel.log() != previous {
+				if list.shownLog() != previous {
 					// For example, a refresh replaced the commits
 					stop()
 					return
@@ -103,7 +103,7 @@ func (self *RefreshHelper) loadMoreInBackground(
 		})
 		if errors.Is(err, git_commands.ErrCommitLogChanged) {
 			self.onUIThreadUnlessRepoChanged(env, func() {
-				if list.panel.log() == shown {
+				if list.shownLog() == shown {
 					list.reload()
 				}
 			})
