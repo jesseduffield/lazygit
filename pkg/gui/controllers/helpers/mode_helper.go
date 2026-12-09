@@ -187,18 +187,24 @@ func (self *ModeHelper) ExitFilterMode() error {
 }
 
 func (self *ModeHelper) SetFilteringPath(path string) error {
+	return self.SetFilteringPathThen(path, nil)
+}
+
+// SetFilteringPathThen sets the filter like SetFilteringPath, and calls then,
+// unless it is nil, once the commits panel shows the filtered commits.
+func (self *ModeHelper) SetFilteringPathThen(path string, then func() error) error {
 	return self.setFiltering(func() {
 		self.c.Modes().Filtering.SetPath(path)
-	})
+	}, then)
 }
 
 func (self *ModeHelper) SetFilteringAuthor(author string) error {
 	return self.setFiltering(func() {
 		self.c.Modes().Filtering.SetAuthor(author)
-	})
+	}, nil)
 }
 
-func (self *ModeHelper) setFiltering(setFilter func()) error {
+func (self *ModeHelper) setFiltering(setFilter func(), then func() error) error {
 	return self.changeFiltering(
 		func() {
 			// Whatever we were filtering by before is replaced, not added to
@@ -209,6 +215,9 @@ func (self *ModeHelper) setFiltering(setFilter func()) error {
 		},
 		func() error {
 			self.c.Contexts().LocalCommits.SetSelection(0)
+			if then != nil {
+				return then()
+			}
 			return nil
 		},
 	)
