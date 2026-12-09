@@ -40,3 +40,18 @@ func RelPathInside(dir string, path string) (string, bool) {
 	}
 	return rel, true
 }
+
+// NearestExistingDir returns path if it is a directory, and otherwise the
+// closest of its parent directories that exists. path must be absolute.
+func NearestExistingDir(path string) string {
+	for {
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			return path
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return path
+		}
+		path = parent
+	}
+}

@@ -388,6 +388,8 @@ var tests = []*components.IntegrationTest{
 	filter_by_author.TypeAuthor,
 	filter_by_path.ClearFilterWhileRefreshing,
 	filter_by_path.CliArg,
+	filter_by_path.CliArgForDeletedFile,
+	filter_by_path.CliArgForFileInSubmodule,
 	filter_by_path.CliArgInSubdir,
 	filter_by_path.DropCommitInFilteringMode,
 	filter_by_path.KeepSameCommitSelectedOnExit,

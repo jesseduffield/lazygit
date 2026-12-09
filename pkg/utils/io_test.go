@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -71,4 +72,48 @@ func TestRelPathInside(t *testing.T) {
 
 	_, ok = RelPathInside("/repo/dir", "/repo/file.txt")
 	assert.False(t, ok)
+}
+
+func TestNearestExistingDir(t *testing.T) {
+	root := t.TempDir()
+	assert.NoError(t, os.MkdirAll(filepath.Join(root, "dir"), 0o755))
+	assert.NoError(t, os.WriteFile(filepath.Join(root, "dir", "file"), []byte("content"), 0o644))
+
+	scenarios := []struct {
+		name     string
+		path     string
+		expected string
+	}{
+		{
+			name:     "directory",
+			path:     filepath.Join(root, "dir"),
+			expected: filepath.Join(root, "dir"),
+		},
+		{
+			name:     "file",
+			path:     filepath.Join(root, "dir", "file"),
+			expected: filepath.Join(root, "dir"),
+		},
+		{
+			name:     "missing file in a directory that exists",
+			path:     filepath.Join(root, "dir", "missing"),
+			expected: filepath.Join(root, "dir"),
+		},
+		{
+			name:     "missing file in a missing directory",
+			path:     filepath.Join(root, "dir", "missing", "deeper", "missing"),
+			expected: filepath.Join(root, "dir"),
+		},
+		{
+			name:     "path below a file",
+			path:     filepath.Join(root, "dir", "file", "missing"),
+			expected: filepath.Join(root, "dir"),
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			assert.Equal(t, s.expected, NearestExistingDir(s.path))
+		})
+	}
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
@@ -163,9 +164,17 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		}
 	}
 
-	// Open the repo that the file of --blame is in, unless the user named one
-	if blamePath != "" && cliArgs.RepoPath == "" && cliArgs.WorkTree == "" && cliArgs.GitDir == "" {
-		dir := filepath.Dir(blamePath)
+	// With --path or --work-tree, lazygit has changed to that directory
+	// already, and a relative path is relative to it
+	filterPath := absFilterPath(cliArgs.FilterPath)
+
+	// Open the repo that the file of --blame or the path of --filter is in,
+	// unless the user named one
+	targetPath := cmp.Or(blamePath, filterPath)
+	if targetPath != "" && cliArgs.RepoPath == "" && cliArgs.WorkTree == "" && cliArgs.GitDir == "" {
+		// The path of --filter may be a directory, or a file that doesn't exist
+		// any more, in a directory that may be gone too
+		dir := utils.NearestExistingDir(targetPath)
 		if err := os.Chdir(dir); err != nil {
 			fatalf("Failed to change directory to %s: %v", dir, err)
 		}
@@ -261,7 +270,7 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	parsedGitArg := parseGitArg(cliArgs.GitArg)
 
 	Run(appConfig, common, appTypes.NewStartArgs(
-		absFilterPath(cliArgs.FilterPath), parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, listenPath,
+		filterPath, parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, listenPath,
 		integrationTest))
 }
 
@@ -350,7 +359,7 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	flaggy.String(&repoPath, "p", "path", "Path of git repo. (equivalent to --work-tree=<path> --git-dir=<path>/.git/)")
 
 	filterPath := ""
-	flaggy.String(&filterPath, "f", "filter", "Path to filter on in `git log -- <path>`. When in filter mode, the commits, reflog, and stash are filtered based on the given path, and some operations are restricted")
+	flaggy.String(&filterPath, "f", "filter", "Path to filter on in `git log -- <path>`. When in filter mode, the commits, reflog, and stash are filtered based on the given path, and some operations are restricted. Opens the repo that the path is in, unless another option names one.")
 
 	blame := ""
 	flaggy.String(&blame, "b", "blame", "Show the commit that last changed a line of a file, given as <path>:<line>, with the line selected in its diff. Changes to the file that aren't staged don't count. Opens the repo that the file is in, unless another option names one.")
