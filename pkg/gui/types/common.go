@@ -503,6 +503,8 @@ type IRepoStateAccessor interface {
 	GetMainPanes() MainPanes
 	GetMergeOrRebaseStartedInLazygit() bool
 	SetMergeOrRebaseStartedInLazygit(bool)
+	GetCommitGraphOffered() bool
+	SetCommitGraphOffered(bool)
 }
 
 // startup stages so we don't need to load everything at once

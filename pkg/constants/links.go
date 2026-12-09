@@ -9,6 +9,7 @@ type Docs struct {
 	Config              string
 	Tutorial            string
 	CustomPatchDemo     string
+	CommitGraphFile     string
 }
 
 var Links = struct {
@@ -32,5 +33,6 @@ var Links = struct {
 		Config:              "https://github.com/jesseduffield/lazygit/blob/%s/docs/Config.md",
 		Tutorial:            "https://youtu.be/VDXvbHZYeKY",
 		CustomPatchDemo:     "https://github.com/jesseduffield/lazygit#rebase-magic-custom-patches",
+		CommitGraphFile:     "https://github.com/jesseduffield/lazygit/blob/master/docs/Commit_Graph_File.md",
 	},
 }

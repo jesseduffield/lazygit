@@ -250,6 +250,10 @@ type AppState struct {
 	// The sizes of the side panels that the user set by dragging the boundary
 	// between them and the main view, for each layout
 	SidePanelSizes map[SidePanelLayout][]SidePanelSize
+
+	// The git directories of the repositories for which the user doesn't want
+	// lazygit to offer writing a commit-graph
+	DontOfferCommitGraph []string
 }
 
 // UpdatesState is what lazygit remembers about updates

@@ -20,6 +20,7 @@ type GitCommand struct {
 	Blame          *git_commands.BlameCommands
 	Branch         *git_commands.BranchCommands
 	Commit         *git_commands.CommitCommands
+	CommitGraph    *git_commands.CommitGraphCommands
 	Config         *git_commands.ConfigCommands
 	Custom         *git_commands.CustomCommands
 	Diff           *git_commands.DiffCommands
@@ -147,6 +148,7 @@ func NewGitCommandAux(
 		})
 	patchCommands := git_commands.NewPatchCommands(gitCommon, rebaseCommands, commitCommands, statusCommands, stashCommands, patchBuilder)
 	bisectCommands := git_commands.NewBisectCommands(gitCommon)
+	commitGraphCommands := git_commands.NewCommitGraphCommands(gitCommon)
 	worktreeCommands := git_commands.NewWorktreeCommands(gitCommon)
 	blameCommands := git_commands.NewBlameCommands(gitCommon)
 	gitHubCommands := git_commands.NewGitHubCommands(gitCommon)
@@ -165,6 +167,7 @@ func NewGitCommandAux(
 		Blame:          blameCommands,
 		Branch:         branchCommands,
 		Commit:         commitCommands,
+		CommitGraph:    commitGraphCommands,
 		Config:         configCommands,
 		Custom:         customCommands,
 		Diff:           diffCommands,

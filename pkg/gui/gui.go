@@ -284,6 +284,10 @@ type GuiRepoState struct {
 	// path (which runs on a worker for the async callers), and read from the
 	// files refresh worker, so it's atomic.
 	mergeOrRebaseStartedInLazygit atomic.Bool
+
+	// Whether lazygit has offered to write a commit-graph for the repo in
+	// this session. Read and written on the UI thread.
+	commitGraphOffered bool
 }
 
 var _ types.IRepoStateAccessor = new(GuiRepoState)
@@ -318,6 +322,14 @@ func (self *GuiRepoState) GetMergeOrRebaseStartedInLazygit() bool {
 
 func (self *GuiRepoState) SetMergeOrRebaseStartedInLazygit(value bool) {
 	self.mergeOrRebaseStartedInLazygit.Store(value)
+}
+
+func (self *GuiRepoState) GetCommitGraphOffered() bool {
+	return self.commitGraphOffered
+}
+
+func (self *GuiRepoState) SetCommitGraphOffered(value bool) {
+	self.commitGraphOffered = value
 }
 
 func (self *GuiRepoState) GetScreenMode() types.ScreenMode {

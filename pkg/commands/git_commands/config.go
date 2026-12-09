@@ -187,6 +187,12 @@ func (self *ConfigCommands) GetRebaseUpdateRefs() bool {
 	return self.gitConfig.GetBool("rebase.updateRefs")
 }
 
+// GetCoreCommitGraph returns whether git reads a commit-graph if there is one.
+// Unlike most boolean settings, this one is on unless it is set.
+func (self *ConfigCommands) GetCoreCommitGraph() bool {
+	return self.gitConfig.Get("core.commitGraph") == "" || self.gitConfig.GetBool("core.commitGraph")
+}
+
 func (self *ConfigCommands) GetDiffMnemonicPrefix() bool {
 	return self.gitConfig.GetBool("diff.mnemonicPrefix")
 }

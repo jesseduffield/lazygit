@@ -33,6 +33,7 @@ type RefreshHelper struct {
 	mergeConflictsHelper *MergeConflictsHelper
 	worktreeHelper       *WorktreeHelper
 	searchHelper         *SearchHelper
+	commitGraphHelper    *CommitGraphHelper
 
 	// Tracks repos for which the user has dismissed the "select base GitHub remote"
 	// prompt, to avoid re-prompting on every subsequent refresh within the same session.
@@ -63,6 +64,7 @@ func NewRefreshHelper(
 	mergeConflictsHelper *MergeConflictsHelper,
 	worktreeHelper *WorktreeHelper,
 	searchHelper *SearchHelper,
+	commitGraphHelper *CommitGraphHelper,
 ) *RefreshHelper {
 	return &RefreshHelper{
 		c:                    c,
@@ -71,6 +73,7 @@ func NewRefreshHelper(
 		mergeConflictsHelper: mergeConflictsHelper,
 		worktreeHelper:       worktreeHelper,
 		searchHelper:         searchHelper,
+		commitGraphHelper:    commitGraphHelper,
 	}
 }
 
@@ -855,6 +858,7 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 	checkedOutRef := self.determineCheckedOutRef(env)
 	refName, bisectInfo := self.refForLog(env)
 	limit := self.commitLimitForLog(captured.limitCommits, refName, bisectInfo, env)
+	loadStart := time.Now()
 	commits, err := env.git.Loaders.CommitLoader.GetCommits(
 		git_commands.GetCommitsOptions{
 			Limit:                limit,
@@ -871,6 +875,7 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 	if err != nil {
 		return err
 	}
+	loadDuration := time.Since(loadStart)
 	if err := env.git.Bisect.LoadCandidates(bisectInfo, commits); err != nil {
 		self.c.Log.Warnf("Failed to find the commits that the bisect hasn't ruled out yet: %v", err)
 	}
@@ -927,6 +932,16 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 		}
 		self.rerenderView(self.c.Contexts().LocalCommits, focusOpts)
 	})
+
+	// Loading all commits takes long in a large repository even with a
+	// commit-graph, and a filtered load is slow for reasons that a
+	// commit-graph doesn't fix
+	if limit > 0 && captured.filterPath == "" && captured.filterAuthor == "" &&
+		self.commitGraphHelper.ShouldOffer(env.git, loadDuration) {
+		self.onUIThreadUnlessRepoChanged(env, func() {
+			self.commitGraphHelper.Offer(loadStart, loadDuration)
+		})
+	}
 
 	return nil
 }
