@@ -43,6 +43,10 @@ type commitJump struct {
 	// onMissing runs if the list has all its commits, and the commits aren't
 	// among them
 	onMissing func()
+	// onDropped, unless nil, runs if the commits won't be selected for another
+	// reason than that they are missing: the user moved on, or the list got
+	// another selection
+	onDropped func()
 }
 
 // JumpTo selects the commits of place in list, which is the commits panel or
@@ -192,7 +196,7 @@ func (self *CommitJumpHelper) selectCommitsWhenLoaded(
 		mode:           lo.Ternary(selectedHash == rangeStartHash, traits.RangeSelectModeNone, traits.RangeSelectModeNonSticky),
 	}
 	if selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commitList.panel.commits(), selection); found {
-		commitList.pendingSelection.clear()
+		commitList.pendingSelection.drop()
 		context.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selection.mode)
 		jump.onSelected()
 		self.c.PostRefreshUpdate(context)

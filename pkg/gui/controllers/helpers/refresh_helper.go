@@ -959,7 +959,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 			}
 		}
 
-		self.localCommits.pendingSelection.clear()
+		self.localCommits.pendingSelection.drop()
 		self.c.Model().BisectInfo = bisectInfo
 		self.c.Model().Commits = commits
 		self.c.Model().CommitLog = commitLog
@@ -1255,7 +1255,7 @@ func (self *RefreshHelper) loadSubCommits(ref models.Ref, refToShowDivergenceFro
 
 	// Whatever it loads would be replaced by what we load now
 	self.subCommits.background.cancel(state.load)
-	self.subCommits.pendingSelection.clear()
+	self.subCommits.pendingSelection.drop()
 
 	env := refreshEnv{generation: self.c.State().GetRepoGeneration(), git: self.c.Git()}
 	commits, commitLog, more, err := getSubCommits(state, env.git)
