@@ -592,6 +592,7 @@ var tests = []*components.IntegrationTest{
 	main_view.ShowOriginOfLineInSubCommits,
 	main_view.ShowOriginOfLineNotInTheList,
 	main_view.ShowOriginOfLineOnlyWhereItApplies,
+	main_view.ShowOriginOfLineThatIsStillLoading,
 	main_view.ShowOriginOfLineUnderUnsupportedDiffRenderer,
 	main_view.ShowTheTabSwitchedToLast,
 	main_view.StageDeletedFile,

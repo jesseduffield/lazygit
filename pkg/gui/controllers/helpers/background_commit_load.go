@@ -134,7 +134,7 @@ func (self *RefreshHelper) appendLoadedCommits(
 	context := list.panel.context()
 	context.HandleRender()
 	self.searchHelper.AppendSearchResults(context, previousCount)
-	if list.pendingSelection.selectArrived(context, list.panel.commits(), newCommits) {
+	if list.pendingSelection.selectArrived(context, list.panel.commits(), newCommits, extended.HasMoreToLoad()) {
 		self.c.PostRefreshUpdate(context)
 	}
 }
