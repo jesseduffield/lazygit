@@ -60,6 +60,15 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	goBuildInfo, _ := debug.ReadBuildInfo()
 	mergeBuildInfo(buildInfo, goBuildInfo)
 
+	if cliArgs.CustomConfigFile != "" {
+		os.Setenv("LG_CONFIG_FILE", cliArgs.CustomConfigFile)
+	}
+
+	// Before we change the directory below
+	if err := makeConfigFilePathsAbsolute("LG_CONFIG_FILE"); err != nil {
+		fatal(err)
+	}
+
 	if cliArgs.RepoPath != "" {
 		if cliArgs.WorkTree != "" || cliArgs.GitDir != "" {
 			fatal("--path option is incompatible with the --work-tree and --git-dir options")
@@ -85,10 +94,6 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		if err := os.Chdir(cliArgs.WorkTree); err != nil {
 			fatalf("Failed to change directory to %s: %v", cliArgs.WorkTree, err)
 		}
-	}
-
-	if cliArgs.CustomConfigFile != "" {
-		os.Setenv("LG_CONFIG_FILE", cliArgs.CustomConfigFile)
 	}
 
 	if cliArgs.UseConfigDir != "" {
@@ -276,6 +281,32 @@ func parseCliArgsAndEnvVars() *cliArgs {
 		CustomConfigFile:   customConfigFile,
 		ScreenMode:         screenMode,
 	}
+}
+
+// Makes the paths in the comma separated lists of config files in the given
+// environment variables absolute. Relative paths are relative to the directory
+// that lazygit was started in. Lazygit changes the directory when it is started
+// with --path or --work-tree, and when it switches repos. The lazygit processes
+// that it starts also inherit the environment variables.
+func makeConfigFilePathsAbsolute(envVarNames ...string) error {
+	for _, envVarName := range envVarNames {
+		value := os.Getenv(envVarName)
+		if value == "" {
+			continue
+		}
+
+		paths := strings.Split(value, ",")
+		for i, path := range paths {
+			absPath, err := filepath.Abs(path)
+			if err != nil {
+				return err
+			}
+			paths[i] = absPath
+		}
+		os.Setenv(envVarName, strings.Join(paths, ","))
+	}
+
+	return nil
 }
 
 func parseGitArg(gitArg string) appTypes.GitArg {

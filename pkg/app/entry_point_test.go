@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"runtime/debug"
 	"testing"
 
@@ -95,6 +97,37 @@ func TestMergeBuildInfo(t *testing.T) {
 			buildInfo := s.buildInfo
 			mergeBuildInfo(&buildInfo, s.goBuildInfo)
 			assert.Equal(t, s.expected, buildInfo)
+		})
+	}
+}
+
+func TestMakeConfigFilePathsAbsolute(t *testing.T) {
+	cwd, err := os.Getwd()
+	assert.NoError(t, err)
+	absPath := filepath.Join(t.TempDir(), "c.yml")
+
+	scenarios := []struct {
+		name     string
+		envVar   string
+		expected string
+	}{
+		{
+			name:     "no env var",
+			envVar:   "",
+			expected: "",
+		},
+		{
+			name:     "relative and absolute paths",
+			envVar:   "a.yml,../b.yml," + absPath,
+			expected: filepath.Join(cwd, "a.yml") + "," + filepath.Join(filepath.Dir(cwd), "b.yml") + "," + absPath,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			t.Setenv("LG_TEST_CONFIG_FILE", s.envVar)
+			assert.NoError(t, makeConfigFilePathsAbsolute("LG_TEST_CONFIG_FILE"))
+			assert.Equal(t, s.expected, os.Getenv("LG_TEST_CONFIG_FILE"))
 		})
 	}
 }
