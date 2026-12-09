@@ -18,6 +18,10 @@ const defaultCheckpointInterval = 256
 // It also keeps the pipes of the rows that it returned last, because they are
 // usually the ones that are asked for next.
 //
+// What a row looks like also depends on the commits up to lookahead rows below
+// it, which may not be loaded yet. The layout keeps only rows whose commits
+// below are all there.
+//
 // A Layout isn't safe for concurrent use.
 type Layout struct {
 	getStyle           func(c *models.Commit) *style.TextStyle
@@ -26,16 +30,27 @@ type Layout struct {
 	// The commits that the rows computed so far are for
 	commits []*models.Commit
 
-	// The pipes of the rows 0, checkpointInterval, 2*checkpointInterval, and
-	// so on, as far as the layout has computed them
-	checkpoints [][]Pipe
-	// How many rows the layout has computed, and the pipes of the last of them
+	// The state after the rows 0, checkpointInterval, 2*checkpointInterval,
+	// and so on, as far as the layout has computed them. Their cut lines are
+	// never modified.
+	checkpoints []layoutState
+	// How many rows the layout has computed, and the state after the last of
+	// them. Its cut lines are modified as the layout computes more rows.
 	computedRows int
-	lastPipes    []Pipe
+	last         layoutState
 
-	// The rows that PipeSets returned last
-	windowStart int
-	window      [][]Pipe
+	// The rows that PipeSets returned last, and the number of commits in the
+	// list that they were computed for
+	windowStart      int
+	windowListLength int
+	window           [][]Pipe
+}
+
+// The state of a graph after a row: the pipes of the row, and the lines that
+// were cut above it and are still to come back
+type layoutState struct {
+	pipes []Pipe
+	cut   cutLines
 }
 
 func NewLayout(getStyle func(c *models.Commit) *style.TextStyle) *Layout {
@@ -56,7 +71,12 @@ func newLayoutWithCheckpointInterval(getStyle func(c *models.Commit) *style.Text
 // only replaced or appended to, so if commits shares its first element with
 // the commits of the layout, they are the same list or an extension of it.
 func (self *Layout) Matches(commits []*models.Commit) bool {
-	if len(commits) == 0 || len(self.commits) == 0 || len(commits) < self.computedRows {
+	// The commits that the rows computed so far depend on
+	dependedOn := 0
+	if self.computedRows > 0 {
+		dependedOn = min(len(self.commits), self.computedRows+lookahead)
+	}
+	if len(commits) == 0 || len(self.commits) == 0 || len(commits) < dependedOn {
 		return false
 	}
 
@@ -68,7 +88,7 @@ func (self *Layout) Matches(commits []*models.Commit) bool {
 	if self.computedRows == 0 {
 		return false
 	}
-	for i := range self.computedRows {
+	for i := range dependedOn {
 		if commits[i] != self.commits[i] {
 			return false
 		}
@@ -81,51 +101,63 @@ func (self *Layout) Matches(commits []*models.Commit) bool {
 func (self *Layout) PipeSets(commits []*models.Commit, start int, end int) [][]Pipe {
 	self.commits = commits
 
-	if start >= self.windowStart && end <= self.windowStart+len(self.window) {
+	if len(commits) == self.windowListLength && start >= self.windowStart && end <= self.windowStart+len(self.window) {
 		return self.window[start-self.windowStart : end-self.windowStart]
 	}
 
-	// Start from the last row above start whose pipes we have
-	row, pipes := self.lastKnownRowBefore(start)
+	// Start from the last row above start whose state we have
+	row, state, isLast := self.lastKnownStateBefore(start)
 	if row == -1 && end > 0 {
-		pipes = startPipes(commits)
+		state = layoutState{pipes: startPipes(commits), cut: cutLines{}}
 	}
 
 	result := make([][]Pipe, 0, end-start)
 	if row >= start {
-		result = append(result, pipes)
+		result = append(result, state.pipes)
 	}
 	for row+1 < end {
 		row++
-		pipes = getNextPipes(pipes, commits[row], self.getStyle)
-		if row == self.computedRows {
+		keep := row == self.computedRows && row+lookahead < len(commits)
+		if isLast && !keep {
+			// From here on, we compute rows that we don't keep, so the state
+			// after the last row that we kept mustn't change
+			state.cut = state.cut.clone()
+			isLast = false
+		}
+		state.pipes = getNextPipes(state.pipes, commits, row, state.cut, self.getStyle)
+		if keep {
 			if row%self.checkpointInterval == 0 {
-				self.checkpoints = append(self.checkpoints, pipes)
+				self.checkpoints = append(self.checkpoints, layoutState{pipes: state.pipes, cut: state.cut.clone()})
 			}
 			self.computedRows++
-			self.lastPipes = pipes
+			self.last = state
+			isLast = true
 		}
 		if row >= start {
-			result = append(result, pipes)
+			result = append(result, state.pipes)
 		}
 	}
 
 	self.windowStart = start
+	self.windowListLength = len(commits)
 	self.window = result
 	return result
 }
 
-// lastKnownRowBefore returns the last row above row whose pipes the layout
-// kept, and its pipes. It returns -1 if there is no such row.
-func (self *Layout) lastKnownRowBefore(row int) (int, []Pipe) {
+// lastKnownStateBefore returns the last row above row whose state the layout
+// kept, and its state. It returns -1 if there is no such row. isLast says
+// whether the state is the one after the last row that the layout computed,
+// which changes as it computes more rows; otherwise, the caller may change it.
+func (self *Layout) lastKnownStateBefore(row int) (int, layoutState, bool) {
 	switch {
 	case row == 0 || self.computedRows == 0:
-		return -1, nil
+		return -1, layoutState{}, false
 	case row-1 < self.computedRows:
-		checkpoint := (row - 1) / self.checkpointInterval
-		return checkpoint * self.checkpointInterval, self.checkpoints[checkpoint]
+		checkpointIdx := (row - 1) / self.checkpointInterval
+		checkpoint := self.checkpoints[checkpointIdx]
+		return checkpointIdx * self.checkpointInterval, layoutState{pipes: checkpoint.pipes, cut: checkpoint.cut.clone()}, false
 	default:
-		return self.computedRows - 1, self.lastPipes
+		return self.computedRows - 1, self.last, true
 	}
 }
 

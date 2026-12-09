@@ -19,7 +19,64 @@ const (
 	TERMINATES PipeKind = iota
 	STARTS
 	CONTINUES
+	// Comes from above, and ends in a down arrow: the line is cut, because
+	// the commit that it leads to is far below
+	ARROW_DOWN
+	// Starts with an up arrow, and goes on down: a line that was cut comes
+	// back shortly above the commit that it leads to
+	ARROW_UP
 )
+
+// A line that leads to a commit at least this many rows below the commit it
+// comes from is cut: it ends in an arrow arrowLength rows below its commit,
+// and comes back with an arrow arrowLength rows above the other one. Lines that
+// span hundreds of rows would otherwise run side by side in repositories with
+// a busy history, and make the graph hundreds of columns wide. If another line
+// would run through an arrow, the arrow is one row closer to its commit.
+const (
+	cutLineLength = 105
+	arrowLength   = 5
+)
+
+// The number of rows below a row whose commits decide what the row looks like
+const lookahead = cutLineLength - arrowLength
+
+// The lines that were cut and are still to come back, by the commit they lead
+// to
+type cutLines map[*string][]cutLine
+
+type cutLine struct {
+	fromHash *string
+	style    *style.TextStyle
+}
+
+func (self cutLines) clone() cutLines {
+	result := make(cutLines, len(self))
+	for hash, lines := range self {
+		result[hash] = lines
+	}
+	return result
+}
+
+// A line that was cut and comes back in a row
+type returningLine struct {
+	toHash *string
+	cutLine
+}
+
+// returningTo returns the single line that comes back for the cut lines that
+// lead to commits[row], if any lines that lead there were cut
+func (self cutLines) returningTo(commits []*models.Commit, row int) []returningLine {
+	if row >= len(commits) {
+		return nil
+	}
+	target := commits[row].HashPtr()
+	lines := self[target]
+	if len(lines) == 0 {
+		return nil
+	}
+	return []returningLine{{toHash: target, cutLine: lines[0]}}
+}
 
 type Pipe struct {
 	fromHash *string
@@ -100,13 +157,131 @@ func RenderAux(pipeSets [][]Pipe, commits []*models.Commit, selectedCommitHashPt
 	return lo.Flatten(chunks)
 }
 
-func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *models.Commit) *style.TextStyle) []Pipe {
-	// a pipe that terminated in the previous line has no bearing on the current line
-	// so we'll filter those out. The same goes for the pipe from a root commit to
-	// the empty tree, because no commit comes after a root commit.
-	currentPipes := lo.Filter(prevPipes, func(pipe Pipe, _ int) bool {
-		return pipe.kind != TERMINATES && !equalHashes(pipe.toHash, &EmptyTreeCommitHash)
+// getNextPipes returns the pipes of the row of commits[row], given those of the
+// row above it. It cuts the lines that lead to commits far below, and lets them
+// come back shortly above those commits; cut holds the lines that it cut and
+// that are still to come back, and getNextPipes updates it.
+//
+// An arrow is hard to see if another line runs through its cell. So if that
+// would happen to a down arrow in the next row, getNextPipes ends the line in
+// this row instead; if it would happen to an up arrow in this row, the line
+// comes back in the next row instead. It does so only if no other line runs
+// through the arrow in the row that it moves to.
+func getNextPipes(
+	prevPipes []Pipe,
+	commits []*models.Commit,
+	row int,
+	cut cutLines,
+	getStyle func(c *models.Commit) *style.TextStyle,
+) []Pipe {
+	// If lines that lead to the commit arrowLength-1 rows below are still to
+	// come back, the row above postponed them
+	postponed := cut.returningTo(commits, row+arrowLength-1)
+	due := cut.returningTo(commits, row+arrowLength)
+	pipes := layoutRow(prevPipes, commits, row, nil, slices.Concat(postponed, due), getStyle)
+
+	var cutEarly []Pipe
+	if slices.ContainsFunc(pipes, func(pipe Pipe) bool { return isCutIn(commits, row+1, pipe) }) {
+		next := layoutRow(pipes, commits, row+1, nil, cut.returningTo(commits, row+1+arrowLength), getStyle)
+		cutEarly = lo.Filter(next, func(pipe Pipe, _ int) bool {
+			return pipe.kind == ARROW_DOWN && isRunThrough(next, pipe)
+		})
+	}
+	postpone := len(due) > 0 && isRunThrough(pipes, findPipe(pipes, ARROW_UP, due[0].fromHash, due[0].toHash))
+
+	// Move the arrows, and leave those in place that another line would run
+	// through after the move
+	for len(cutEarly) > 0 || postpone {
+		returning := postponed
+		if !postpone {
+			returning = slices.Concat(postponed, due)
+		}
+		moved := layoutRow(prevPipes, commits, row, cutEarly, returning, getStyle)
+
+		cutEarlyStill := lo.Filter(cutEarly, func(pipe Pipe, _ int) bool {
+			return !isRunThrough(moved, findPipe(moved, ARROW_DOWN, pipe.fromHash, pipe.toHash))
+		})
+		postponeStill := false
+		if postpone {
+			next := layoutRow(moved, commits, row+1, nil,
+				slices.Concat(due, cut.returningTo(commits, row+1+arrowLength)), getStyle)
+			postponeStill = !isRunThrough(next, findPipe(next, ARROW_UP, due[0].fromHash, due[0].toHash))
+		}
+
+		if len(cutEarlyStill) == len(cutEarly) && postponeStill == postpone {
+			pipes = moved
+			break
+		}
+		cutEarly, postpone = cutEarlyStill, postponeStill
+	}
+
+	for _, pipe := range pipes {
+		switch pipe.kind {
+		case ARROW_DOWN:
+			cut[pipe.toHash] = append(cut[pipe.toHash], cutLine{fromHash: pipe.fromHash, style: pipe.style})
+		case ARROW_UP:
+			delete(cut, pipe.toHash)
+		case TERMINATES, STARTS, CONTINUES:
+		}
+	}
+
+	return pipes
+}
+
+// isCutIn says whether a line ends in a down arrow in the given row, because
+// it comes from the commit arrowLength rows above and leads to a commit far
+// below. Near the end of the list, we don't know how far below the commit is,
+// so the line goes on.
+func isCutIn(commits []*models.Commit, row int, pipe Pipe) bool {
+	start := row - arrowLength
+	return start >= 0 && start+cutLineLength <= len(commits) &&
+		equalHashes(pipe.fromHash, commits[start].HashPtr()) &&
+		!equalHashes(pipe.toHash, commits[row].HashPtr()) &&
+		!slices.ContainsFunc(commits[start+1:start+cutLineLength],
+			func(c *models.Commit) bool { return equalHashes(c.HashPtr(), pipe.toHash) })
+}
+
+// The pipe of the given kind for the line from one commit to another
+func findPipe(pipes []Pipe, kind PipeKind, fromHash *string, toHash *string) Pipe {
+	index := slices.IndexFunc(pipes, func(pipe Pipe) bool {
+		return pipe.kind == kind && equalHashes(pipe.fromHash, fromHash) && equalHashes(pipe.toHash, toHash)
 	})
+	return pipes[index]
+}
+
+// Whether another pipe of a row draws in the cell of the given arrow
+func isRunThrough(pipes []Pipe, arrow Pipe) bool {
+	return slices.ContainsFunc(pipes, func(pipe Pipe) bool {
+		return pipe != arrow && pipe.left() <= arrow.toPos && arrow.toPos <= pipe.right()
+	})
+}
+
+// layoutRow returns the pipes of the row of commits[row], given those of the
+// row above it. Besides the lines that isCutIn says, it cuts those of cutEarly;
+// the returning lines come back in this row.
+func layoutRow(
+	prevPipes []Pipe,
+	commits []*models.Commit,
+	row int,
+	cutEarly []Pipe,
+	returning []returningLine,
+	getStyle func(c *models.Commit) *style.TextStyle,
+) []Pipe {
+	commit := commits[row]
+
+	// a pipe that terminated in the previous line has no bearing on the current line
+	// so we'll filter those out. The same goes for a pipe that ended in an arrow,
+	// and for the pipe from a root commit to the empty tree, because no commit
+	// comes after a root commit.
+	currentPipes := lo.Filter(prevPipes, func(pipe Pipe, _ int) bool {
+		return pipe.kind != TERMINATES && pipe.kind != ARROW_DOWN && !equalHashes(pipe.toHash, &EmptyTreeCommitHash)
+	})
+
+	isCutHere := func(pipe Pipe) bool {
+		return isCutIn(commits, row, pipe) || slices.ContainsFunc(cutEarly, func(early Pipe) bool {
+			return equalHashes(early.fromHash, pipe.fromHash) && equalHashes(early.toHash, pipe.toHash)
+		})
+	}
 
 	maxPos := int16(-1)
 	for _, pipe := range currentPipes {
@@ -198,6 +373,16 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 				style:    pipe.style,
 			})
 			traverse(pipe.toPos, pos)
+		} else if isCutHere(pipe) {
+			newPipes = append(newPipes, Pipe{
+				fromPos:  pipe.toPos,
+				toPos:    pipe.toPos,
+				fromHash: pipe.fromHash,
+				toHash:   pipe.toHash,
+				kind:     ARROW_DOWN,
+				style:    pipe.style,
+			})
+			traverse(pipe.toPos, pipe.toPos)
 		} else if pipe.toPos < pos {
 			// continuing here
 			availablePos := getNextAvailablePosForContinuingPipe()
@@ -230,8 +415,21 @@ func getNextPipes(prevPipes []Pipe, commit *models.Commit, getStyle func(c *mode
 		}
 	}
 
+	for _, line := range returning {
+		availablePos := getNextAvailablePosForNewPipe()
+		newPipes = append(newPipes, Pipe{
+			fromPos:  availablePos,
+			toPos:    availablePos,
+			fromHash: line.fromHash,
+			toHash:   line.toHash,
+			kind:     ARROW_UP,
+			style:    line.style,
+		})
+		takenSpots.add(availablePos)
+	}
+
 	for _, pipe := range currentPipes {
-		if !equalHashes(pipe.toHash, commit.HashPtr()) && pipe.toPos > pos {
+		if !equalHashes(pipe.toHash, commit.HashPtr()) && pipe.toPos > pos && !isCutHere(pipe) {
 			// continuing on, potentially moving left to fill in a blank spot
 			last := pipe.toPos
 			for i := pipe.toPos; i > pos; i-- {
@@ -325,6 +523,13 @@ func renderPipeSet(
 		}
 		if pipe.kind == TERMINATES || pipe.kind == CONTINUES {
 			cells[pipe.fromPos].setUp(style, lineTowards(pipe.fromPos, pipe.toPos))
+		}
+		switch pipe.kind {
+		case ARROW_DOWN:
+			cells[pipe.toPos].setUp(style, straightLine).setType(DOWN_ARROW)
+		case ARROW_UP:
+			cells[pipe.toPos].setDown(style, straightLine).setType(UP_ARROW)
+		case TERMINATES, STARTS, CONTINUES:
 		}
 	}
 
