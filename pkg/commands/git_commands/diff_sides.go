@@ -1,0 +1,111 @@
+package git_commands
+
+import (
+	"fmt"
+
+	"github.com/jesseduffield/lazygit/pkg/commands/patch"
+)
+
+// DiffSides names the two versions of the repo's files that a diff compares
+type DiffSides struct {
+	kind diffSidesKind
+	from string
+	to   string
+}
+
+type diffSidesKind int
+
+const (
+	diffBetweenRevisions diffSidesKind = iota
+	diffOfStagedChanges
+	diffOfUnstagedChanges
+)
+
+// DiffBetweenRevisions is the diff from one revision to another
+func DiffBetweenRevisions(from string, to string) DiffSides {
+	return DiffSides{kind: diffBetweenRevisions, from: from, to: to}
+}
+
+// DiffOfStagedChanges is the diff from HEAD to the index
+func DiffOfStagedChanges() DiffSides {
+	return DiffSides{kind: diffOfStagedChanges}
+}
+
+// DiffOfUnstagedChanges is the diff from the index to the working tree
+func DiffOfUnstagedChanges() DiffSides {
+	return DiffSides{kind: diffOfUnstagedChanges}
+}
+
+// OldRevision returns the revision that the old side of the diff is, or "" if
+// it is the index
+func (self DiffSides) OldRevision() string {
+	switch self.kind {
+	case diffBetweenRevisions:
+		return self.from
+	case diffOfStagedChanges:
+		return "HEAD"
+	default:
+		return ""
+	}
+}
+
+// args returns the arguments that make git diff compare the two sides
+func (self DiffSides) args() []string {
+	switch self.kind {
+	case diffBetweenRevisions:
+		return []string{self.from, self.to}
+	case diffOfStagedChanges:
+		return []string{"--cached"}
+	default:
+		return nil
+	}
+}
+
+// OldPathOf returns the path on the old side of diff of the file that has the
+// given path on its new side: the path that the file was renamed from, or the
+// same path if it wasn't renamed. It detects renames the way the diffs that we
+// show do.
+func (self *DiffCommands) OldPathOf(diff DiffSides, path string) (string, error) {
+	cmdArgs := NewGitCmd("diff").
+		Arg("--no-ext-diff", "--name-status", "-z").
+		Arg(fmt.Sprintf("--find-renames=%d%%", self.UserConfig().Git.RenameSimilarityThreshold)).
+		Arg("--diff-filter=R").
+		Arg(diff.args()...).
+		ToArgv()
+
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return "", err
+	}
+
+	for _, file := range getCommitFilesFromFilenames(output) {
+		if file.Path == path {
+			return file.PreviousPath, nil
+		}
+	}
+	return path, nil
+}
+
+// OldLineOfUnchangedLine returns the number on the old side of diff of a line
+// that the diff leaves unchanged, given its number on the new side. oldPath and
+// newPath are the paths of its file on the two sides. ignoreWhitespace says
+// whether a line whose whitespace changed counts as unchanged, as it does in
+// the diffs that we show if the user asks for it.
+func (self *DiffCommands) OldLineOfUnchangedLine(
+	diff DiffSides, oldPath string, newPath string, newLine int, ignoreWhitespace bool,
+) (int, error) {
+	cmdArgs := NewGitCmd("diff").
+		Arg("--no-ext-diff", "--no-color", "--unified=0").
+		ArgIf(ignoreWhitespace, "--ignore-all-space").
+		Arg(fmt.Sprintf("--find-renames=%d%%", self.UserConfig().Git.RenameSimilarityThreshold)).
+		Arg(diff.args()...).
+		Arg("--", oldPath).
+		ArgIf(newPath != oldPath, newPath).
+		ToArgv()
+
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return 0, err
+	}
+	return patch.Parse(output).OldLineNumberOfUnchangedLine(newLine), nil
+}
