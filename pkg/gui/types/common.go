@@ -420,6 +420,10 @@ type Model struct {
 	// one and the same
 	ReflogCommits []*models.Commit
 
+	// The commits of Commits that git log returned, with what the next
+	// refresh needs to reuse them; nil if it can't
+	CommitLog *git_commands.CommitLog
+
 	BisectInfo                          *git_commands.BisectInfo
 	WorkingTreeStateAtLastCommitRefresh models.WorkingTreeState
 	CommitsWereFilteredAtLastRefresh    bool

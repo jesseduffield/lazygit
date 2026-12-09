@@ -805,6 +805,7 @@ const commitLimit = 300
 type capturedCommitState struct {
 	// The number of the load in commitLoads
 	load                 int64
+	commitLog            *git_commands.CommitLog
 	limitCommits         bool
 	showWholeGitGraph    bool
 	filterPath           string
@@ -823,6 +824,7 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 
 	return capturedCommitState{
 		load:                 self.commitLoads.start(),
+		commitLog:            self.c.Model().CommitLog,
 		limitCommits:         self.c.Contexts().LocalCommits.GetLimitCommits(),
 		showWholeGitGraph:    self.c.Contexts().LocalCommits.GetShowWholeGitGraph(),
 		filterPath:           self.c.Modes().Filtering.GetPath(),
@@ -894,7 +896,7 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 	refName, bisectInfo := self.refForLog(env)
 	limit := self.commitLimitForLog(captured.limitCommits, refName, bisectInfo, env)
 	loadStart := time.Now()
-	commits, err := env.git.Loaders.CommitLoader.GetCommits(
+	commits, commitLog, err := env.git.Loaders.CommitLoader.GetCommitsReusing(
 		git_commands.GetCommitsOptions{
 			Limit:                limit,
 			FilterPath:           captured.filterPath,
@@ -906,6 +908,7 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 			MainBranches:         captured.mainBranches,
 			HashPool:             captured.hashPool,
 		},
+		captured.commitLog,
 	)
 	if err != nil {
 		return err
@@ -934,6 +937,7 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 
 		self.c.Model().BisectInfo = bisectInfo
 		self.c.Model().Commits = commits
+		self.c.Model().CommitLog = commitLog
 		self.c.Contexts().LocalCommits.SetLoadedCommitLimit(limit)
 		self.c.Model().CommitsWereFilteredAtLastRefresh = captured.filterPath != "" || captured.filterAuthor != ""
 		self.RefreshAuthors(commits)
