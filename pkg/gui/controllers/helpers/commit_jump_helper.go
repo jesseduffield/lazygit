@@ -2,7 +2,9 @@ package helpers
 
 import (
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/context/traits"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/samber/lo"
 )
 
 // CommitJumpHelper jumps to commits of a list of commits: the commits panel or
@@ -51,7 +53,7 @@ func (self *CommitJumpHelper) JumpTo(list types.Context, hash string, line types
 	pane := self.c.Contexts().Normal
 	startedIn := self.c.Context().Current()
 
-	self.selectCommitWhenLoaded(list, hash, &commitJump{
+	self.selectCommitsWhenLoaded(list, hash, hash, &commitJump{
 		isWanted: func() bool {
 			return self.c.Context().Current() == startedIn
 		},
@@ -63,14 +65,21 @@ func (self *CommitJumpHelper) JumpTo(list types.Context, hash string, line types
 	})
 }
 
-// selectCommitWhenLoaded selects the commit with the given hash in list, which
-// is the commits panel or the sub-commits panel, and renders the list. If the
-// list doesn't have the commit yet, it does this once the commit arrives,
-// unless the user moves on before. It must run on the UI thread.
-func (self *CommitJumpHelper) selectCommitWhenLoaded(list types.Context, hash string, jump *commitJump) {
+// selectCommitsWhenLoaded selects the commits from the one with rangeStartHash
+// to the one with selectedHash in list, which is the commits panel or the
+// sub-commits panel, and renders the list. For a single commit, the two hashes
+// are the same. If the list doesn't have the commits yet, it does this once
+// they arrive, unless the user moves on before. It must run on the UI thread.
+func (self *CommitJumpHelper) selectCommitsWhenLoaded(
+	list types.Context, selectedHash string, rangeStartHash string, jump *commitJump,
+) {
 	commitList := self.refreshHelper.commitListFor(list)
 	context := commitList.panel.context()
-	selection := &localCommitSelectionRange{selectedHash: hash, rangeStartHash: hash}
+	selection := &localCommitSelectionRange{
+		selectedHash:   selectedHash,
+		rangeStartHash: rangeStartHash,
+		mode:           lo.Ternary(selectedHash == rangeStartHash, traits.RangeSelectModeNone, traits.RangeSelectModeNonSticky),
+	}
 	if selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commitList.panel.commits(), selection); found {
 		commitList.pendingSelection.clear()
 		context.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selection.mode)
