@@ -63,6 +63,14 @@ type RefreshHelper struct {
 	subCommitLoads loadSequence
 	// The same for the loads of the stash entries
 	stashLoads loadSequence
+	// The same for the loads of the files of a commit
+	commitFileLoads loadSequence
+	// The same for the loads of the remotes and their branches
+	remoteLoads loadSequence
+	// The same for the loads of the tags and the worktrees. They have no inputs
+	// to capture, so they take their numbers when the refresh dispatches them.
+	tagLoads      loadSequence
+	worktreeLoads loadSequence
 }
 
 func NewRefreshHelper(
@@ -362,9 +370,10 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 	waitForWorktrees := func() { worktreesWg.Wait() }
 	if scopeSet.Includes(types.WORKTREES) {
 		worktreesWg.Add(1)
+		worktreeLoad := self.worktreeLoads.start()
 		refresh("worktrees", func() {
 			defer worktreesWg.Done()
-			self.refreshWorktrees(env, scopeSet.Includes(types.BRANCHES))
+			self.refreshWorktrees(worktreeLoad, env, scopeSet.Includes(types.BRANCHES))
 		})
 	}
 
@@ -392,8 +401,10 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 		// Capture the previously-selected remote on the UI thread; the worker
 		// needs it to keep the remote-branches selection valid, and reading
 		// the Remotes context off the UI thread races its render.
+		var remoteLoad int64
 		var prevSelectedRemote *models.Remote
 		if !self.captureOnUIThread(calledFromWorker, env.background, func() {
+			remoteLoad = self.remoteLoads.start()
 			prevSelectedRemote = self.c.Contexts().Remotes.GetSelected()
 		}) {
 			return
@@ -406,7 +417,7 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 			// refreshRemotes can't leave the branches refresh waiting for ever.
 			defer remotesLoaded()
 			defer branchesAndRemotesWg.Done()
-			loadedRemotes = self.refreshRemotes(prevSelectedRemote, remotesLoaded, env)
+			loadedRemotes = self.refreshRemotes(remoteLoad, prevSelectedRemote, remotesLoaded, env)
 		})
 	}
 
@@ -522,7 +533,8 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 	}
 
 	if scopeSet.Includes(types.TAGS) {
-		refresh("tags", func() { _ = self.refreshTags(env) })
+		tagLoad := self.tagLoads.start()
+		refresh("tags", func() { _ = self.refreshTags(tagLoad, env) })
 	}
 
 	if scopeSet.Includes(types.PULL_REQUESTS) {
@@ -1174,6 +1186,8 @@ func (self *RefreshHelper) RefreshAuthors(commits []*models.Commit) {
 // capturedCommitFilesState holds the commit-files refresh's context/mode inputs
 // (the diff endpoints), gathered on the UI thread before the git work runs.
 type capturedCommitFilesState struct {
+	// The number of the load in commitFileLoads
+	load    int64
 	from    string
 	to      string
 	reverse bool
@@ -1194,7 +1208,13 @@ func (self *RefreshHelper) captureCommitFilesState() capturedCommitFilesState {
 
 	from, to := commitFilesContext.GetFromAndToForDiff()
 	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(from)
-	return capturedCommitFilesState{from: from, to: to, reverse: reverse, hasCommit: true}
+	return capturedCommitFilesState{
+		load:      self.commitFileLoads.start(),
+		from:      from,
+		to:        to,
+		reverse:   reverse,
+		hasCommit: true,
+	}
 }
 
 func (self *RefreshHelper) refreshCommitFilesContext(captured capturedCommitFilesState, env refreshEnv) error {
@@ -1207,6 +1227,10 @@ func (self *RefreshHelper) refreshCommitFilesContext(captured capturedCommitFile
 		return err
 	}
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.commitFileLoads.apply(captured.load) {
+			return
+		}
+
 		self.c.Model().CommitFiles = files
 		self.c.Contexts().CommitFiles.CommitFileTreeViewModel.SetTree()
 	})
@@ -1241,13 +1265,17 @@ func (self *RefreshHelper) refreshRebaseCommits(load int64, hashPool *utils.Stri
 	return nil
 }
 
-func (self *RefreshHelper) refreshTags(env refreshEnv) error {
+func (self *RefreshHelper) refreshTags(load int64, env refreshEnv) error {
 	tags, err := env.git.Loaders.TagLoader.GetTags()
 	if err != nil {
 		return err
 	}
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.tagLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Tags = tags
 	})
 
@@ -1689,7 +1717,7 @@ func (self *RefreshHelper) refreshReflogCommits(captured capturedReflogState, en
 	return reflogCommits, nil
 }
 
-func (self *RefreshHelper) refreshRemotes(prevSelectedRemote *models.Remote, remotesLoaded func(), env refreshEnv) []*models.Remote {
+func (self *RefreshHelper) refreshRemotes(load int64, prevSelectedRemote *models.Remote, remotesLoaded func(), env refreshEnv) []*models.Remote {
 	remotes := env.git.Loaders.RemoteLoader.GetRemotes()
 
 	// Put the remotes in the model before loading their branches below. The map
@@ -1698,6 +1726,10 @@ func (self *RefreshHelper) refreshRemotes(prevSelectedRemote *models.Remote, rem
 	// longer than loading the remotes themselves. If the map had to wait for the
 	// branches, the pull request icons would show up long after the branch list.
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.remoteLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Remotes = remotesWithCarriedOverBranches(remotes, self.c.Model().Remotes)
 
 		hadPrs := len(self.c.Model().PullRequestsMap) != 0
@@ -1729,6 +1761,10 @@ func (self *RefreshHelper) refreshRemotes(prevSelectedRemote *models.Remote, rem
 	})
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.remoteLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Remotes = remotesWithBranches
 
 		// we need to ensure our selected remote branches aren't now outdated
@@ -1775,10 +1811,14 @@ func (self *RefreshHelper) loadWorktrees(env refreshEnv) []*models.Worktree {
 	return worktrees
 }
 
-func (self *RefreshHelper) refreshWorktrees(env refreshEnv, branchesAreRefreshing bool) {
+func (self *RefreshHelper) refreshWorktrees(load int64, env refreshEnv, branchesAreRefreshing bool) {
 	worktrees := self.loadWorktrees(env)
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.worktreeLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Worktrees = worktrees
 
 		// A worktree inside our working tree is one of the files, so the files
