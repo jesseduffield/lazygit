@@ -60,12 +60,7 @@ func GetPipeSets(commits []*models.Commit, getStyle func(c *models.Commit) *styl
 		return nil
 	}
 
-	pipes := []Pipe{{fromPos: 0, toPos: 0, fromHash: &StartCommitHash, toHash: commits[0].HashPtr(), kind: STARTS, style: &style.FgDefault}}
-
-	return lo.Map(commits, func(commit *models.Commit, _ int) []Pipe {
-		pipes = getNextPipes(pipes, commit, getStyle)
-		return pipes
-	})
+	return NewLayout(getStyle).PipeSets(commits, 0, len(commits))
 }
 
 func RenderAux(pipeSets [][]Pipe, commits []*models.Commit, selectedCommitHashPtr *string, symbolSet SymbolSet) []string {
