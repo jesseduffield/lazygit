@@ -538,6 +538,17 @@ const (
 	SCREEN_FULL
 )
 
+func ParseScreenMode(screenModeArg string) ScreenMode {
+	switch screenModeArg {
+	case "half":
+		return SCREEN_HALF
+	case "full":
+		return SCREEN_FULL
+	default:
+		return SCREEN_NORMAL
+	}
+}
+
 // Returning this error from a handler quits lazygit like gocui.ErrQuit does,
 // and then prints the message in the terminal.
 type ErrQuitWithMessage struct {

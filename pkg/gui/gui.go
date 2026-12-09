@@ -800,23 +800,12 @@ func (gui *Gui) initialWindowViewNameMap(contextTree *context.ContextTree) *util
 
 func initialScreenMode(startArgs appTypes.StartArgs, config config.AppConfigurer) types.ScreenMode {
 	if startArgs.ScreenMode != "" {
-		return parseScreenModeArg(startArgs.ScreenMode)
+		return types.ParseScreenMode(startArgs.ScreenMode)
 	} else if startArgs.FilterPath != "" || startArgs.GitArg != appTypes.GitArgNone {
 		return types.SCREEN_HALF
 	}
 
-	return parseScreenModeArg(config.GetUserConfig().Gui.ScreenMode)
-}
-
-func parseScreenModeArg(screenModeArg string) types.ScreenMode {
-	switch screenModeArg {
-	case "half":
-		return types.SCREEN_HALF
-	case "full":
-		return types.SCREEN_FULL
-	default:
-		return types.SCREEN_NORMAL
-	}
+	return types.ParseScreenMode(config.GetUserConfig().Gui.ScreenMode)
 }
 
 func initialContext(contextTree *context.ContextTree, startArgs appTypes.StartArgs, bisectStarted bool) types.IListContext {
