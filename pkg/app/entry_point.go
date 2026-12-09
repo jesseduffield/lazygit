@@ -39,6 +39,8 @@ type cliArgs struct {
 	WorkTree           string
 	GitDir             string
 	CustomConfigFile   string
+	BaseConfigFile     string
+	OverrideConfigFile string
 	ScreenMode         string
 	PrintVersionInfo   bool
 	Debug              bool
@@ -59,6 +61,25 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	cliArgs := parseCliArgsAndEnvVars()
 	goBuildInfo, _ := debug.ReadBuildInfo()
 	mergeBuildInfo(buildInfo, goBuildInfo)
+
+	if cliArgs.CustomConfigFile != "" {
+		os.Setenv("LG_CONFIG_FILE", cliArgs.CustomConfigFile)
+	}
+
+	appendToConfigFileList("LG_BASE_CONFIG_FILE", cliArgs.BaseConfigFile)
+	appendToConfigFileList("LG_OVERRIDE_CONFIG_FILE", cliArgs.OverrideConfigFile)
+
+	if cliArgs.UseConfigDir != "" {
+		os.Setenv("CONFIG_DIR", cliArgs.UseConfigDir)
+	}
+
+	// Before we change the directory below
+	if err := makeConfigFilePathsAbsolute("LG_CONFIG_FILE", "LG_BASE_CONFIG_FILE", "LG_OVERRIDE_CONFIG_FILE"); err != nil {
+		fatal(err)
+	}
+	if err := makeConfigDirAbsolute(); err != nil {
+		fatal(err)
+	}
 
 	if cliArgs.RepoPath != "" {
 		if cliArgs.WorkTree != "" || cliArgs.GitDir != "" {
@@ -85,14 +106,6 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		if err := os.Chdir(cliArgs.WorkTree); err != nil {
 			fatalf("Failed to change directory to %s: %v", cliArgs.WorkTree, err)
 		}
-	}
-
-	if cliArgs.CustomConfigFile != "" {
-		os.Setenv("LG_CONFIG_FILE", cliArgs.CustomConfigFile)
-	}
-
-	if cliArgs.UseConfigDir != "" {
-		os.Setenv("CONFIG_DIR", cliArgs.UseConfigDir)
 	}
 
 	if cliArgs.GitDir != "" {
@@ -251,6 +264,12 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	customConfigFile := ""
 	flaggy.String(&customConfigFile, "ucf", "use-config-file", "Comma separated list to custom config file(s)")
 
+	baseConfigFile := ""
+	flaggy.String(&baseConfigFile, "", "base-config-file", "Comma separated list of config files that the user's config files can override (for editor integrations)")
+
+	overrideConfigFile := ""
+	flaggy.String(&overrideConfigFile, "", "override-config-file", "Comma separated list of config files that override all other config files (for editor integrations)")
+
 	screenMode := ""
 	flaggy.String(&screenMode, "sm", "screen-mode", "The initial screen-mode, which determines the size of the focused panel. Valid options: 'normal' (default), 'half', 'full'")
 
@@ -274,8 +293,66 @@ func parseCliArgsAndEnvVars() *cliArgs {
 		WorkTree:           workTree,
 		GitDir:             gitDir,
 		CustomConfigFile:   customConfigFile,
+		BaseConfigFile:     baseConfigFile,
+		OverrideConfigFile: overrideConfigFile,
 		ScreenMode:         screenMode,
 	}
+}
+
+// Adds a comma separated list of config files to the end of the list in the
+// given environment variable. This way, an editor can set the variable for all
+// its terminals, and still pass more files to a lazygit that it starts itself.
+func appendToConfigFileList(envVarName string, configFiles string) {
+	if configFiles == "" {
+		return
+	}
+
+	if existing := os.Getenv(envVarName); existing != "" {
+		configFiles = existing + "," + configFiles
+	}
+	os.Setenv(envVarName, configFiles)
+}
+
+// Makes the paths in the comma separated lists of config files in the given
+// environment variables absolute. Relative paths are relative to the directory
+// that lazygit was started in. Lazygit changes the directory when it is started
+// with --path or --work-tree, and when it switches repos. The lazygit processes
+// that it starts also inherit the environment variables.
+func makeConfigFilePathsAbsolute(envVarNames ...string) error {
+	for _, envVarName := range envVarNames {
+		value := os.Getenv(envVarName)
+		if value == "" {
+			continue
+		}
+
+		paths := strings.Split(value, ",")
+		for i, path := range paths {
+			absPath, err := filepath.Abs(path)
+			if err != nil {
+				return err
+			}
+			paths[i] = absPath
+		}
+		os.Setenv(envVarName, strings.Join(paths, ","))
+	}
+
+	return nil
+}
+
+// Makes the path in the CONFIG_DIR environment variable absolute, for the same
+// reasons as in makeConfigFilePathsAbsolute.
+func makeConfigDirAbsolute() error {
+	configDir := os.Getenv("CONFIG_DIR")
+	if configDir == "" {
+		return nil
+	}
+
+	absConfigDir, err := filepath.Abs(configDir)
+	if err != nil {
+		return err
+	}
+	os.Setenv("CONFIG_DIR", absConfigDir)
+	return nil
 }
 
 func parseGitArg(gitArg string) appTypes.GitArg {

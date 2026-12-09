@@ -21,6 +21,8 @@ func useTempConfigDir(t *testing.T) string {
 	configDir := t.TempDir()
 	t.Setenv("CONFIG_DIR", configDir)
 	t.Setenv("LG_CONFIG_FILE", "")
+	t.Setenv("LG_BASE_CONFIG_FILE", "")
+	t.Setenv("LG_OVERRIDE_CONFIG_FILE", "")
 	return configDir
 }
 

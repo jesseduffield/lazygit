@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -1030,6 +1031,55 @@ func TestIgnoredConfigFileOnReload(t *testing.T) {
 	assert.NoError(t, err)
 	assert.True(t, didChange)
 	assert.Empty(t, appConfig.GetIgnoredUserConfigPaths())
+}
+
+func TestBaseAndOverrideConfigFiles(t *testing.T) {
+	configDir := useTempConfigDir(t)
+	dir := t.TempDir()
+	userPath := filepath.Join(configDir, ConfigFilename)
+	basePath := filepath.Join(dir, "base.yml")
+	repoPath := filepath.Join(dir, "repo.yml")
+	overridePath := filepath.Join(dir, "override.yml")
+
+	// Each file sets one setting less than the one before, so the value of each
+	// setting shows which file wins.
+	writeFile := func(path string, content string) {
+		t.Helper()
+		assert.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	}
+	writeFile(basePath, "os:\n  edit: base\n  editAtLine: base\n  open: base\n  openLink: base\n")
+	writeFile(userPath, "os:\n  editAtLine: user\n  open: user\n  openLink: user\n")
+	writeFile(repoPath, "os:\n  open: repo\n  openLink: repo\n")
+	writeFile(overridePath, "os:\n  openLink: override\n")
+
+	t.Setenv("LG_BASE_CONFIG_FILE", basePath)
+	t.Setenv("LG_OVERRIDE_CONFIG_FILE", overridePath)
+	appConfig, err := newAppConfig(t)
+	assert.NoError(t, err)
+
+	osSettings := func() []string {
+		osConfig := appConfig.GetUserConfig().OS
+		return []string{osConfig.Edit, osConfig.EditAtLine, osConfig.Open, osConfig.OpenLink}
+	}
+	assert.Equal(t, []string{"base", "user", "user", "override"}, osSettings())
+
+	err = appConfig.ReloadUserConfigForRepo([]*ConfigFile{
+		{Path: repoPath, Policy: ConfigFilePolicySkipIfMissing},
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"base", "user", "repo", "override"}, osSettings())
+
+	// Only the user's own config files are offered for editing
+	assert.Equal(t, []string{userPath, repoPath}, appConfig.GetUserConfigPaths())
+
+	// Editor integrations may rewrite their files while lazygit is running
+	writeFile(overridePath, "os:\n  openLink: changed\n")
+	future := time.Now().Add(time.Hour)
+	assert.NoError(t, os.Chtimes(overridePath, future, future))
+	err, didChange := appConfig.ReloadChangedUserConfigFiles()
+	assert.NoError(t, err)
+	assert.True(t, didChange)
+	assert.Equal(t, []string{"base", "user", "repo", "changed"}, osSettings())
 }
 
 func TestSkipHookPrefixMigration(t *testing.T) {
