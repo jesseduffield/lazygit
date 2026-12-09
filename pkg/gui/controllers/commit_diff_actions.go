@@ -52,6 +52,9 @@ func NewCommitDiffActions(
 // The patch's own diff is handed out whole: it is only ever as big as the patch, and it
 // names its files under the trees the patch was materialized into rather than under the
 // paths asked for.
+//
+// A renamed file is asked for under both of its paths, so that its diff comes out as
+// the rename that the main view shows.
 func (self *CommitDiffActions) PlainDiff(pane types.DiffPaneContext, paths []string) string {
 	if self.showsCustomPatch(pane) {
 		return self.customPatchDiff()
@@ -61,7 +64,9 @@ func (self *CommitDiffActions) PlainDiff(pane types.DiffPaneContext, paths []str
 	if target == nil {
 		return ""
 	}
-	return self.c.Helpers().Diff.PlainDiffBetweenRefs(target.from, target.to, paths)
+	// An error leaves the renames unknown, which costs only the lines of renamed files
+	files, _ := self.filesInDiff()
+	return self.c.Helpers().Diff.PlainDiffBetweenRefs(target.from, target.to, withPreviousPaths(paths, files.previousPath))
 }
 
 // customPatchDiff is the diff the custom patch is previewed as, as git writes it — the

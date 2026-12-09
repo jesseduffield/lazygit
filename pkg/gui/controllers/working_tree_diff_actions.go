@@ -31,12 +31,20 @@ func (self *WorkingTreeDiffActions) context() *context.WorkingTreeContext {
 }
 
 // PlainDiff hands out the working tree's diff for the given files, taken from the
-// side of the index that the asking pane shows.
+// side of the index that the asking pane shows. A file whose rename is staged is asked
+// for under both of its paths, so that its diff comes out as the rename that the main
+// view shows.
 func (self *WorkingTreeDiffActions) PlainDiff(pane types.DiffPaneContext, paths []string) string {
 	node := self.context().GetSelected()
 	if node == nil {
 		return ""
 	}
+	paths = withPreviousPaths(paths, func(path string) string {
+		if file := self.context().FileTreeViewModel.GetFile(path); file != nil {
+			return file.PreviousPath
+		}
+		return ""
+	})
 	// An error means there is no diff to be had, which for our purposes is the same as
 	// an empty one.
 	diff, _ := self.c.Git().WorkingTree.

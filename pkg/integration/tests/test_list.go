@@ -455,6 +455,7 @@ var tests = []*components.IntegrationTest{
 	main_view.ClickAFileInTheDiffStat,
 	main_view.ClickSelectsDiffLine,
 	main_view.CommitFromMainView,
+	main_view.CopyDiffLinesOfRenamedFile,
 	main_view.CopyRowsThatAreNoDiffLine,
 	main_view.CopySelectedDiffLines,
 	main_view.CustomPatchGoesThroughTheDiffRenderer,
