@@ -360,6 +360,7 @@ type TranslationSet struct {
 	FileNotInAnyRepository                string
 	CantListenForRequests                 string
 	CantHandleRequestWhilePopupIsOpen     string
+	CantHandleRequestWhileBusy            string
 	CantHandleRequestWhileSubprocessRuns  string
 	UnknownRequest                        string
 	NoPullRequestForBranch                string
@@ -1640,6 +1641,7 @@ func EnglishTranslationSet() *TranslationSet {
 		FileNotInAnyRepository:               "{{.path}} is not in a git repository",
 		CantListenForRequests:                "Can't listen for requests at {{.path}}: {{.error}}",
 		CantHandleRequestWhilePopupIsOpen:    "Can't do this while a popup is open in lazygit",
+		CantHandleRequestWhileBusy:           "Can't do this while an operation is in progress in lazygit",
 		CantHandleRequestWhileSubprocessRuns: "Can't do this while lazygit runs another program in its terminal",
 		UnknownRequest:                       "Unknown request; the lazygit that got it may be older than the one that sent it",
 		NoPullRequestForBranch:               `No pull request found for this branch`,

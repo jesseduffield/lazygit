@@ -70,6 +70,13 @@ func (self *RequestsHelper) PrepareForRequestAbout(repo RepoOfPath, path string)
 		return errors.New(self.c.Tr.CantHandleRequestWhilePopupIsOpen)
 	}
 
+	// An operation blocks input until it is done, for example a change of the
+	// filter until the commits panel shows the commits with the new filter, so
+	// that the next key doesn't race it. Requests change the filter too.
+	if self.c.GocuiGui().WithholdingInput() {
+		return errors.New(self.c.Tr.CantHandleRequestWhileBusy)
+	}
+
 	currentWorktree := self.c.Git().RepoPaths.WorktreePath()
 	_, pathIsInCurrentWorktree := utils.RelPathInside(currentWorktree, path)
 	_, currentWorktreeIsInRepo := utils.RelPathInside(repo.worktree, currentWorktree)

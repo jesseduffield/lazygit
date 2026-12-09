@@ -75,6 +75,7 @@ var tests = []*components.IntegrationTest{
 	blame_from_command_line.RequestForFileInParentRepo,
 	blame_from_command_line.RequestForFileInSubmodule,
 	blame_from_command_line.RequestInDotfileRepo,
+	blame_from_command_line.RequestRejectedWhileInputIsBlocked,
 	blame_from_command_line.RequestRejectedWhilePopupIsOpen,
 	blame_from_command_line.RequestResetsModes,
 	blame_from_command_line.RequestSwitchesToConfiguredScreenMode,
