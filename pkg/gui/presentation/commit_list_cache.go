@@ -3,6 +3,7 @@ package presentation
 import (
 	"slices"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/authors"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/graph"
@@ -20,7 +21,8 @@ import (
 // A CommitListCache must only be used on the UI thread, which is where lists
 // are rendered.
 type CommitListCache struct {
-	graph graphLayoutCache
+	graph  graphLayoutCache
+	widths columnWidthsCache
 }
 
 func NewCommitListCache() *CommitListCache {
@@ -66,4 +68,44 @@ func (self *graphLayoutCache) pipeSets(commits []*models.Commit, start int, end 
 	}
 
 	return layout.PipeSets(commits, start, end)
+}
+
+// columnWidthsCache keeps the widths of the hash, bisect and action columns of
+// the list that a panel shows
+type columnWidthsCache struct {
+	widths reservedColumnWidths
+
+	// The commits that widths were measured for, and the settings that they
+	// were measured with
+	commits    []*models.Commit
+	hashLength int
+	bisectInfo *git_commands.BisectInfo
+}
+
+// get returns the widths of the hash, bisect and action columns for commits.
+// If commits starts with the commits that it measured last time, it measures
+// only the ones after them.
+func (self *columnWidthsCache) get(
+	commits []*models.Commit,
+	hashLength int,
+	bisectInfo *git_commands.BisectInfo,
+) reservedColumnWidths {
+	measured := self.commits
+	if !extendsList(commits, measured) || hashLength != self.hashLength || bisectInfo != self.bisectInfo {
+		self.widths = reservedColumnWidths{}
+		measured = nil
+	}
+
+	self.widths.widen(commits[len(measured):], hashLength, bisectInfo)
+	self.commits = commits
+	self.hashLength = hashLength
+	self.bisectInfo = bisectInfo
+	return self.widths
+}
+
+// extendsList reports whether list starts with the elements of prefix because
+// it is prefix with more elements appended to it, as when more commits arrive.
+// It is false if prefix is empty.
+func extendsList[T any](list []T, prefix []T) bool {
+	return len(prefix) > 0 && len(list) >= len(prefix) && &list[0] == &prefix[0]
 }

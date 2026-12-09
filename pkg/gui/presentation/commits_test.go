@@ -678,3 +678,25 @@ func TestGraphColorsFollowTheAuthorColors(t *testing.T) {
 	authors.SetCustomAuthors(map[string]string{"Jane Doe": "blue"})
 	assert.Contains(t, renderGraph(), style.FgBlue.Sprint("○"))
 }
+
+func TestCommitListCacheColumnWidths(t *testing.T) {
+	hashPool := &utils.StringPool{}
+	newCommit := func(hash string) *models.Commit {
+		return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hash})
+	}
+	bisectInfo := git_commands.NewNullBisectInfo()
+	allCommits := []*models.Commit{newCommit("abc"), newCommit("abcd"), newCommit("abcdefgh")}
+
+	cache := NewCommitListCache()
+	assert.Equal(t, 4, cache.widths.get(allCommits[:2], 8, bisectInfo).hash)
+
+	// More commits appended to the same list
+	assert.Equal(t, 8, cache.widths.get(allCommits, 8, bisectInfo).hash)
+
+	// A different list
+	otherCommits := []*models.Commit{newCommit("ab")}
+	assert.Equal(t, 2, cache.widths.get(otherCommits, 8, bisectInfo).hash)
+
+	// A different hash length
+	assert.Equal(t, 1, cache.widths.get(otherCommits, 1, bisectInfo).hash)
+}

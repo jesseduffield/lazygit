@@ -151,7 +151,7 @@ func GetCommitListDisplayStrings(
 		}))
 
 	reservedWidths := getReservedColumnWidths(
-		commits, common.UserConfig().Gui.CommitHashLength, fullDescription,
+		listCache, commits, common.UserConfig().Gui.CommitHashLength, fullDescription,
 		timeFormat, shortTimeFormat, now, bisectInfo)
 
 	mergedIntoLocalMainBranch := branchstack.CommitsMergedIntoLocalMainBranch(
@@ -205,6 +205,7 @@ type reservedColumnWidths struct {
 
 // precondition: commits is not empty
 func getReservedColumnWidths(
+	listCache *CommitListCache,
 	commits []*models.Commit,
 	hashLength int,
 	fullDescription bool,
@@ -213,8 +214,7 @@ func getReservedColumnWidths(
 	now time.Time,
 	bisectInfo *git_commands.BisectInfo,
 ) reservedColumnWidths {
-	result := reservedColumnWidths{}
-	result.widen(commits, hashLength, bisectInfo)
+	result := listCache.widths.get(commits, hashLength, bisectInfo)
 
 	if fullDescription {
 		// Formatting the date of every commit on every render would be too
