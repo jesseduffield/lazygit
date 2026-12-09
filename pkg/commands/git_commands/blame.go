@@ -1,7 +1,12 @@
 package git_commands
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 type BlameCommands struct {
@@ -30,4 +35,95 @@ func (self *BlameCommands) BlameLineRange(filename string, commit string, firstL
 		Arg(filename)
 
 	return self.cmd.New(cmdArgs.ToArgv()).DontLog().RunWithOutput()
+}
+
+// LineOrigin is the commit that last changed a line, and where the line is in
+// that commit's version of the file
+type LineOrigin struct {
+	Hash string
+	// Path is the path of the file in that commit. It differs from the path
+	// that was blamed if the file was renamed since.
+	Path string
+	Line int
+}
+
+// IsCommitted reports whether a commit changed the line, as opposed to the line
+// being one that only the index or the working tree have
+func (self LineOrigin) IsCommitted() bool {
+	return strings.Trim(self.Hash, "0") != ""
+}
+
+// OriginOfLine finds the commit that last changed the given line of the
+// version of path at rev. If rev is "", it blames the version of path in the
+// index.
+func (self *BlameCommands) OriginOfLine(rev string, path string, line int, ignoreWhitespace bool) (LineOrigin, error) {
+	cmdArgs := NewGitCmd("blame").
+		Arg("--porcelain").
+		ArgIf(ignoreWhitespace, "-w").
+		Arg(fmt.Sprintf("-L%d,+1", line))
+
+	contents := ""
+	if rev == "" {
+		// git blame can't read the index, but it can blame contents that it is
+		// given as if they were the version of the file in the working tree
+		indexContents, err := self.cmd.New(
+			NewGitCmd("show").
+				Arg(":" + path).
+				ToArgv()).DontLog().RunWithOutput()
+		if err != nil {
+			return LineOrigin{}, err
+		}
+		contents = indexContents
+		cmdArgs.Arg("--contents", "-")
+	} else {
+		cmdArgs.Arg(rev)
+	}
+	cmdArgs.Arg("--", path)
+
+	cmdObj := self.cmd.New(cmdArgs.ToArgv()).DontLog()
+	if rev == "" {
+		cmdObj.SetStdin(contents)
+	}
+	output, err := cmdObj.RunWithOutput()
+	if err != nil {
+		return LineOrigin{}, err
+	}
+	return parseLineOrigin(output)
+}
+
+// parseLineOrigin parses the output of git blame --porcelain for a single
+// line. It starts with the commit's hash, the line's number in that commit, and
+// its number in the version that was blamed, and goes on with headers, one of
+// which names the file in that commit:
+//
+//	ac90ebac688fe8bc2ffd922157a9d2c54681d2aa 11 12 1
+//	author Stefan Haller
+//	...
+//	filename pkg/commands/git_commands/blame.go
+//		func NewBlameCommands(gitCommon *GitCommon) *BlameCommands {
+func parseLineOrigin(output string) (LineOrigin, error) {
+	lines := strings.Split(output, "\n")
+	fields := strings.Fields(lines[0])
+	if len(fields) < 3 {
+		return LineOrigin{}, fmt.Errorf("unexpected output of git blame: %q", output)
+	}
+	line, err := strconv.Atoi(fields[1])
+	if err != nil {
+		return LineOrigin{}, fmt.Errorf("unexpected output of git blame: %q", output)
+	}
+
+	for _, header := range lines[1:] {
+		if strings.HasPrefix(header, "\t") {
+			break
+		}
+		if filename, ok := strings.CutPrefix(header, "filename "); ok {
+			path, err := utils.UnquoteGitPath(filename)
+			if err != nil {
+				return LineOrigin{}, err
+			}
+			return LineOrigin{Hash: fields[0], Path: path, Line: line}, nil
+		}
+	}
+
+	return LineOrigin{}, errors.New("git blame didn't name the file")
 }
