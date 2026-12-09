@@ -902,7 +902,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	firstBatchSize := self.firstBatchSizeForLog(refName, bisectInfo, env)
 	loadStart := time.Now()
 	commits, commitLog, more, err := env.git.Loaders.CommitLoader.LoadCommitLog(
-		git_commands.GetCommitsOptions{
+		git_commands.CommitLogOptions{
 			FilterPath:           captured.filterPath,
 			FilterAuthor:         captured.filterAuthor,
 			IncludeRebaseCommits: true,
@@ -1182,7 +1182,7 @@ func (self *RefreshHelper) subCommitStateFor(ref models.Ref, refToShowDivergence
 func getSubCommits(captured capturedSubCommitState, git *commands.GitCommand) (
 	[]*models.Commit, *git_commands.CommitLog, *git_commands.CommitLogContinuation, error,
 ) {
-	opts := git_commands.GetCommitsOptions{
+	opts := git_commands.CommitLogOptions{
 		FilterPath:              captured.filterPath,
 		FilterAuthor:            captured.filterAuthor,
 		IncludeRebaseCommits:    false,

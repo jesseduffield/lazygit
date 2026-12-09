@@ -93,7 +93,7 @@ func TestLoadCommitLog(t *testing.T) {
 	hashPool := &utils.StringPool{}
 	getCommits := func(runner *oscommands.FakeCmdObjRunner, previous *CommitLog) ([]*models.Commit, *CommitLog) {
 		loader := newCommitLoaderForTest(runner)
-		commits, log, more, err := loader.LoadCommitLog(GetCommitsOptions{
+		commits, log, more, err := loader.LoadCommitLog(CommitLogOptions{
 			RefName:            "HEAD",
 			RefForPushedStatus: &models.Branch{Name: "main"},
 			MainBranches:       NewMainBranches(loader.Common, loader.cmd),
@@ -195,7 +195,7 @@ func TestLoadCommitLogOfABranch(t *testing.T) {
 	hashPool := &utils.StringPool{}
 	getCommits := func(runner *oscommands.FakeCmdObjRunner, previous *CommitLog) ([]*models.Commit, *CommitLog) {
 		loader := newCommitLoaderForTest(runner)
-		commits, log, more, err := loader.LoadCommitLog(GetCommitsOptions{
+		commits, log, more, err := loader.LoadCommitLog(CommitLogOptions{
 			RefName:      "refs/heads/feature",
 			MainBranches: NewMainBranches(loader.Common, loader.cmd),
 			HashPool:     hashPool,
@@ -264,7 +264,7 @@ func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 	hashPool := &utils.StringPool{}
 	getCommits := func(runner *oscommands.FakeCmdObjRunner, refName string, previous ...*CommitLog) ([]*models.Commit, *CommitLog) {
 		loader := newCommitLoaderForTest(runner)
-		commits, log, more, err := loader.LoadCommitLog(GetCommitsOptions{
+		commits, log, more, err := loader.LoadCommitLog(CommitLogOptions{
 			RefName:      refName,
 			MainBranches: NewMainBranches(loader.Common, loader.cmd),
 			HashPool:     hashPool,
@@ -362,7 +362,7 @@ func TestDivergenceLog(t *testing.T) {
 		})
 	}
 
-	commits, log, more, err := loader.LoadCommitLog(GetCommitsOptions{
+	commits, log, more, err := loader.LoadCommitLog(CommitLogOptions{
 		RefName:                 "refs/heads/main",
 		RefToShowDivergenceFrom: "refs/remotes/origin/main",
 		MainBranches:            NewMainBranches(loader.Common, loader.cmd),
@@ -410,7 +410,7 @@ func TestContinueLog(t *testing.T) {
 			runner.ExpectGitArgs(logArgs("HEAD"), strings.Join(logLines, "\n"), nil)
 		}
 		loader := newCommitLoaderForTest(runner)
-		_, log, more, err := loader.LoadCommitLog(GetCommitsOptions{
+		_, log, more, err := loader.LoadCommitLog(CommitLogOptions{
 			RefName:      "HEAD",
 			MainBranches: NewMainBranches(loader.Common, loader.cmd),
 			HashPool:     hashPool,
@@ -480,7 +480,7 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	// commits of the log anyway
 	runner := oscommands.NewFakeRunner(t).ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
 	loader := newCommitLoaderForTest(runner)
-	opts := GetCommitsOptions{
+	opts := CommitLogOptions{
 		RefName:      "HEAD",
 		All:          true,
 		MainBranches: NewMainBranches(loader.Common, loader.cmd),

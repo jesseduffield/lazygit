@@ -21,7 +21,7 @@ type CommitLog struct {
 
 	// What the commits were loaded for, and the git.log.order config that
 	// they were loaded with
-	opts  GetCommitsOptions
+	opts  CommitLogOptions
 	order string
 	// Whether there may be more commits, because git hasn't output all of
 	// them yet
@@ -75,7 +75,7 @@ func (self *CommitLog) setStatuses(commits []*models.Commit) {
 // isReusableFor reports whether LoadCommitLog can reuse the commits of the log
 // for a log loaded with opts, the given git.log.order config and the given main
 // branches. The log may be one of another ref.
-func (self *CommitLog) isReusableFor(opts GetCommitsOptions, order string, mainBranches []string) bool {
+func (self *CommitLog) isReusableFor(opts CommitLogOptions, order string, mainBranches []string) bool {
 	return self.order == order && self.refTargets != nil &&
 		// The statuses of the commits were computed from the same kinds of
 		// sets
@@ -193,7 +193,7 @@ const reuseSearchDepth = 2000
 // commits that it returns are those of the log, after the rebase todos if
 // opts asks for them.
 func (self *CommitLoader) LoadCommitLog(
-	opts GetCommitsOptions,
+	opts CommitLogOptions,
 	firstBatchSize int,
 	previous ...*CommitLog,
 ) ([]*models.Commit, *CommitLog, *CommitLogContinuation, error) {
@@ -297,7 +297,7 @@ func (self *CommitLoader) LoadCommitLog(
 // there may be more commits than it returns, and they come from a git log that
 // it started, it also returns the stream that outputs them.
 func (self *CommitLoader) loadOrReuseLog(
-	opts GetCommitsOptions,
+	opts CommitLogOptions,
 	firstBatchSize int,
 	previous []*CommitLog,
 	refTargets *refTargets,

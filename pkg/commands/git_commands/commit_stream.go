@@ -43,7 +43,7 @@ const maxPendingCommits = 50_000
 // outputs the remote commits first, and then the local ones; that's the order
 // in which the divergence view shows them. A divergence log can't be continued
 // with opts.Skip.
-func (self *CommitLoader) startCommitStream(opts GetCommitsOptions) *commitStream {
+func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream {
 	stream := &commitStream{
 		added:  make(chan struct{}, 1),
 		taken:  make(chan struct{}, 1),

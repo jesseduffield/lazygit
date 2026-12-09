@@ -57,7 +57,8 @@ func NewCommitLoader(
 	}
 }
 
-type GetCommitsOptions struct {
+// CommitLogOptions say which log LoadCommitLog loads
+type CommitLogOptions struct {
 	Skip                 int // the number of commits to leave out at the start
 	FilterPath           string
 	FilterAuthor         string
@@ -500,7 +501,7 @@ func (self *CommitLoader) getReachableHashes(refName string, notRefNames []strin
 }
 
 // getLogCmd gets the git log. extraArgs are more options for it.
-func (self *CommitLoader) getLogCmd(opts GetCommitsOptions, extraArgs ...string) *oscommands.CmdObj {
+func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) *oscommands.CmdObj {
 	gitLogOrder := self.UserConfig().Git.Log.Order
 
 	refSpec := opts.RefName

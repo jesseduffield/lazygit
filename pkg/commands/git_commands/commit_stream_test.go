@@ -51,7 +51,7 @@ func commitHashes(commits []*models.Commit) []string {
 func TestCommitStream(t *testing.T) {
 	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature", "--"}
 	hashes, lines := linearLog(5)
-	opts := GetCommitsOptions{RefName: "HEAD", HashPool: &utils.StringPool{}}
+	opts := CommitLogOptions{RefName: "HEAD", HashPool: &utils.StringPool{}}
 
 	t.Run("read the first commits, and the others in a batch", func(t *testing.T) {
 		runner := oscommands.NewFakeRunner(t).ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
