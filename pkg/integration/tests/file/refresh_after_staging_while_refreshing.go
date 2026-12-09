@@ -40,10 +40,7 @@ var RefreshAfterStagingWhileRefreshing = NewIntegrationTest(NewIntegrationTestAr
 
 		t.Views().Files().
 			Lines(
-				/* EXPECTED:
 				Equals("M  file.txt").IsSelected(),
-				ACTUAL: */
-				Equals(" M file.txt").IsSelected(),
 			)
 	},
 })

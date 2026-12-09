@@ -56,6 +56,8 @@ type RefreshHelper struct {
 	commitLoads loadSequence
 	// The same for the loads of the reflog
 	reflogLoads loadSequence
+	// The same for the loads of the files and the submodules
+	fileLoads loadSequence
 }
 
 func NewRefreshHelper(
@@ -1433,6 +1435,8 @@ func (self *RefreshHelper) captureOnUIThread(calledFromWorker bool, background b
 // resolved conflicts and drive the auto-stage), and whether untracked files are
 // force-shown.
 type capturedFilesState struct {
+	// The number of the load in fileLoads
+	load               int64
 	prevFiles          []*models.File
 	forceShowUntracked bool
 }
@@ -1441,6 +1445,7 @@ type capturedFilesState struct {
 // It must run on the UI thread.
 func (self *RefreshHelper) captureFilesState() capturedFilesState {
 	return capturedFilesState{
+		load:               self.fileLoads.start(),
 		prevFiles:          self.c.Model().Files,
 		forceShowUntracked: self.c.Contexts().Files.ForceShowUntracked(),
 	}
@@ -1511,6 +1516,10 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 			// for operations we started ourselves; prompting for one that was
 			// started outside lazygit (e.g. by a coding agent) would be confusing.
 			self.onUIThreadUnlessRepoChanged(env, func() {
+				if !self.fileLoads.apply(captured.load) {
+					return
+				}
+
 				// The merge-conflicts scope of this refresh also notices that
 				// the conflicts are gone and escapes from the merge conflicts
 				// view to the files context (see RefreshMergeState), but it
@@ -1536,11 +1545,19 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 		// bounce above: if the repo was switched while this refresh was in
 		// flight, a prompt showing now belongs to the new repo, so leave it be.
 		self.onUIThreadUnlessRepoChanged(env, func() {
+			if !self.fileLoads.apply(captured.load) {
+				return
+			}
+
 			self.mergeAndRebaseHelper.DismissContinueRebasePromptIfShowing()
 		})
 	}
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.fileLoads.apply(captured.load) {
+			return
+		}
+
 		// only taking over the filter if it hasn't already been set by the user.
 		if len(conflictedPaths) > 0 && prevConflictFileCount == 0 {
 			if fileTreeViewModel.GetStatusFilter() == filetree.DisplayAll {
