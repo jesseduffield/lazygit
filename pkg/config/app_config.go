@@ -94,15 +94,9 @@ func NewAppConfig(
 		return nil, err
 	}
 
-	var configFiles []*ConfigFile
-	customConfigFiles := os.Getenv("LG_CONFIG_FILE")
-	if customConfigFiles != "" {
-		// Load user defined config files
-		userConfigPaths := strings.Split(customConfigFiles, ",")
-		configFiles = lo.Map(userConfigPaths, func(path string, _ int) *ConfigFile {
-			return &ConfigFile{Path: path, Policy: ConfigFilePolicyErrorIfMissing}
-		})
-	} else {
+	// Load user defined config files
+	configFiles := configFilesFromEnv("LG_CONFIG_FILE")
+	if len(configFiles) == 0 {
 		// Load default config files
 		path := filepath.Join(configDir, ConfigFilename)
 		configFile := &ConfigFile{Path: path, Policy: ConfigFilePolicyCreateIfMissing}
@@ -136,6 +130,19 @@ func NewAppConfig(
 	}
 
 	return appConfig, nil
+}
+
+// The config files in the comma separated list of paths in the given
+// environment variable
+func configFilesFromEnv(name string) []*ConfigFile {
+	value := os.Getenv(name)
+	if value == "" {
+		return nil
+	}
+
+	return lo.Map(strings.Split(value, ","), func(path string, _ int) *ConfigFile {
+		return &ConfigFile{Path: path, Policy: ConfigFilePolicyErrorIfMissing}
+	})
 }
 
 func ConfigDir() string {
