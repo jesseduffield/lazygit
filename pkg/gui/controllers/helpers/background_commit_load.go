@@ -1,11 +1,13 @@
 package helpers
 
 import (
+	"errors"
 	"slices"
 	"sync"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
+	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/sasha-s/go-deadlock"
 )
 
@@ -99,7 +101,15 @@ func (self *RefreshHelper) loadMoreCommitsInBackground(
 				self.appendLoadedCommits(previous, extended)
 			})
 		})
-		if err != nil {
+		if errors.Is(err, git_commands.ErrCommitLogChanged) {
+			self.onUIThreadUnlessRepoChanged(env, func() {
+				if self.c.Model().CommitLog == shown {
+					// Load the commits afresh
+					self.c.Model().CommitLog = nil
+					self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}})
+				}
+			})
+		} else if err != nil {
 			self.c.Log.Errorf("Error loading more commits: %v", err)
 		}
 		return nil

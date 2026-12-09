@@ -57,6 +57,7 @@ func NewCommitLoader(
 
 type GetCommitsOptions struct {
 	Limit                int // the maximum number of commits to load, or 0 to load all of them
+	Skip                 int // the number of commits to leave out at the start
 	FilterPath           string
 	FilterAuthor         string
 	IncludeRebaseCommits bool
@@ -594,6 +595,7 @@ func (self *CommitLoader) getLogCmd(opts GetCommitsOptions) *oscommands.CmdObj {
 		Arg(prettyFormat).
 		Arg("--abbrev=40").
 		ArgIf(opts.FilterAuthor != "", "--author="+opts.FilterAuthor).
+		ArgIf(opts.Skip > 0, fmt.Sprintf("--skip=%d", opts.Skip)).
 		ArgIf(opts.Limit > 0, fmt.Sprintf("-%d", opts.Limit)).
 		ArgIf(opts.FilterPath != "", "--follow", "--name-status").
 		Arg("--no-show-signature").

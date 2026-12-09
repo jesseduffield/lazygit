@@ -123,6 +123,17 @@ func (self *commitStream) read(n int) (commits []*models.Commit, more bool, err 
 	return commits, true, nil
 }
 
+// next returns the next commit, or nil if the log has ended
+func (self *commitStream) next(stop <-chan struct{}) (*models.Commit, batchStatus, error) {
+	if !self.waitForCommits(1, stop) {
+		return nil, batchStopped, nil
+	}
+	if commits := self.take(1); len(commits) > 0 {
+		return commits[0], batchMore, nil
+	}
+	return nil, batchLast, self.err
+}
+
 type batchStatus int
 
 const (
