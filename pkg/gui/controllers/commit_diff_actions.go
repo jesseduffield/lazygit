@@ -523,7 +523,9 @@ func (self *CommitDiffActions) lineOriginDiff(types.DiffPaneContext) (git_comman
 }
 
 // showLineOrigin selects the commit of origin in the list that lineOriginList returns,
-// and the line of origin in the commit's diff.
+// and the line of origin in the commit's diff. From the commit files panel, it goes
+// back to the list, where the commits around the one that last changed the line and its
+// message are on screen.
 func (self *CommitDiffActions) showLineOrigin(origin git_commands.LineOrigin) {
 	self.c.Helpers().LineOrigin.ShowOriginInCommitList(self.lineOriginList(), origin)
 }
@@ -533,10 +535,20 @@ func (self *CommitDiffActions) showLineOrigin(origin git_commands.LineOrigin) {
 // deleted or left alone was last changed by an older commit, which is in the same list
 // as the commits of the diff. A stash entry or a reflog entry is in no list that has
 // the commits before it.
+//
+// For the commit files panel, it is the list whose commit the panel shows the files of.
 func (self *CommitDiffActions) lineOriginList() types.Context {
-	switch self.panel.GetKey() {
+	panel := self.panel
+	if panel.GetKey() == context.COMMIT_FILES_CONTEXT_KEY {
+		panel = self.c.Contexts().CommitFiles.GetParentContext()
+		if panel == nil {
+			return nil
+		}
+	}
+
+	switch panel.GetKey() {
 	case context.LOCAL_COMMITS_CONTEXT_KEY, context.SUB_COMMITS_CONTEXT_KEY:
-		return self.panel
+		return panel
 	default:
 		return nil
 	}

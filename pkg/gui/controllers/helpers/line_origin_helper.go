@@ -89,8 +89,7 @@ func findOriginOfLine(
 
 // ShowOriginInCommitList selects the commit of origin in list, which is the
 // commits panel or the sub-commits panel, and the line of origin in the commit's
-// diff, which the focused main view on top of the list shows. It must be called
-// on the UI thread.
+// diff (see CommitJumpHelper.JumpTo). It must be called on the UI thread.
 func (self *LineOriginHelper) ShowOriginInCommitList(list types.Context, origin git_commands.LineOrigin) {
 	self.commitJumpHelper.JumpTo(list, origin.Hash, self.lineOfOrigin(origin), func() {
 		self.c.ErrorToast(utils.ResolvePlaceholderString(self.c.Tr.LineOriginNotInList,

@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 )
 
@@ -41,11 +42,11 @@ type commitJump struct {
 }
 
 // JumpTo selects the commit with the given hash in list, which is the commits
-// panel or the sub-commits panel, and line in the commit's diff, which the
-// focused main view on top of the list shows. If the list doesn't have the
-// commit yet, it does this once the commit arrives, unless the user moves on
-// before. If the commit doesn't arrive, it calls onMissing. It must be called
-// on the UI thread.
+// panel or the sub-commits panel, and line in the commit's diff. The diff is in
+// the focused main view on top of the list; if the user is elsewhere, the focus
+// moves there. If the list doesn't have the commit yet, it does this once the
+// commit arrives, unless the user moves on before. If the commit doesn't
+// arrive, it calls onMissing. It must be called on the UI thread.
 func (self *CommitJumpHelper) JumpTo(list types.Context, hash string, line types.DiffLineInfo, onMissing func()) {
 	pane := self.c.Contexts().Normal
 	startedIn := self.c.Context().Current()
@@ -55,6 +56,7 @@ func (self *CommitJumpHelper) JumpTo(list types.Context, hash string, line types
 			return self.c.Context().Current() == startedIn
 		},
 		onSelected: func() {
+			self.focusDiffOf(list, pane)
 			self.diffLineHelper.RevealDiffLineOnNextRender(pane, line)
 		},
 		onMissing: onMissing,
@@ -83,4 +85,17 @@ func (self *CommitJumpHelper) selectCommitWhenLoaded(list types.Context, hash st
 	}
 
 	jump.onMissing()
+}
+
+// focusDiffOf moves the focus to pane, showing the diff of list, unless it is
+// there already. It must be called on the UI thread.
+func (self *CommitJumpHelper) focusDiffOf(list types.Context, pane *context.MainContext) {
+	current := self.c.Context().Current()
+	if current == pane && self.c.Context().NextInStack(current) == list {
+		return
+	}
+
+	self.c.Context().Push(list, types.OnFocusOpts{})
+	pane.ClearSearchString()
+	self.c.Context().Push(pane, types.OnFocusOpts{})
 }
