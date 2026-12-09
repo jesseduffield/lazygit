@@ -46,13 +46,9 @@ var ClearFilterWhileRefreshing = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Commits().
 			Lines(
-				/* EXPECTED:
 				Contains("none of the two"),
 				Contains("both files"),
 				Contains("only otherFile"),
-				Contains("only filterFile"),
-				ACTUAL: */
-				Contains("both files"),
 				Contains("only filterFile"),
 			)
 

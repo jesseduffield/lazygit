@@ -49,6 +49,11 @@ type RefreshHelper struct {
 	// Keeps concurrent branch loads from clobbering each other out of order. A
 	// branch load takes its number on the worker.
 	branchLoads loadSequence
+	// The same for the loads of the commits panel, including those of only the
+	// commits of a rebase. They take their numbers when they capture their
+	// inputs, so that a load that read the filter before it changed counts as
+	// an earlier one.
+	commitLoads loadSequence
 }
 
 func NewRefreshHelper(
@@ -413,14 +418,17 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 	} else if scopeSet.Includes(types.REBASE_COMMITS) {
 		// the commits refresh above loads the rebase commits as well, so we only
 		// need this one when the rebase commits are all that was asked for
+		var rebaseLoad int64
 		var rebaseHashPool *utils.StringPool
 		var rebaseCommits []*models.Commit
 		if !self.captureOnUIThread(calledFromWorker, env.background, func() {
-			rebaseHashPool, rebaseCommits = self.captureRebaseCommitState()
+			rebaseLoad, rebaseHashPool, rebaseCommits = self.captureRebaseCommitState()
 		}) {
 			return
 		}
-		refresh("rebase commits", func() { _ = self.refreshRebaseCommits(rebaseHashPool, rebaseCommits, env) })
+		refresh("rebase commits", func() {
+			_ = self.refreshRebaseCommits(rebaseLoad, rebaseHashPool, rebaseCommits, env)
+		})
 	}
 
 	if scopeSet.Includes(types.BRANCHES) {
@@ -765,6 +773,8 @@ const commitLimit = 300
 // worker computes from an immutable snapshot rather than reading state the UI
 // thread concurrently mutates.
 type capturedCommitState struct {
+	// The number of the load in commitLoads
+	load                 int64
 	limitCommits         bool
 	showWholeGitGraph    bool
 	filterPath           string
@@ -782,6 +792,7 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 	parentCtx := self.c.Contexts().CommitFiles.GetParentContext()
 
 	return capturedCommitState{
+		load:                 self.commitLoads.start(),
 		limitCommits:         self.c.Contexts().LocalCommits.GetLimitCommits(),
 		showWholeGitGraph:    self.c.Contexts().LocalCommits.GetShowWholeGitGraph(),
 		filterPath:           self.c.Modes().Filtering.GetPath(),
@@ -876,6 +887,10 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 	workingTreeState := env.git.Status.WorkingTreeState()
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.commitLoads.apply(captured.load) {
+			return
+		}
+
 		var selectionRange *localCommitSelectionRange
 		var jumpToCommitIdx *int
 		if commitSelection == types.KeepCommitSelectionByHash {
@@ -1179,12 +1194,13 @@ func (self *RefreshHelper) refreshCommitFilesContext(captured capturedCommitFile
 }
 
 // captureRebaseCommitState reads the rebase-commits refresh's model inputs into
-// an immutable snapshot. It must run on the UI thread.
-func (self *RefreshHelper) captureRebaseCommitState() (hashPool *utils.StringPool, commits []*models.Commit) {
-	return self.c.Model().HashPool, self.c.Model().Commits
+// an immutable snapshot, and starts its load in commitLoads. It must run on the
+// UI thread.
+func (self *RefreshHelper) captureRebaseCommitState() (load int64, hashPool *utils.StringPool, commits []*models.Commit) {
+	return self.commitLoads.start(), self.c.Model().HashPool, self.c.Model().Commits
 }
 
-func (self *RefreshHelper) refreshRebaseCommits(hashPool *utils.StringPool, commits []*models.Commit, env refreshEnv) error {
+func (self *RefreshHelper) refreshRebaseCommits(load int64, hashPool *utils.StringPool, commits []*models.Commit, env refreshEnv) error {
 	updatedCommits, err := env.git.Loaders.CommitLoader.MergeRebasingCommits(hashPool, commits)
 	if err != nil {
 		return err
@@ -1192,6 +1208,10 @@ func (self *RefreshHelper) refreshRebaseCommits(hashPool *utils.StringPool, comm
 	workingTreeState := env.git.Status.WorkingTreeState()
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.commitLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Commits = updatedCommits
 		self.c.Model().WorkingTreeStateAtLastCommitRefresh = workingTreeState
 	})
