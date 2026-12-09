@@ -39,6 +39,8 @@ type Helpers struct {
 	// lives in context package because our contexts need it to render to main
 	Diff              *DiffHelper
 	DiffLine          *DiffLineHelper
+	CommitJump        *CommitJumpHelper
+	LineOrigin        *LineOriginHelper
 	Repos             *ReposHelper
 	RecordDirectory   *RecordDirectoryHelper
 	Update            *UpdateHelper
@@ -77,6 +79,8 @@ func NewStubHelpers() *Helpers {
 		Snake:             &SnakeHelper{},
 		Diff:              &DiffHelper{},
 		DiffLine:          &DiffLineHelper{},
+		CommitJump:        &CommitJumpHelper{},
+		LineOrigin:        &LineOriginHelper{},
 		Repos:             &ReposHelper{},
 		RecordDirectory:   &RecordDirectoryHelper{},
 		Update:            &UpdateHelper{},

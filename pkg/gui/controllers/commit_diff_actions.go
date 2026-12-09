@@ -9,6 +9,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
+	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
@@ -503,4 +504,40 @@ func (self *CommitDiffActions) indexOfTargetCommit(target *commitDiffTarget) int
 // the lower one.
 func (self *CommitDiffActions) showsCustomPatch(pane types.DiffPaneContext) bool {
 	return pane.GetKey() == self.c.Contexts().NormalSecondary.GetKey()
+}
+
+var _ lineOriginSource = &CommitDiffActions{}
+
+// lineOriginDiff returns the diff that the panel shows, if there is a list of commits
+// that shows where its lines came from.
+func (self *CommitDiffActions) lineOriginDiff(types.DiffPaneContext) (git_commands.DiffSides, bool) {
+	if self.lineOriginList() == nil {
+		return git_commands.DiffSides{}, false
+	}
+
+	target := self.target()
+	if target == nil {
+		return git_commands.DiffSides{}, false
+	}
+	return git_commands.DiffBetweenRevisions(target.from, target.to), true
+}
+
+// showLineOrigin selects the commit of origin in the list that lineOriginList returns,
+// and the line of origin in the commit's diff.
+func (self *CommitDiffActions) showLineOrigin(origin git_commands.LineOrigin) {
+	self.c.Helpers().LineOrigin.ShowOriginInCommitList(self.lineOriginList(), origin)
+}
+
+// lineOriginList returns the list of commits that shows the commits which last
+// changed the lines of the diff, or nil if there is none. A line of the diff that is
+// deleted or left alone was last changed by an older commit, which is in the same list
+// as the commits of the diff. A stash entry or a reflog entry is in no list that has
+// the commits before it.
+func (self *CommitDiffActions) lineOriginList() types.Context {
+	switch self.panel.GetKey() {
+	case context.LOCAL_COMMITS_CONTEXT_KEY, context.SUB_COMMITS_CONTEXT_KEY:
+		return self.panel
+	default:
+		return nil
+	}
 }

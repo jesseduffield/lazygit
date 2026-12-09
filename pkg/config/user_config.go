@@ -688,6 +688,7 @@ type KeybindingMainConfig struct {
 	ToggleSelectHunk Keybinding `yaml:"toggleSelectHunk"`
 	PickBothHunks    Keybinding `yaml:"pickBothHunks"`
 	EditSelectHunk   Keybinding `yaml:"editSelectHunk"`
+	ShowOriginOfLine Keybinding `yaml:"showOriginOfLine"`
 }
 
 type KeybindingSubmodulesConfig struct {
@@ -1202,6 +1203,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				ToggleSelectHunk: Keybinding{"a"},
 				PickBothHunks:    Keybinding{"b"},
 				EditSelectHunk:   Keybinding{"E"},
+				ShowOriginOfLine: Keybinding{"<enter>"},
 			},
 			Submodules: KeybindingSubmodulesConfig{
 				Init:     Keybinding{"i"},

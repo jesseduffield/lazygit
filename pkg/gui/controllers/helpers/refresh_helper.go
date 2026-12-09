@@ -98,6 +98,15 @@ func NewRefreshHelper(
 	}
 }
 
+// commitListFor returns the commitList of list, which is the commits panel or
+// the sub-commits panel
+func (self *RefreshHelper) commitListFor(list types.Context) *commitList {
+	if list.GetKey() == self.c.Contexts().SubCommits.GetKey() {
+		return self.subCommits
+	}
+	return self.localCommits
+}
+
 func (self *RefreshHelper) Refresh(options types.RefreshOptions) {
 	self.performRefresh(options, false, false)
 }

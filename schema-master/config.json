@@ -2546,6 +2546,20 @@
             }
           ],
           "default": "E"
+        },
+        "showOriginOfLine": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003center\u003e"
         }
       },
       "additionalProperties": false,
