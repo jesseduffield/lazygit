@@ -106,8 +106,8 @@ func (self *DiffHelper) PlainDiffBetweenRefs(from string, to string, paths []str
 func (self *DiffHelper) FilterPathsForCommit(commit *models.Commit) []string {
 	filterPath := self.c.Modes().Filtering.GetPath()
 	if filterPath != "" {
-		if len(commit.FilterPaths) > 0 {
-			return commit.FilterPaths
+		if len(commit.FilterPaths()) > 0 {
+			return commit.FilterPaths()
 		}
 		return []string{filterPath}
 	}

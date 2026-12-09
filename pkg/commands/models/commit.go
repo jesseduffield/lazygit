@@ -46,8 +46,8 @@ const (
 type Commit struct {
 	hash          *string
 	Name          string
-	Tags          []string
-	ExtraInfo     string // something like 'HEAD -> master, tag: v0.15.2'
+	tags          []string
+	extraInfo     string // something like 'HEAD -> master, tag: v0.15.2'
 	AuthorName    string // something like 'Jesse Duffield'
 	AuthorEmail   string // something like 'jessedduffield@gmail.com'
 	UnixTimestamp int64
@@ -57,16 +57,16 @@ type Commit struct {
 
 	// When filtering by path, this contains the paths that were changed in this
 	// commit; nil when not filtering by path.
-	FilterPaths []string
+	filterPaths []string
 
 	Status     CommitStatus
 	Action     todo.TodoCommand
-	ActionFlag string     // e.g. "-C" for fixup -C
+	actionFlag string     // e.g. "-C" for fixup -C
 	Divergence Divergence // set to DivergenceNone unless we are showing the divergence view
 
 	// For a patch that "git am" hasn't applied yet, the file that contains
 	// it; empty for all other commits.
-	PatchFile string
+	patchFile string
 }
 
 type NewCommitOpts struct {
@@ -91,16 +91,52 @@ func NewCommit(hashPool *utils.StringPool, opts NewCommitOpts) *Commit {
 		Name:          opts.Name,
 		Status:        opts.Status,
 		Action:        opts.Action,
-		ActionFlag:    opts.ActionFlag,
-		Tags:          opts.Tags,
-		ExtraInfo:     opts.ExtraInfo,
+		actionFlag:    opts.ActionFlag,
+		tags:          opts.Tags,
+		extraInfo:     opts.ExtraInfo,
 		AuthorName:    opts.AuthorName,
 		AuthorEmail:   opts.AuthorEmail,
 		UnixTimestamp: opts.UnixTimestamp,
 		Divergence:    opts.Divergence,
-		PatchFile:     opts.PatchFile,
+		patchFile:     opts.PatchFile,
 		parents:       lo.Map(opts.Parents, func(s string, _ int) *string { return hashPool.Add(s) }),
 	}
+}
+
+func (c *Commit) Tags() []string {
+	return c.tags
+}
+
+func (c *Commit) ExtraInfo() string {
+	return c.extraInfo
+}
+
+func (c *Commit) FilterPaths() []string {
+	return c.filterPaths
+}
+
+func (c *Commit) ActionFlag() string {
+	return c.actionFlag
+}
+
+func (c *Commit) PatchFile() string {
+	return c.patchFile
+}
+
+func (c *Commit) SetTags(tags []string) {
+	c.tags = tags
+}
+
+func (c *Commit) SetExtraInfo(extraInfo string) {
+	c.extraInfo = extraInfo
+}
+
+func (c *Commit) SetFilterPaths(filterPaths []string) {
+	c.filterPaths = filterPaths
+}
+
+func (c *Commit) SetActionFlag(actionFlag string) {
+	c.actionFlag = actionFlag
 }
 
 func (c *Commit) Hash() string {

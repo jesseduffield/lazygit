@@ -361,7 +361,7 @@ func (self *CommitLoader) getHydratedTodoCommits(
 			hydratedCommits = append(hydratedCommits, rebasingCommit)
 		} else if commit := findFullCommit(rebasingCommit.Hash()); commit != nil {
 			commit.Action = rebasingCommit.Action
-			commit.ActionFlag = rebasingCommit.ActionFlag
+			commit.SetActionFlag(rebasingCommit.ActionFlag())
 			commit.Status = rebasingCommit.Status
 			hydratedCommits = append(hydratedCommits, commit)
 		}

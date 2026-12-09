@@ -437,7 +437,7 @@ func commitDragIdentityForCommit(commit *models.Commit) commitDragIdentity {
 		hash:       commit.Hash(),
 		name:       commit.Name,
 		action:     commit.Action,
-		actionFlag: commit.ActionFlag,
+		actionFlag: commit.ActionFlag(),
 	}
 }
 
@@ -782,10 +782,10 @@ func (self *LocalCommitsController) GetOnRenderToMain() func() {
 			} else if commit.Action == todo.Exec {
 				task = types.NewRenderStringTask(
 					self.c.Tr.ExecCommandHere + "\n\n" + commit.Name)
-			} else if commit.PatchFile != "" {
+			} else if commit.PatchFile() != "" {
 				// We have no commit for a patch that "git am" hasn't applied
 				// yet, so we show the patch itself
-				patch, err := os.ReadFile(commit.PatchFile)
+				patch, err := os.ReadFile(commit.PatchFile())
 				if err != nil {
 					self.c.Log.Error(err)
 				}

@@ -111,7 +111,7 @@ func TestLoadCommitLog(t *testing.T) {
 	}
 	summarize := func(commits []*models.Commit) []commitSummary {
 		return lo.Map(commits, func(commit *models.Commit, _ int) commitSummary {
-			return commitSummary{hash: commit.Hash(), tags: commit.Tags, status: commit.Status}
+			return commitSummary{hash: commit.Hash(), tags: commit.Tags(), status: commit.Status}
 		})
 	}
 
@@ -156,7 +156,7 @@ func TestLoadCommitLog(t *testing.T) {
 	}, summarize(secondCommits))
 	assert.Same(t, firstCommits[2], secondCommits[2], "a commit that didn't change is reused")
 	assert.Equal(t, models.StatusUnpushed, firstCommits[0].Status, "the previous commits are left alone")
-	assert.Nil(t, firstCommits[1].Tags, "the previous commits are left alone")
+	assert.Nil(t, firstCommits[1].Tags(), "the previous commits are left alone")
 
 	// A new commit on top. It loads the first commits, and reuses the others
 	// from the commit that they have in common on; it stops git from
@@ -182,7 +182,7 @@ func TestLoadCommitLog(t *testing.T) {
 		{hash: b, tags: []string{"v1"}, status: models.StatusPushed},
 		{hash: c, status: models.StatusPushed},
 	}, summarize(thirdCommits))
-	assert.Equal(t, "", thirdCommits[1].ExtraInfo, "the commit that main pointed to before lost its decoration")
+	assert.Equal(t, "", thirdCommits[1].ExtraInfo(), "the commit that main pointed to before lost its decoration")
 	assert.Same(t, secondCommits[2], thirdCommits[3], "a commit that didn't change is reused")
 }
 
