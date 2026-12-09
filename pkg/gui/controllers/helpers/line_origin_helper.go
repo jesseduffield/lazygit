@@ -52,16 +52,17 @@ func (self *LineOriginHelper) FindOriginOfLine(
 			return err
 		}
 
-		self.c.OnUIThread(func() error {
+		// Waiting for this keeps the status up until a jump that has to wait
+		// for its commit shows a status of its own
+		_ = self.c.GocuiGui().OnUIThreadAndWait(func() {
 			if self.c.State().GetRepoGeneration() != generation {
-				return nil
+				return
 			}
 			if !origin.IsCommitted() {
 				reportError(self.c.Tr.LineNotCommittedYet)
-				return nil
+				return
 			}
 			show(origin)
-			return nil
 		})
 		return nil
 	})
@@ -109,7 +110,7 @@ func (self *LineOriginHelper) ShowOriginInCommitList(
 	list types.Context, origin git_commands.LineOrigin, from context.JumpHistoryEntry,
 ) {
 	to := self.placeOfOrigin(origin)
-	self.commitJumpHelper.JumpTo(list, to,
+	self.commitJumpHelper.JumpTo(list, to, self.waitingForOriginMessage(origin),
 		func() { self.c.ErrorToast(self.originNotInListMessage(origin)) },
 		func() { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
 }
@@ -137,7 +138,7 @@ func (self *LineOriginHelper) ShowOriginOfFileLine(path string, line int) error 
 	commits := self.c.Contexts().LocalCommits
 	return self.FindOriginOfLine(git_commands.DiffOfUnstagedChanges(), fileLine, func(origin git_commands.LineOrigin) {
 		to := self.placeOfOrigin(origin)
-		self.commitJumpHelper.JumpTo(commits, to,
+		self.commitJumpHelper.JumpTo(commits, to, self.waitingForOriginMessage(origin),
 			func() { reportError(self.originNotInListMessage(origin)) },
 			func() {
 				// The jump waited for the commits, if it had to, so the head commit
@@ -170,6 +171,13 @@ func (self *LineOriginHelper) placeOfOrigin(origin git_commands.LineOrigin) cont
 			NewLine: origin.Line,
 		},
 	}
+}
+
+// waitingForOriginMessage says that a jump to origin waits for the commit of
+// origin to load
+func (self *LineOriginHelper) waitingForOriginMessage(origin git_commands.LineOrigin) string {
+	return utils.ResolvePlaceholderString(self.c.Tr.WaitingForCommitWithSubjectToLoad,
+		map[string]string{"commit": utils.ShortHash(origin.Hash), "subject": origin.Subject})
 }
 
 // originNotInListMessage says that the commit of origin is not in the list of

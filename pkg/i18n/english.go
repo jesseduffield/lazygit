@@ -347,6 +347,8 @@ type TranslationSet struct {
 	NotAvailableForThisDiff               string
 	LineNotCommittedYet                   string
 	LineOriginNotInList                   string
+	WaitingForCommitToLoad                string
+	WaitingForCommitWithSubjectToLoad     string
 	JumpBack                              string
 	JumpBackTooltip                       string
 	JumpForward                           string
@@ -1621,6 +1623,8 @@ func EnglishTranslationSet() *TranslationSet {
 		NotAvailableForThisDiff:              "Not available for this diff",
 		LineNotCommittedYet:                  "This line hasn't been committed yet",
 		LineOriginNotInList:                  "The commit that last changed this line ({{.commit}}) is not in the list of commits",
+		WaitingForCommitToLoad:               "Waiting for commit {{.commit}} to load...",
+		WaitingForCommitWithSubjectToLoad:    `Waiting for commit {{.commit}} "{{.subject}}" to load...`,
 		JumpBack:                             "Jump back",
 		JumpBackTooltip:                      "Go back to where you showed the origin of a line from, selecting its commit and its line again.",
 		JumpForward:                          "Jump forward",

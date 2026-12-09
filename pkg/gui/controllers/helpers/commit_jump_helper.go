@@ -1,6 +1,8 @@
 package helpers
 
 import (
+	"time"
+
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/context/traits"
 	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
@@ -15,19 +17,52 @@ import (
 type CommitJumpHelper struct {
 	c *HelperCommon
 
-	refreshHelper  *RefreshHelper
-	diffLineHelper *DiffLineHelper
+	refreshHelper   *RefreshHelper
+	diffLineHelper  *DiffLineHelper
+	appStatusHelper *AppStatusHelper
+
+	// The jump that waits in the diff pane of its list, if there is one
+	waiting *waitingJump
 }
 
 func NewCommitJumpHelper(
 	c *HelperCommon,
 	refreshHelper *RefreshHelper,
 	diffLineHelper *DiffLineHelper,
+	appStatusHelper *AppStatusHelper,
 ) *CommitJumpHelper {
 	return &CommitJumpHelper{
-		c:              c,
-		refreshHelper:  refreshHelper,
-		diffLineHelper: diffLineHelper,
+		c:               c,
+		refreshHelper:   refreshHelper,
+		diffLineHelper:  diffLineHelper,
+		appStatusHelper: appStatusHelper,
+	}
+}
+
+// waitingJump is a jump to a place in a list of commits that waits for the
+// list to load the commits of the place. Meanwhile, the diff pane of the list
+// has the focus, and the status bar says that commits are loading. The pane is
+// blank at first, and shows message once the jump has waited for
+// waitingMessageDelay. If the user leaves the pane, the jump is given up.
+type waitingJump struct {
+	list    types.Context
+	message string
+	// Set once the pane shows message
+	showsMessage bool
+	messageTimer *time.Timer
+	hideStatus   func()
+}
+
+// waitingMessageDelay is how long a jump waits before its diff pane says what
+// it waits for. In a repo of the usual size, the commit arrives before then,
+// and the message would only flash.
+const waitingMessageDelay = 500 * time.Millisecond
+
+// end hides the status of the jump, and cancels showing its message
+func (self *waitingJump) end() {
+	self.hideStatus()
+	if self.messageTimer != nil {
+		self.messageTimer.Stop()
 	}
 }
 
@@ -53,28 +88,39 @@ type commitJump struct {
 // the sub-commits panel, and the line of place in their diff. The diff is in
 // the focused main view on top of the list; if the user is elsewhere, the focus
 // moves there. Then it calls onShown, unless that is nil. If the list doesn't
-// have the commits yet, it does this once they arrive, unless the user moves on
-// before. If they don't arrive, it calls onMissing. It must be called on the UI
-// thread.
+// have the commits yet, the focus moves there at once, and the diff pane shows
+// waitMessage until they arrive (see waitIn). If they don't arrive, it calls
+// onMissing. It must be called on the UI thread.
 func (self *CommitJumpHelper) JumpTo(
-	list types.Context, place context.JumpHistoryEntry, onMissing func(), onShown func(),
+	list types.Context, place context.JumpHistoryEntry, waitMessage string, onMissing func(), onShown func(),
 ) {
 	pane := self.c.Contexts().Normal
-	startedIn := self.c.Context().Current()
+	// Set if the jump has to wait for the commits
+	var waiting *waitingJump
 
-	self.selectCommitsWhenLoaded(list, place.SelectedHash, place.RangeStartHash, &commitJump{
+	jump := &commitJump{
 		isWanted: func() bool {
-			return self.c.Context().Current() == startedIn
+			return self.waiting == waiting
 		},
 		onSelected: func() {
+			self.endWaiting(waiting)
 			self.focusDiffOf(list, pane)
 			self.diffLineHelper.RevealDiffLineOnNextRender(pane, place.Line)
 			if onShown != nil {
 				onShown()
 			}
 		},
-		onMissing: onMissing,
-	})
+		onMissing: func() {
+			if self.endWaiting(waiting) {
+				list.HandleRenderToMain()
+			}
+			onMissing()
+		},
+		onDropped: func() { self.endWaiting(waiting) },
+	}
+	if self.selectCommitsWhenLoaded(list, place.SelectedHash, place.RangeStartHash, jump) {
+		waiting = self.waitIn(list, waitMessage)
+	}
 }
 
 // PlaceOfSelection returns the place in the jump history of list, which is the
@@ -122,7 +168,9 @@ func (self *CommitJumpHelper) GoForwardInJumpHistory(list types.Context) {
 // thread.
 func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place context.JumpHistoryEntry) {
 	if place.Diff == context.JumpDiffOfCommits {
-		self.JumpTo(list, place,
+		waitMessage := utils.ResolvePlaceholderString(self.c.Tr.WaitingForCommitToLoad,
+			map[string]string{"commit": utils.ShortHash(place.SelectedHash)})
+		self.JumpTo(list, place, waitMessage,
 			func() {
 				self.c.ErrorToast(utils.ResolvePlaceholderString(self.c.Tr.JumpHistoryCommitNotInList,
 					map[string]string{"commit": utils.ShortHash(place.SelectedHash)}))
@@ -184,10 +232,11 @@ func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntr
 // to the one with selectedHash in list, which is the commits panel or the
 // sub-commits panel, and renders the list. For a single commit, the two hashes
 // are the same. If the list doesn't have the commits yet, it does this once
-// they arrive, unless the user moves on before. It must run on the UI thread.
+// they arrive, unless the user moves on before, and returns true. It must run
+// on the UI thread.
 func (self *CommitJumpHelper) selectCommitsWhenLoaded(
 	list types.Context, selectedHash string, rangeStartHash string, jump *commitJump,
-) {
+) bool {
 	commitList := self.refreshHelper.commitListFor(list)
 	context := commitList.panel.context()
 	selection := &localCommitSelectionRange{
@@ -200,26 +249,120 @@ func (self *CommitJumpHelper) selectCommitsWhenLoaded(
 		context.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selection.mode)
 		jump.onSelected()
 		self.c.PostRefreshUpdate(context)
-		return
+		return false
 	}
 
 	if log := commitList.panel.log(); !commitList.hasLoadedCommits() || log != nil && log.HasMoreToLoad() {
 		commitList.pendingSelection.set(context, selection, jump)
-		return
+		return true
 	}
 
 	jump.onMissing()
+	return false
 }
 
-// focusDiffOf moves the focus to pane, showing the diff of list, unless it is
-// there already. It must be called on the UI thread.
+// waitIn lets a jump wait in list for its commits to load. It moves the focus
+// to the diff pane of list, unless it is there already, and blanks the pane.
+// If the jump still waits after waitingMessageDelay, the pane shows message.
+// The status bar says that commits are loading. A jump that waits already is
+// given up. It must be called on the UI thread.
+func (self *CommitJumpHelper) waitIn(list types.Context, message string) *waitingJump {
+	// If another jump waits in a pane that loses the focus now, it is given up
+	self.focusDiffOf(list, self.c.Contexts().Normal)
+
+	previous := self.waiting
+	jump := &waitingJump{
+		list:       list,
+		message:    message,
+		hideStatus: self.appStatusHelper.ShowWaitingStatus(self.c.Tr.LoadingCommits),
+	}
+	self.waiting = jump
+	// Only now, so that the status bar doesn't go blank in between
+	if previous != nil {
+		previous.end()
+	}
+
+	jump.messageTimer = time.AfterFunc(waitingMessageDelay, utils.SafeFunc(func() {
+		self.c.OnUIThreadBackground(func() error {
+			if self.waiting == jump {
+				jump.showsMessage = true
+				list.HandleRenderToMain()
+			}
+			return nil
+		})
+	}))
+
+	list.HandleRenderToMain()
+	return jump
+}
+
+// endWaiting ends the wait of jump, unless jump is nil or its wait ended
+// already, and returns whether it did. The diff pane is left as it is. It must
+// be called on the UI thread.
+func (self *CommitJumpHelper) endWaiting(jump *waitingJump) bool {
+	if jump == nil || self.waiting != jump {
+		return false
+	}
+	jump.end()
+	self.waiting = nil
+	return true
+}
+
+// waitingIn returns the jump that waits in the diff pane of list, or nil if
+// none does. It must be called on the UI thread.
+func (self *CommitJumpHelper) waitingIn(list types.Context) *waitingJump {
+	if self.waiting == nil || self.waiting.list.GetKey() != list.GetKey() {
+		return nil
+	}
+	return self.waiting
+}
+
+// WaitingMessage returns what the diff pane of list shows while a jump waits
+// there, and whether one does. It must be called on the UI thread.
+func (self *CommitJumpHelper) WaitingMessage(list types.Context) (string, bool) {
+	jump := self.waitingIn(list)
+	if jump == nil {
+		return "", false
+	}
+	if !jump.showsMessage {
+		return "", true
+	}
+	return jump.message, true
+}
+
+// DiffPaneLostFocus gives up a jump that waits in pane, which lost the focus to
+// the context that opts names. It must be called on the UI thread.
+func (self *CommitJumpHelper) DiffPaneLostFocus(pane types.Context, opts types.OnFocusLostOpts) {
+	jump := self.waiting
+	if jump == nil || pane.GetKey() != self.c.Contexts().Normal.GetKey() {
+		return
+	}
+	self.endWaiting(jump)
+
+	// The list renders its diff when it gets the focus. If the other pane of
+	// the list gets it, the diff pane would go on showing the message.
+	if opts.NewContextKey != jump.list.GetKey() && self.c.Context().IsInStack(jump.list) {
+		jump.list.HandleRenderToMain()
+	}
+}
+
+// EndWaitingJump ends the wait of a jump that waits, if there is one. It is for
+// leaving the repo, in which the commits that the jump waits for won't arrive
+// any more. It must be called on the UI thread.
+func (self *CommitJumpHelper) EndWaitingJump() {
+	self.endWaiting(self.waiting)
+}
+
+// focusDiffOf moves the focus to pane, on top of list, unless it is there
+// already, maybe under a popup. It leaves rendering the diff of list to the
+// caller. It must be called on the UI thread.
 func (self *CommitJumpHelper) focusDiffOf(list types.Context, pane *context.MainContext) {
-	current := self.c.Context().Current()
+	current := self.c.Context().CurrentStatic()
 	if current == pane && self.c.Context().NextInStack(current) == list {
 		return
 	}
 
-	self.c.Context().Push(list, types.OnFocusOpts{})
+	self.c.Context().Push(list, types.OnFocusOpts{SkipMainViewUpdate: true})
 	pane.ClearSearchString()
 	self.c.Context().Push(pane, types.OnFocusOpts{})
 }
