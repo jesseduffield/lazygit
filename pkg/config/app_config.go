@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,8 +29,10 @@ type AppConfig struct {
 	name                   string `long:"name" env:"NAME" default:"lazygit"`
 	buildSource            string `long:"build-source" env:"BUILD_SOURCE" default:""`
 	userConfig             *UserConfig
+	baseConfigFiles        []*ConfigFile
 	globalUserConfigFiles  []*ConfigFile
 	userConfigFiles        []*ConfigFile
+	overrideConfigFiles    []*ConfigFile
 	userConfigDir          string
 	tempDir                string
 	appStatePath           string
@@ -109,13 +112,15 @@ func NewAppConfig(
 		buildDate:             date,
 		debug:                 debuggingFlag,
 		buildSource:           buildSource,
+		baseConfigFiles:       configFilesFromEnv("LG_BASE_CONFIG_FILE"),
 		globalUserConfigFiles: configFiles,
 		userConfigFiles:       configFiles,
+		overrideConfigFiles:   configFilesFromEnv("LG_OVERRIDE_CONFIG_FILE"),
 		userConfigDir:         configDir,
 		tempDir:               tempDir,
 	}
 
-	appConfig.userConfig, err = loadUserConfigWithDefaults(configFiles, false)
+	appConfig.userConfig, err = loadUserConfigWithDefaults(appConfig.configFilesToLoad(configFiles), false)
 	if err != nil {
 		return nil, err
 	}
@@ -796,6 +801,18 @@ func (c *AppConfig) SaveCachedGithubPullRequests(repoPath string, pullRequests [
 	return c.githubPullRequestCache.save(repoPath, pullRequests)
 }
 
+// Returns the base config files, the given user config files and the override
+// config files, in the order in which they are loaded. Editor integrations
+// provide the base and override config files. The base config files hold
+// defaults that suit the editor, so the user's config files can override them.
+// The override config files hold settings that the integration needs, so they
+// override all other config files, including the repo-specific ones.
+func (c *AppConfig) configFilesToLoad(userConfigFiles []*ConfigFile) []*ConfigFile {
+	return slices.Concat(c.baseConfigFiles, userConfigFiles, c.overrideConfigFiles)
+}
+
+// The paths of the user's own config files. These don't include the base and
+// override config files, because editor integrations generate those.
 func (c *AppConfig) GetUserConfigPaths() []string {
 	return lo.FilterMap(c.userConfigFiles, func(f *ConfigFile, _ int) (string, bool) {
 		return f.Path, f.exists && !f.ignored
@@ -816,7 +833,7 @@ func (c *AppConfig) GetUserConfigDir() string {
 
 func (c *AppConfig) ReloadUserConfigForRepo(repoConfigFiles []*ConfigFile) error {
 	configFiles := append(c.globalUserConfigFiles, repoConfigFiles...)
-	userConfig, err := loadUserConfigWithDefaults(configFiles, true)
+	userConfig, err := loadUserConfigWithDefaults(c.configFilesToLoad(configFiles), true)
 	if err != nil {
 		return err
 	}
@@ -837,11 +854,12 @@ func (c *AppConfig) ReloadChangedUserConfigFiles() (error, bool) {
 		return exists != f.exists || (exists && info.ModTime() != f.modDate)
 	}
 
-	if lo.NoneBy(c.userConfigFiles, fileHasChanged) {
+	configFiles := c.configFilesToLoad(c.userConfigFiles)
+	if lo.NoneBy(configFiles, fileHasChanged) {
 		return nil, false
 	}
 
-	userConfig, err := loadUserConfigWithDefaults(c.userConfigFiles, true)
+	userConfig, err := loadUserConfigWithDefaults(configFiles, true)
 	if err != nil {
 		return err, false
 	}

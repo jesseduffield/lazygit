@@ -101,6 +101,48 @@ func TestMergeBuildInfo(t *testing.T) {
 	}
 }
 
+func TestAppendToConfigFileList(t *testing.T) {
+	scenarios := []struct {
+		name        string
+		envVar      string
+		configFiles string
+		expected    string
+	}{
+		{
+			name:        "no env var, no files",
+			envVar:      "",
+			configFiles: "",
+			expected:    "",
+		},
+		{
+			name:        "no env var",
+			envVar:      "",
+			configFiles: "c.yml,d.yml",
+			expected:    "c.yml,d.yml",
+		},
+		{
+			name:        "no files",
+			envVar:      "a.yml,b.yml",
+			configFiles: "",
+			expected:    "a.yml,b.yml",
+		},
+		{
+			name:        "env var and files",
+			envVar:      "a.yml,b.yml",
+			configFiles: "c.yml,d.yml",
+			expected:    "a.yml,b.yml,c.yml,d.yml",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			t.Setenv("LG_TEST_CONFIG_FILE", s.envVar)
+			appendToConfigFileList("LG_TEST_CONFIG_FILE", s.configFiles)
+			assert.Equal(t, s.expected, os.Getenv("LG_TEST_CONFIG_FILE"))
+		})
+	}
+}
+
 func TestMakeConfigFilePathsAbsolute(t *testing.T) {
 	cwd, err := os.Getwd()
 	assert.NoError(t, err)

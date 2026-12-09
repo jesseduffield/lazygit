@@ -39,6 +39,8 @@ type cliArgs struct {
 	WorkTree           string
 	GitDir             string
 	CustomConfigFile   string
+	BaseConfigFile     string
+	OverrideConfigFile string
 	ScreenMode         string
 	PrintVersionInfo   bool
 	Debug              bool
@@ -64,12 +66,15 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		os.Setenv("LG_CONFIG_FILE", cliArgs.CustomConfigFile)
 	}
 
+	appendToConfigFileList("LG_BASE_CONFIG_FILE", cliArgs.BaseConfigFile)
+	appendToConfigFileList("LG_OVERRIDE_CONFIG_FILE", cliArgs.OverrideConfigFile)
+
 	if cliArgs.UseConfigDir != "" {
 		os.Setenv("CONFIG_DIR", cliArgs.UseConfigDir)
 	}
 
 	// Before we change the directory below
-	if err := makeConfigFilePathsAbsolute("LG_CONFIG_FILE"); err != nil {
+	if err := makeConfigFilePathsAbsolute("LG_CONFIG_FILE", "LG_BASE_CONFIG_FILE", "LG_OVERRIDE_CONFIG_FILE"); err != nil {
 		fatal(err)
 	}
 	if err := makeConfigDirAbsolute(); err != nil {
@@ -259,6 +264,12 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	customConfigFile := ""
 	flaggy.String(&customConfigFile, "ucf", "use-config-file", "Comma separated list to custom config file(s)")
 
+	baseConfigFile := ""
+	flaggy.String(&baseConfigFile, "", "base-config-file", "Comma separated list of config files that the user's config files can override (for editor integrations)")
+
+	overrideConfigFile := ""
+	flaggy.String(&overrideConfigFile, "", "override-config-file", "Comma separated list of config files that override all other config files (for editor integrations)")
+
 	screenMode := ""
 	flaggy.String(&screenMode, "sm", "screen-mode", "The initial screen-mode, which determines the size of the focused panel. Valid options: 'normal' (default), 'half', 'full'")
 
@@ -282,8 +293,24 @@ func parseCliArgsAndEnvVars() *cliArgs {
 		WorkTree:           workTree,
 		GitDir:             gitDir,
 		CustomConfigFile:   customConfigFile,
+		BaseConfigFile:     baseConfigFile,
+		OverrideConfigFile: overrideConfigFile,
 		ScreenMode:         screenMode,
 	}
+}
+
+// Adds a comma separated list of config files to the end of the list in the
+// given environment variable. This way, an editor can set the variable for all
+// its terminals, and still pass more files to a lazygit that it starts itself.
+func appendToConfigFileList(envVarName string, configFiles string) {
+	if configFiles == "" {
+		return
+	}
+
+	if existing := os.Getenv(envVarName); existing != "" {
+		configFiles = existing + "," + configFiles
+	}
+	os.Setenv(envVarName, configFiles)
 }
 
 // Makes the paths in the comma separated lists of config files in the given
