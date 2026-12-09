@@ -28,3 +28,13 @@ func TestLoadSequenceInOrder(t *testing.T) {
 	assert.True(t, loads.apply(first))
 	assert.True(t, loads.apply(second))
 }
+
+func TestLoadSequenceDropStartedLoads(t *testing.T) {
+	var loads loadSequence
+	started := loads.start()
+
+	loads.dropStartedLoads()
+	assert.False(t, loads.apply(started))
+
+	assert.True(t, loads.apply(loads.start()))
+}

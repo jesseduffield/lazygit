@@ -58,6 +58,11 @@ type RefreshHelper struct {
 	reflogLoads loadSequence
 	// The same for the loads of the files and the submodules
 	fileLoads loadSequence
+	// The same for the loads of the sub-commits panel. Opening the panel loads
+	// its commits outside of a refresh.
+	subCommitLoads loadSequence
+	// The same for the loads of the stash entries
+	stashLoads loadSequence
 }
 
 func NewRefreshHelper(
@@ -505,13 +510,15 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 	}
 
 	if scopeSet.Includes(types.STASH) {
+		var stashLoad int64
 		var stashFilterPath string
 		if !self.captureOnUIThread(calledFromWorker, env.background, func() {
+			stashLoad = self.stashLoads.start()
 			stashFilterPath = self.c.Modes().Filtering.GetPath()
 		}) {
 			return
 		}
-		refresh("stash", func() { self.refreshStashEntries(stashFilterPath, env) })
+		refresh("stash", func() { self.refreshStashEntries(stashLoad, stashFilterPath, env) })
 	}
 
 	if scopeSet.Includes(types.TAGS) {
@@ -1090,6 +1097,8 @@ func bisectCommitToSelect(bisectInfo *git_commands.BisectInfo) string {
 // inputs, gathered on the UI thread (see captureSubCommitState) before the git
 // work is dispatched to a worker.
 type capturedSubCommitState struct {
+	// The number of the load in subCommitLoads
+	load                    int64
 	ref                     models.Ref
 	limitCommits            bool
 	refToShowDivergenceFrom string
@@ -1103,6 +1112,7 @@ type capturedSubCommitState struct {
 // snapshot. It must run on the UI thread.
 func (self *RefreshHelper) captureSubCommitState() capturedSubCommitState {
 	return capturedSubCommitState{
+		load:                    self.subCommitLoads.start(),
 		ref:                     self.c.Contexts().SubCommits.GetRef(),
 		limitCommits:            self.c.Contexts().SubCommits.GetLimitCommits(),
 		refToShowDivergenceFrom: self.c.Contexts().SubCommits.GetRefToShowDivergenceFrom(),
@@ -1136,6 +1146,10 @@ func (self *RefreshHelper) refreshSubCommitsWithLimit(captured capturedSubCommit
 		return err
 	}
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.subCommitLoads.apply(captured.load) {
+			return
+		}
+
 		self.c.Model().SubCommits = commits
 		self.c.Contexts().SubCommits.SetLoadedCommitLimit(limit)
 		self.RefreshAuthors(commits)
@@ -1785,11 +1799,15 @@ func (self *RefreshHelper) refreshWorktrees(env refreshEnv, branchesAreRefreshin
 	self.refreshView(self.c.Contexts().Worktrees, env)
 }
 
-func (self *RefreshHelper) refreshStashEntries(filterPath string, env refreshEnv) {
+func (self *RefreshHelper) refreshStashEntries(load int64, filterPath string, env refreshEnv) {
 	stashEntries := env.git.Loaders.StashLoader.
 		GetStashEntries(filterPath)
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.stashLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().StashEntries = stashEntries
 	})
 

@@ -32,3 +32,10 @@ func (self *loadSequence) apply(load int64) bool {
 	self.applied = load
 	return true
 }
+
+// dropStartedLoads drops the results of the loads that have started so far,
+// for example because the list was loaded outside of them. It must be called
+// on the UI thread.
+func (self *loadSequence) dropStartedLoads() {
+	self.applied = self.start()
+}
