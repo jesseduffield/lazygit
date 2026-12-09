@@ -357,6 +357,7 @@ var tests = []*components.IntegrationTest{
 	filter_and_search.StagingFolderStagesOnlyTrackedFilesInTrackedOnlyFilter,
 	filter_by_author.SelectAuthor,
 	filter_by_author.TypeAuthor,
+	filter_by_path.ClearFilterWhileRefreshing,
 	filter_by_path.CliArg,
 	filter_by_path.CliArgInSubdir,
 	filter_by_path.DropCommitInFilteringMode,
