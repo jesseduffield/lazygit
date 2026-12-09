@@ -74,6 +74,18 @@ type refTargets struct {
 	refs map[string]string
 }
 
+// target returns the commit that refName points to. refName is HEAD, the full
+// name of a ref, or a commit hash.
+func (self *refTargets) target(refName string) string {
+	if refName == "HEAD" {
+		return self.head
+	}
+	if hash, ok := self.refs[refName]; ok {
+		return hash
+	}
+	return refName
+}
+
 func (self *refTargets) equal(other *refTargets) bool {
 	return self.head == other.head && self.headRef == other.headRef && maps.Equal(self.refs, other.refs)
 }
@@ -145,15 +157,16 @@ const reuseSearchDepth = 2000
 // no others. The caller must either continue or stop the continuation. The
 // log always has all commits, so opts.Limit must be 0.
 //
-// For the log of HEAD, unfiltered and without --all, if previous is the
-// result of the last call, it reuses the commits of that call where it can:
+// For the log of a single ref, unfiltered and without --all, if previous is
+// the result of the last call, it reuses the commits of that call where it
+// can:
 //
-//   - If HEAD still points to the same commit, it reuses all of them.
+//   - If the ref still points to the same commit, it reuses all of them.
 //   - Otherwise, it looks for a commit that is a cut point both in the first
 //     batch and in previous: every parent link from the commits above it
 //     leads to it. The commits below such a commit are exactly its
 //     ancestors, so the new commits above it followed by the previous commits
-//     from it on are the log of HEAD.
+//     from it on are the log of the ref.
 //
 // It updates the statuses and decorations of the commits it reuses. The
 // commits that it returns are those of the log, after the rebase todos if
@@ -165,7 +178,7 @@ func (self *CommitLoader) LoadCommitLog(
 ) ([]*models.Commit, *CommitLog, *CommitLogContinuation, error) {
 	// For other logs, the commits below a cut point aren't necessarily
 	// its ancestors, or not all of them
-	reusable := opts.RefName == "HEAD" && !opts.All && opts.FilterPath == "" && opts.FilterAuthor == ""
+	reusable := !opts.All && opts.FilterPath == "" && opts.FilterAuthor == ""
 	var refTargetsBefore *refTargets
 	if reusable {
 		var err error
@@ -253,18 +266,18 @@ func (self *CommitLoader) LoadCommitLog(
 	return slices.Concat(todoCommits, log.commits), log, more, nil
 }
 
-// loadOrReuseLog returns the log. If previous isn't nil, it is the log of HEAD,
-// and refTargets says what HEAD points to. The commits from reusedFrom on are
-// commits of previous. If there may be more commits than it returns, and they
-// come from a git log that it started, it also returns the stream that
-// outputs them.
+// loadOrReuseLog returns the log. If previous isn't nil, it is the log of the
+// same ref, and refTargets says what the ref points to. The commits from
+// reusedFrom on are commits of previous. If there may be more commits than it
+// returns, and they come from a git log that it started, it also returns the
+// stream that outputs them.
 func (self *CommitLoader) loadOrReuseLog(
 	opts GetCommitsOptions,
 	firstBatchSize int,
 	previous *CommitLog,
 	refTargets *refTargets,
 ) (commits []*models.Commit, truncated bool, reusedFrom int, stream *commitStream, err error) {
-	if previous != nil && len(previous.commits) > 0 && previous.commits[0].Hash() == refTargets.head {
+	if previous != nil && len(previous.commits) > 0 && previous.commits[0].Hash() == refTargets.target(opts.RefName) {
 		return previous.commits, previous.truncated, 0, nil, nil
 	}
 

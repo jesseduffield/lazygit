@@ -186,6 +186,73 @@ func TestLoadCommitLog(t *testing.T) {
 	assert.Same(t, secondCommits[2], thirdCommits[3], "a commit that didn't change is reused")
 }
 
+func TestLoadCommitLogOfABranch(t *testing.T) {
+	logArgs := []string{"log", "refs/heads/feature", "--topo-order", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature", "--"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature"}
+	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+
+	hashPool := &utils.StringPool{}
+	getCommits := func(runner *oscommands.FakeCmdObjRunner, previous *CommitLog) ([]*models.Commit, *CommitLog) {
+		loader := newCommitLoaderForTest(runner)
+		commits, log, more, err := loader.LoadCommitLog(GetCommitsOptions{
+			RefName:      "refs/heads/feature",
+			MainBranches: NewMainBranches(loader.Common, loader.cmd),
+			HashPool:     hashPool,
+		}, 300, previous)
+		assert.NoError(t, err)
+		assert.Nil(t, more, "all commits are in the first batch")
+		runner.CheckForMissingCalls()
+		return commits, log
+	}
+	refsRunner := func(head string, feature string) *oscommands.FakeCmdObjRunner {
+		refs := "refs/heads/main\x00" + head + "\x00\nrefs/heads/feature\x00" + feature + "\x00\n"
+		return oscommands.NewFakeRunner(t).
+			ExpectGitArgs(headArgs, head+"\nrefs/heads/main\n", nil).
+			ExpectGitArgs(headArgs, head+"\nrefs/heads/main\n", nil).
+			ExpectGitArgs(refsArgs, refs, nil).
+			ExpectGitArgs(refsArgs, refs, nil)
+	}
+
+	a := strings.Repeat("a", 40)
+	b := strings.Repeat("b", 40)
+	c := strings.Repeat("c", 40)
+	n := strings.Repeat("d", 40)
+	m := strings.Repeat("e", 40)
+	m2 := strings.Repeat("f", 40)
+
+	firstCommits, firstLog := getCommits(refsRunner(m, a).
+		ExpectGitArgs(logArgs, strings.Join([]string{
+			logLine(a, b, "feature", "third"),
+			logLine(b, c, "", "second"),
+			logLine(c, "", "", "first"),
+		}, "\n"), nil),
+		nil)
+	assert.Equal(t, []string{a, b, c}, commitHashes(firstCommits))
+
+	// HEAD moved, but the branch didn't. It doesn't load the log again; it
+	// only loads the decorations of the commits that HEAD pointed to before
+	// and after.
+	secondCommits, secondLog := getCommits(refsRunner(m2, a).
+		ExpectGitArgs(decorationArgs, "", nil),
+		firstLog)
+	assert.Equal(t, firstCommits, secondCommits)
+
+	// A new commit on the branch. It loads the first commits, and reuses the
+	// others from the commit that they have in common on.
+	thirdCommits, _ := getCommits(refsRunner(m2, n).
+		ExpectGitArgs(logArgs, strings.Join([]string{
+			logLine(n, a, "feature", "fourth"),
+			logLine(a, b, "", "third"),
+			logLine(b, c, "", "second"),
+			logLine(c, "", "", "first"),
+		}, "\n"), nil).
+		ExpectGitArgs(decorationArgs, logLine(a, b, "", "third"), nil),
+		secondLog)
+	assert.Equal(t, []string{n, a, b, c}, commitHashes(thirdCommits))
+	assert.Same(t, secondCommits[2], thirdCommits[3], "a commit that didn't change is reused")
+}
+
 func TestContinueLog(t *testing.T) {
 	hashes, lines := linearLog(5)
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
