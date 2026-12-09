@@ -280,23 +280,27 @@ const exitCodeNoLazygitListening = 3
 
 // sendRequestToServer sends the request that the command line asks for to the
 // lazygit that listens at the socket of the --server option, and quits. The
-// only request is the one of --blame. It quits with exit code 0 if that
-// lazygit accepted the request, and with exitCodeNoLazygitListening if no
+// request is the one of --blame or of --filter. It quits with exit code 0 if
+// that lazygit accepted the request, and with exitCodeNoLazygitListening if no
 // lazygit listens there. Otherwise, it prints why on stderr, for example
 // because that lazygit has a popup open, or didn't take the request in time,
 // and quits with exit code 1.
 func sendRequestToServer(cliArgs *cliArgs) {
-	if cliArgs.Blame == "" {
-		fatal("--server needs --blame")
+	var request ipc.Request
+	switch {
+	case cliArgs.Blame != "":
+		path, line, err := parseBlameArg(cliArgs.Blame)
+		if err != nil {
+			fatal(err)
+		}
+		request.Blame = &ipc.BlameRequest{Path: path, Line: line}
+	case cliArgs.FilterPath != "":
+		request.Filter = &ipc.FilterRequest{Path: absFilterPath(cliArgs.FilterPath)}
+	default:
+		fatal("--server needs --blame or --filter")
 	}
 
-	path, line, err := parseBlameArg(cliArgs.Blame)
-	if err != nil {
-		fatal(err)
-	}
-
-	err = ipc.Send(cliArgs.Server, ipc.Request{Blame: &ipc.BlameRequest{Path: path, Line: line}})
-	if err != nil {
+	if err := ipc.Send(cliArgs.Server, request); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		if errors.Is(err, ipc.ErrNotListening) {
 			exit(exitCodeNoLazygitListening)
@@ -368,7 +372,7 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	flaggy.String(&listen, "", "listen", "Listen for requests from other lazygit processes at the Unix domain socket at this path. See --server.")
 
 	server := ""
-	flaggy.String(&server, "", "server", "Don't start the UI, but send a request to the lazygit that runs with --listen at the Unix domain socket at this path. Currently supported for --blame.")
+	flaggy.String(&server, "", "server", "Don't start the UI, but send a request to the lazygit that runs with --listen at the Unix domain socket at this path. Currently supported for --blame and --filter.")
 
 	gitArg := ""
 	flaggy.AddPositionalValue(&gitArg, "git-arg", 1, false, "Panel to focus upon opening lazygit. Accepted values (based on git terminology): status, branch, log, stash. Ignored if --filter arg is passed.")

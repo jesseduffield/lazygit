@@ -35,6 +35,26 @@ func (self *TestDriver) SendBlameRequestWithoutWaitingForIdle(path string, line 
 	return &SentRequest{t: self, err: err}
 }
 
+// SendFilterRequest sends lazygit the request that
+// `lazygit --server=<socket> --filter=<path>` sends to a lazygit that runs with
+// --listen=<socket>: to filter the commits by path. path is relative to the
+// directory that the test runs in.
+func (self *TestDriver) SendFilterRequest(path string) *SentRequest {
+	self.SetCaption("Sending a request to filter by " + path)
+
+	// Like the --filter option, resolve the symlinks in the directory that the
+	// path is relative to
+	dir := self.shell.dir
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+
+	err := self.gui.SendRequest(ipc.Request{Filter: &ipc.FilterRequest{Path: filepath.Join(dir, path)}})
+	self.gui.WaitUntilIdle()
+	self.Wait(self.inputDelay)
+	return &SentRequest{t: self, err: err}
+}
+
 // SentRequest is a request that a test sent to lazygit, as another lazygit
 // process does
 type SentRequest struct {

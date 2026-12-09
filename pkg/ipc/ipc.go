@@ -17,7 +17,8 @@ import (
 // its fields is set. If a listener gets a request with none of the fields that
 // it knows, for example from a newer lazygit, it rejects it.
 type Request struct {
-	Blame *BlameRequest `json:"blame,omitempty"`
+	Blame  *BlameRequest  `json:"blame,omitempty"`
+	Filter *FilterRequest `json:"filter,omitempty"`
 
 	// The time by which the listener has to take the request. If it hasn't
 	// started on it by then, it rejects it with ErrTimedOut, and doesn't act
@@ -33,6 +34,14 @@ type BlameRequest struct {
 	// that of the sender.
 	Path string `json:"path"`
 	Line int    `json:"line"`
+}
+
+// FilterRequest asks to filter the commits by a path, as the --filter option
+// does
+type FilterRequest struct {
+	// The absolute path of the file or directory. The listener's working
+	// directory isn't that of the sender.
+	Path string `json:"path"`
 }
 
 // The answer to a request

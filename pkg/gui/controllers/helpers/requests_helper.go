@@ -2,7 +2,6 @@ package helpers
 
 import (
 	"errors"
-	"path/filepath"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
@@ -53,16 +52,17 @@ type RepoOfPath struct {
 	err error
 }
 
-// FindRepoOf asks git which repo the file at path is in. It runs git, so it
-// isn't to be called on the UI thread, where the request is handled later.
+// FindRepoOf asks git which repo the file or directory at path is in. It runs
+// git, so it isn't to be called on the UI thread, where the request is handled
+// later.
 func FindRepoOf(cmd *oscommands.CmdObjBuilder, path string) RepoOfPath {
-	worktree, superprojects, err := git_commands.WorktreeOfDir(cmd, filepath.Dir(path))
+	worktree, superprojects, err := git_commands.WorktreeOfDir(cmd, utils.NearestExistingDir(path))
 	return RepoOfPath{worktree: worktree, superprojects: superprojects, err: err}
 }
 
 // PrepareForRequestAbout checks that lazygit can handle a request about the
-// file at path now, and switches to repo, which has the file, unless lazygit
-// has it open already. It returns an error that says why it can't, for example
+// file or directory at path now, and switches to repo, which has the path,
+// unless lazygit has it open already. It returns an error that says why it can't, for example
 // because a popup is open. Switching to another repo replaces all helpers, this
 // one included, so the request has to be handled with the new ones.
 func (self *RequestsHelper) PrepareForRequestAbout(repo RepoOfPath, path string) error {
@@ -124,4 +124,29 @@ func (self *RequestsHelper) ShowOriginOfFileLine(path string, line int) error {
 		return self.modeHelper.ClearFilteringThen(showOrigin)
 	}
 	return showOrigin()
+}
+
+// FilterByPath filters the commits by path, as --filter does when lazygit
+// starts: it focuses the commits panel and switches to the half screen mode. It
+// replaces a filter by an author, and turns off diffing.
+func (self *RequestsHelper) FilterByPath(path string) error {
+	// The diff pane of the commits panel would show diffs against another
+	// commit
+	if self.c.Modes().Diffing.Active() {
+		if err := self.diffHelper.ExitDiffMode(); err != nil {
+			return err
+		}
+	}
+
+	// This sets the filter right away. If the request switched to another
+	// repo, the refresh that loads that repo starts later, in the next layout,
+	// and loads the filtered commits too.
+	return self.modeHelper.SetFilteringPathThen(path, func() error {
+		// Setting the filter switches from the normal screen mode to the half
+		// one, but not from the full one
+		if self.c.State().GetRepoState().GetScreenMode() != types.SCREEN_HALF {
+			self.windowHelper.SetScreenMode(types.SCREEN_HALF)
+		}
+		return nil
+	})
 }

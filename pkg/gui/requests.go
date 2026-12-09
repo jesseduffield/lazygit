@@ -20,6 +20,12 @@ func (gui *Gui) handleRequest(request ipc.Request) error {
 			return requests.ShowOriginOfFileLine(blame.Path, blame.Line)
 		})
 	}
+	if request.Filter != nil {
+		filter := *request.Filter
+		return gui.handleRequestAbout(filter.Path, request.Deadline, func(requests *helpers.RequestsHelper) error {
+			return requests.FilterByPath(filter.Path)
+		})
+	}
 
 	return gui.onUIThreadForRequest(request.Deadline, func() error {
 		return errors.New(gui.c.Tr.UnknownRequest)
@@ -27,10 +33,10 @@ func (gui *Gui) handleRequest(request ipc.Request) error {
 }
 
 // handleRequestAbout runs handle on the UI thread for a request with the given
-// deadline that is about the file at path, and returns its error, unless
-// lazygit can't handle the request (see RequestsHelper.PrepareForRequestAbout).
-// If the file is in another repo, it switches to that repo first. It must not
-// be called on the UI thread.
+// deadline that is about the file or directory at path, and returns its error,
+// unless lazygit can't handle the request (see
+// RequestsHelper.PrepareForRequestAbout). If the path is in another repo, it
+// switches to that repo first. It must not be called on the UI thread.
 func (gui *Gui) handleRequestAbout(
 	path string, deadline time.Time, handle func(requests *helpers.RequestsHelper) error,
 ) error {
