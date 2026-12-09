@@ -447,6 +447,22 @@ func (self *ViewDriver) Content(matcher *TextMatcher) *ViewDriver {
 	return self
 }
 
+// ContentEventually is like Content, but waits for up to two seconds for the
+// content to match. It reads the view on the UI thread and doesn't wait until
+// lazygit is idle, so a test can use it while lazygit is busy with a git
+// command that the test holds.
+func (self *ViewDriver) ContentEventually(matcher *TextMatcher) *ViewDriver {
+	self.t.assertEventually(func() (bool, string) {
+		var content string
+		self.t.gui.OnUIThreadAndWait(func() {
+			content = self.getView().Buffer()
+		})
+		return matcher.context(fmt.Sprintf("%s: Unexpected content.", self.context)).test(content)
+	})
+
+	return self
+}
+
 // MarkedLines asserts which lines of the view are marked as being in the custom patch
 // being built. The marks are drawn over the content rather than being part of it, so
 // they are read from the view rather than matched against what Content returns.

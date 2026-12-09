@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jesseduffield/generics/set"
@@ -47,14 +46,35 @@ type RefreshHelper struct {
 	refsSnapshotMutex deadlock.Mutex
 	refsSnapshot      string
 
-	// branchLoadSeq hands out a monotonically increasing sequence number to
-	// each branch load (via Add, on the worker); appliedBranchLoadSeq is the
-	// highest sequence whose result has been written to the model (touched only
-	// on the UI thread, inside the bounce). Together they let a branch load's
-	// bounce drop its write if a later-started load has already applied, so
-	// concurrent branch loads don't clobber each other out of order.
-	branchLoadSeq        atomic.Int64
-	appliedBranchLoadSeq int64
+	// Keeps concurrent branch loads from clobbering each other out of order. A
+	// branch load takes its number on the worker.
+	branchLoads loadSequence
+	// The same for the loads of the commits panel, including those of only the
+	// commits of a rebase. They take their numbers when they capture their
+	// inputs, so that a load that read the filter before it changed counts as
+	// an earlier one.
+	commitLoads loadSequence
+	// The same for the loads of the reflog
+	reflogLoads loadSequence
+	// The same for the loads of the files and the submodules
+	fileLoads loadSequence
+	// The same for the loads of the sub-commits panel. Opening the panel loads
+	// its commits outside of a refresh.
+	subCommitLoads loadSequence
+	// The same for the loads of the stash entries
+	stashLoads loadSequence
+	// The same for the loads of the files of a commit
+	commitFileLoads loadSequence
+	// The same for the loads of the remotes and their branches
+	remoteLoads loadSequence
+	// The same for the loads of the tags and the worktrees. They have no inputs
+	// to capture, so they take their numbers when the refresh dispatches them.
+	tagLoads      loadSequence
+	worktreeLoads loadSequence
+	// The same for the status panel and the pull requests, whose loads take
+	// their numbers when they start
+	statusLoads      loadSequence
+	pullRequestLoads loadSequence
 }
 
 func NewRefreshHelper(
@@ -354,9 +374,10 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 	waitForWorktrees := func() { worktreesWg.Wait() }
 	if scopeSet.Includes(types.WORKTREES) {
 		worktreesWg.Add(1)
+		worktreeLoad := self.worktreeLoads.start()
 		refresh("worktrees", func() {
 			defer worktreesWg.Done()
-			self.refreshWorktrees(env, scopeSet.Includes(types.BRANCHES))
+			self.refreshWorktrees(worktreeLoad, env, scopeSet.Includes(types.BRANCHES))
 		})
 	}
 
@@ -384,8 +405,10 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 		// Capture the previously-selected remote on the UI thread; the worker
 		// needs it to keep the remote-branches selection valid, and reading
 		// the Remotes context off the UI thread races its render.
+		var remoteLoad int64
 		var prevSelectedRemote *models.Remote
 		if !self.captureOnUIThread(calledFromWorker, env.background, func() {
+			remoteLoad = self.remoteLoads.start()
 			prevSelectedRemote = self.c.Contexts().Remotes.GetSelected()
 		}) {
 			return
@@ -398,7 +421,7 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 			// refreshRemotes can't leave the branches refresh waiting for ever.
 			defer remotesLoaded()
 			defer branchesAndRemotesWg.Done()
-			loadedRemotes = self.refreshRemotes(prevSelectedRemote, remotesLoaded, env)
+			loadedRemotes = self.refreshRemotes(remoteLoad, prevSelectedRemote, remotesLoaded, env)
 		})
 	}
 
@@ -419,14 +442,17 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 	} else if scopeSet.Includes(types.REBASE_COMMITS) {
 		// the commits refresh above loads the rebase commits as well, so we only
 		// need this one when the rebase commits are all that was asked for
+		var rebaseLoad int64
 		var rebaseHashPool *utils.StringPool
 		var rebaseCommits []*models.Commit
 		if !self.captureOnUIThread(calledFromWorker, env.background, func() {
-			rebaseHashPool, rebaseCommits = self.captureRebaseCommitState()
+			rebaseLoad, rebaseHashPool, rebaseCommits = self.captureRebaseCommitState()
 		}) {
 			return
 		}
-		refresh("rebase commits", func() { _ = self.refreshRebaseCommits(rebaseHashPool, rebaseCommits, env) })
+		refresh("rebase commits", func() {
+			_ = self.refreshRebaseCommits(rebaseLoad, rebaseHashPool, rebaseCommits, env)
+		})
 	}
 
 	if scopeSet.Includes(types.BRANCHES) {
@@ -499,17 +525,20 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 	}
 
 	if scopeSet.Includes(types.STASH) {
+		var stashLoad int64
 		var stashFilterPath string
 		if !self.captureOnUIThread(calledFromWorker, env.background, func() {
+			stashLoad = self.stashLoads.start()
 			stashFilterPath = self.c.Modes().Filtering.GetPath()
 		}) {
 			return
 		}
-		refresh("stash", func() { self.refreshStashEntries(stashFilterPath, env) })
+		refresh("stash", func() { self.refreshStashEntries(stashLoad, stashFilterPath, env) })
 	}
 
 	if scopeSet.Includes(types.TAGS) {
-		refresh("tags", func() { _ = self.refreshTags(env) })
+		tagLoad := self.tagLoads.start()
+		refresh("tags", func() { _ = self.refreshTags(tagLoad, env) })
 	}
 
 	if scopeSet.Includes(types.PULL_REQUESTS) {
@@ -695,6 +724,8 @@ func getScopeNames(scopes []types.RefreshableView) []string {
 // the UI thread before the git work runs. The existing reflog slices feed the
 // incremental fetch (we only load entries newer than the ones we already have).
 type capturedReflogState struct {
+	// The number of the load in reflogLoads
+	load                  int64
 	reflogCommits         []*models.Commit
 	filteredReflogCommits []*models.Commit
 	hashPool              *utils.StringPool
@@ -707,6 +738,7 @@ type capturedReflogState struct {
 // snapshot. It must run on the UI thread.
 func (self *RefreshHelper) captureReflogState() capturedReflogState {
 	return capturedReflogState{
+		load:                  self.reflogLoads.start(),
 		reflogCommits:         self.c.Model().ReflogCommits,
 		filteredReflogCommits: self.c.Model().FilteredReflogCommits,
 		hashPool:              self.c.Model().HashPool,
@@ -771,6 +803,8 @@ const commitLimit = 300
 // worker computes from an immutable snapshot rather than reading state the UI
 // thread concurrently mutates.
 type capturedCommitState struct {
+	// The number of the load in commitLoads
+	load                 int64
 	limitCommits         bool
 	showWholeGitGraph    bool
 	filterPath           string
@@ -788,6 +822,7 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 	parentCtx := self.c.Contexts().CommitFiles.GetParentContext()
 
 	return capturedCommitState{
+		load:                 self.commitLoads.start(),
 		limitCommits:         self.c.Contexts().LocalCommits.GetLimitCommits(),
 		showWholeGitGraph:    self.c.Contexts().LocalCommits.GetShowWholeGitGraph(),
 		filterPath:           self.c.Modes().Filtering.GetPath(),
@@ -882,6 +917,10 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 	workingTreeState := env.git.Status.WorkingTreeState()
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.commitLoads.apply(captured.load) {
+			return
+		}
+
 		var selectionRange *localCommitSelectionRange
 		var jumpToCommitIdx *int
 		if commitSelection == types.KeepCommitSelectionByHash {
@@ -1074,6 +1113,8 @@ func bisectCommitToSelect(bisectInfo *git_commands.BisectInfo) string {
 // inputs, gathered on the UI thread (see captureSubCommitState) before the git
 // work is dispatched to a worker.
 type capturedSubCommitState struct {
+	// The number of the load in subCommitLoads
+	load                    int64
 	ref                     models.Ref
 	limitCommits            bool
 	refToShowDivergenceFrom string
@@ -1087,6 +1128,7 @@ type capturedSubCommitState struct {
 // snapshot. It must run on the UI thread.
 func (self *RefreshHelper) captureSubCommitState() capturedSubCommitState {
 	return capturedSubCommitState{
+		load:                    self.subCommitLoads.start(),
 		ref:                     self.c.Contexts().SubCommits.GetRef(),
 		limitCommits:            self.c.Contexts().SubCommits.GetLimitCommits(),
 		refToShowDivergenceFrom: self.c.Contexts().SubCommits.GetRefToShowDivergenceFrom(),
@@ -1120,6 +1162,10 @@ func (self *RefreshHelper) refreshSubCommitsWithLimit(captured capturedSubCommit
 		return err
 	}
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.subCommitLoads.apply(captured.load) {
+			return
+		}
+
 		self.c.Model().SubCommits = commits
 		self.c.Contexts().SubCommits.SetLoadedCommitLimit(limit)
 		self.RefreshAuthors(commits)
@@ -1144,6 +1190,8 @@ func (self *RefreshHelper) RefreshAuthors(commits []*models.Commit) {
 // capturedCommitFilesState holds the commit-files refresh's context/mode inputs
 // (the diff endpoints), gathered on the UI thread before the git work runs.
 type capturedCommitFilesState struct {
+	// The number of the load in commitFileLoads
+	load    int64
 	from    string
 	to      string
 	reverse bool
@@ -1164,7 +1212,13 @@ func (self *RefreshHelper) captureCommitFilesState() capturedCommitFilesState {
 
 	from, to := commitFilesContext.GetFromAndToForDiff()
 	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(from)
-	return capturedCommitFilesState{from: from, to: to, reverse: reverse, hasCommit: true}
+	return capturedCommitFilesState{
+		load:      self.commitFileLoads.start(),
+		from:      from,
+		to:        to,
+		reverse:   reverse,
+		hasCommit: true,
+	}
 }
 
 func (self *RefreshHelper) refreshCommitFilesContext(captured capturedCommitFilesState, env refreshEnv) error {
@@ -1177,6 +1231,10 @@ func (self *RefreshHelper) refreshCommitFilesContext(captured capturedCommitFile
 		return err
 	}
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.commitFileLoads.apply(captured.load) {
+			return
+		}
+
 		self.c.Model().CommitFiles = files
 		self.c.Contexts().CommitFiles.CommitFileTreeViewModel.SetTree()
 	})
@@ -1185,12 +1243,13 @@ func (self *RefreshHelper) refreshCommitFilesContext(captured capturedCommitFile
 }
 
 // captureRebaseCommitState reads the rebase-commits refresh's model inputs into
-// an immutable snapshot. It must run on the UI thread.
-func (self *RefreshHelper) captureRebaseCommitState() (hashPool *utils.StringPool, commits []*models.Commit) {
-	return self.c.Model().HashPool, self.c.Model().Commits
+// an immutable snapshot, and starts its load in commitLoads. It must run on the
+// UI thread.
+func (self *RefreshHelper) captureRebaseCommitState() (load int64, hashPool *utils.StringPool, commits []*models.Commit) {
+	return self.commitLoads.start(), self.c.Model().HashPool, self.c.Model().Commits
 }
 
-func (self *RefreshHelper) refreshRebaseCommits(hashPool *utils.StringPool, commits []*models.Commit, env refreshEnv) error {
+func (self *RefreshHelper) refreshRebaseCommits(load int64, hashPool *utils.StringPool, commits []*models.Commit, env refreshEnv) error {
 	updatedCommits, err := env.git.Loaders.CommitLoader.MergeRebasingCommits(hashPool, commits)
 	if err != nil {
 		return err
@@ -1198,6 +1257,10 @@ func (self *RefreshHelper) refreshRebaseCommits(hashPool *utils.StringPool, comm
 	workingTreeState := env.git.Status.WorkingTreeState()
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.commitLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Commits = updatedCommits
 		self.c.Model().WorkingTreeStateAtLastCommitRefresh = workingTreeState
 	})
@@ -1206,13 +1269,17 @@ func (self *RefreshHelper) refreshRebaseCommits(hashPool *utils.StringPool, comm
 	return nil
 }
 
-func (self *RefreshHelper) refreshTags(env refreshEnv) error {
+func (self *RefreshHelper) refreshTags(load int64, env refreshEnv) error {
 	tags, err := env.git.Loaders.TagLoader.GetTags()
 	if err != nil {
 		return err
 	}
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.tagLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Tags = tags
 	})
 
@@ -1227,7 +1294,7 @@ func (self *RefreshHelper) refreshStateSubmoduleConfigs(env refreshEnv) ([]*mode
 // self.refreshStatus is called at the end of this because that's when we can
 // be sure there is a State.Model.Branches array to pick the current branch from
 func (self *RefreshHelper) refreshBranches(captured capturedBranchState, waitForWorktrees func(), waitForRemotes func(), branchSelection types.BranchSelectionBehavior, loadExtraInfo bool, reflogCommits []*models.Commit, env refreshEnv) []*models.Branch {
-	loadSeq := self.branchLoadSeq.Add(1)
+	loadSeq := self.branchLoads.start()
 
 	branches, err := env.git.Loaders.BranchLoader.Load(
 		reflogCommits,
@@ -1272,10 +1339,9 @@ func (self *RefreshHelper) refreshBranches(captured capturedBranchState, waitFor
 		// recency-sorted) and an async recency-sorted load run concurrently; this
 		// makes the later-started (recency-sorted) one win regardless of which
 		// finishes first, so its result isn't clobbered by the stale immediate one.
-		if loadSeq < self.appliedBranchLoadSeq {
+		if !self.branchLoads.apply(loadSeq) {
 			return
 		}
-		self.appliedBranchLoadSeq = loadSeq
 
 		// Read the currently-selected branch before overwriting the list, so we
 		// can restore it by name below. Reading it here in the bounce keeps it on
@@ -1415,6 +1481,8 @@ func (self *RefreshHelper) captureOnUIThread(calledFromWorker bool, background b
 // resolved conflicts and drive the auto-stage), and whether untracked files are
 // force-shown.
 type capturedFilesState struct {
+	// The number of the load in fileLoads
+	load               int64
 	prevFiles          []*models.File
 	forceShowUntracked bool
 }
@@ -1423,6 +1491,7 @@ type capturedFilesState struct {
 // It must run on the UI thread.
 func (self *RefreshHelper) captureFilesState() capturedFilesState {
 	return capturedFilesState{
+		load:               self.fileLoads.start(),
 		prevFiles:          self.c.Model().Files,
 		forceShowUntracked: self.c.Contexts().Files.ForceShowUntracked(),
 	}
@@ -1493,6 +1562,10 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 			// for operations we started ourselves; prompting for one that was
 			// started outside lazygit (e.g. by a coding agent) would be confusing.
 			self.onUIThreadUnlessRepoChanged(env, func() {
+				if !self.fileLoads.apply(captured.load) {
+					return
+				}
+
 				// The merge-conflicts scope of this refresh also notices that
 				// the conflicts are gone and escapes from the merge conflicts
 				// view to the files context (see RefreshMergeState), but it
@@ -1518,11 +1591,19 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 		// bounce above: if the repo was switched while this refresh was in
 		// flight, a prompt showing now belongs to the new repo, so leave it be.
 		self.onUIThreadUnlessRepoChanged(env, func() {
+			if !self.fileLoads.apply(captured.load) {
+				return
+			}
+
 			self.mergeAndRebaseHelper.DismissContinueRebasePromptIfShowing()
 		})
 	}
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.fileLoads.apply(captured.load) {
+			return
+		}
+
 		// only taking over the filter if it hasn't already been set by the user.
 		if len(conflictedPaths) > 0 && prevConflictFileCount == 0 {
 			if fileTreeViewModel.GetStatusFilter() == filetree.DisplayAll {
@@ -1623,6 +1704,10 @@ func (self *RefreshHelper) refreshReflogCommits(captured capturedReflogState, en
 	}
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.reflogLoads.apply(captured.load) {
+			return
+		}
+
 		self.c.Model().ReflogCommits = reflogCommits
 		self.c.Model().FilteredReflogCommits = filteredReflogCommits
 		// Setting the selection here, in the same bounce that writes the list,
@@ -1636,7 +1721,7 @@ func (self *RefreshHelper) refreshReflogCommits(captured capturedReflogState, en
 	return reflogCommits, nil
 }
 
-func (self *RefreshHelper) refreshRemotes(prevSelectedRemote *models.Remote, remotesLoaded func(), env refreshEnv) []*models.Remote {
+func (self *RefreshHelper) refreshRemotes(load int64, prevSelectedRemote *models.Remote, remotesLoaded func(), env refreshEnv) []*models.Remote {
 	remotes := env.git.Loaders.RemoteLoader.GetRemotes()
 
 	// Put the remotes in the model before loading their branches below. The map
@@ -1645,6 +1730,10 @@ func (self *RefreshHelper) refreshRemotes(prevSelectedRemote *models.Remote, rem
 	// longer than loading the remotes themselves. If the map had to wait for the
 	// branches, the pull request icons would show up long after the branch list.
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.remoteLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Remotes = remotesWithCarriedOverBranches(remotes, self.c.Model().Remotes)
 
 		hadPrs := len(self.c.Model().PullRequestsMap) != 0
@@ -1676,6 +1765,10 @@ func (self *RefreshHelper) refreshRemotes(prevSelectedRemote *models.Remote, rem
 	})
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.remoteLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Remotes = remotesWithBranches
 
 		// we need to ensure our selected remote branches aren't now outdated
@@ -1722,10 +1815,14 @@ func (self *RefreshHelper) loadWorktrees(env refreshEnv) []*models.Worktree {
 	return worktrees
 }
 
-func (self *RefreshHelper) refreshWorktrees(env refreshEnv, branchesAreRefreshing bool) {
+func (self *RefreshHelper) refreshWorktrees(load int64, env refreshEnv, branchesAreRefreshing bool) {
 	worktrees := self.loadWorktrees(env)
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.worktreeLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().Worktrees = worktrees
 
 		// A worktree inside our working tree is one of the files, so the files
@@ -1746,11 +1843,15 @@ func (self *RefreshHelper) refreshWorktrees(env refreshEnv, branchesAreRefreshin
 	self.refreshView(self.c.Contexts().Worktrees, env)
 }
 
-func (self *RefreshHelper) refreshStashEntries(filterPath string, env refreshEnv) {
+func (self *RefreshHelper) refreshStashEntries(load int64, filterPath string, env refreshEnv) {
 	stashEntries := env.git.Loaders.StashLoader.
 		GetStashEntries(filterPath)
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.stashLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().StashEntries = stashEntries
 	})
 
@@ -1759,6 +1860,7 @@ func (self *RefreshHelper) refreshStashEntries(filterPath string, env refreshEnv
 
 // never call this on its own, it should only be called from within refreshCommits()
 func (self *RefreshHelper) refreshStatus(env refreshEnv) {
+	load := self.statusLoads.start()
 	workingTreeState := env.git.Status.WorkingTreeState()
 	branchBeingRebased := env.git.Status.NameOfBranchBeingRebased()
 	repoName := env.git.RepoPaths.RepoName()
@@ -1771,6 +1873,9 @@ func (self *RefreshHelper) refreshStatus(env refreshEnv) {
 		currentBranch := self.refsHelper.GetCheckedOutRef()
 		if currentBranch == nil {
 			// need to wait for branches to refresh
+			return
+		}
+		if !self.statusLoads.apply(load) {
 			return
 		}
 		linkedWorktreeName := self.worktreeHelper.GetLinkedWorktreeName()
@@ -1860,8 +1965,13 @@ func (self *RefreshHelper) rerenderView(context types.Context, opts types.OnFocu
 }
 
 func (self *RefreshHelper) refreshGithubPullRequests(branches []*models.Branch, remotes []*models.Remote, env refreshEnv) {
+	load := self.pullRequestLoads.start()
 	clearPullRequests := func() {
 		self.onUIThreadUnlessRepoChanged(env, func() {
+			if !self.pullRequestLoads.apply(load) {
+				return
+			}
+
 			self.c.Model().PullRequests = nil
 			self.c.Model().PullRequestsMap = nil
 		})
@@ -1883,7 +1993,7 @@ func (self *RefreshHelper) refreshGithubPullRequests(branches []*models.Branch, 
 		return
 	}
 
-	self.setGithubPullRequests(baseInfo, branches, env)
+	self.setGithubPullRequests(load, baseInfo, branches, env)
 }
 
 type githubRemoteInfo struct {
@@ -1992,7 +2102,7 @@ func (self *RefreshHelper) rebuildPullRequestsMap() {
 	)
 }
 
-func (self *RefreshHelper) setGithubPullRequests(baseInfo *githubRemoteInfo, branches []*models.Branch, env refreshEnv) {
+func (self *RefreshHelper) setGithubPullRequests(load int64, baseInfo *githubRemoteInfo, branches []*models.Branch, env refreshEnv) {
 	if len(branches) == 0 {
 		return
 	}
@@ -2013,6 +2123,10 @@ func (self *RefreshHelper) setGithubPullRequests(baseInfo *githubRemoteInfo, bra
 	self.savePullRequestsToCache(prs, env)
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.pullRequestLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().PullRequests = prs
 		// Rebuilding here rather than on the worker means the map is built from
 		// the branches and remotes as they are on the UI thread, after their

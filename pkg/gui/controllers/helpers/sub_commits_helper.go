@@ -49,6 +49,9 @@ func (self *SubCommitsHelper) ViewSubCommits(opts ViewSubCommitsOpts) error {
 		return err
 	}
 
+	// The refreshes that are still running load the commits of the ref that
+	// the panel showed before
+	self.refreshHelper.subCommitLoads.dropStartedLoads()
 	self.c.Model().SubCommits = commits
 	self.refreshHelper.RefreshAuthors(commits)
 

@@ -13,6 +13,7 @@ import (
 // command wait until the test calls ReleaseHeldGitCommands, so that it can't
 // finish before the test has pressed its keys. Install them at the end of the
 // setup, because they would hold the setup's own git commands too.
+// HoldNextStatus holds a single git status instead (see PrepareToHoldStatus).
 //
 // A held command creates a file in .git to say that it is being held, and then
 // waits until ReleaseHeldGitCommands creates another one.
@@ -21,6 +22,9 @@ const (
 	releaseFile      = ".git/release-held-git-commands"
 	fetchHeldFile    = ".git/fetch-held"
 	checkoutHeldFile = ".git/checkout-held"
+
+	holdNextStatusFile = ".git/hold-next-status"
+	statusHeldFile     = ".git/status-held"
 )
 
 // Returns the part of a script that creates heldFile and then waits until
@@ -54,6 +58,39 @@ func HoldCheckouts(shell *Shell) {
 	shell.MakeExecutable(".git/hooks/post-checkout")
 }
 
+// PrepareToHoldStatus lets HoldNextStatus hold a git status. Git asks the
+// fsmonitor hook which files have changed after it has read the index, so a
+// held status reports the index as it was when the status started, even if a
+// command that runs meanwhile changes it. The hook holds only a git status, not
+// the other commands that ask it, such as checkout. It tells them apart by
+// looking at its parent process with ps, so this doesn't work on Windows.
+func PrepareToHoldStatus(shell *Shell) {
+	shell.CreateFile(".git/hold-status", fmt.Sprintf(`#!/bin/sh
+case "$(ps -o args= -p $PPID)" in
+*" status "*)
+	if mv %s %s.claimed 2>/dev/null; then
+%s	fi
+	;;
+esac
+# Let git find the changed files itself
+exit 1
+`, holdNextStatusFile, holdNextStatusFile, holdScript(statusHeldFile)))
+	shell.MakeExecutable(".git/hold-status")
+	shell.SetConfig("core.fsmonitor", ".git/hold-status")
+}
+
+// HoldNextStatus makes the next git status wait until ReleaseHeldGitCommands
+// is called. The setup must have called PrepareToHoldStatus.
+func HoldNextStatus(t *TestDriver) {
+	t.Shell().CreateFile(holdNextStatusFile, "")
+}
+
+// WaitUntilStatusIsHeld waits until a git status that HoldNextStatus holds has
+// read the index.
+func WaitUntilStatusIsHeld(t *TestDriver) {
+	waitUntilFileExists(t, statusHeldFile)
+}
+
 // WaitUntilFetchIsHeld waits until a fetch that HoldFetches holds has started.
 func WaitUntilFetchIsHeld(t *TestDriver) {
 	waitUntilFileExists(t, fetchHeldFile)
@@ -65,8 +102,8 @@ func WaitUntilCheckoutIsHeld(t *TestDriver) {
 	waitUntilFileExists(t, checkoutHeldFile)
 }
 
-// ReleaseHeldGitCommands lets the commands that HoldFetches and HoldCheckouts
-// hold go on, and waits until lazygit is idle.
+// ReleaseHeldGitCommands lets the commands that HoldFetches, HoldCheckouts and
+// HoldNextStatus hold go on, and waits until lazygit is idle.
 func ReleaseHeldGitCommands(t *TestDriver) {
 	t.Shell().CreateFile(releaseFile, "")
 	t.WaitUntilIdle()
