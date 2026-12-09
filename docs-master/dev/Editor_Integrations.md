@@ -53,3 +53,12 @@ An editor can offer a command that shows the commit that last changed the line a
 ### Checking for support
 
 Older versions of lazygit exit with an error if you pass `--blame`. To check whether the lazygit that you run supports it, look for `--blame` in the output of `lazygit --help`.
+
+## Keeping error messages on screen
+
+If your integration runs lazygit in a terminal that closes when lazygit exits, the user can't read the message of an error that lazygit exits with. For example, lazygit exits with an error if the file of `--blame` isn't in a git repository. To keep the terminal open, set the environment variable `LAZYGIT_PAUSE_ON_ERROR` to any value but an empty string for this lazygit. Before lazygit exits with an exit code other than 0, it then prints "Press any key to continue..." and waits for a key.
+
+- This covers the errors that lazygit reports at startup, the errors that end the UI, and crashes of the UI.
+- After the key, lazygit exits with the same exit code as without the variable.
+
+Older versions of lazygit ignore the variable, so you can set it without checking which version you run.
