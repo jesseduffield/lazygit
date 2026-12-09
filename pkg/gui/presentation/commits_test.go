@@ -700,3 +700,23 @@ func TestCommitListCacheColumnWidths(t *testing.T) {
 	// A different hash length
 	assert.Equal(t, 1, cache.widths.get(otherCommits, 1, bisectInfo).hash)
 }
+
+func TestCommitListCacheCommitsMergedIntoLocalMainBranch(t *testing.T) {
+	hashPool := &utils.StringPool{}
+	commits := []*models.Commit{
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a", Parents: []string{"b"}, Status: models.StatusUnpushed}),
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "b", Parents: []string{"c"}, Status: models.StatusPushed}),
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "c", Status: models.StatusMerged}),
+	}
+	mainBranches := []string{"master"}
+
+	cache := NewCommitListCache()
+	branches := []*models.Branch{{Name: "master", CommitHash: "c"}}
+	assert.Equal(t, []string{}, cache.merged.get(commits, branches, mainBranches).ToSlice())
+
+	// The local master branch moved, so the branches are a new list
+	branches = []*models.Branch{{Name: "master", CommitHash: "b"}}
+	assert.Equal(t, []string{"b"}, cache.merged.get(commits, branches, mainBranches).ToSlice())
+
+	assert.Equal(t, []string{}, cache.merged.get(commits, branches, []string{"main"}).ToSlice())
+}

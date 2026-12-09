@@ -154,7 +154,7 @@ func GetCommitListDisplayStrings(
 		listCache, commits, common.UserConfig().Gui.CommitHashLength, fullDescription,
 		timeFormat, shortTimeFormat, now, bisectInfo)
 
-	mergedIntoLocalMainBranch := branchstack.CommitsMergedIntoLocalMainBranch(
+	mergedIntoLocalMainBranch := listCache.merged.get(
 		commits, branches, common.UserConfig().Git.MainBranches)
 
 	lines := make([][]string, 0, len(filteredCommits))

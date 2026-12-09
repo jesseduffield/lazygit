@@ -3,8 +3,10 @@ package presentation
 import (
 	"slices"
 
+	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/gui/branchstack"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/authors"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/graph"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
@@ -23,6 +25,7 @@ import (
 type CommitListCache struct {
 	graph  graphLayoutCache
 	widths columnWidthsCache
+	merged mergedCommitsCache
 }
 
 func NewCommitListCache() *CommitListCache {
@@ -101,6 +104,42 @@ func (self *columnWidthsCache) get(
 	self.hashLength = hashLength
 	self.bisectInfo = bisectInfo
 	return self.widths
+}
+
+// mergedCommitsCache keeps which commits of the list that a panel shows a
+// local main branch contains, although their status doesn't say that they are
+// merged
+type mergedCommitsCache struct {
+	merged *set.Set[string]
+
+	// What merged was computed from
+	commits      []*models.Commit
+	branches     []*models.Branch
+	mainBranches []string
+}
+
+// get returns the result of branchstack.CommitsMergedIntoLocalMainBranch,
+// computing it only when one of its inputs changed. Lists of branches are
+// never modified either, only replaced.
+func (self *mergedCommitsCache) get(
+	commits []*models.Commit,
+	branches []*models.Branch,
+	mainBranches []string,
+) *set.Set[string] {
+	if self.merged == nil || !sameList(commits, self.commits) ||
+		!sameList(branches, self.branches) || !slices.Equal(mainBranches, self.mainBranches) {
+		self.merged = branchstack.CommitsMergedIntoLocalMainBranch(commits, branches, mainBranches)
+		self.commits = commits
+		self.branches = branches
+		self.mainBranches = slices.Clone(mainBranches)
+	}
+
+	return self.merged
+}
+
+// sameList reports whether a and b are the same slice
+func sameList[T any](a []T, b []T) bool {
+	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
 // extendsList reports whether list starts with the elements of prefix because
