@@ -27,9 +27,12 @@ type CommitLog struct {
 	// them yet
 	truncated bool
 
-	// The sets that the statuses of the commits were computed from
-	unmergedHashes *set.Set[string]
-	unpushedHashes *set.Set[string]
+	// The sets that the statuses of the commits were computed from. In a
+	// divergence log, those of the remote commits are computed from
+	// remoteUnmergedHashes instead of unmergedHashes.
+	unmergedHashes       *set.Set[string]
+	unpushedHashes       *set.Set[string]
+	remoteUnmergedHashes *set.Set[string]
 
 	// What the refs pointed to when the commits got their decorations, or nil
 	// if we don't know, because a ref changed while they were loaded
@@ -49,6 +52,24 @@ func (self *CommitLog) Commits() []*models.Commit {
 // HasMoreToLoad returns whether there may be more commits than these
 func (self *CommitLog) HasMoreToLoad() bool {
 	return self.truncated
+}
+
+// setStatuses sets the statuses of commits, which are commits of the log
+func (self *CommitLog) setStatuses(commits []*models.Commit) {
+	if self.opts.RefToShowDivergenceFrom == "" {
+		setCommitStatuses(self.unpushedHashes, self.unmergedHashes, commits)
+		return
+	}
+
+	// The remote commits come first
+	localStart := slices.IndexFunc(commits, func(commit *models.Commit) bool {
+		return commit.Divergence == models.DivergenceLeft
+	})
+	if localStart == -1 {
+		localStart = len(commits)
+	}
+	setCommitStatuses(self.unpushedHashes, self.remoteUnmergedHashes, commits[:localStart])
+	setCommitStatuses(self.unpushedHashes, self.unmergedHashes, commits[localStart:])
 }
 
 // isReusableFor reports whether LoadCommitLog can reuse the commits of the log
@@ -179,7 +200,7 @@ func (self *CommitLoader) LoadCommitLog(
 ) ([]*models.Commit, *CommitLog, *CommitLogContinuation, error) {
 	// For other logs, the commits below a cut point aren't necessarily
 	// its ancestors, or not all of them
-	reusable := !opts.All && opts.FilterPath == "" && opts.FilterAuthor == ""
+	reusable := !opts.All && opts.FilterPath == "" && opts.FilterAuthor == "" && opts.RefToShowDivergenceFrom == ""
 	var refTargetsBefore *refTargets
 	if reusable {
 		var err error
@@ -219,6 +240,9 @@ func (self *CommitLoader) LoadCommitLog(
 	wg.Go(utils.SafeFunc(func() {
 		if len(mainBranches) > 0 {
 			log.unmergedHashes = self.getReachableHashes(opts.RefName, mainBranches)
+			if opts.RefToShowDivergenceFrom != "" {
+				log.remoteUnmergedHashes = self.getReachableHashes(opts.RefToShowDivergenceFrom, mainBranches)
+			}
 		}
 	}))
 	if opts.RefForPushedStatus != nil {
@@ -230,7 +254,7 @@ func (self *CommitLoader) LoadCommitLog(
 		return nil, nil, nil, logErr
 	}
 
-	setCommitStatuses(log.unpushedHashes, log.unmergedHashes, log.commits[:reusedFrom])
+	log.setStatuses(log.commits[:reusedFrom])
 	if reusedFrom < len(log.commits) {
 		updated, err := self.updateReusedCommits(opts.HashPool, log.commits[reusedFrom:], reusedLog, log, refTargetsBefore)
 		if err != nil {
@@ -479,7 +503,7 @@ func (self *CommitLogContinuation) Continue(stop <-chan struct{}, onBatch func(*
 			return err
 		}
 
-		setCommitStatuses(current.unpushedHashes, current.unmergedHashes, batch)
+		current.setStatuses(batch)
 		next := current
 		next.commits = append(current.commits, batch...)
 		next.truncated = status == batchMore

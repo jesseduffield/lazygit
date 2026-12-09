@@ -1193,13 +1193,6 @@ func getSubCommits(captured capturedSubCommitState, git *commands.GitCommand) (
 		HashPool:                captured.hashPool,
 	}
 
-	// The divergence view sorts the commits into its sections, so it needs all
-	// of them at once
-	if captured.refToShowDivergenceFrom != "" {
-		commits, err := git.Loaders.CommitLoader.GetCommits(opts)
-		return commits, nil, nil, err
-	}
-
 	return git.Loaders.CommitLoader.LoadCommitLog(opts, firstCommitBatchSize, captured.log, captured.commitsPanelLog)
 }
 

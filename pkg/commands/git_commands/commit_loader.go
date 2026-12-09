@@ -584,8 +584,8 @@ func (self *CommitLoader) getReachableHashes(refName string, notRefNames []strin
 	return set.NewFromSlice(utils.SplitLines(output))
 }
 
-// getLogCmd gets the git log.
-func (self *CommitLoader) getLogCmd(opts GetCommitsOptions) *oscommands.CmdObj {
+// getLogCmd gets the git log. extraArgs are more options for it.
+func (self *CommitLoader) getLogCmd(opts GetCommitsOptions, extraArgs ...string) *oscommands.CmdObj {
 	gitLogOrder := self.UserConfig().Git.Log.Order
 
 	refSpec := opts.RefName
@@ -606,6 +606,7 @@ func (self *CommitLoader) getLogCmd(opts GetCommitsOptions) *oscommands.CmdObj {
 		ArgIf(opts.FilterPath != "", "--follow", "--name-status").
 		Arg("--no-show-signature").
 		ArgIf(opts.RefToShowDivergenceFrom != "", "--left-right").
+		Arg(extraArgs...).
 		Arg("--").
 		ArgIf(opts.FilterPath != "", opts.FilterPath).
 		ToArgv()

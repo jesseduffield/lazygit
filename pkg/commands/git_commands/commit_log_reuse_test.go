@@ -333,6 +333,61 @@ func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 	assert.Same(t, featureCommits[2], headCommits[2], "a commit of the branch's log is reused")
 }
 
+func TestDivergenceLog(t *testing.T) {
+	logArgs := func(side string) []string {
+		return []string{
+			"log", "refs/heads/main...refs/remotes/origin/main", "--topo-order", "--oneline", prettyFormat,
+			"--abbrev=40", "--no-show-signature", "--left-right", side, "--",
+		}
+	}
+	line := func(hash string, parent string, side string, subject string) string {
+		return "+" + strings.Join([]string{hash, "1640826609", "Jesse Duffield", "jesse@example.com", parent, side, "", subject}, "\x00")
+	}
+	r1, r2 := strings.Repeat("1", 40), strings.Repeat("2", 40)
+	l1, l2 := strings.Repeat("3", 40), strings.Repeat("4", 40)
+	base := strings.Repeat("0", 40)
+
+	// git outputs the remote commits first, and then the local ones
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs(logArgs("--right-only"), strings.Join([]string{line(r2, r1, ">", "remote 2"), line(r1, base, ">", "remote 1")}, "\n"), nil).
+		ExpectGitArgs(logArgs("--left-only"), strings.Join([]string{line(l2, l1, "<", "local 2"), line(l1, base, "<", "local 1")}, "\n"), nil)
+	loader := newCommitLoaderForTest(runner)
+	type commitSummary struct {
+		hash       string
+		divergence models.Divergence
+	}
+	summarize := func(commits []*models.Commit) []commitSummary {
+		return lo.Map(commits, func(commit *models.Commit, _ int) commitSummary {
+			return commitSummary{hash: commit.Hash(), divergence: commit.Divergence}
+		})
+	}
+
+	commits, log, more, err := loader.LoadCommitLog(GetCommitsOptions{
+		RefName:                 "refs/heads/main",
+		RefToShowDivergenceFrom: "refs/remotes/origin/main",
+		MainBranches:            NewMainBranches(loader.Common, loader.cmd),
+		HashPool:                &utils.StringPool{},
+	}, 3)
+	assert.NoError(t, err)
+	assert.Equal(t, []commitSummary{
+		{hash: r2, divergence: models.DivergenceRight},
+		{hash: r1, divergence: models.DivergenceRight},
+		{hash: l2, divergence: models.DivergenceLeft},
+	}, summarize(commits))
+	assert.True(t, log.HasMoreToLoad())
+
+	extended := log
+	err = more.Continue(make(chan struct{}), func(next *CommitLog) { extended = next })
+	assert.NoError(t, err)
+	assert.Equal(t, []commitSummary{
+		{hash: r2, divergence: models.DivergenceRight},
+		{hash: r1, divergence: models.DivergenceRight},
+		{hash: l2, divergence: models.DivergenceLeft},
+		{hash: l1, divergence: models.DivergenceLeft},
+	}, summarize(extended.Commits()))
+	runner.CheckForMissingCalls()
+}
+
 func TestContinueLog(t *testing.T) {
 	hashes, lines := linearLog(5)
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
