@@ -34,6 +34,14 @@ type RefreshHelper struct {
 	searchHelper         *SearchHelper
 	commitGraphHelper    *CommitGraphHelper
 
+	// The load of more commits for the commits panel that goes on in the
+	// background, if there is one
+	commitsLoad backgroundCommitLoad
+
+	// The selection that the commits panel is to get once the commits that it
+	// selects arrive; only accessed on the UI thread
+	pendingCommitSelection pendingCommitSelection
+
 	// Tracks repos for which the user has dismissed the "select base GitHub remote"
 	// prompt, to avoid re-prompting on every subsequent refresh within the same session.
 	// Keyed by repo path so that switching to a different repo while lazygit is running
@@ -793,8 +801,10 @@ func (self *RefreshHelper) refreshReflogAndBranches(capturedReflog capturedReflo
 	return nil
 }
 
-// The number of commits that the commits and sub-commits views load at first,
-// to keep things fast. They load the rest when the user scrolls near the end.
+// The number of commits that the commits and sub-commits views load before
+// they show them, to keep things fast. The commits view goes on loading the
+// others in the background; the sub-commits view loads them when the user
+// scrolls near the end.
 const commitLimit = 300
 
 // capturedCommitState holds everything the commits refresh reads from the
@@ -806,7 +816,6 @@ type capturedCommitState struct {
 	// The number of the load in commitLoads
 	load                 int64
 	commitLog            *git_commands.CommitLog
-	limitCommits         bool
 	showWholeGitGraph    bool
 	filterPath           string
 	filterAuthor         string
@@ -825,7 +834,6 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 	return capturedCommitState{
 		load:                 self.commitLoads.start(),
 		commitLog:            self.c.Model().CommitLog,
-		limitCommits:         self.c.Contexts().LocalCommits.GetLimitCommits(),
 		showWholeGitGraph:    self.c.Contexts().LocalCommits.GetShowWholeGitGraph(),
 		filterPath:           self.c.Modes().Filtering.GetPath(),
 		filterAuthor:         self.c.Modes().Filtering.GetAuthor(),
@@ -892,13 +900,15 @@ func (self *RefreshHelper) determineCheckedOutRef(env refreshEnv) models.Ref {
 }
 
 func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState, commitSelection types.CommitSelectionBehavior, env refreshEnv) error {
+	// Whatever it loads would be replaced by what we load now
+	self.commitsLoad.cancel(captured.load)
+
 	checkedOutRef := self.determineCheckedOutRef(env)
 	refName, bisectInfo := self.refForLog(env)
-	limit := self.commitLimitForLog(captured.limitCommits, refName, bisectInfo, env)
+	firstBatchSize := self.firstBatchSizeForLog(refName, bisectInfo, env)
 	loadStart := time.Now()
-	commits, commitLog, err := env.git.Loaders.CommitLoader.GetCommitsReusing(
+	commits, commitLog, more, err := env.git.Loaders.CommitLoader.LoadCommitLog(
 		git_commands.GetCommitsOptions{
-			Limit:                limit,
 			FilterPath:           captured.filterPath,
 			FilterAuthor:         captured.filterAuthor,
 			IncludeRebaseCommits: true,
@@ -908,6 +918,7 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 			MainBranches:         captured.mainBranches,
 			HashPool:             captured.hashPool,
 		},
+		firstBatchSize,
 		captured.commitLog,
 	)
 	if err != nil {
@@ -927,18 +938,23 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 		var selectionRange *localCommitSelectionRange
 		var jumpToCommitIdx *int
 		if commitSelection == types.KeepCommitSelectionByHash {
-			selectedIdx, rangeStartIdx, rangeSelectMode := self.c.Contexts().LocalCommits.GetSelectionRangeAndMode()
-			selectionRange = captureLocalCommitSelectionRange(self.c.Model().Commits, selectedIdx, rangeStartIdx, rangeSelectMode)
+			// The selection that the panel is to get once its commits arrive
+			// matters more than the one it has until then
+			selectionRange = self.pendingCommitSelection.take(self.c.Contexts().LocalCommits)
+			if selectionRange == nil {
+				selectedIdx, rangeStartIdx, rangeSelectMode := self.c.Contexts().LocalCommits.GetSelectionRangeAndMode()
+				selectionRange = captureLocalCommitSelectionRange(self.c.Model().Commits, selectedIdx, rangeStartIdx, rangeSelectMode)
+			}
 			jumpToCommitIdx = findNewConflictedCommit(self.c.Model().Commits, commits)
 			if jumpToCommitIdx == nil {
 				jumpToCommitIdx = findNewBisectCommitToSelect(self.c.Model().BisectInfo, bisectInfo, commits)
 			}
 		}
 
+		self.pendingCommitSelection.clear()
 		self.c.Model().BisectInfo = bisectInfo
 		self.c.Model().Commits = commits
 		self.c.Model().CommitLog = commitLog
-		self.c.Contexts().LocalCommits.SetLoadedCommitLimit(limit)
 		self.c.Model().CommitsWereFilteredAtLastRefresh = captured.filterPath != "" || captured.filterAuthor != ""
 		self.RefreshAuthors(commits)
 		self.c.Model().WorkingTreeStateAtLastCommitRefresh = workingTreeState
@@ -960,6 +976,10 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 				selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, selectionRange)
 				if found {
 					self.c.Contexts().LocalCommits.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selectionRange.mode)
+				} else if more != nil {
+					// The selected commits may be among those that are still
+					// to come
+					self.pendingCommitSelection.set(self.c.Contexts().LocalCommits, selectionRange)
 				}
 			}
 		case types.KeepCommitSelectionIndex:
@@ -976,10 +996,12 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 		self.rerenderView(self.c.Contexts().LocalCommits, focusOpts)
 	})
 
-	// Loading all commits takes long in a large repository even with a
-	// commit-graph, and a filtered load is slow for reasons that a
-	// commit-graph doesn't fix
-	if limit > 0 && captured.filterPath == "" && captured.filterAuthor == "" &&
+	if more != nil {
+		self.loadMoreCommitsInBackground(captured.load, commitLog, more, env)
+	}
+
+	// A filtered load is slow for reasons that a commit-graph doesn't fix
+	if captured.filterPath == "" && captured.filterAuthor == "" &&
 		self.commitGraphHelper.ShouldOffer(env.git, loadDuration) {
 		self.onUIThreadUnlessRepoChanged(env, func() {
 			self.commitGraphHelper.Offer(loadStart, loadDuration)
@@ -1912,25 +1934,23 @@ func (self *RefreshHelper) refForLog(env refreshEnv) (string, *git_commands.Bise
 	return bisectInfo.GetStartHash(), bisectInfo
 }
 
-// commitLimitForLog returns the number of commits to load for the commits view,
-// or 0 to load all of them.
-func (self *RefreshHelper) commitLimitForLog(limitCommits bool, refName string, bisectInfo *git_commands.BisectInfo, env refreshEnv) int {
-	if !limitCommits {
-		return 0
-	}
-
+// firstBatchSizeForLog returns how many commits the commits view loads before
+// it shows them
+func (self *RefreshHelper) firstBatchSizeForLog(refName string, bisectInfo *git_commands.BisectInfo, env refreshEnv) int {
+	firstBatchSize := commitLimit
 	if hash := bisectCommitToSelect(bisectInfo); hash != "" {
-		// Load the commit that the user needs to look at, and as many commits
-		// after it as we load from the top otherwise. This way we can select it
-		// without having to load all commits.
+		// Show the commit that the user needs to look at, and as many commits
+		// after it as we show from the top otherwise. This way we can select it
+		// right away.
 		count, err := env.git.Bisect.CountCommitsAbove(hash, refName)
 		if err == nil {
-			return count + commitLimit
+			firstBatchSize = count + commitLimit
+		} else {
+			self.c.Log.Warnf("Failed to count the commits above the bisect commit to select: %v", err)
 		}
-		self.c.Log.Warnf("Failed to count the commits above the bisect commit to select: %v", err)
 	}
 
-	return commitLimit
+	return firstBatchSize
 }
 
 func (self *RefreshHelper) refreshView(context types.Context, env refreshEnv) {

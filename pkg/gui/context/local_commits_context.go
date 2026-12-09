@@ -5,7 +5,6 @@ import (
 	"log"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
@@ -505,16 +504,6 @@ func (self *LocalCommitsContext) DragRowAt(viewIndex int) (int, int) {
 type LocalCommitsViewModel struct {
 	*ListViewModel[*models.Commit]
 
-	// If this is true we limit the amount of commits we load, for the sake of keeping things fast.
-	// If the user attempts to scroll past the end of the list, we will load more commits.
-	// Atomic because a checkout or reset sets it from a worker goroutine while the
-	// commits refresh reads it on the UI thread to decide how many commits to load.
-	limitCommits atomic.Bool
-
-	// The limit that the commits in the model were loaded with, or 0 if they
-	// were loaded without one.
-	loadedCommitLimit int
-
 	// If this is true we'll use git log --all when fetching the commits.
 	showWholeGitGraph bool
 }
@@ -524,7 +513,6 @@ func NewLocalCommitsViewModel(getModel func() []*models.Commit, c *ContextCommon
 		ListViewModel:     NewListViewModel(getModel),
 		showWholeGitGraph: c.UserConfig().Git.Log.ShowWholeGraph,
 	}
-	self.limitCommits.Store(true)
 
 	return self
 }
@@ -593,22 +581,6 @@ func (self *LocalCommitsContext) RefForAdjustingLineNumberInDiff() string {
 
 func (self *LocalCommitsContext) ModelSearchResults(searchStr string, caseSensitive bool) []gocui.SearchPosition {
 	return searchModelCommits(caseSensitive, self.GetCommits(), self.ColumnPositions(), self.modelToViewIndexConverter(), searchStr)
-}
-
-func (self *LocalCommitsViewModel) SetLimitCommits(value bool) {
-	self.limitCommits.Store(value)
-}
-
-func (self *LocalCommitsViewModel) GetLimitCommits() bool {
-	return self.limitCommits.Load()
-}
-
-func (self *LocalCommitsViewModel) SetLoadedCommitLimit(value int) {
-	self.loadedCommitLimit = value
-}
-
-func (self *LocalCommitsViewModel) GetLoadedCommitLimit() int {
-	return self.loadedCommitLimit
 }
 
 func (self *LocalCommitsViewModel) SetShowWholeGitGraph(value bool) {
