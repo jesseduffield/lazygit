@@ -110,9 +110,9 @@ func (self *StatusCommands) hasCherryPickHead() (bool, error) {
 // has applied the changes of a pick, and removes it when it has committed them.
 // So it is still there if the rebase stopped because the pick conflicted; git
 // records the pick in rebase-merge/stopped-sha then. It is also still there if
-// git couldn't commit the changes, for example because it couldn't take the
-// index lock. Git exits without writing stopped-sha in that case, but the pick
-// is the last line of rebase-merge/done.
+// git couldn't commit the changes, for example because a git version before
+// 2.98 couldn't take the index lock. Git exits without writing stopped-sha in
+// that case, but the pick is the last line of rebase-merge/done.
 func cherryPickHeadBelongsToRebase(gitDir string, cherryPickHead string, commentChar byte) bool {
 	// The hashes in these files may be abbreviated
 	isPrefixOfCherryPickHead := func(hash string) bool {

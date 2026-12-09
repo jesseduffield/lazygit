@@ -11,6 +11,9 @@ var LockErrorPartwayThroughSkip = NewIntegrationTest(NewIntegrationTestArgs{
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig:  func(config *config.AppConfig) {},
+	// Git 2.98 and later don't stop before committing the pick (see
+	// HoldIndexLockBeforeNextPickIsCommitted)
+	GitVersion: Before("2.98.0"),
 	SetupRepo: func(shell *Shell) {
 		shell.
 			CreateFileAndAdd("file", "original\n").
