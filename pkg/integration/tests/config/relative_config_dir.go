@@ -25,15 +25,10 @@ var RelativeConfigDir = NewIntegrationTest(NewIntegrationTestArgs{
 			NavigateToLine(Contains("linked-worktree")).
 			Press(keys.Universal.Select)
 
-		/* EXPECTED:
 		t.Views().Worktrees().
 			Lines(
 				Contains("linked-worktree").IsSelected(),
 				Contains("(main worktree)"),
 			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Contains("used_config/config.yml"))
 	},
 })

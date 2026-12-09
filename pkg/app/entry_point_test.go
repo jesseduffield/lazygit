@@ -131,3 +131,39 @@ func TestMakeConfigFilePathsAbsolute(t *testing.T) {
 		})
 	}
 }
+
+func TestMakeConfigDirAbsolute(t *testing.T) {
+	cwd, err := os.Getwd()
+	assert.NoError(t, err)
+	absDir := t.TempDir()
+
+	scenarios := []struct {
+		name     string
+		envVar   string
+		expected string
+	}{
+		{
+			name:     "no env var",
+			envVar:   "",
+			expected: "",
+		},
+		{
+			name:     "relative path",
+			envVar:   "../config",
+			expected: filepath.Join(filepath.Dir(cwd), "config"),
+		},
+		{
+			name:     "absolute path",
+			envVar:   absDir,
+			expected: absDir,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			t.Setenv("CONFIG_DIR", s.envVar)
+			assert.NoError(t, makeConfigDirAbsolute())
+			assert.Equal(t, s.expected, os.Getenv("CONFIG_DIR"))
+		})
+	}
+}

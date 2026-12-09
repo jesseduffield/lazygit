@@ -64,8 +64,15 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		os.Setenv("LG_CONFIG_FILE", cliArgs.CustomConfigFile)
 	}
 
+	if cliArgs.UseConfigDir != "" {
+		os.Setenv("CONFIG_DIR", cliArgs.UseConfigDir)
+	}
+
 	// Before we change the directory below
 	if err := makeConfigFilePathsAbsolute("LG_CONFIG_FILE"); err != nil {
+		fatal(err)
+	}
+	if err := makeConfigDirAbsolute(); err != nil {
 		fatal(err)
 	}
 
@@ -94,10 +101,6 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		if err := os.Chdir(cliArgs.WorkTree); err != nil {
 			fatalf("Failed to change directory to %s: %v", cliArgs.WorkTree, err)
 		}
-	}
-
-	if cliArgs.UseConfigDir != "" {
-		os.Setenv("CONFIG_DIR", cliArgs.UseConfigDir)
 	}
 
 	if cliArgs.GitDir != "" {
@@ -306,6 +309,22 @@ func makeConfigFilePathsAbsolute(envVarNames ...string) error {
 		os.Setenv(envVarName, strings.Join(paths, ","))
 	}
 
+	return nil
+}
+
+// Makes the path in the CONFIG_DIR environment variable absolute, for the same
+// reasons as in makeConfigFilePathsAbsolute.
+func makeConfigDirAbsolute() error {
+	configDir := os.Getenv("CONFIG_DIR")
+	if configDir == "" {
+		return nil
+	}
+
+	absConfigDir, err := filepath.Abs(configDir)
+	if err != nil {
+		return err
+	}
+	os.Setenv("CONFIG_DIR", absConfigDir)
 	return nil
 }
 
