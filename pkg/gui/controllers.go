@@ -121,7 +121,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 		DiffLine:        diffLineHelper,
 		CommitJump:      commitJumpHelper,
 		LineOrigin:      lineOriginHelper,
-		Requests:        helpers.NewRequestsHelper(helperCommon, lineOriginHelper),
+		Requests:        helpers.NewRequestsHelper(helperCommon, lineOriginHelper, reposHelper),
 		Repos:           reposHelper,
 		RecordDirectory: recordDirectoryHelper,
 		Update:          helpers.NewUpdateHelper(helperCommon, gui.Updater, gui.waitForIntro.Wait),

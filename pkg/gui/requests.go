@@ -29,14 +29,19 @@ func (gui *Gui) handleRequest(request ipc.Request) error {
 // handleRequestAbout runs handle on the UI thread for a request with the given
 // deadline that is about the file at path, and returns its error, unless
 // lazygit can't handle the request (see RequestsHelper.PrepareForRequestAbout).
-// It must not be called on the UI thread.
+// If the file is in another repo, it switches to that repo first. It must not
+// be called on the UI thread.
 func (gui *Gui) handleRequestAbout(
 	path string, deadline time.Time, handle func(requests *helpers.RequestsHelper) error,
 ) error {
+	// Ask git now, so that the UI thread doesn't wait for it
+	repo := helpers.FindRepoOf(gui.os.Cmd, path)
+
 	return gui.onUIThreadForRequest(deadline, func() error {
-		if err := gui.helpers.Requests.PrepareForRequestAbout(path); err != nil {
+		if err := gui.helpers.Requests.PrepareForRequestAbout(repo, path); err != nil {
 			return err
 		}
+		// Switching to another repo replaced the helpers
 		return handle(gui.helpers.Requests)
 	})
 }

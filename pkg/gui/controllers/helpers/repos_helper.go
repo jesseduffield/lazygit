@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -348,6 +349,24 @@ func (self *ReposHelper) DispatchSwitchTo(path string, errMsg string, contextKey
 		return nil
 	}
 	return self.switchTo(path, errMsg, contextKey)
+}
+
+// SwitchToRepoOfFile switches to the repo or worktree at worktree, which has a
+// file whose origin a request from another lazygit process asks to show.
+// superprojects are the worktrees of the repos that it is a submodule of. If
+// one of them is the current repo, escape goes back to the current repo from
+// there, as if the user had entered the submodule from the submodules panel,
+// which lists nested submodules too. It returns an error if it can't switch,
+// for example because an operation is in progress.
+func (self *ReposHelper) SwitchToRepoOfFile(worktree string, superprojects []string) error {
+	if self.c.GocuiGui().Busy() {
+		return errors.New(self.c.Tr.CantSwitchWhileOperationInProgress)
+	}
+
+	if slices.Contains(superprojects, self.c.Git().RepoPaths.WorktreePath()) {
+		return self.enterSubmoduleAt(worktree)
+	}
+	return self.switchToOtherRepo(worktree)
 }
 
 // switchRefusedBecauseBusy reports (and shows a toast) whether a repo switch
