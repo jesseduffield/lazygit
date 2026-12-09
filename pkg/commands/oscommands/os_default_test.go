@@ -4,6 +4,7 @@ package oscommands
 
 import (
 	"testing"
+	"time"
 
 	"github.com/go-errors/errors"
 	"github.com/stretchr/testify/assert"
@@ -138,4 +139,27 @@ func TestOSCommandOpenFileLinux(t *testing.T) {
 
 		s.test(oSCmd.OpenFile(s.filename))
 	}
+}
+
+func TestRunAndProcessLinesTerminatesWhenClosed(t *testing.T) {
+	// A command that takes long before it outputs anything
+	cmdObj := NewDummyCmdObjBuilder(getRunner()).New([]string{"sleep", "10"})
+	terminate := make(chan struct{})
+	cmdObj.TerminateWhenClosed(terminate)
+
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		close(terminate)
+	}()
+
+	start := time.Now()
+	lines := []string{}
+	err := cmdObj.RunAndProcessLines(func(line string) (bool, error) {
+		lines = append(lines, line)
+		return false, nil
+	})
+
+	assert.NoError(t, err)
+	assert.Empty(t, lines)
+	assert.Less(t, time.Since(start), 5*time.Second)
 }
