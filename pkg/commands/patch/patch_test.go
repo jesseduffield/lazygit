@@ -952,3 +952,85 @@ func TestAdjustLineNumber(t *testing.T) {
 		})
 	}
 }
+
+func TestOldLineNumberOfUnchangedLine(t *testing.T) {
+	scenarios := []struct {
+		name     string
+		hunks    string
+		newLine  int
+		expected int
+	}{
+		{
+			name:     "no hunks",
+			hunks:    "",
+			newLine:  7,
+			expected: 7,
+		},
+		{
+			name:     "line before the only hunk",
+			hunks:    "@@ -10,2 +10,5 @@",
+			newLine:  9,
+			expected: 9,
+		},
+		{
+			name:     "line after a modification that adds lines",
+			hunks:    "@@ -10,2 +10,5 @@",
+			newLine:  15,
+			expected: 12,
+		},
+		{
+			name:     "line after a modification of a single line",
+			hunks:    "@@ -3 +3 @@ func main() {",
+			newLine:  4,
+			expected: 4,
+		},
+		{
+			name:     "line right after an insertion",
+			hunks:    "@@ -5,0 +6,2 @@",
+			newLine:  8,
+			expected: 6,
+		},
+		{
+			name:     "line right before an insertion",
+			hunks:    "@@ -5,0 +6,2 @@",
+			newLine:  5,
+			expected: 5,
+		},
+		{
+			name:     "line right after a deletion",
+			hunks:    "@@ -6,2 +5,0 @@",
+			newLine:  6,
+			expected: 8,
+		},
+		{
+			name:     "line right before a deletion",
+			hunks:    "@@ -6,2 +5,0 @@",
+			newLine:  5,
+			expected: 5,
+		},
+		{
+			name:     "insertion at the start of the file",
+			hunks:    "@@ -0,0 +1,3 @@",
+			newLine:  4,
+			expected: 1,
+		},
+		{
+			name:     "line between hunks",
+			hunks:    "@@ -2,0 +3,4 @@\n@@ -20,3 +24 @@",
+			newLine:  10,
+			expected: 6,
+		},
+		{
+			name:     "line after several hunks",
+			hunks:    "@@ -2,0 +3,4 @@\n@@ -20,3 +24 @@",
+			newLine:  30,
+			expected: 28,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			assert.Equal(t, s.expected, Parse(s.hunks).OldLineNumberOfUnchangedLine(s.newLine))
+		})
+	}
+}
