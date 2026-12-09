@@ -35,10 +35,8 @@ var ShowDivergenceFromUpstreamWithManyLocalCommits = NewIntegrationTest(NewInteg
 			IsFocused().
 			TopLines(
 				DoesNotContainAnyOf("↓", "↑").Contains("─── Remote"),
-				/* EXPECTED:
 				Contains("↓").Contains("remote-2"),
 				Contains("↓").Contains("remote-1"),
-				*/
 				DoesNotContainAnyOf("↓", "↑").Contains("─── Local"),
 				Contains("↑").Contains("commit-0350"),
 			)

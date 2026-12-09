@@ -1179,7 +1179,9 @@ func (self *RefreshHelper) subCommitStateFor(ref models.Ref, refToShowDivergence
 // describes. It also returns the limit that it loaded them with, or 0 if it
 // loaded all of them.
 func getSubCommits(captured capturedSubCommitState, git *commands.GitCommand) ([]*models.Commit, int, error) {
-	limit := lo.Ternary(captured.limitCommits, commitLimit, 0)
+	// The divergence view sorts the commits into its sections, so it needs all
+	// of them
+	limit := lo.Ternary(captured.limitCommits && captured.refToShowDivergenceFrom == "", commitLimit, 0)
 	commits, err := git.Loaders.CommitLoader.GetCommits(
 		git_commands.GetCommitsOptions{
 			Limit:                   limit,
