@@ -1646,7 +1646,7 @@ func (g *Gui) drawSubtitle(v *View, fgColor, bgColor Attribute) {
 
 // drawListFooter draws the footer of a list view, showing something like '1 of 10'
 func (g *Gui) drawListFooter(v *View, fgColor, bgColor Attribute) {
-	if len(v.buf.lines) == 0 {
+	if v.LinesHeight() == 0 {
 		return
 	}
 

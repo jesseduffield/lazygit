@@ -127,6 +127,74 @@ func TestOverwriteLinesAfterContentEndingInANewline(t *testing.T) {
 	assert.Equal(t, []string{"x", "b"}, v.BufferLines())
 }
 
+// A list that renders only the items on screen writes them with
+// OverwriteLinesAndClearEverythingElse. The view has a line for every item, and the
+// lines of the items that weren't written are empty.
+func TestListThatRendersOnlyTheItemsOnScreen(t *testing.T) {
+	WithSimulationScreen(t, 14, 6)
+
+	v := NewView("name", 0, 0, 11, 4, OutputNormal) // InnerHeight 3
+	visibleRows := func() []string {
+		v.draw(true)
+		return []string{screenRow(1, 1, 3), screenRow(2, 1, 3), screenRow(3, 1, 3)}
+	}
+
+	v.SetOrigin(0, 4)
+	v.OverwriteLinesAndClearEverythingElse(10, 4, "e\nf\ng")
+
+	assert.Equal(t, 10, v.LinesHeight())
+	assert.Equal(t, 10, v.ViewLinesHeight())
+	assert.Equal(t, []string{"", "", "", "", "e", "f", "g", "", "", ""}, v.BufferLines())
+	assert.Equal(t, []string{"", "", "", "", "e", "f", "g", "", "", ""}, v.ViewBufferLines())
+	assert.Equal(t, "\n\n\n\ne\nf\ng\n\n\n", v.Buffer())
+	assert.Equal(t, []string{"e  ", "f  ", "g  "}, visibleRows())
+
+	v.SetCursor(0, 1)
+	assert.Equal(t, "f", v.SelectedLine())
+	bufferLine, ok := v.BufferLineForViewLine(8)
+	assert.Equal(t, 8, bufferLine)
+	assert.True(t, ok)
+	viewLine, ok := v.ViewLineForBufferLine(8)
+	assert.Equal(t, 8, viewLine)
+	assert.True(t, ok)
+
+	// Scrolled down by one line, the list renders the items that are on screen now
+	v.SetOrigin(0, 5)
+	v.OverwriteLines(5, "f\ng\nh")
+	assert.Equal(t, 10, v.ViewLinesHeight())
+	assert.Equal(t, []string{"f  ", "g  ", "h  "}, visibleRows())
+	// The view keeps only the lines that the list rendered last
+	assert.Equal(t, []string{"", "", "", "", "", "f", "g", "h", "", ""}, v.BufferLines())
+	assert.Len(t, v.buf.lines, 3)
+
+	// The list got shorter
+	v.SetOrigin(0, 0)
+	v.OverwriteLinesAndClearEverythingElse(2, 0, "a\nb")
+	assert.Equal(t, []string{"a", "b"}, v.BufferLines())
+	assert.Equal(t, 2, v.ViewLinesHeight())
+	assert.Equal(t, []string{"a  ", "b  ", "   "}, visibleRows())
+
+	// Content that is set as a whole replaces the list
+	v.SetContent("x\ny\nz\nw")
+	assert.Equal(t, []string{"x", "y", "z", "w"}, v.BufferLines())
+	assert.Equal(t, 4, v.ViewLinesHeight())
+}
+
+// A list that renders only the items on screen searches its model. The match in an item
+// on screen is where the view shows it, but the match in an item off screen has no
+// position in its line.
+func TestSearchingAListThatRendersOnlyTheItemsOnScreen(t *testing.T) {
+	v := NewView("name", 0, 0, 11, 4, OutputNormal) // InnerHeight 3
+
+	v.SetOrigin(0, 4)
+	v.OverwriteLinesAndClearEverythingElse(10, 4, "e\nxfx\ng")
+	v.UpdateSearchResults("f", []SearchPosition{{XStart: 0, XEnd: 1, Y: 5}, {XStart: 0, XEnd: 1, Y: 8}})
+
+	assert.Equal(t,
+		[]SearchPosition{{XStart: 1, XEnd: 2, Y: 5}, {XStart: -1, XEnd: -1, Y: 8}},
+		v.searcher.searchPositions)
+}
+
 // diffLineTexts returns the Text of each of the given contents.
 func diffLineTexts(contents []DiffLineContent) []string {
 	return lo.Map(contents, func(c DiffLineContent, _ int) string { return c.Text })

@@ -37,6 +37,14 @@ type viewBuffer struct {
 	// the view's content: one []cell per unwrapped line
 	lines []lineType
 
+	// For a list that renders only the items on screen (see
+	// OverwriteLinesAndClearEverythingElse), the content has a line for every
+	// item, but lines holds only those that the list rendered last, and all other
+	// lines are empty. In this case, partial says where in the content the lines
+	// are; otherwise, it is nil, and lines is the whole content. It is never
+	// modified, only replaced.
+	partial *partialContent
+
 	// write cursor into lines
 	wx, wy int
 
@@ -383,12 +391,13 @@ type contentPos struct {
 // contentPosOf returns where the given view line sits in the content. Only call
 // this with a lock on writeMutex, and with the view lines up to date.
 func (v *View) contentPosOf(viewLine int) contentPos {
-	if viewLine < 0 || viewLine >= len(v.viewLines) {
+	vline, ok := v.viewLineAt(viewLine)
+	if !ok {
 		return contentPos{}
 	}
 	return contentPos{
-		line:    v.viewLines[viewLine].linesY,
-		segment: v.viewLines[viewLine].linesX,
+		line:    vline.linesY,
+		segment: vline.linesX,
 		ok:      true,
 	}
 }
@@ -432,6 +441,14 @@ func (v *View) segmentSpanOf(pos contentPos) (int, int, bool) {
 // at all. Only call this with a lock on writeMutex, and with the view lines up to
 // date.
 func (v *View) viewLineSpanOfBufferLine(bufferLine int) (int, int, bool) {
+	if v.buf.partial != nil {
+		// The lines of partial content don't wrap
+		if bufferLine < 0 || bufferLine >= v.buf.partial.lineCount {
+			return -1, -1, false
+		}
+		return bufferLine, bufferLine, true
+	}
+
 	first, last := -1, -1
 	for i, vline := range v.viewLines {
 		if vline.linesY == bufferLine {
@@ -724,7 +741,7 @@ func (v *View) FocusPoint(cx int, cy int, scrollIntoView bool) {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	lineCount := len(v.viewLines)
+	lineCount := v.viewLineCount()
 	if cy < 0 || cy > lineCount {
 		return
 	}
@@ -1252,6 +1269,23 @@ func (v *View) ReadPos() (x, y int) {
 	return v.rx, v.ry
 }
 
+// partialContent describes content of which a view keeps only some lines (see
+// viewBuffer.partial)
+type partialContent struct {
+	// The line of the content that the first line of the buffer is
+	firstLine int
+	// The number of lines of the content
+	lineCount int
+}
+
+// firstLine returns the line of the content that the first line of the buffer is
+func (b *viewBuffer) firstLine() int {
+	if b.partial == nil {
+		return 0
+	}
+	return b.partial.firstLine
+}
+
 // makeWriteable creates empty cells if required to make position (x, y) writeable.
 func (b *viewBuffer) makeWriteable(x, y int) {
 	// TODO: make this more efficient
@@ -1744,6 +1778,7 @@ func (v *View) Read(p []byte) (n int, err error) {
 func (v *View) clear() {
 	v.rewind()
 	v.buf.lines = nil
+	v.buf.partial = nil
 	v.clearViewLines()
 	// Abandon any in-progress off-screen render: a synchronous SetContent/Clear
 	// is taking over the displayed buffer, so writes must go there, not into a
@@ -1795,6 +1830,7 @@ func (v *View) CopyContent(from *View) {
 	// and stays shared, so the cost is proportional to the number of rows, not
 	// their contents.
 	v.buf.lines = slices.Clone(from.buf.lines)
+	v.buf.partial = from.buf.partial
 	v.viewLines = slices.Clone(from.viewLines)
 	v.SetOriginX(from.ox)
 	v.SetOriginY(from.oy)
@@ -1818,6 +1854,7 @@ func (v *View) Reset() {
 
 	v.rewind()
 	v.buf.lines = nil
+	v.buf.partial = nil
 	// As in clear(): abandon any in-progress off-screen render so writes after a
 	// reset go to the displayed buffer.
 	v.offscreen = nil
@@ -1871,7 +1908,7 @@ func (v *View) FreezeScrollbarHeight() {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	v.scrollbarHeightFloor = len(v.viewLines)
+	v.scrollbarHeightFloor = v.viewLineCount()
 }
 
 // UnfreezeScrollbarHeight clears the height held by FreezeScrollbarHeight, so
@@ -1893,7 +1930,7 @@ func (v *View) scrollbarContentHeight() int {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	return max(len(v.viewLines), v.scrollbarHeightFloor)
+	return max(v.viewLineCount(), v.scrollbarHeightFloor)
 }
 
 func (v *View) rewind() {
@@ -1972,14 +2009,14 @@ func (v *View) updateSearchPositions() {
 			for _, result := range v.searcher.modelSearchResults {
 				// This code only works when v.Wrap is false.
 
-				if result.Y >= len(v.buf.lines) {
+				if result.Y >= v.contentLineCount() {
 					break
 				}
 
 				// If a view line exists for this line index:
-				if v.buf.lines[result.Y].cells != nil {
+				if line := v.contentLine(result.Y); line != nil && line.cells != nil {
 					// search this view line for the search string
-					positions := searchPositionsForLine(v.buf.lines[result.Y].cells, result.Y)
+					positions := searchPositionsForLine(line.cells, result.Y)
 					if len(positions) > 0 {
 						// If we found any occurrences, add them
 						v.searcher.searchPositions = append(v.searcher.searchPositions, positions...)
@@ -2001,8 +2038,9 @@ func (v *View) updateSearchPositions() {
 			}
 		} else {
 			v.refreshViewLinesIfNeeded()
-			for y, line := range v.viewLines {
-				v.searcher.searchPositions = append(v.searcher.searchPositions, searchPositionsForLine(line.line, y)...)
+			for y := range v.viewLineCount() {
+				vline, _ := v.viewLineAt(y)
+				v.searcher.searchPositions = append(v.searcher.searchPositions, searchPositionsForLine(vline.line, y)...)
 			}
 		}
 	}
@@ -2055,13 +2093,14 @@ func (v *View) draw(isWindowFocused bool) {
 		v.SetOriginY(visibleViewLinesHeight - maxY)
 	}
 
-	if len(v.viewLines) == 0 {
+	viewLineCount := v.viewLineCount()
+	if viewLineCount == 0 {
 		return
 	}
 
 	start := v.oy
-	if start > len(v.viewLines)-1 {
-		start = len(v.viewLines) - 1
+	if start > viewLineCount-1 {
+		start = viewLineCount - 1
 	}
 
 	emptyCell := cell{chr: " ", width: 1, fgColor: ColorDefault, bgColor: ColorDefault}
@@ -2069,10 +2108,8 @@ func (v *View) draw(isWindowFocused bool) {
 	gutterWidth := v.inclusionGutterWidth()
 	searchMatches := v.searcher.matchWalker(v.oy)
 
-	for y, vline := range v.viewLines[start:] {
-		if y >= maxY {
-			break
-		}
+	for y := 0; y < maxY && start+y < viewLineCount; y++ {
+		vline, _ := v.viewLineAt(start + y)
 
 		// Decide the colors used for cells past the end of vline.line:
 		// the source line's trailingFillAttributes (set by '\x1b[K') if
@@ -2162,13 +2199,14 @@ func (v *View) refreshViewLinesIfNeeded() {
 	}
 
 	wrap := 0
-	if v.Wrap {
+	if v.Wrap && v.buf.partial == nil {
 		// The inclusion gutter, while it is shown, takes its columns out of the width
 		// the content has to wrap in.
 		wrap = max(0, v.InnerWidth()-v.inclusionGutterWidth())
 	}
 
 	lineIdx := 0
+	firstLine := v.buf.firstLine()
 	lines := v.buf.lines
 	for i := range lines {
 		line := &lines[i]
@@ -2201,7 +2239,7 @@ func (v *View) refreshViewLinesIfNeeded() {
 				}
 			}
 			vline := viewLine{
-				linesX: j, linesY: i, line: ls[j],
+				linesX: j, linesY: firstLine + i, line: ls[j],
 				trailingFillAttributes: attrs,
 			}
 
@@ -2229,9 +2267,10 @@ func (v *View) refreshViewLinesIfNeeded() {
 // user, we don't want to scroll to the final line if it contains no text. So
 // this tells us the view lines height when we ignore any trailing blank lines
 func (v *View) viewLineLengthIgnoringTrailingBlankLines() int {
+	// The lines that partial content doesn't keep are blank
 	for i := len(v.viewLines) - 1; i >= 0; i-- {
 		if len(v.viewLines[i].line) > 0 {
-			return i + 1
+			return v.buf.firstLine() + i + 1
 		}
 	}
 	return 0
@@ -2324,11 +2363,7 @@ func (v *View) BufferLines() []string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	lines := make([]string, len(v.buf.lines))
-	for i, l := range v.buf.lines {
-		lines[i] = l.cells.String()
-	}
-	return lines
+	return v.contentLineTexts()
 }
 
 // MarkedLines returns the lines of the view's content that the inclusion gutter is
@@ -2343,9 +2378,9 @@ func (v *View) MarkedLines() []string {
 	}
 
 	lines := []string{}
-	for i, line := range v.buf.lines {
-		if i < len(v.inclusionGutterMarks) && v.inclusionGutterMarks[i] {
-			lines = append(lines, line.cells.String())
+	for i := range min(v.contentLineCount(), len(v.inclusionGutterMarks)) {
+		if v.inclusionGutterMarks[i] {
+			lines = append(lines, v.lineContentAtIdx(i))
 		}
 	}
 	return lines
@@ -2498,7 +2533,7 @@ func (v *View) Buffer() string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	return linesToString(v.buf.lines)
+	return strings.Join(v.contentLineTexts(), "\n")
 }
 
 // ViewBufferLines returns the lines in the view's internal
@@ -2509,11 +2544,7 @@ func (v *View) ViewBufferLines() []string {
 
 	v.refreshViewLinesIfNeeded()
 
-	lines := make([]string, len(v.viewLines))
-	for i, l := range v.viewLines {
-		lines[i] = cells(l.line).String()
-	}
-	return lines
+	return v.viewLineTexts()
 }
 
 // LinesHeight is the count of view lines (i.e. lines excluding wrapping)
@@ -2521,7 +2552,7 @@ func (v *View) LinesHeight() int {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	return len(v.buf.lines)
+	return v.contentLineCount()
 }
 
 // ViewLinesHeight is the count of view lines (i.e. lines including wrapping)
@@ -2530,18 +2561,77 @@ func (v *View) ViewLinesHeight() int {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	return len(v.viewLines)
+	return v.viewLineCount()
 }
 
 // ViewBuffer returns a string with the contents of the view's buffer that is
 // shown to the user.
 func (v *View) ViewBuffer() string {
-	strs := make([]string, len(v.viewLines))
-	for i := range v.viewLines {
-		strs[i] = cells(v.viewLines[i].line).String()
-	}
+	return strings.Join(v.viewLineTexts(), "\n")
+}
 
-	return strings.Join(strs, "\n")
+// contentLineCount returns the number of lines of the view's content. Only call
+// this with a lock on writeMutex.
+func (v *View) contentLineCount() int {
+	if v.buf.partial != nil {
+		return v.buf.partial.lineCount
+	}
+	return len(v.buf.lines)
+}
+
+// contentLine returns line idx of the view's content, or nil if there is no such
+// line, or if it is one of the empty lines that partial content doesn't keep. Only
+// call this with a lock on writeMutex.
+func (v *View) contentLine(idx int) *lineType {
+	idx -= v.buf.firstLine()
+	if idx < 0 || idx >= len(v.buf.lines) {
+		return nil
+	}
+	return &v.buf.lines[idx]
+}
+
+// contentLineTexts returns the text of every line of the view's content. Only call
+// this with a lock on writeMutex.
+func (v *View) contentLineTexts() []string {
+	texts := make([]string, v.contentLineCount())
+	for i := range texts {
+		texts[i] = v.lineContentAtIdx(i)
+	}
+	return texts
+}
+
+// viewLineCount returns the number of view lines. Only call this with a lock on
+// writeMutex, and with the view lines up to date.
+func (v *View) viewLineCount() int {
+	if v.buf.partial != nil {
+		// The lines of partial content don't wrap
+		return v.buf.partial.lineCount
+	}
+	return len(v.viewLines)
+}
+
+// viewLineAt returns view line y, or false if there is no such line. Only call
+// this with a lock on writeMutex, and with the view lines up to date.
+func (v *View) viewLineAt(y int) (viewLine, bool) {
+	if y < 0 || y >= v.viewLineCount() {
+		return viewLine{}, false
+	}
+	if i := y - v.buf.firstLine(); i >= 0 && i < len(v.viewLines) {
+		return v.viewLines[i], true
+	}
+	// One of the empty lines that partial content doesn't keep
+	return viewLine{linesY: y}, true
+}
+
+// viewLineTexts returns the text of every view line. Only call this with a lock on
+// writeMutex, and with the view lines up to date.
+func (v *View) viewLineTexts() []string {
+	texts := make([]string, v.viewLineCount())
+	for y := range texts {
+		vline, _ := v.viewLineAt(y)
+		texts[y] = cells(vline.line).String()
+	}
+	return texts
 }
 
 // applySelTextColor adds the attributes of selTextColor to fgColor, and
@@ -2633,15 +2723,6 @@ func lineWrap(line []cell, columns int) [][]cell {
 	return lines
 }
 
-func linesToString(lines []lineType) string {
-	str := make([]string, len(lines))
-	for i := range lines {
-		str[i] = lines[i].cells.String()
-	}
-
-	return strings.Join(str, "\n")
-}
-
 // GetClickedTabIndex tells us which tab was clicked
 func (v *View) GetClickedTabIndex(x int) int {
 	if len(v.Tabs) <= 1 {
@@ -2706,7 +2787,7 @@ func (v *View) SelectedLines() []string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	if len(v.buf.lines) == 0 {
+	if v.contentLineCount() == 0 {
 		return nil
 	}
 
@@ -2730,7 +2811,10 @@ func (v *View) SelectedLines() []string {
 }
 
 func (v *View) lineContentAtIdx(idx int) string {
-	return v.buf.lines[idx].cells.String()
+	if line := v.contentLine(idx); line != nil {
+		return line.cells.String()
+	}
+	return ""
 }
 
 // bufferLineForViewLine maps a view line index, which counts the wrapped
@@ -2739,11 +2823,12 @@ func (v *View) lineContentAtIdx(idx int) string {
 func (v *View) bufferLineForViewLine(y int) (int, bool) {
 	v.refreshViewLinesIfNeeded()
 
-	if y < 0 || y >= len(v.viewLines) {
+	vline, ok := v.viewLineAt(y)
+	if !ok {
 		return 0, false
 	}
 
-	return v.viewLines[y].linesY, true
+	return vline.linesY, true
 }
 
 func (v *View) SelectedPoint() (int, int) {
@@ -2845,37 +2930,45 @@ func (v *View) overwriteLines(y int, content string) {
 	v.writeString(lines)
 }
 
+// OverwriteLines writes the lines of content over those of the view's content,
+// starting at line y. If the view's content was written with
+// OverwriteLinesAndClearEverythingElse, the lines that the view kept before become
+// empty.
+//
 // only call this function if you don't care where v.buf.wx and v.buf.wy end up
 func (v *View) OverwriteLines(y int, content string) {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
+	if v.buf.partial != nil {
+		v.setPartialContent(v.buf.partial.lineCount, y, content)
+		return
+	}
+
 	v.overwriteLines(y, content)
 }
 
+// OverwriteLinesAndClearEverythingElse sets the view's content to lineCount lines,
+// of which those from line y on are the lines of content, and all others are empty.
+// It is for a list that renders only the items on screen. The view keeps only the
+// lines of content, so that a long list doesn't take memory for a line of every
+// item; these lines don't wrap. To render other items later, call OverwriteLines.
+//
 // only call this function if you don't care where v.buf.wx and v.buf.wy end up
 func (v *View) OverwriteLinesAndClearEverythingElse(lineCount int, y int, content string) {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	v.setContentLineCount(lineCount)
-
-	v.overwriteLines(y, content)
-
-	for i := range y {
-		v.buf.lines[i] = lineType{}
-	}
-
-	for i := v.buf.wy + 1; i < len(v.buf.lines); i += 1 {
-		v.buf.lines[i] = lineType{}
-	}
+	v.setPartialContent(lineCount, y, content)
 }
 
-func (v *View) setContentLineCount(lineCount int) {
-	if lineCount > 0 {
-		v.buf.makeWriteable(0, lineCount-1)
-	}
-	v.buf.lines = v.buf.lines[:lineCount]
+// setPartialContent sets the view's content to lineCount lines, of which the view
+// keeps only the lines of content, starting at line y; see viewBuffer.partial.
+func (v *View) setPartialContent(lineCount int, y int, content string) {
+	v.buf.lines = nil
+	v.buf.partial = nil
+	v.overwriteLines(0, content)
+	v.buf.partial = &partialContent{firstLine: y, lineCount: max(lineCount, y+len(v.buf.lines))}
 }
 
 // If the current search result is no longer visible after a scroll up, select the last search
@@ -3114,9 +3207,9 @@ func (v *View) onMouseMove(x int, y int) {
 	newX := v.contentX(newCx)
 	newY := newCy + v.oy
 
-	if newY >= 0 && newY <= len(v.viewLines)-1 && newX >= 0 && newX <= len(v.viewLines[newY].line)-1 {
+	if vline, ok := v.viewLineAt(newY); ok && newX >= 0 && newX <= len(vline.line)-1 {
 		if v.lastHoverPosition == nil || v.lastHoverPosition.x != newX || v.lastHoverPosition.y != newY {
-			v.hoveredHyperlink = v.findHyperlinkAt(newX, newY)
+			v.hoveredHyperlink = findHyperlinkAt(vline.line, newX, newY)
 		}
 		v.lastHoverPosition = &pos{x: newX, y: newY}
 	} else {
@@ -3131,25 +3224,28 @@ func (v *View) hyperlinkAt(x, y int) string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	if y < 0 || y >= len(v.viewLines) || x < 0 || x >= len(v.viewLines[y].line) {
+	vline, ok := v.viewLineAt(y)
+	if !ok || x < 0 || x >= len(vline.line) {
 		return ""
 	}
 
-	return v.viewLines[y].line[x].hyperlink()
+	return vline.line[x].hyperlink()
 }
 
-func (v *View) findHyperlinkAt(x, y int) *SearchPosition {
-	linkStr := v.viewLines[y].line[x].hyperlink()
+// findHyperlinkAt returns the extent of the hyperlink at column x of line, which
+// is view line y, or nil if there is none
+func findHyperlinkAt(line []cell, x, y int) *SearchPosition {
+	linkStr := line[x].hyperlink()
 	if linkStr == "" {
 		return nil
 	}
 
 	xStart := x
-	for xStart > 0 && v.viewLines[y].line[xStart-1].hyperlink() == linkStr {
+	for xStart > 0 && line[xStart-1].hyperlink() == linkStr {
 		xStart--
 	}
 	xEnd := x + 1
-	for xEnd < len(v.viewLines[y].line) && v.viewLines[y].line[xEnd].hyperlink() == linkStr {
+	for xEnd < len(line) && line[xEnd].hyperlink() == linkStr {
 		xEnd++
 	}
 
