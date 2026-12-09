@@ -67,6 +67,7 @@ type MenuViewModel struct {
 	filterAsYouType           bool
 	filterStarted             bool
 	onCancel                  func() error
+	closeKeys                 []gocui.Key
 	*FilteredListViewModel[*types.MenuItem]
 }
 
@@ -117,6 +118,14 @@ func (self *MenuViewModel) SetMenuItems(items []*types.MenuItem, columnAlignment
 
 func (self *MenuViewModel) SetOnCancel(onCancel func() error) {
 	self.onCancel = onCancel
+}
+
+func (self *MenuViewModel) SetCloseKeys(keys []gocui.Key) {
+	self.closeKeys = keys
+}
+
+func (self *MenuViewModel) CloseKeys() []gocui.Key {
+	return self.closeKeys
 }
 
 func (self *MenuViewModel) GetPrompt() string {
