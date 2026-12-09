@@ -800,6 +800,7 @@ var tests = []*components.IntegrationTest{
 	ui.SwitchRepoMovesTheSelection,
 	ui.SwitchTabFromMenu,
 	ui.SwitchTabWithPanelJumpKeys,
+	ui.ToggleKeybindingsMenu,
 	ui.ToggleWhitespaceKeepsUnfocusedSelectionDimmed,
 	ui.UnfocusedListHidesSelectionWhenEmptied,
 	ui.UnfocusedListShowsSelectionWhenFilled,

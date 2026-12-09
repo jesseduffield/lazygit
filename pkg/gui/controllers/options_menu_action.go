@@ -64,6 +64,7 @@ func (self *OptionsMenuAction) Call() error {
 		ColumnAlignment:            []utils.Alignment{utils.AlignRight, utils.AlignLeft},
 		AllowFilteringKeybindings:  true,
 		KeepConflictingKeybindings: true,
+		CloseKeys:                  config.GetValidatedKeyBindingKeys(self.c.UserConfig().Keybinding.Universal.OptionMenu),
 		FilterAsYouType:            true,
 	})
 }
