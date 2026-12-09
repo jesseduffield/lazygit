@@ -64,7 +64,10 @@ func (self *LineOriginHelper) FindOriginOfLine(
 
 // findOriginOfLine blames the given line of the file at path on the old side of
 // diff. The line is a deletion, which knows its number there, or a context line,
-// which may have another number there. The file may have had another path there.
+// which may have another number there. A context line that the diff changes
+// after all stands for the line that it replaces; if the diff adds it, no commit
+// has it, and the origin is an empty one. The file may have had another path
+// there.
 func findOriginOfLine(
 	git *commands.GitCommand,
 	diff git_commands.DiffSides,
@@ -79,9 +82,14 @@ func findOriginOfLine(
 
 	oldLine := line.OldLine
 	if line.Type == types.DiffLineContext {
-		oldLine, err = git.Diff.OldLineOfUnchangedLine(diff, oldPath, path, line.NewLine, ignoreWhitespace)
+		var ok bool
+		oldLine, ok, err = git.Diff.OldLineOfLine(diff, oldPath, path, line.NewLine, ignoreWhitespace)
 		if err != nil {
 			return git_commands.LineOrigin{}, err
+		}
+		if !ok {
+			// No commit has the line
+			return git_commands.LineOrigin{}, nil
 		}
 	}
 

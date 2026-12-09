@@ -295,15 +295,27 @@ func (self *Patch) AdjustLineNumber(lineNumber int) int {
 	return adjustedLineNumber
 }
 
-// OldLineNumberOfUnchangedLine is the reverse of AdjustLineNumber for a line
-// that the patch leaves unchanged: given the line number (one-based) of the
-// line in the new file, it returns the one in the old file. Each hunk shifts
-// the lines after it by the difference of the number of lines that it removes
-// and adds. It reads these numbers from the headers of the hunks, so it only
-// works for a patch without context lines. The patch must come from Parse.
-func (self *Patch) OldLineNumberOfUnchangedLine(newLineNumber int) int {
+// OldLineNumber is the reverse of AdjustLineNumber: given the line number
+// (one-based) of a line in the new file, it returns the one in the old file.
+// Each hunk shifts the lines after it by the difference of the number of lines
+// that it removes and adds. A line that the patch changes stands for a line that
+// the change replaces: the one at the same place among the lines of the change,
+// or the last of them if the change replaces fewer lines. ok is false for a line
+// that the patch adds without replacing any. It reads the lines that a hunk
+// removes and adds from the header of the hunk, so it only works for a patch
+// without context lines. The patch must come from Parse.
+func (self *Patch) OldLineNumber(newLineNumber int) (oldLineNumber int, ok bool) {
 	offset := 0
 	for _, hunk := range self.hunks {
+		if hunk.declaredNewLength > 0 && newLineNumber >= hunk.newStart &&
+			newLineNumber < hunk.newStart+hunk.declaredNewLength {
+			// The hunk changes the line
+			if hunk.declaredOldLength == 0 {
+				return 0, false
+			}
+			return hunk.oldStart + min(newLineNumber-hunk.newStart, hunk.declaredOldLength-1), true
+		}
+
 		// An empty range starts at the line before the place where the hunk
 		// goes, so the line after the hunk is the one after that line
 		newLineAfter := hunk.newStart + max(hunk.declaredNewLength, 1)
@@ -313,5 +325,5 @@ func (self *Patch) OldLineNumberOfUnchangedLine(newLineNumber int) int {
 		}
 		offset = oldLineAfter - newLineAfter
 	}
-	return newLineNumber + offset
+	return newLineNumber + offset, true
 }
