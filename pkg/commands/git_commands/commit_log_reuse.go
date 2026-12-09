@@ -120,12 +120,28 @@ func (self *CommitLoader) getRefTargets() (*refTargets, error) {
 	return &refTargets{head: headLines[0], headRef: headLines[1], refs: refs}, nil
 }
 
+// The number of commits that GetCommitsReusing loads to see whether it can
+// reuse the commits it loaded before. It is the number of commits that the
+// commits panel loads at first.
+const reuseProbeSize = 300
+
+// How far down the commits that it loaded before GetCommitsReusing looks for a
+// commit at which it can continue with them
+const reuseSearchDepth = 2000
+
 // GetCommitsReusing is GetCommits for the log of HEAD in the commits panel,
 // which loads it again whenever something changes. If previous is the result
-// of the last call, and HEAD still points to the same commit, it reuses all of
-// its commits. It updates the statuses and decorations of the commits it
-// reuses. If it can't reuse them, it loads the commits the same way as
-// GetCommits.
+// of the last call, it reuses the commits of that call where it can:
+//
+//   - If HEAD still points to the same commit, it reuses all of them.
+//   - Otherwise, it loads the first commits, and looks for one that is a cut
+//     point in both lists: every parent link from the commits above it leads
+//     to it. The commits below such a commit are exactly its ancestors, so
+//     the new commits above it followed by the previous commits from it on
+//     are the log of HEAD.
+//
+// It updates the statuses and decorations of the commits it reuses. If it
+// can't reuse anything, it loads the commits the same way as GetCommits.
 func (self *CommitLoader) GetCommitsReusing(opts GetCommitsOptions, previous *CommitLog) ([]*models.Commit, *CommitLog, error) {
 	// For other logs, the commits below a cut point aren't necessarily
 	// its ancestors, or not all of them
@@ -184,7 +200,12 @@ func (self *CommitLoader) GetCommitsReusing(opts GetCommitsOptions, previous *Co
 			commits, err := self.GetCommits(opts)
 			return commits, nil, err
 		}
-		log.commits = updated
+		if reusedFrom == 0 {
+			log.commits = updated
+		} else {
+			// The new commits are followed by a copy of the reused ones
+			copy(log.commits[reusedFrom:], updated)
+		}
 	}
 
 	// If a ref changed while we were loading, we don't know which
@@ -208,8 +229,26 @@ func (self *CommitLoader) loadOrReuseLog(
 	previous *CommitLog,
 	head string,
 ) (commits []*models.Commit, truncated bool, reusedFrom int, err error) {
-	if previous != nil && len(previous.commits) > 0 && previous.commits[0].Hash() == head {
-		return previous.commits, previous.truncated, 0, nil
+	if previous != nil {
+		if len(previous.commits) > 0 && previous.commits[0].Hash() == head {
+			return previous.commits, previous.truncated, 0, nil
+		}
+
+		probeOpts := opts
+		probeOpts.Limit = reuseProbeSize
+		if opts.Limit > 0 {
+			probeOpts.Limit = min(opts.Limit, reuseProbeSize)
+		}
+		probe, err := self.loadLog(probeOpts)
+		if err != nil {
+			return nil, false, 0, err
+		}
+		if spliced, newCount, ok := spliceLogs(probe, previous.commits); ok {
+			return spliced, previous.truncated, newCount, nil
+		}
+		if opts.Limit > 0 && opts.Limit == probeOpts.Limit {
+			return probe, len(probe) == opts.Limit, len(probe), nil
+		}
 	}
 
 	commits, err = self.loadLog(opts)
@@ -223,6 +262,47 @@ func (self *CommitLoader) loadLog(opts GetCommitsOptions) ([]*models.Commit, err
 	return loadCommits(self.getLogCmd(opts), opts.FilterPath, func(line string) (*models.Commit, bool) {
 		return self.extractCommitFromLine(opts.HashPool, line, false), false
 	})
+}
+
+// spliceLogs looks for a commit that is a cut point in both newCommits and the
+// first reuseSearchDepth commits of oldCommits, and returns the commits of
+// newCommits above it, followed by the commits of oldCommits from it on. It
+// also returns how many of the commits come from newCommits.
+func spliceLogs(newCommits []*models.Commit, oldCommits []*models.Commit) ([]*models.Commit, int, bool) {
+	oldPrefix := oldCommits[:min(len(oldCommits), reuseSearchDepth)]
+	oldCutPoints := map[*string]int{}
+	for i, isCutPoint := range cutPoints(oldPrefix) {
+		if isCutPoint {
+			oldCutPoints[oldPrefix[i].HashPtr()] = i
+		}
+	}
+
+	for i, isCutPoint := range cutPoints(newCommits) {
+		if !isCutPoint {
+			continue
+		}
+		if j, ok := oldCutPoints[newCommits[i].HashPtr()]; ok {
+			return slices.Concat(newCommits[:i], oldCommits[j:]), i, true
+		}
+	}
+
+	return nil, 0, false
+}
+
+// cutPoints returns which of commits, a log of a single ref, are cut points:
+// commits that every parent link from the commits above them leads to. The
+// commits below a cut point are exactly its ancestors, whatever order git
+// put them in.
+func cutPoints(commits []*models.Commit) []bool {
+	result := make([]bool, len(commits))
+	// The parents of the commits so far that didn't come yet
+	pending := set.New[*string]()
+	for i, commit := range commits {
+		pending.Remove(commit.HashPtr())
+		result[i] = pending.Len() == 0
+		pending.Add(commit.ParentPtrs()...)
+	}
+	return result
 }
 
 // updateReusedCommits returns the reused commits with the statuses and
