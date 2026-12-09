@@ -7,18 +7,17 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
-	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/sasha-s/go-deadlock"
 )
 
-// backgroundCommitLoad keeps track of the load of more commits for the commits
-// panel that goes on in the background
+// backgroundCommitLoad keeps track of the load of more commits for a
+// commitList that goes on in the background
 type backgroundCommitLoad struct {
 	mutex deadlock.Mutex
 	// Stops the load that goes on; nil if none does
 	stop func()
-	// The number of the load in commitLoads whose commits the load that goes
-	// on continues
+	// The number of the load of the list whose commits the load that goes on
+	// continues
 	continued int64
 }
 
@@ -63,16 +62,17 @@ func (self *backgroundCommitLoad) cancel(load int64) {
 	}
 }
 
-// loadMoreCommitsInBackground loads the commits that more continues commitLog
-// with, and appends them to the commits panel batch by batch. It stops when a
-// refresh replaces the commits of commitLog, or the user switches to another
-// repo. load is the number of the load in commitLoads that loaded commitLog.
-// If the load in the background continues a load that started later,
-// loadMoreCommitsInBackground stops more and does nothing else.
-func (self *RefreshHelper) loadMoreCommitsInBackground(
-	load int64, commitLog *git_commands.CommitLog, more *git_commands.CommitLogContinuation, env refreshEnv,
+// loadMoreInBackground loads the commits that more continues commitLog with,
+// and appends them to list batch by batch. It stops when list no longer shows
+// the commits of the log that a batch extends, for example because a refresh
+// replaced them, or when the user switches to another repo. load is the number
+// of the load of list that loaded commitLog. If the load of list in the
+// background continues a load that started later, loadMoreInBackground stops
+// more and does nothing else.
+func (self *RefreshHelper) loadMoreInBackground(
+	list *commitList, load int64, commitLog *git_commands.CommitLog, more *git_commands.CommitLogContinuation, env refreshEnv,
 ) {
-	stopCh, stop, ok := self.commitsLoad.start(load, more)
+	stopCh, stop, ok := list.background.start(load, more)
 	if !ok {
 		return
 	}
@@ -93,20 +93,18 @@ func (self *RefreshHelper) loadMoreCommitsInBackground(
 			previous := shown
 			shown = extended
 			self.onUIThreadUnlessRepoChanged(env, func() {
-				if self.c.Model().CommitLog != previous {
-					// A refresh replaced the commits
+				if list.panel.log() != previous {
+					// For example, a refresh replaced the commits
 					stop()
 					return
 				}
-				self.appendLoadedCommits(previous, extended)
+				self.appendLoadedCommits(list, previous, extended)
 			})
 		})
 		if errors.Is(err, git_commands.ErrCommitLogChanged) {
 			self.onUIThreadUnlessRepoChanged(env, func() {
-				if self.c.Model().CommitLog == shown {
-					// Load the commits afresh
-					self.c.Model().CommitLog = nil
-					self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}})
+				if list.panel.log() == shown {
+					list.reload()
 				}
 			})
 		} else if err != nil {
@@ -117,26 +115,26 @@ func (self *RefreshHelper) loadMoreCommitsInBackground(
 }
 
 // appendLoadedCommits adds the commits of extended that previous doesn't have
-// to the commits panel, which shows the commits of previous. It must run on
-// the UI thread.
-func (self *RefreshHelper) appendLoadedCommits(previous *git_commands.CommitLog, extended *git_commands.CommitLog) {
-	model := self.c.Model()
-	previousCount := len(model.Commits)
+// to list, which shows the commits of previous. It must run on the UI thread.
+func (self *RefreshHelper) appendLoadedCommits(
+	list *commitList, previous *git_commands.CommitLog, extended *git_commands.CommitLog,
+) {
+	commits := list.panel.commits()
+	previousCount := len(commits)
 	// The rebase todos come before the commits of the log
 	todoCount := previousCount - previous.CommitCount()
 	if todoCount == 0 {
-		model.Commits = extended.Commits()
+		list.panel.setCommits(extended.Commits(), extended)
 	} else {
-		model.Commits = slices.Concat(model.Commits[:todoCount], extended.Commits())
+		list.panel.setCommits(slices.Concat(commits[:todoCount], extended.Commits()), extended)
 	}
-	model.CommitLog = extended
 	newCommits := extended.Commits()[previous.CommitCount():]
 	self.RefreshAuthors(newCommits)
 
-	context := self.c.Contexts().LocalCommits
+	context := list.panel.context()
 	context.HandleRender()
 	self.searchHelper.AppendSearchResults(context, previousCount)
-	if self.pendingCommitSelection.selectArrived(context, model.Commits, newCommits) {
+	if list.pendingSelection.selectArrived(context, list.panel.commits(), newCommits) {
 		self.c.PostRefreshUpdate(context)
 	}
 }

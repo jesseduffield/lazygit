@@ -34,13 +34,9 @@ type RefreshHelper struct {
 	searchHelper         *SearchHelper
 	commitGraphHelper    *CommitGraphHelper
 
-	// The load of more commits for the commits panel that goes on in the
-	// background, if there is one
-	commitsLoad backgroundCommitLoad
-
-	// The selection that the commits panel is to get once the commits that it
-	// selects arrive; only accessed on the UI thread
-	pendingCommitSelection pendingCommitSelection
+	// The commits panel. The sequence of its loads includes those of only the
+	// commits of a rebase.
+	localCommits *commitList
 
 	// Tracks repos for which the user has dismissed the "select base GitHub remote"
 	// prompt, to avoid re-prompting on every subsequent refresh within the same session.
@@ -57,11 +53,6 @@ type RefreshHelper struct {
 	// Keeps concurrent branch loads from clobbering each other out of order. A
 	// branch load takes its number on the worker.
 	branchLoads loadSequence
-	// The same for the loads of the commits panel, including those of only the
-	// commits of a rebase. They take their numbers when they capture their
-	// inputs, so that a load that read the filter before it changed counts as
-	// an earlier one.
-	commitLoads loadSequence
 	// The same for the loads of the reflog
 	reflogLoads loadSequence
 	// The same for the loads of the files and the submodules
@@ -102,6 +93,7 @@ func NewRefreshHelper(
 		worktreeHelper:       worktreeHelper,
 		searchHelper:         searchHelper,
 		commitGraphHelper:    commitGraphHelper,
+		localCommits:         newCommitList(c, commitsPanel{c}),
 	}
 }
 
@@ -813,7 +805,7 @@ const commitLimit = 300
 // worker computes from an immutable snapshot rather than reading state the UI
 // thread concurrently mutates.
 type capturedCommitState struct {
-	// The number of the load in commitLoads
+	// The number of the load of the commits panel
 	load                 int64
 	commitLog            *git_commands.CommitLog
 	showWholeGitGraph    bool
@@ -832,7 +824,7 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 	parentCtx := self.c.Contexts().CommitFiles.GetParentContext()
 
 	return capturedCommitState{
-		load:                 self.commitLoads.start(),
+		load:                 self.localCommits.loads.start(),
 		commitLog:            self.c.Model().CommitLog,
 		showWholeGitGraph:    self.c.Contexts().LocalCommits.GetShowWholeGitGraph(),
 		filterPath:           self.c.Modes().Filtering.GetPath(),
@@ -901,7 +893,7 @@ func (self *RefreshHelper) determineCheckedOutRef(env refreshEnv) models.Ref {
 
 func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSelection types.CommitSelectionBehavior, env refreshEnv) error {
 	// Whatever it loads would be replaced by what we load now
-	self.commitsLoad.cancel(captured.load)
+	self.localCommits.background.cancel(captured.load)
 
 	checkedOutRef := self.determineCheckedOutRef(env)
 	refName, bisectInfo := self.refForLog(env)
@@ -931,7 +923,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	workingTreeState := env.git.Status.WorkingTreeState()
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
-		if !self.commitLoads.apply(captured.load) {
+		if !self.localCommits.loads.apply(captured.load) {
 			return
 		}
 
@@ -940,7 +932,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		if commitSelection == types.KeepCommitSelectionByHash {
 			// The selection that the panel is to get once its commits arrive
 			// matters more than the one it has until then
-			selectionRange = self.pendingCommitSelection.take(self.c.Contexts().LocalCommits)
+			selectionRange = self.localCommits.pendingSelection.take(self.c.Contexts().LocalCommits)
 			if selectionRange == nil {
 				selectedIdx, rangeStartIdx, rangeSelectMode := self.c.Contexts().LocalCommits.GetSelectionRangeAndMode()
 				selectionRange = captureLocalCommitSelectionRange(self.c.Model().Commits, selectedIdx, rangeStartIdx, rangeSelectMode)
@@ -951,7 +943,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 			}
 		}
 
-		self.pendingCommitSelection.clear()
+		self.localCommits.pendingSelection.clear()
 		self.c.Model().BisectInfo = bisectInfo
 		self.c.Model().Commits = commits
 		self.c.Model().CommitLog = commitLog
@@ -979,7 +971,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 				} else if more != nil {
 					// The selected commits may be among those that are still
 					// to come
-					self.pendingCommitSelection.set(self.c.Contexts().LocalCommits, selectionRange)
+					self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, selectionRange)
 				}
 			}
 		case types.KeepCommitSelectionIndex:
@@ -997,7 +989,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	})
 
 	if more != nil {
-		self.loadMoreCommitsInBackground(captured.load, commitLog, more, env)
+		self.loadMoreInBackground(self.localCommits, captured.load, commitLog, more, env)
 	}
 
 	// A filtered load is slow for reasons that a commit-graph doesn't fix
@@ -1289,10 +1281,10 @@ func (self *RefreshHelper) refreshCommitFilesContext(captured capturedCommitFile
 }
 
 // captureRebaseCommitState reads the rebase-commits refresh's model inputs into
-// an immutable snapshot, and starts its load in commitLoads. It must run on the
-// UI thread.
+// an immutable snapshot, and starts its load of the commits panel. It must run
+// on the UI thread.
 func (self *RefreshHelper) captureRebaseCommitState() (load int64, hashPool *utils.StringPool, commits []*models.Commit) {
-	return self.commitLoads.start(), self.c.Model().HashPool, self.c.Model().Commits
+	return self.localCommits.loads.start(), self.c.Model().HashPool, self.c.Model().Commits
 }
 
 func (self *RefreshHelper) refreshRebaseCommits(load int64, hashPool *utils.StringPool, commits []*models.Commit, env refreshEnv) error {
@@ -1303,7 +1295,7 @@ func (self *RefreshHelper) refreshRebaseCommits(load int64, hashPool *utils.Stri
 	workingTreeState := env.git.Status.WorkingTreeState()
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
-		if !self.commitLoads.apply(load) {
+		if !self.localCommits.loads.apply(load) {
 			return
 		}
 
