@@ -63,12 +63,13 @@ var JumpBackAfterJumpingFromAnotherCommit = NewIntegrationTest(NewIntegrationTes
 		t.Views().Commits().
 			SelectedLine(Contains("04"))
 
+		// Some terminals send alt+b for option+left
 		t.Views().Main().
 			IsFocused().
 			SelectedLines(
 				Contains("-seven"),
 			).
-			Press(keys.Universal.JumpBack)
+			Press(config.Keybinding{"<alt+b>"})
 
 		t.Views().Commits().
 			SelectedLine(Contains("03"))

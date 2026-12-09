@@ -109,13 +109,14 @@ var JumpBackAndForward = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Commits().
 			SelectedLine(Contains("commit-04"))
 
+		// Some terminals send alt+f for option+right
 		t.Views().Main().
 			IsFocused().
 			SelectedLines(
 				Contains("-five"),
 			).
 			Press(keys.Universal.JumpForward).
-			Press(keys.Universal.JumpForward)
+			Press(config.Keybinding{"<alt+f>"})
 
 		t.Views().Commits().
 			SelectedLine(Contains("commit-01"))

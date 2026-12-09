@@ -3184,7 +3184,10 @@
               "type": "array"
             }
           ],
-          "default": "\u003calt+left\u003e"
+          "default": [
+            "\u003calt+left\u003e",
+            "\u003calt+b\u003e"
+          ]
         },
         "jumpForward": {
           "oneOf": [
@@ -3198,7 +3201,10 @@
               "type": "array"
             }
           ],
-          "default": "\u003calt+right\u003e"
+          "default": [
+            "\u003calt+right\u003e",
+            "\u003calt+f\u003e"
+          ]
         },
         "nextMatch": {
           "oneOf": [
