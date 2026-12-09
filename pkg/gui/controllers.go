@@ -95,6 +95,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 		modeHelper,
 	)
 	commitJumpHelper := helpers.NewCommitJumpHelper(helperCommon, refreshHelper, diffLineHelper, appStatusHelper)
+	lineOriginHelper := helpers.NewLineOriginHelper(helperCommon, commitJumpHelper)
 
 	gui.helpers = &helpers.Helpers{
 		Refs:            refsHelper,
@@ -119,7 +120,8 @@ func (gui *Gui) resetHelpersAndControllers() {
 		Diff:            diffHelper,
 		DiffLine:        diffLineHelper,
 		CommitJump:      commitJumpHelper,
-		LineOrigin:      helpers.NewLineOriginHelper(helperCommon, commitJumpHelper),
+		LineOrigin:      lineOriginHelper,
+		Requests:        helpers.NewRequestsHelper(helperCommon, lineOriginHelper),
 		Repos:           reposHelper,
 		RecordDirectory: recordDirectoryHelper,
 		Update:          helpers.NewUpdateHelper(helperCommon, gui.Updater, gui.waitForIntro.Wait),

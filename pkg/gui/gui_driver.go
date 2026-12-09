@@ -11,6 +11,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
+	"github.com/jesseduffield/lazygit/pkg/ipc"
 	"github.com/stefanhaller/tcell/v3"
 )
 
@@ -218,6 +219,10 @@ func (self *GuiDriver) RefreshInBackground() {
 	self.gui.c.RefreshFromWorker(types.RefreshOptions{Background: true})
 
 	self.waitTillIdle()
+}
+
+func (self *GuiDriver) SendRequest(request ipc.Request) error {
+	return self.gui.handleRequest(request)
 }
 
 func (self *GuiDriver) PretendMergeOrRebaseStartedInLazygit() {

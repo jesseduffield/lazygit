@@ -358,6 +358,10 @@ type TranslationSet struct {
 	JumpHistoryCommitNotInList            string
 	FileNotInRepository                   string
 	FileNotInAnyRepository                string
+	CantListenForRequests                 string
+	CantHandleRequestWhilePopupIsOpen     string
+	CantHandleRequestWhileSubprocessRuns  string
+	UnknownRequest                        string
 	NoPullRequestForBranch                string
 	NoBranchOnRemote                      string
 	Fetch                                 string
@@ -1634,6 +1638,10 @@ func EnglishTranslationSet() *TranslationSet {
 		JumpHistoryCommitNotInList:           "Commit {{.commit}} is not in the list of commits any more",
 		FileNotInRepository:                  "{{.path}} is not in this repository",
 		FileNotInAnyRepository:               "{{.path}} is not in a git repository",
+		CantListenForRequests:                "Can't listen for requests at {{.path}}: {{.error}}",
+		CantHandleRequestWhilePopupIsOpen:    "Can't do this while a popup is open in lazygit",
+		CantHandleRequestWhileSubprocessRuns: "Can't do this while lazygit runs another program in its terminal",
+		UnknownRequest:                       "Unknown request; the lazygit that got it may be older than the one that sent it",
 		NoPullRequestForBranch:               `No pull request found for this branch`,
 		NoBranchOnRemote:                     `This branch doesn't exist on remote. You need to push it to remote first.`,
 		Fetch:                                `Fetch`,

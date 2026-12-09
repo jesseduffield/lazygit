@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/integration/components"
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
+	"github.com/jesseduffield/lazygit/pkg/ipc"
 	"github.com/jesseduffield/lazygit/pkg/logs/tail"
 	"github.com/jesseduffield/lazygit/pkg/updates"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -46,6 +48,8 @@ type cliArgs struct {
 	OverrideConfigFile string
 	ScreenMode         string
 	Blame              string
+	Listen             string
+	Server             string
 	PrintVersionInfo   bool
 	Debug              bool
 	TailLogs           bool
@@ -73,9 +77,20 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	// package reads it without synchronization whenever a mutex is locked.
 	deadlock.Opts.Disable = !cliArgs.Debug || os.Getenv(components.WAIT_FOR_DEBUGGER_ENV_VAR) != ""
 
+	// The program that runs lazygit with --server reads its exit code and
+	// stderr. Waiting for a key would only hold it up, for example before it
+	// starts a new lazygit because none listens at the socket.
+	if cliArgs.Server != "" {
+		os.Unsetenv(pauseOnErrorEnvVar)
+	}
+
 	// The commit that last changed the line may not be in the filtered list
 	if cliArgs.Blame != "" && cliArgs.FilterPath != "" {
 		fatal("--blame and --filter can't be used together")
+	}
+
+	if cliArgs.Server != "" {
+		sendRequestToServer(cliArgs)
 	}
 
 	goBuildInfo, _ := debug.ReadBuildInfo()
@@ -98,6 +113,16 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	}
 	if err := makeConfigDirAbsolute(); err != nil {
 		fatal(err)
+	}
+
+	// Like the path of --blame, the path is relative to the directory that
+	// lazygit was started in
+	listenPath := ""
+	if cliArgs.Listen != "" {
+		var err error
+		if listenPath, err = filepath.Abs(cliArgs.Listen); err != nil {
+			fatal(err)
+		}
 	}
 
 	// The path is relative to the directory that lazygit was started in, so
@@ -236,7 +261,40 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	parsedGitArg := parseGitArg(cliArgs.GitArg)
 
 	Run(appConfig, common, appTypes.NewStartArgs(
-		absFilterPath(cliArgs.FilterPath), parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, integrationTest))
+		absFilterPath(cliArgs.FilterPath), parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, listenPath,
+		integrationTest))
+}
+
+// The exit code of --server if no lazygit listens at its socket. Go exits with
+// 2 after a panic.
+const exitCodeNoLazygitListening = 3
+
+// sendRequestToServer sends the request that the command line asks for to the
+// lazygit that listens at the socket of the --server option, and quits. The
+// only request is the one of --blame. It quits with exit code 0 if that
+// lazygit accepted the request, and with exitCodeNoLazygitListening if no
+// lazygit listens there. Otherwise, it prints why on stderr, for example
+// because that lazygit has a popup open, or didn't take the request in time,
+// and quits with exit code 1.
+func sendRequestToServer(cliArgs *cliArgs) {
+	if cliArgs.Blame == "" {
+		fatal("--server needs --blame")
+	}
+
+	path, line, err := parseBlameArg(cliArgs.Blame)
+	if err != nil {
+		fatal(err)
+	}
+
+	err = ipc.Send(cliArgs.Server, ipc.Request{Blame: &ipc.BlameRequest{Path: path, Line: line}})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		if errors.Is(err, ipc.ErrNotListening) {
+			exit(exitCodeNoLazygitListening)
+		}
+		exit(1)
+	}
+	exit(0)
 }
 
 // parseBlameArg splits the value of the --blame option, <path>:<line>, into the
@@ -296,6 +354,12 @@ func parseCliArgsAndEnvVars() *cliArgs {
 
 	blame := ""
 	flaggy.String(&blame, "b", "blame", "Show the commit that last changed a line of a file, given as <path>:<line>, with the line selected in its diff. Changes to the file that aren't staged don't count. Opens the repo that the file is in, unless another option names one.")
+
+	listen := ""
+	flaggy.String(&listen, "", "listen", "Listen for requests from other lazygit processes at the Unix domain socket at this path. See --server.")
+
+	server := ""
+	flaggy.String(&server, "", "server", "Don't start the UI, but send a request to the lazygit that runs with --listen at the Unix domain socket at this path. Currently supported for --blame.")
 
 	gitArg := ""
 	flaggy.AddPositionalValue(&gitArg, "git-arg", 1, false, "Panel to focus upon opening lazygit. Accepted values (based on git terminology): status, branch, log, stash. Ignored if --filter arg is passed.")
@@ -363,6 +427,8 @@ func parseCliArgsAndEnvVars() *cliArgs {
 		OverrideConfigFile: overrideConfigFile,
 		ScreenMode:         screenMode,
 		Blame:              blame,
+		Listen:             listen,
+		Server:             server,
 	}
 }
 

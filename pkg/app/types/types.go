@@ -19,6 +19,10 @@ type StartArgs struct {
 	// BlamePath is absolute, and "" if there is no such line.
 	BlamePath string
 	BlameLine int
+	// ListenPath is the absolute path of a Unix domain socket at which to
+	// listen for requests from other lazygit processes, as the --listen option
+	// asks, or "" if there is none
+	ListenPath string
 }
 
 type GitArg string
@@ -32,7 +36,7 @@ const (
 )
 
 func NewStartArgs(
-	filterPath string, gitArg GitArg, screenMode string, blamePath string, blameLine int,
+	filterPath string, gitArg GitArg, screenMode string, blamePath string, blameLine int, listenPath string,
 	test integrationTypes.IntegrationTest,
 ) StartArgs {
 	return StartArgs{
@@ -41,6 +45,7 @@ func NewStartArgs(
 		ScreenMode:      screenMode,
 		BlamePath:       blamePath,
 		BlameLine:       blameLine,
+		ListenPath:      listenPath,
 		IntegrationTest: test,
 	}
 }

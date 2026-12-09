@@ -41,6 +41,7 @@ type Helpers struct {
 	DiffLine          *DiffLineHelper
 	CommitJump        *CommitJumpHelper
 	LineOrigin        *LineOriginHelper
+	Requests          *RequestsHelper
 	Repos             *ReposHelper
 	RecordDirectory   *RecordDirectoryHelper
 	Update            *UpdateHelper
@@ -81,6 +82,7 @@ func NewStubHelpers() *Helpers {
 		DiffLine:          &DiffLineHelper{},
 		CommitJump:        &CommitJumpHelper{},
 		LineOrigin:        &LineOriginHelper{},
+		Requests:          &RequestsHelper{},
 		Repos:             &ReposHelper{},
 		RecordDirectory:   &RecordDirectoryHelper{},
 		Update:            &UpdateHelper{},
