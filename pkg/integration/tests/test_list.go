@@ -314,6 +314,7 @@ var tests = []*components.IntegrationTest{
 	file.GitignoreSpecialCharacters,
 	file.PaneShownAgainStartsAtTheTop,
 	file.PaneTakingOverStartsAtTheTop,
+	file.RefreshAfterStagingWhileRefreshing,
 	file.RememberCommitMessageAfterFail,
 	file.RenameSimilarityThresholdChange,
 	file.RenamedFiles,
