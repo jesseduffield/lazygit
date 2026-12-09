@@ -38,6 +38,21 @@ func (self *LineOriginHelper) FindOriginOfLine(
 	show func(git_commands.LineOrigin),
 	reportError func(message string),
 ) error {
+	return self.findOriginOfLineFor(nil, diff, line, show, reportError)
+}
+
+// findOriginOfLineFor is FindOriginOfLine for a jump that waits in the diff
+// pane of its list while git blame runs (see CommitJumpHelper.waitIn), or for
+// none if waiting is nil. If the user gives the jump up meanwhile, it shows
+// nothing. Unless the jump goes on to wait for its commit, its wait ends when
+// git blame is done.
+func (self *LineOriginHelper) findOriginOfLineFor(
+	waiting *waitingJump,
+	diff git_commands.DiffSides,
+	line types.DiffLineInfo,
+	show func(git_commands.LineOrigin),
+	reportError func(message string),
+) error {
 	path := repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), line.Path)
 	if path == "" {
 		return nil
@@ -48,14 +63,25 @@ func (self *LineOriginHelper) FindOriginOfLine(
 
 	return self.c.WithWaitingStatus(self.c.Tr.FindingOriginOfLineStatus, func(gocui.Task) error {
 		origin, err := findOriginOfLine(git, diff, path, line, ignoreWhitespace)
-		if err != nil {
-			return err
-		}
 
 		// Waiting for this keeps the status up until a jump that has to wait
 		// for its commit shows a status of its own
 		_ = self.c.GocuiGui().OnUIThreadAndWait(func() {
 			if self.c.State().GetRepoGeneration() != generation {
+				return
+			}
+			if waiting != nil {
+				if !self.commitJumpHelper.isWaiting(waiting) {
+					// The user gave the jump up
+					return
+				}
+				defer func() {
+					if self.commitJumpHelper.endWaiting(waiting) {
+						waiting.list.HandleRenderToMain()
+					}
+				}()
+			}
+			if err != nil {
 				return
 			}
 			if !origin.IsCommitted() {
@@ -64,7 +90,7 @@ func (self *LineOriginHelper) FindOriginOfLine(
 			}
 			show(origin)
 		})
-		return nil
+		return err
 	})
 }
 
@@ -125,8 +151,11 @@ func (self *LineOriginHelper) ShowOriginInCommitList(
 // commit, which the commits panel selects when lazygit starts. Going back there
 // selects it again.
 //
-// Errors go into popups rather than toasts, since showing the origin is what
-// lazygit was started for. It must be called on the UI thread.
+// Since showing the origin is what lazygit was started for, the jump waits in
+// the diff pane of the commits panel from the start (see
+// CommitJumpHelper.waitIn): for git blame, and then for the commit if it hasn't
+// loaded yet. For the same reason, errors go into popups rather than toasts. It
+// must be called on the UI thread.
 func (self *LineOriginHelper) ShowOriginOfFileLine(path string, line int) error {
 	reportError := func(message string) { self.c.Alert(self.c.Tr.Error, message) }
 	if repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), path) == "" {
@@ -136,7 +165,10 @@ func (self *LineOriginHelper) ShowOriginOfFileLine(path string, line int) error 
 
 	fileLine := types.DiffLineInfo{Path: path, Type: types.DiffLineContext, NewLine: line}
 	commits := self.c.Contexts().LocalCommits
-	return self.FindOriginOfLine(git_commands.DiffOfUnstagedChanges(), fileLine, func(origin git_commands.LineOrigin) {
+	// Until git blame finds the commit, there is nothing to say in the pane;
+	// the status bar says what is going on
+	waiting := self.commitJumpHelper.waitIn(commits, "")
+	return self.findOriginOfLineFor(waiting, git_commands.DiffOfUnstagedChanges(), fileLine, func(origin git_commands.LineOrigin) {
 		to := self.placeOfOrigin(origin)
 		self.commitJumpHelper.JumpTo(commits, to, self.waitingForOriginMessage(origin),
 			func() { reportError(self.originNotInListMessage(origin)) },

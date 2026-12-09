@@ -18,7 +18,10 @@ var BlameAddedLine = NewIntegrationTest(NewIntegrationTestArgs{
 			Confirm()
 
 		t.Views().Commits().
-			IsFocused().
 			SelectedLine(Contains("03"))
+
+		t.Views().Main().
+			IsFocused().
+			Content(Contains("03"))
 	},
 })

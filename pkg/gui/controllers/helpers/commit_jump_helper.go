@@ -95,8 +95,9 @@ func (self *CommitJumpHelper) JumpTo(
 	list types.Context, place context.JumpHistoryEntry, waitMessage string, onMissing func(), onShown func(),
 ) {
 	pane := self.c.Contexts().Normal
-	// Set if the jump has to wait for the commits
-	var waiting *waitingJump
+	// Set while the jump waits for the commits. A jump that waits in the diff
+	// pane of list already, for git blame to find place, goes on waiting there.
+	waiting := self.waitingIn(list)
 
 	jump := &commitJump{
 		isWanted: func() bool {
@@ -263,9 +264,9 @@ func (self *CommitJumpHelper) selectCommitsWhenLoaded(
 
 // waitIn lets a jump wait in list for its commits to load. It moves the focus
 // to the diff pane of list, unless it is there already, and blanks the pane.
-// If the jump still waits after waitingMessageDelay, the pane shows message.
-// The status bar says that commits are loading. A jump that waits already is
-// given up. It must be called on the UI thread.
+// If the jump still waits after waitingMessageDelay, the pane shows message,
+// unless that is empty. The status bar says that commits are loading. A jump
+// that waits already is given up. It must be called on the UI thread.
 func (self *CommitJumpHelper) waitIn(list types.Context, message string) *waitingJump {
 	// If another jump waits in a pane that loses the focus now, it is given up
 	self.focusDiffOf(list, self.c.Contexts().Normal)
@@ -282,15 +283,17 @@ func (self *CommitJumpHelper) waitIn(list types.Context, message string) *waitin
 		previous.end()
 	}
 
-	jump.messageTimer = time.AfterFunc(waitingMessageDelay, utils.SafeFunc(func() {
-		self.c.OnUIThreadBackground(func() error {
-			if self.waiting == jump {
-				jump.showsMessage = true
-				list.HandleRenderToMain()
-			}
-			return nil
-		})
-	}))
+	if message != "" {
+		jump.messageTimer = time.AfterFunc(waitingMessageDelay, utils.SafeFunc(func() {
+			self.c.OnUIThreadBackground(func() error {
+				if self.waiting == jump {
+					jump.showsMessage = true
+					list.HandleRenderToMain()
+				}
+				return nil
+			})
+		}))
+	}
 
 	list.HandleRenderToMain()
 	return jump
@@ -306,6 +309,12 @@ func (self *CommitJumpHelper) endWaiting(jump *waitingJump) bool {
 	jump.end()
 	self.waiting = nil
 	return true
+}
+
+// isWaiting returns whether jump still waits, as opposed to having been given up
+// or ended. It must be called on the UI thread.
+func (self *CommitJumpHelper) isWaiting(jump *waitingJump) bool {
+	return self.waiting == jump
 }
 
 // waitingIn returns the jump that waits in the diff pane of list, or nil if
