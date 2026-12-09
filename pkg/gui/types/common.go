@@ -248,6 +248,11 @@ type CreateMenuOptions struct {
 	ColumnAlignment            []utils.Alignment
 	AllowFilteringKeybindings  bool
 	KeepConflictingKeybindings bool // if true, the keybindings that match essential bindings such as confirm or return will not be removed from menu items
+	// Keys that close the menu like cancelling does, in addition to the ones
+	// configured for that. In a menu that filters as you type, the printable ones
+	// among them stop closing it once the user starts typing a filter, because
+	// from then on they are filter text.
+	CloseKeys []gocui.Key
 	// if true, the menu has a filter row of its own and filters its items as the
 	// user types, instead of being filtered through the search prompt. Only for
 	// menus whose items don't have keybindings of their own, because those keys
