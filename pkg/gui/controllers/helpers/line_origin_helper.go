@@ -107,21 +107,30 @@ func findOriginOfLine(
 func (self *LineOriginHelper) ShowOriginInCommitList(
 	list types.Context, origin git_commands.LineOrigin, from context.JumpHistoryEntry,
 ) {
-	to := context.JumpHistoryEntry{SelectedHash: origin.Hash, RangeStartHash: origin.Hash, Line: self.lineOfOrigin(origin)}
+	to := self.placeOfOrigin(origin)
 	self.commitJumpHelper.JumpTo(list, to,
-		func() {
-			self.c.ErrorToast(utils.ResolvePlaceholderString(self.c.Tr.LineOriginNotInList,
-				map[string]string{"commit": utils.ShortHash(origin.Hash)}))
-		},
+		func() { self.c.ErrorToast(self.originNotInListMessage(origin)) },
 		func() { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
 }
 
-// lineOfOrigin returns the line of origin as a line of its commit's diff, which
-// added it there. It must be called on the UI thread.
-func (self *LineOriginHelper) lineOfOrigin(origin git_commands.LineOrigin) types.DiffLineInfo {
-	return types.DiffLineInfo{
-		Path:    filepath.Join(self.c.Git().RepoPaths.WorktreePath(), origin.Path),
-		Type:    types.DiffLineAdded,
-		NewLine: origin.Line,
+// placeOfOrigin returns the place in a jump history that origin is: its commit,
+// and its line in the commit's diff, which added it there. It must be called on
+// the UI thread.
+func (self *LineOriginHelper) placeOfOrigin(origin git_commands.LineOrigin) context.JumpHistoryEntry {
+	return context.JumpHistoryEntry{
+		SelectedHash:   origin.Hash,
+		RangeStartHash: origin.Hash,
+		Line: types.DiffLineInfo{
+			Path:    filepath.Join(self.c.Git().RepoPaths.WorktreePath(), origin.Path),
+			Type:    types.DiffLineAdded,
+			NewLine: origin.Line,
+		},
 	}
+}
+
+// originNotInListMessage says that the commit of origin is not in the list of
+// commits that a jump to it went to
+func (self *LineOriginHelper) originNotInListMessage(origin git_commands.LineOrigin) string {
+	return utils.ResolvePlaceholderString(self.c.Tr.LineOriginNotInList,
+		map[string]string{"commit": utils.ShortHash(origin.Hash)})
 }
