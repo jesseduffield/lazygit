@@ -71,7 +71,7 @@ func generateAtDir(cheatsheetDir string) {
 			log.Fatal(err)
 		}
 		common.Tr = tr
-		mApp, _ := app.NewApp(mConfig, nil, common)
+		mApp, _ := app.NewApp(mConfig, nil, "", common)
 		path := cheatsheetDir + "/Keybindings_" + lang + ".md"
 		file, err := os.Create(path)
 		if err != nil {
