@@ -162,18 +162,21 @@ func (self *SearchHelper) ConfirmSearch() {
 }
 
 func modelSearchResults(context types.ISearchableContext) []gocui.SearchPosition {
+	searchString, caseSensitive := normalizedSearchString(context)
+	return context.ModelSearchResults(searchString, caseSensitive)
+}
+
+// normalizedSearchString returns the search string of context in the form that
+// a search of its model expects, and whether the search is case-sensitive
+func normalizedSearchString(context types.ISearchableContext) (string, bool) {
 	searchString := context.GetSearchString()
 
-	var normalizedSearchStr string
 	// if we have any uppercase characters we'll do a case-sensitive search
 	caseSensitive := utils.ContainsUppercase(searchString)
 	if caseSensitive {
-		normalizedSearchStr = searchString
-	} else {
-		normalizedSearchStr = strings.ToLower(searchString)
+		return searchString, true
 	}
-
-	return context.ModelSearchResults(normalizedSearchStr, caseSensitive)
+	return strings.ToLower(searchString), false
 }
 
 func (self *SearchHelper) CancelPrompt() {
