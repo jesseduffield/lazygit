@@ -219,6 +219,7 @@ var tests = []*components.IntegrationTest{
 	config.IgnoreTrackedConfigInParentDir,
 	config.IgnoreTrackedConfigInParentDirOnReload,
 	config.NegativeRefspec,
+	config.RelativeConfigDir,
 	config.RelativeConfigFilePath,
 	config.RemoteNamedStar,
 	config.SidePanelsInPerRepoConfig,
