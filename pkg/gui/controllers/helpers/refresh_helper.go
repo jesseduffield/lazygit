@@ -71,6 +71,10 @@ type RefreshHelper struct {
 	// to capture, so they take their numbers when the refresh dispatches them.
 	tagLoads      loadSequence
 	worktreeLoads loadSequence
+	// The same for the status panel and the pull requests, whose loads take
+	// their numbers when they start
+	statusLoads      loadSequence
+	pullRequestLoads loadSequence
 }
 
 func NewRefreshHelper(
@@ -1856,6 +1860,7 @@ func (self *RefreshHelper) refreshStashEntries(load int64, filterPath string, en
 
 // never call this on its own, it should only be called from within refreshCommits()
 func (self *RefreshHelper) refreshStatus(env refreshEnv) {
+	load := self.statusLoads.start()
 	workingTreeState := env.git.Status.WorkingTreeState()
 	branchBeingRebased := env.git.Status.NameOfBranchBeingRebased()
 	repoName := env.git.RepoPaths.RepoName()
@@ -1868,6 +1873,9 @@ func (self *RefreshHelper) refreshStatus(env refreshEnv) {
 		currentBranch := self.refsHelper.GetCheckedOutRef()
 		if currentBranch == nil {
 			// need to wait for branches to refresh
+			return
+		}
+		if !self.statusLoads.apply(load) {
 			return
 		}
 		linkedWorktreeName := self.worktreeHelper.GetLinkedWorktreeName()
@@ -1957,8 +1965,13 @@ func (self *RefreshHelper) rerenderView(context types.Context, opts types.OnFocu
 }
 
 func (self *RefreshHelper) refreshGithubPullRequests(branches []*models.Branch, remotes []*models.Remote, env refreshEnv) {
+	load := self.pullRequestLoads.start()
 	clearPullRequests := func() {
 		self.onUIThreadUnlessRepoChanged(env, func() {
+			if !self.pullRequestLoads.apply(load) {
+				return
+			}
+
 			self.c.Model().PullRequests = nil
 			self.c.Model().PullRequestsMap = nil
 		})
@@ -1980,7 +1993,7 @@ func (self *RefreshHelper) refreshGithubPullRequests(branches []*models.Branch, 
 		return
 	}
 
-	self.setGithubPullRequests(baseInfo, branches, env)
+	self.setGithubPullRequests(load, baseInfo, branches, env)
 }
 
 type githubRemoteInfo struct {
@@ -2089,7 +2102,7 @@ func (self *RefreshHelper) rebuildPullRequestsMap() {
 	)
 }
 
-func (self *RefreshHelper) setGithubPullRequests(baseInfo *githubRemoteInfo, branches []*models.Branch, env refreshEnv) {
+func (self *RefreshHelper) setGithubPullRequests(load int64, baseInfo *githubRemoteInfo, branches []*models.Branch, env refreshEnv) {
 	if len(branches) == 0 {
 		return
 	}
@@ -2110,6 +2123,10 @@ func (self *RefreshHelper) setGithubPullRequests(baseInfo *githubRemoteInfo, bra
 	self.savePullRequestsToCache(prs, env)
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if !self.pullRequestLoads.apply(load) {
+			return
+		}
+
 		self.c.Model().PullRequests = prs
 		// Rebuilding here rather than on the worker means the map is built from
 		// the branches and remotes as they are on the UI thread, after their
