@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jesseduffield/generics/set"
@@ -47,14 +46,9 @@ type RefreshHelper struct {
 	refsSnapshotMutex deadlock.Mutex
 	refsSnapshot      string
 
-	// branchLoadSeq hands out a monotonically increasing sequence number to
-	// each branch load (via Add, on the worker); appliedBranchLoadSeq is the
-	// highest sequence whose result has been written to the model (touched only
-	// on the UI thread, inside the bounce). Together they let a branch load's
-	// bounce drop its write if a later-started load has already applied, so
-	// concurrent branch loads don't clobber each other out of order.
-	branchLoadSeq        atomic.Int64
-	appliedBranchLoadSeq int64
+	// Keeps concurrent branch loads from clobbering each other out of order. A
+	// branch load takes its number on the worker.
+	branchLoads loadSequence
 }
 
 func NewRefreshHelper(
@@ -1227,7 +1221,7 @@ func (self *RefreshHelper) refreshStateSubmoduleConfigs(env refreshEnv) ([]*mode
 // self.refreshStatus is called at the end of this because that's when we can
 // be sure there is a State.Model.Branches array to pick the current branch from
 func (self *RefreshHelper) refreshBranches(captured capturedBranchState, waitForWorktrees func(), waitForRemotes func(), branchSelection types.BranchSelectionBehavior, loadExtraInfo bool, reflogCommits []*models.Commit, env refreshEnv) []*models.Branch {
-	loadSeq := self.branchLoadSeq.Add(1)
+	loadSeq := self.branchLoads.start()
 
 	branches, err := env.git.Loaders.BranchLoader.Load(
 		reflogCommits,
@@ -1272,10 +1266,9 @@ func (self *RefreshHelper) refreshBranches(captured capturedBranchState, waitFor
 		// recency-sorted) and an async recency-sorted load run concurrently; this
 		// makes the later-started (recency-sorted) one win regardless of which
 		// finishes first, so its result isn't clobbered by the stale immediate one.
-		if loadSeq < self.appliedBranchLoadSeq {
+		if !self.branchLoads.apply(loadSeq) {
 			return
 		}
-		self.appliedBranchLoadSeq = loadSeq
 
 		// Read the currently-selected branch before overwriting the list, so we
 		// can restore it by name below. Reading it here in the bounce keeps it on
