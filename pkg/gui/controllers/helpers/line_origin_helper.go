@@ -29,9 +29,13 @@ func NewLineOriginHelper(c *HelperCommon, commitJumpHelper *CommitJumpHelper) *L
 // FindOriginOfLine finds the commit that last changed the given deleted or
 // context line of diff, by blaming the line on the old side of the diff. It
 // does this on a worker, with a waiting status, and calls show with what it
-// found on the UI thread. It must be called on the UI thread.
+// found on the UI thread. If no commit changed the line, it calls reportError
+// with a message that says so. It must be called on the UI thread.
 func (self *LineOriginHelper) FindOriginOfLine(
-	diff git_commands.DiffSides, line types.DiffLineInfo, show func(git_commands.LineOrigin),
+	diff git_commands.DiffSides,
+	line types.DiffLineInfo,
+	show func(git_commands.LineOrigin),
+	reportError func(message string),
 ) error {
 	path := repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), line.Path)
 	if path == "" {
@@ -52,7 +56,7 @@ func (self *LineOriginHelper) FindOriginOfLine(
 				return nil
 			}
 			if !origin.IsCommitted() {
-				self.c.ErrorToast(self.c.Tr.LineNotCommittedYet)
+				reportError(self.c.Tr.LineNotCommittedYet)
 				return nil
 			}
 			show(origin)

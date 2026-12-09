@@ -1199,7 +1199,7 @@ func (self *MainViewController) showOriginOfLine() error {
 			return
 		}
 		self.lineOriginSource().showLineOrigin(self.context, info, origin)
-	})
+	}, self.c.ErrorToast)
 }
 
 // firstSelectedDiffLine returns the identity of the first line of the selection.
