@@ -233,6 +233,13 @@ func (self *ModeHelper) ClearFiltering() error {
 	)
 }
 
+// ClearFilteringThen clears the filter, and calls then once the commits panel
+// shows its commits without it. Unlike ClearFiltering, it leaves selecting a
+// commit to then.
+func (self *ModeHelper) ClearFilteringThen(then func() error) error {
+	return self.changeFiltering(self.c.Modes().Filtering.Reset, then)
+}
+
 // changeFiltering applies a change to the filtering mode: setFilter mutates the
 // mode, then the views whose contents depend on the filter are reloaded, and
 // selectCommit puts the selection where it belongs in the reloaded commit list.

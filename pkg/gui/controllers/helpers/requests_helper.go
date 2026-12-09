@@ -6,6 +6,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
@@ -18,13 +19,26 @@ type RequestsHelper struct {
 
 	lineOriginHelper *LineOriginHelper
 	reposHelper      *ReposHelper
+	diffHelper       *DiffHelper
+	modeHelper       *ModeHelper
+	windowHelper     *WindowHelper
 }
 
-func NewRequestsHelper(c *HelperCommon, lineOriginHelper *LineOriginHelper, reposHelper *ReposHelper) *RequestsHelper {
+func NewRequestsHelper(
+	c *HelperCommon,
+	lineOriginHelper *LineOriginHelper,
+	reposHelper *ReposHelper,
+	diffHelper *DiffHelper,
+	modeHelper *ModeHelper,
+	windowHelper *WindowHelper,
+) *RequestsHelper {
 	return &RequestsHelper{
 		c:                c,
 		lineOriginHelper: lineOriginHelper,
 		reposHelper:      reposHelper,
+		diffHelper:       diffHelper,
+		modeHelper:       modeHelper,
+		windowHelper:     windowHelper,
 	}
 }
 
@@ -75,7 +89,32 @@ func (self *RequestsHelper) PrepareForRequestAbout(repo RepoOfPath, path string)
 }
 
 // ShowOriginOfFileLine starts showing where the given line of the file at path
-// came from, as --blame does when lazygit starts
+// came from, as --blame does when lazygit starts. It turns off what keeps
+// lazygit from showing it in the same way: diffing and filtering. It also
+// switches to the screen mode that lazygit starts in. If a filter is set, the
+// jump starts once the commits panel shows the commits without it.
 func (self *RequestsHelper) ShowOriginOfFileLine(path string, line int) error {
-	return self.lineOriginHelper.ShowOriginOfFileLine(path, line)
+	// The diff pane of the commits panel would show a diff against another
+	// commit, without the line in it
+	if self.c.Modes().Diffing.Active() {
+		if err := self.diffHelper.ExitDiffMode(); err != nil {
+			return err
+		}
+	}
+
+	showOrigin := func() error {
+		screenMode := types.ParseScreenMode(self.c.UserConfig().Gui.ScreenMode)
+		if self.c.State().GetRepoState().GetScreenMode() != screenMode {
+			self.windowHelper.SetScreenMode(screenMode)
+		}
+		return self.lineOriginHelper.ShowOriginOfFileLine(path, line)
+	}
+
+	// The commit of the line may not be in the filtered list, and the jump
+	// mustn't look for it there. Clearing the filter also sets the screen mode
+	// from half to normal, so showOrigin sets the screen mode afterwards.
+	if self.c.Modes().Filtering.Active() {
+		return self.modeHelper.ClearFilteringThen(showOrigin)
+	}
+	return showOrigin()
 }
