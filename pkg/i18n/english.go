@@ -354,6 +354,7 @@ type TranslationSet struct {
 	NoJumpToGoBackTo                      string
 	NoJumpToGoForwardTo                   string
 	JumpHistoryCommitNotInList            string
+	FileNotInRepository                   string
 	NoPullRequestForBranch                string
 	NoBranchOnRemote                      string
 	Fetch                                 string
@@ -1626,6 +1627,7 @@ func EnglishTranslationSet() *TranslationSet {
 		NoJumpToGoBackTo:                     "There is no jump to go back from",
 		NoJumpToGoForwardTo:                  "There is no jump to go forward to",
 		JumpHistoryCommitNotInList:           "Commit {{.commit}} is not in the list of commits any more",
+		FileNotInRepository:                  "{{.path}} is not in this repository",
 		NoPullRequestForBranch:               `No pull request found for this branch`,
 		NoBranchOnRemote:                     `This branch doesn't exist on remote. You need to push it to remote first.`,
 		Fetch:                                `Fetch`,

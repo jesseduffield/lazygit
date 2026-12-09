@@ -5,6 +5,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -111,6 +112,49 @@ func (self *LineOriginHelper) ShowOriginInCommitList(
 	self.commitJumpHelper.JumpTo(list, to,
 		func() { self.c.ErrorToast(self.originNotInListMessage(origin)) },
 		func() { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
+}
+
+// ShowOriginOfFileLine shows where the given line of the file at path came
+// from, as the --blame option asks. The line is a line of the file in the
+// working tree, but changes that aren't staged don't count: it is blamed as a
+// line of the unstaged changes, on their side of the index. So a line that they
+// change stands for the line of the index that it replaces.
+//
+// The jump is recorded as one from the files panel, together with the head
+// commit, which the commits panel selects when lazygit starts. Going back there
+// selects it again.
+//
+// Errors go into popups rather than toasts, since showing the origin is what
+// lazygit was started for. It must be called on the UI thread.
+func (self *LineOriginHelper) ShowOriginOfFileLine(path string, line int) error {
+	reportError := func(message string) { self.c.Alert(self.c.Tr.Error, message) }
+	if repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), path) == "" {
+		reportError(utils.ResolvePlaceholderString(self.c.Tr.FileNotInRepository, map[string]string{"path": path}))
+		return nil
+	}
+
+	fileLine := types.DiffLineInfo{Path: path, Type: types.DiffLineContext, NewLine: line}
+	commits := self.c.Contexts().LocalCommits
+	return self.FindOriginOfLine(git_commands.DiffOfUnstagedChanges(), fileLine, func(origin git_commands.LineOrigin) {
+		to := self.placeOfOrigin(origin)
+		self.commitJumpHelper.JumpTo(commits, to,
+			func() { reportError(self.originNotInListMessage(origin)) },
+			func() {
+				// The jump waited for the commits, if it had to, so the head commit
+				// is there now
+				head := ""
+				if idx := models.HeadCommitIdx(self.c.Model().Commits); idx >= 0 {
+					head = self.c.Model().Commits[idx].Hash()
+				}
+				from := context.JumpHistoryEntry{
+					SelectedHash:   head,
+					RangeStartHash: head,
+					Line:           fileLine,
+					Diff:           context.JumpDiffOfUnstagedChanges,
+				}
+				self.commitJumpHelper.JumpHistoryOf(commits).Record(from, to)
+			})
+	}, reportError)
 }
 
 // placeOfOrigin returns the place in a jump history that origin is: its commit,

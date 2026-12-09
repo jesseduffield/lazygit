@@ -6,6 +6,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/integration/components"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/am"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/bisect"
+	"github.com/jesseduffield/lazygit/pkg/integration/tests/blame_from_command_line"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/branch"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/cherry_pick"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests/commit"
@@ -61,6 +62,12 @@ var tests = []*components.IntegrationTest{
 	bisect.StartFromSubCommitsAndReflog,
 	bisect.StartFromTagsAndRemoteBranches,
 	bisect.StartInCommitsPanel,
+	blame_from_command_line.BlameAddedLine,
+	blame_from_command_line.BlameLine,
+	blame_from_command_line.BlameLineOfCommitFarDown,
+	blame_from_command_line.BlameLineOfFileWithoutChanges,
+	blame_from_command_line.BlameLinePastTheEnd,
+	blame_from_command_line.BlameModifiedLine,
 	branch.CheckoutAutostash,
 	branch.CheckoutByName,
 	branch.CheckoutPreviousBranch,
