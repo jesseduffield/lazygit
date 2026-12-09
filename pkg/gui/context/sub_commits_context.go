@@ -68,6 +68,7 @@ func NewSubCommitsContext(
 		ref:          nil,
 		limitCommits: true,
 	}
+	listCache := presentation.NewCommitListCache()
 
 	getDisplayStrings := func(startIdx int, endIdx int) [][]string {
 		// This can happen if a sub-commits view is asked to be rerendered while
@@ -109,6 +110,7 @@ func NewSubCommitsContext(
 			shouldShowGraph(c),
 			commitGraphSymbolSet(c),
 			git_commands.NewNullBisectInfo(),
+			listCache,
 		)
 	}
 

@@ -228,6 +228,7 @@ func NewLocalCommitsContext(c *ContextCommon) *LocalCommitsContext {
 		func() []*models.Commit { return c.Model().Commits },
 		c,
 	)
+	listCache := presentation.NewCommitListCache()
 
 	getDisplayStrings := func(startIdx int, endIdx int) [][]string {
 		var selectedCommitHashPtr *string
@@ -261,6 +262,7 @@ func NewLocalCommitsContext(c *ContextCommon) *LocalCommitsContext {
 			shouldShowGraph(c),
 			commitGraphSymbolSet(c),
 			c.Model().BisectInfo,
+			listCache,
 		)
 	}
 

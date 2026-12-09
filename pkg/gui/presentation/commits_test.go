@@ -644,6 +644,7 @@ func TestGetCommitListDisplayStrings(t *testing.T) {
 					s.showGraph,
 					graph.BoxDrawingSymbols,
 					s.bisectInfo,
+					NewCommitListCache(),
 				)
 
 				renderedLines, _ := utils.RenderDisplayStrings(result, nil)
@@ -666,8 +667,9 @@ func TestGraphColorsFollowTheAuthorColors(t *testing.T) {
 		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "authorcolors1", AuthorName: "Jane Doe", Parents: []string{"authorcolors2"}}),
 		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "authorcolors2", AuthorName: "Jane Doe"}),
 	}
+	listCache := NewCommitListCache()
 	renderGraph := func() string {
-		return strings.Join(graph.RenderAux(loadPipesets(commits), commits, nil, graph.BoxDrawingSymbols), "\n")
+		return strings.Join(graph.RenderAux(listCache.graph.pipeSets(commits, 0, len(commits)), commits, nil, graph.BoxDrawingSymbols), "\n")
 	}
 
 	authors.SetCustomAuthors(map[string]string{"Jane Doe": "red"})
