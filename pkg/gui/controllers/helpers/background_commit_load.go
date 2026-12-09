@@ -121,8 +121,9 @@ func (self *RefreshHelper) loadMoreCommitsInBackground(
 // the UI thread.
 func (self *RefreshHelper) appendLoadedCommits(previous *git_commands.CommitLog, extended *git_commands.CommitLog) {
 	model := self.c.Model()
+	previousCount := len(model.Commits)
 	// The rebase todos come before the commits of the log
-	todoCount := len(model.Commits) - previous.CommitCount()
+	todoCount := previousCount - previous.CommitCount()
 	if todoCount == 0 {
 		model.Commits = extended.Commits()
 	} else {
@@ -134,10 +135,7 @@ func (self *RefreshHelper) appendLoadedCommits(previous *git_commands.CommitLog,
 
 	context := self.c.Contexts().LocalCommits
 	context.HandleRender()
-	self.c.AfterLayout(func() error {
-		self.searchHelper.ReApplySearch(context)
-		return nil
-	})
+	self.searchHelper.AppendSearchResults(context, previousCount)
 	if self.pendingCommitSelection.selectArrived(context, model.Commits, newCommits) {
 		self.c.PostRefreshUpdate(context)
 	}

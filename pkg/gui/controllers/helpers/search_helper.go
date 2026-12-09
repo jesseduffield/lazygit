@@ -280,6 +280,21 @@ func (self *SearchHelper) ReApplySearch(ctx types.Context) {
 	}
 }
 
+// AppendSearchResults adds the matches of the current search in the model
+// items from index start on, for a context whose model grew by them
+func (self *SearchHelper) AppendSearchResults(ctx types.IAppendableSearchableContext, start int) {
+	if !ctx.IsSearching() {
+		return
+	}
+
+	searchString, caseSensitive := normalizedSearchString(ctx)
+	ctx.GetView().AppendSearchResults(ctx.ModelSearchResultsFrom(start, searchString, caseSensitive))
+
+	if ctx == self.searchState().Context && self.c.Context().Current().GetKey() != context.SEARCH_CONTEXT_KEY {
+		self.RenderSearchStatus(ctx)
+	}
+}
+
 func (self *SearchHelper) RenderSearchStatus(c types.Context) {
 	if c.GetKey() == context.SEARCH_CONTEXT_KEY {
 		return
