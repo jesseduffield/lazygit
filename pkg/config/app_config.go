@@ -103,31 +103,28 @@ func NewAppConfig(
 		configFiles = []*ConfigFile{configFile}
 	}
 
-	userConfig, err := loadUserConfigWithDefaults(configFiles, false)
-	if err != nil {
-		return nil, err
-	}
-
-	appStatePath, err := appStateFilePath()
-	if err != nil {
-		return nil, err
-	}
-	githubPullRequestCache := loadGithubPullRequestCache()
-
 	appConfig := &AppConfig{
-		name:                   name,
-		version:                version,
-		buildDate:              date,
-		debug:                  debuggingFlag,
-		buildSource:            buildSource,
-		userConfig:             userConfig,
-		globalUserConfigFiles:  configFiles,
-		userConfigFiles:        configFiles,
-		userConfigDir:          configDir,
-		tempDir:                tempDir,
-		appStatePath:           appStatePath,
-		githubPullRequestCache: githubPullRequestCache,
+		name:                  name,
+		version:               version,
+		buildDate:             date,
+		debug:                 debuggingFlag,
+		buildSource:           buildSource,
+		globalUserConfigFiles: configFiles,
+		userConfigFiles:       configFiles,
+		userConfigDir:         configDir,
+		tempDir:               tempDir,
 	}
+
+	appConfig.userConfig, err = loadUserConfigWithDefaults(configFiles, false)
+	if err != nil {
+		return nil, err
+	}
+
+	appConfig.appStatePath, err = appStateFilePath()
+	if err != nil {
+		return nil, err
+	}
+	appConfig.githubPullRequestCache = loadGithubPullRequestCache()
 
 	return appConfig, nil
 }
