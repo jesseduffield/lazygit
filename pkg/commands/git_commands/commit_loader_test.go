@@ -27,7 +27,7 @@ var commitsOutput = strings.ReplaceAll(`+0eea75e8c631fba6b58135697835d58ba4c18db
 
 var singleCommitOutput = strings.ReplaceAll(`+0eea75e8c631fba6b58135697835d58ba4c18dbc|1640826609|Jesse Duffield|jessedduffield@gmail.com|b21997d6b4cbdf84b149|>|HEAD -> better-tests|better typing for rebase mode`, "|", "\x00")
 
-func TestGetCommits(t *testing.T) {
+func TestLoadCommitLogFromScratch(t *testing.T) {
 	type scenario struct {
 		testName           string
 		runner             *oscommands.FakeCmdObjRunner
@@ -310,11 +310,26 @@ func TestGetCommits(t *testing.T) {
 			opts := scenario.opts
 			opts.MainBranches = NewMainBranches(common, cmd)
 			opts.HashPool = hashPool
-			commits, err := builder.GetCommits(opts)
+			if opts.FilterPath == "" {
+				// It asks what the refs point to before and after loading the
+				// log, so that a later load can reuse its commits
+				for range 2 {
+					scenario.runner.
+						ExpectGitArgs([]string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"},
+							"0eea75e8c631fba6b58135697835d58ba4c18dbc\nrefs/heads/mybranch\n", nil).
+						ExpectGitArgs([]string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}, "", nil)
+				}
+			}
+			commits, _, more, err := builder.LoadCommitLog(opts, 300)
+			assert.Nil(t, more, "all commits are in the first batch")
 
 			expectedCommits := lo.Map(scenario.expectedCommitOpts,
 				func(opts models.NewCommitOpts, _ int) *models.Commit { return models.NewCommit(hashPool, opts) })
-			assert.Equal(t, expectedCommits, commits)
+			if len(expectedCommits) == 0 {
+				assert.Empty(t, commits)
+			} else {
+				assert.Equal(t, expectedCommits, commits)
+			}
 			assert.Equal(t, scenario.expectedError, err)
 
 			scenario.runner.CheckForMissingCalls()

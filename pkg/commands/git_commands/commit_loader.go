@@ -6,10 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
@@ -60,7 +58,6 @@ func NewCommitLoader(
 }
 
 type GetCommitsOptions struct {
-	Limit                int // the maximum number of commits to load, or 0 to load all of them
 	Skip                 int // the number of commits to leave out at the start
 	FilterPath           string
 	FilterAuthor         string
@@ -73,88 +70,6 @@ type GetCommitsOptions struct {
 	RefToShowDivergenceFrom string
 	MainBranches            *MainBranches
 	HashPool                *utils.StringPool
-}
-
-// GetCommits obtains the commits of the current branch
-func (self *CommitLoader) GetCommits(opts GetCommitsOptions) ([]*models.Commit, error) {
-	commits := []*models.Commit{}
-
-	if opts.IncludeRebaseCommits && opts.FilterPath == "" {
-		var err error
-		commits, err = self.MergeRebasingCommits(opts.HashPool, commits)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	wg := sync.WaitGroup{}
-
-	wg.Add(2)
-
-	var logErr error
-	go utils.Safe(func() {
-		defer wg.Done()
-
-		var realCommits []*models.Commit
-		realCommits, logErr = loadCommits(self.getLogCmd(opts), opts.FilterPath, func(line string) (*models.Commit, bool) {
-			return self.extractCommitFromLine(opts.HashPool, line, opts.RefToShowDivergenceFrom != ""), false
-		})
-		if logErr == nil {
-			commits = append(commits, realCommits...)
-		}
-	})
-
-	var unmergedCommitHashes *set.Set[string]
-	var remoteUnmergedCommitHashes *set.Set[string]
-	mainBranches := opts.MainBranches.Get()
-
-	go utils.Safe(func() {
-		defer wg.Done()
-
-		if len(mainBranches) > 0 {
-			unmergedCommitHashes = self.getReachableHashes(opts.RefName, mainBranches)
-			if opts.RefToShowDivergenceFrom != "" {
-				remoteUnmergedCommitHashes = self.getReachableHashes(opts.RefToShowDivergenceFrom, mainBranches)
-			}
-		}
-	})
-
-	var unpushedCommitHashes *set.Set[string]
-	if opts.RefForPushedStatus != nil {
-		unpushedCommitHashes = self.getReachableHashes(opts.RefForPushedStatus.FullRefName(),
-			append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
-	}
-
-	wg.Wait()
-
-	if logErr != nil {
-		return nil, logErr
-	}
-
-	if len(commits) == 0 {
-		return commits, nil
-	}
-
-	if opts.RefToShowDivergenceFrom != "" {
-		sort.SliceStable(commits, func(i, j int) bool {
-			// In the divergence view we want incoming commits to come first
-			return commits[i].Divergence > commits[j].Divergence
-		})
-
-		_, localSectionStart, found := lo.FindIndexOf(commits, func(commit *models.Commit) bool {
-			return commit.Divergence == models.DivergenceLeft
-		})
-		if !found {
-			localSectionStart = len(commits)
-		}
-
-		setCommitStatuses(unpushedCommitHashes, remoteUnmergedCommitHashes, commits[:localSectionStart])
-		setCommitStatuses(unpushedCommitHashes, unmergedCommitHashes, commits[localSectionStart:])
-	} else {
-		setCommitStatuses(unpushedCommitHashes, unmergedCommitHashes, commits)
-	}
-
-	return commits, nil
 }
 
 func (self *CommitLoader) MergeRebasingCommits(hashPool *utils.StringPool, commits []*models.Commit) ([]*models.Commit, error) {
@@ -602,7 +517,6 @@ func (self *CommitLoader) getLogCmd(opts GetCommitsOptions, extraArgs ...string)
 		Arg("--abbrev=40").
 		ArgIf(opts.FilterAuthor != "", "--author="+opts.FilterAuthor).
 		ArgIf(opts.Skip > 0, fmt.Sprintf("--skip=%d", opts.Skip)).
-		ArgIf(opts.Limit > 0, fmt.Sprintf("-%d", opts.Limit)).
 		ArgIf(opts.FilterPath != "", "--follow", "--name-status").
 		Arg("--no-show-signature").
 		ArgIf(opts.RefToShowDivergenceFrom != "", "--left-right").

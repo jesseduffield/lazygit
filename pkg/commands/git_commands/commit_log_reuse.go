@@ -173,8 +173,7 @@ const reuseSearchDepth = 2000
 // LoadCommitLog loads a log for a panel that loads it again whenever
 // something changes. It loads the first firstBatchSize commits, and returns a
 // continuation that loads the others in the same git log, or nil if there are
-// no others. The caller must either continue or stop the continuation. The
-// log always has all commits, so opts.Limit must be 0.
+// no others. The caller must either continue or stop the continuation.
 //
 // For the log of a single ref, unfiltered and without --all, it reuses the
 // commits of previous logs where it can. previous are results of earlier
