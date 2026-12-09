@@ -43,23 +43,29 @@ type commitJump struct {
 	onMissing func()
 }
 
-// JumpTo selects the commit with the given hash in list, which is the commits
-// panel or the sub-commits panel, and line in the commit's diff. The diff is in
+// JumpTo selects the commits of place in list, which is the commits panel or
+// the sub-commits panel, and the line of place in their diff. The diff is in
 // the focused main view on top of the list; if the user is elsewhere, the focus
-// moves there. If the list doesn't have the commit yet, it does this once the
-// commit arrives, unless the user moves on before. If the commit doesn't
-// arrive, it calls onMissing. It must be called on the UI thread.
-func (self *CommitJumpHelper) JumpTo(list types.Context, hash string, line types.DiffLineInfo, onMissing func()) {
+// moves there. Then it calls onShown, unless that is nil. If the list doesn't
+// have the commits yet, it does this once they arrive, unless the user moves on
+// before. If they don't arrive, it calls onMissing. It must be called on the UI
+// thread.
+func (self *CommitJumpHelper) JumpTo(
+	list types.Context, place context.JumpHistoryEntry, onMissing func(), onShown func(),
+) {
 	pane := self.c.Contexts().Normal
 	startedIn := self.c.Context().Current()
 
-	self.selectCommitsWhenLoaded(list, hash, hash, &commitJump{
+	self.selectCommitsWhenLoaded(list, place.SelectedHash, place.RangeStartHash, &commitJump{
 		isWanted: func() bool {
 			return self.c.Context().Current() == startedIn
 		},
 		onSelected: func() {
 			self.focusDiffOf(list, pane)
-			self.diffLineHelper.RevealDiffLineOnNextRender(pane, line)
+			self.diffLineHelper.RevealDiffLineOnNextRender(pane, place.Line)
+			if onShown != nil {
+				onShown()
+			}
 		},
 		onMissing: onMissing,
 	})
