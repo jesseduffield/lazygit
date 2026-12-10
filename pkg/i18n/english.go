@@ -784,6 +784,9 @@ type TranslationSet struct {
 	GotoTop                               string
 	GotoBottom                            string
 	FilteringBy                           string
+	FilteringByLines                      string
+	FilterLinesNotCommitted               string
+	CantFilterByLines                     string
 	ResetInParentheses                    string
 	OpenFilteringMenu                     string
 	OpenFilteringMenuTooltip              string
@@ -2069,6 +2072,9 @@ func EnglishTranslationSet() *TranslationSet {
 		GotoTop:                          "Scroll to top",
 		GotoBottom:                       "Scroll to bottom",
 		FilteringBy:                      "Filtering by",
+		FilteringByLines:                 "Filtering by lines {{.start}}-{{.end}} of '{{.path}}'",
+		FilterLinesNotCommitted:          "Lines {{.start}}-{{.end}} of {{.path}} haven't been committed yet. Showing the history of the whole file instead.",
+		CantFilterByLines:                "Can't show the history of lines {{.start}}-{{.end}} of {{.path}}: {{.error}}\n\nShowing the history of the whole file instead.",
 		ResetInParentheses:               "(Reset)",
 		OpenFilteringMenu:                "View filter options",
 		OpenFilteringMenuTooltip:         "View options for filtering the commit log, so that only commits matching the filter are shown.",

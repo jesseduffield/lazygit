@@ -1,6 +1,9 @@
 package filter_by_path
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/jesseduffield/lazygit/pkg/config"
 	. "github.com/jesseduffield/lazygit/pkg/integration/components"
 )
@@ -70,4 +73,36 @@ func postFilterTest(t *TestDriver) {
 			Contains(`filterFile`),
 			Contains(`otherFile`),
 		)
+}
+
+// lineRangeSetup commits a file of ten lines, and then changes three of them,
+// each in a commit of its own. The working tree has two more lines at the
+// start of the file, so its lines 6-8 are lines 4-6 of HEAD.
+func lineRangeSetup(shell *Shell) {
+	shell.CreateFileAndAdd("file.txt", numberedLines(nil))
+	shell.Commit("add file")
+	shell.UpdateFileAndAdd("file.txt", numberedLines(map[int]string{2: "line 2 changed"}))
+	shell.Commit("change line 2")
+	shell.UpdateFileAndAdd("file.txt", numberedLines(map[int]string{2: "line 2 changed", 8: "line 8 changed"}))
+	shell.Commit("change line 8")
+	shell.UpdateFileAndAdd("file.txt", numberedLines(map[int]string{2: "line 2 changed", 5: "line 5 changed", 8: "line 8 changed"}))
+	shell.Commit("change line 5")
+	shell.CreateFileAndAdd("otherFile.txt", "other")
+	shell.Commit("add other file")
+
+	shell.UpdateFile("file.txt", "new line 1\nnew line 2\n"+
+		numberedLines(map[int]string{2: "line 2 changed", 5: "line 5 changed", 8: "line 8 changed"}))
+}
+
+// numberedLines returns ten lines "line 1" to "line 10", with the lines in
+// changes replaced
+func numberedLines(changes map[int]string) string {
+	lines := make([]string, 10)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d", i+1)
+		if change, ok := changes[i+1]; ok {
+			lines[i] = change
+		}
+	}
+	return strings.Join(lines, "\n") + "\n"
 }

@@ -2,8 +2,11 @@ package helpers
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -79,6 +82,13 @@ func (self *ModeHelper) Statuses() []ModeStatus {
 		{
 			IsActive: self.c.Modes().Filtering.Active,
 			InfoLabel: func() string {
+				if lines := self.c.Modes().Filtering.GetLines(); lines != nil {
+					return self.withResetButton(
+						utils.ResolvePlaceholderString(self.c.Tr.FilteringByLines,
+							linePlaceholders(self.c.Modes().Filtering.GetPath(), *lines)),
+						style.FgRed,
+					)
+				}
 				filterContent := lo.Ternary(self.c.Modes().Filtering.GetPath() != "", self.c.Modes().Filtering.GetPath(), self.c.Modes().Filtering.GetAuthor())
 				return self.withResetButton(
 					fmt.Sprintf(
@@ -180,6 +190,37 @@ func (self *ModeHelper) IsAnyModeActive() bool {
 	return lo.SomeBy(self.Statuses(), func(mode ModeStatus) bool {
 		return mode.IsActive()
 	})
+}
+
+// LinesInHead returns the range of lines of the file at path in HEAD that the
+// given range of lines of the file in the working tree is (see
+// DiffCommands.OldLinesOfLines), for filtering the commits by it. If it can't,
+// it tells the user that the commits are filtered by the whole file instead,
+// and returns nil. path is relative to the worktree, like the path of the
+// filter. It must be called on the UI thread.
+func (self *ModeHelper) LinesInHead(path string, lines models.LineRange) *models.LineRange {
+	headLines, ok, err := self.c.Git().Diff.OldLinesOfLines(git_commands.DiffOfUncommittedChanges(), path, path, lines)
+	placeholders := linePlaceholders(path, lines)
+	if err != nil {
+		placeholders["error"] = err.Error()
+		self.c.Alert(self.c.Tr.Error, utils.ResolvePlaceholderString(self.c.Tr.CantFilterByLines, placeholders))
+		return nil
+	}
+	if !ok {
+		self.c.Alert(self.c.Tr.Error, utils.ResolvePlaceholderString(self.c.Tr.FilterLinesNotCommitted, placeholders))
+		return nil
+	}
+	return &headLines
+}
+
+// linePlaceholders returns the placeholders of the texts that name a range of
+// lines of the file at path
+func linePlaceholders(path string, lines models.LineRange) map[string]string {
+	return map[string]string{
+		"path":  path,
+		"start": strconv.Itoa(lines.Start),
+		"end":   strconv.Itoa(lines.End),
+	}
 }
 
 func (self *ModeHelper) ExitFilterMode() error {

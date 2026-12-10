@@ -3,10 +3,16 @@ package filtering
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 )
 
 type Filtering struct {
-	path               string // the filename that gets passed to git log; relative to the worktree root if it is inside the worktree
+	path string // the filename that gets passed to git log; relative to the worktree root if it is inside the worktree
+	// The range of lines of the file at path that the commits are filtered
+	// by, as lines of the file in HEAD at the time the filter was set; nil if
+	// the commits are filtered by the whole file
+	lines              *models.LineRange
 	author             string // the author that gets passed to git log
 	selectedCommitHash string // the commit that was selected before we entered filtering mode
 	worktreePath       string
@@ -24,6 +30,7 @@ func (m *Filtering) Active() bool {
 
 func (m *Filtering) Reset() {
 	m.path = ""
+	m.lines = nil
 	m.author = ""
 }
 
@@ -33,6 +40,16 @@ func (m *Filtering) SetPath(path string) {
 
 func (m *Filtering) GetPath() string {
 	return m.path
+}
+
+// SetLines sets the range of lines of the file of the filter, or nil to filter
+// by the whole file
+func (m *Filtering) SetLines(lines *models.LineRange) {
+	m.lines = lines
+}
+
+func (m *Filtering) GetLines() *models.LineRange {
+	return m.lines
 }
 
 func (m *Filtering) SetAuthor(author string) {

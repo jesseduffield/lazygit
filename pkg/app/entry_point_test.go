@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"testing"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -263,6 +264,43 @@ func TestParseBlameArg(t *testing.T) {
 			assert.NoError(t, err)
 			assert.Equal(t, s.expectedPath, path)
 			assert.Equal(t, s.expectedLine, line)
+		})
+	}
+}
+
+func TestParseLineRangeArg(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file.txt")
+	assert.NoError(t, os.WriteFile(file, []byte("content\n"), 0o644))
+
+	scenarios := []struct {
+		name          string
+		arg           string
+		filterPath    string
+		expectedLines *models.LineRange
+		expectError   bool
+	}{
+		{name: "no range", arg: "", filterPath: file, expectedLines: nil},
+		{name: "range", arg: "13,27", filterPath: file, expectedLines: &models.LineRange{Start: 13, End: 27}},
+		{name: "single line", arg: "5,5", filterPath: file, expectedLines: &models.LineRange{Start: 5, End: 5}},
+		{name: "file that doesn't exist", arg: "1,2", filterPath: filepath.Join(dir, "deleted.txt"), expectError: true},
+		{name: "directory", arg: "1,2", filterPath: dir, expectError: true},
+		{name: "no end", arg: "13", filterPath: file, expectError: true},
+		{name: "empty end", arg: "13,", filterPath: file, expectError: true},
+		{name: "end before start", arg: "27,13", filterPath: file, expectError: true},
+		{name: "line zero", arg: "0,5", filterPath: file, expectError: true},
+		{name: "not a number", arg: "a,b", filterPath: file, expectError: true},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			lines, err := parseLineRangeArg(s.arg, s.filterPath)
+			if s.expectError {
+				assert.Error(t, err)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedLines, lines)
 		})
 	}
 }

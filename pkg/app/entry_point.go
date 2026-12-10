@@ -21,6 +21,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	appTypes "github.com/jesseduffield/lazygit/pkg/app/types"
 	"github.com/jesseduffield/lazygit/pkg/cleanup"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/env"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -40,6 +41,7 @@ import (
 type cliArgs struct {
 	RepoPath           string
 	FilterPath         string
+	LineRange          string
 	GitArg             string
 	UseConfigDir       string
 	WorkTree           string
@@ -88,6 +90,10 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	// The commit that last changed the line may not be in the filtered list
 	if cliArgs.Blame != "" && cliArgs.FilterPath != "" {
 		fatal("--blame and --filter can't be used together")
+	}
+
+	if cliArgs.LineRange != "" && cliArgs.FilterPath == "" {
+		fatal("--line-range needs --filter")
 	}
 
 	if cliArgs.Server != "" {
@@ -167,6 +173,10 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	// With --path or --work-tree, lazygit has changed to that directory
 	// already, and a relative path is relative to it
 	filterPath := absFilterPath(cliArgs.FilterPath)
+	filterLines, err := parseLineRangeArg(cliArgs.LineRange, filterPath)
+	if err != nil {
+		fatal(err)
+	}
 
 	// Open the repo that the file of --blame or the path of --filter is in,
 	// unless the user named one
@@ -270,7 +280,7 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	parsedGitArg := parseGitArg(cliArgs.GitArg)
 
 	Run(appConfig, common, appTypes.NewStartArgs(
-		filterPath, parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, listenPath,
+		filterPath, filterLines, parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, listenPath,
 		integrationTest))
 }
 
@@ -334,6 +344,35 @@ func parseBlameArg(arg string) (string, int, error) {
 	return path, line, nil
 }
 
+// parseLineRangeArg parses the value of the --line-range option,
+// <start>,<end>, for the absolute path of the --filter option. It returns nil
+// if the value is empty.
+func parseLineRangeArg(arg string, filterPath string) (*models.LineRange, error) {
+	if arg == "" {
+		return nil, nil
+	}
+
+	// The lines are lines of the file in the working tree
+	info, err := os.Stat(filterPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("--line-range needs --filter to name a file, but %s doesn't exist", filterPath)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, fmt.Errorf("--line-range needs --filter to name a file, but %s is a directory", filterPath)
+	}
+
+	startArg, endArg, found := strings.Cut(arg, ",")
+	start, startErr := strconv.Atoi(startArg)
+	end, endErr := strconv.Atoi(endArg)
+	if !found || startErr != nil || endErr != nil || start < 1 || end < start {
+		return nil, fmt.Errorf("--line-range expects <start>,<end>, got %q", arg)
+	}
+	return &models.LineRange{Start: start, End: end}, nil
+}
+
 // The filter path is relative to the directory that lazygit was started in,
 // but lazygit changes to the root of the worktree before it uses the path.
 // Make the path absolute so that it keeps pointing at the same file. Resolve
@@ -364,6 +403,9 @@ func parseCliArgsAndEnvVars() *cliArgs {
 
 	filterPath := ""
 	flaggy.String(&filterPath, "f", "filter", "Path to filter on in `git log -- <path>`. When in filter mode, the commits, reflog, and stash are filtered based on the given path, and some operations are restricted. Opens the repo that the path is in, unless another option names one.")
+
+	lineRange := ""
+	flaggy.String(&lineRange, "", "line-range", "Log only the commits that change a range of lines of the file of --filter, given as <start>,<end>, as `git log -L` does. The lines are lines of the file in the working tree.")
 
 	blame := ""
 	flaggy.String(&blame, "b", "blame", "Show the commit that last changed a line of a file, given as <path>:<line>, with the line selected in its diff. Changes to the file that aren't staged don't count. Opens the repo that the file is in, unless another option names one.")
@@ -425,6 +467,7 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	return &cliArgs{
 		RepoPath:           repoPath,
 		FilterPath:         filterPath,
+		LineRange:          lineRange,
 		GitArg:             gitArg,
 		PrintVersionInfo:   printVersionInfo,
 		Debug:              debug,
