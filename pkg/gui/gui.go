@@ -1065,6 +1065,7 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 
 	gui.g.OnMouseMove = func(x, y int) {
 		gui.helpers.SidePanelResize.OnMouseMove(x, y)
+		gui.helpers.CommitMessageOverlay.OnMouseMove(x, y)
 	}
 	gui.g.InterceptMouse = func(ev gocui.MouseEvent) bool {
 		return gui.helpers.SidePanelResize.InterceptMouse(ev)

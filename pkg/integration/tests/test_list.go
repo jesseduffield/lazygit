@@ -240,6 +240,7 @@ var tests = []*components.IntegrationTest{
 	commit.SetAuthor,
 	commit.SetAuthorRange,
 	commit.ShowCommitMessage,
+	commit.ShowCommitMessageOfHoveredCommit,
 	commit.StageRangeOfLines,
 	commit.Staged,
 	commit.StagedWithoutHooks,

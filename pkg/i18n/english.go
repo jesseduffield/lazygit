@@ -1631,7 +1631,7 @@ func EnglishTranslationSet() *TranslationSet {
 		ShowOriginOfLine:                     "Show origin of line",
 		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines. If several lines are selected, it uses the first of them.",
 		ShowCommitMessage:                    "Show commit message",
-		ShowCommitMessageTooltip:             "Show the whole message of the commit in a popup over the diff, without scrolling the diff or changing its selection.",
+		ShowCommitMessageTooltip:             "Show the whole message of the commit in a popup over the diff, without scrolling the diff or changing its selection. While the popup is open, move the mouse over a commit in a list of commits to show that commit's message instead.",
 		CommitMessageOverlayTitle:            "Commit message",
 		OnlyAvailableForCommits:              "Only available for commits",
 		FindingOriginOfLineStatus:            "Finding origin of line",
