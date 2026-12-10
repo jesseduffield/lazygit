@@ -3,6 +3,7 @@ package git_commands
 import (
 	"fmt"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 )
 
@@ -19,6 +20,7 @@ const (
 	diffBetweenRevisions diffSidesKind = iota
 	diffOfStagedChanges
 	diffOfUnstagedChanges
+	diffOfUncommittedChanges
 )
 
 // DiffBetweenRevisions is the diff from one revision to another
@@ -36,13 +38,18 @@ func DiffOfUnstagedChanges() DiffSides {
 	return DiffSides{kind: diffOfUnstagedChanges}
 }
 
+// DiffOfUncommittedChanges is the diff from HEAD to the working tree
+func DiffOfUncommittedChanges() DiffSides {
+	return DiffSides{kind: diffOfUncommittedChanges}
+}
+
 // OldRevision returns the revision that the old side of the diff is, or "" if
 // it is the index
 func (self DiffSides) OldRevision() string {
 	switch self.kind {
 	case diffBetweenRevisions:
 		return self.from
-	case diffOfStagedChanges:
+	case diffOfStagedChanges, diffOfUncommittedChanges:
 		return "HEAD"
 	default:
 		return ""
@@ -56,6 +63,8 @@ func (self DiffSides) args() []string {
 		return []string{self.from, self.to}
 	case diffOfStagedChanges:
 		return []string{"--cached"}
+	case diffOfUncommittedChanges:
+		return []string{"HEAD"}
 	default:
 		return nil
 	}
@@ -103,6 +112,19 @@ func (self *DiffCommands) OldLineOfLine(
 	}
 	oldLine, ok := changes.OldLineNumber(newLine)
 	return oldLine, ok, nil
+}
+
+// OldLinesOfLines is OldLineOfLine for a range of lines (see
+// patch.Patch.OldLineRange). ok is false if diff adds all lines of the range.
+func (self *DiffCommands) OldLinesOfLines(
+	diff DiffSides, oldPath string, newPath string, newLines models.LineRange,
+) (oldLines models.LineRange, ok bool, err error) {
+	changes, err := self.changedLines(diff, oldPath, newPath, false)
+	if err != nil {
+		return models.LineRange{}, false, err
+	}
+	oldLines.Start, oldLines.End, ok = changes.OldLineRange(newLines.Start, newLines.End)
+	return oldLines, ok, nil
 }
 
 // changedLines returns the diff of a file without context lines. oldPath and

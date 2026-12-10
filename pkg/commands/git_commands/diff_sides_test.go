@@ -3,6 +3,7 @@ package git_commands
 import (
 	"testing"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/stretchr/testify/assert"
 )
@@ -81,6 +82,30 @@ func TestOldLineOfLine(t *testing.T) {
 	assert.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, 10, oldLine)
+
+	runner.CheckForMissingCalls()
+}
+
+func TestOldLinesOfLines(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{
+			"diff", "--no-ext-diff", "--no-color", "--unified=0", "--find-renames=50%",
+			"HEAD", "--", "file.txt",
+		}, "diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n@@ -3,0 +4,2 @@\n+one\n+two\n", nil).
+		ExpectGitArgs([]string{
+			"diff", "--no-ext-diff", "--no-color", "--unified=0", "--find-renames=50%",
+			"HEAD", "--", "file.txt",
+		}, "diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n@@ -3,0 +4,2 @@\n+one\n+two\n", nil)
+	instance := NewDiffCommands(buildGitCommon(commonDeps{runner: runner}))
+
+	oldLines, ok, err := instance.OldLinesOfLines(DiffOfUncommittedChanges(), "file.txt", "file.txt", models.LineRange{Start: 5, End: 10})
+	assert.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, models.LineRange{Start: 4, End: 8}, oldLines)
+
+	_, ok, err = instance.OldLinesOfLines(DiffOfUncommittedChanges(), "file.txt", "file.txt", models.LineRange{Start: 4, End: 5})
+	assert.NoError(t, err)
+	assert.False(t, ok)
 
 	runner.CheckForMissingCalls()
 }
