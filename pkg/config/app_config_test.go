@@ -1170,3 +1170,65 @@ func TestSkipHookPrefixMigration(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultLogOrderMigration(t *testing.T) {
+	removed := "Removed obsolete 'git.log.order: default'"
+
+	scenarios := []struct {
+		name              string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "Empty input",
+			input:             "",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "Another order is kept",
+			input: "git:\n" +
+				"  log:\n" +
+				"    order: date-order\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "The default order is removed",
+			input: "git:\n" +
+				"  log:\n" +
+				"    order: default\n" +
+				"    showGraph: always\n",
+			expected: "git:\n" +
+				"  log:\n" +
+				"    showGraph: always\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{removed},
+		},
+		{
+			name: "The default order is removed if it is the only key",
+			input: "git:\n" +
+				"  log:\n" +
+				"    order: default\n",
+			expected: "git:\n" +
+				"  log: {}\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{removed},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}

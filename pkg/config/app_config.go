@@ -409,6 +409,11 @@ func computeMigratedConfig(path string, content []byte, changes *ChangesSet) ([]
 		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
 	}
 
+	err = migrateDefaultLogOrder(&rootNode, changes)
+	if err != nil {
+		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
+	}
+
 	// Add more migrations here...
 
 	if reflect.DeepEqual(rootNode, originalCopy) {
@@ -710,6 +715,21 @@ func migrateSkipHookPrefix(rootNode *yaml.Node, changes *ChangesSet) error {
 		keyNode.LineComment, valueNode.LineComment = valueNode.LineComment, ""
 		changes.Add("Converted 'git.skipHookPrefix' to 'git.skipHookPrefixes'")
 
+		return nil
+	})
+}
+
+// git.log.order used to accept 'default', for git's own order of the log.
+// Remove it, so that the default of git.log.order applies.
+func migrateDefaultLogOrder(rootNode *yaml.Node, changes *ChangesSet) error {
+	return yaml_utils.TransformNode(rootNode, []string{"git", "log"}, func(logNode *yaml.Node) error {
+		_, orderNode := yaml_utils.LookupKey(logNode, "order")
+		if orderNode == nil || orderNode.Value != "default" {
+			return nil
+		}
+
+		yaml_utils.RemoveKey(logNode, "order")
+		changes.Add("Removed obsolete 'git.log.order: default'")
 		return nil
 	})
 }

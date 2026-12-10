@@ -92,9 +92,9 @@ func TestUserConfigValidate_enums(t *testing.T) {
 				{value: "date-order", valid: true},
 				{value: "author-date-order", valid: true},
 				{value: "topo-order", valid: true},
-				{value: "default", valid: true},
 
 				{value: "", valid: false},
+				{value: "default", valid: false},
 				{value: "invalid_value", valid: false},
 			},
 		},
