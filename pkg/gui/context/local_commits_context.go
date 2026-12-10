@@ -5,7 +5,6 @@ import (
 	"log"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
@@ -505,16 +504,6 @@ func (self *LocalCommitsContext) DragRowAt(viewIndex int) (int, int) {
 type LocalCommitsViewModel struct {
 	*ListViewModel[*models.Commit]
 
-	// If this is true we limit the amount of commits we load, for the sake of keeping things fast.
-	// If the user attempts to scroll past the end of the list, we will load more commits.
-	// Atomic because a checkout or reset sets it from a worker goroutine while the
-	// commits refresh reads it on the UI thread to decide how many commits to load.
-	limitCommits atomic.Bool
-
-	// The limit that the commits in the model were loaded with, or 0 if they
-	// were loaded without one.
-	loadedCommitLimit int
-
 	// If this is true we'll use git log --all when fetching the commits.
 	showWholeGitGraph bool
 }
@@ -524,7 +513,6 @@ func NewLocalCommitsViewModel(getModel func() []*models.Commit, c *ContextCommon
 		ListViewModel:     NewListViewModel(getModel),
 		showWholeGitGraph: c.UserConfig().Git.Log.ShowWholeGraph,
 	}
-	self.limitCommits.Store(true)
 
 	return self
 }
@@ -592,23 +580,11 @@ func (self *LocalCommitsContext) RefForAdjustingLineNumberInDiff() string {
 }
 
 func (self *LocalCommitsContext) ModelSearchResults(searchStr string, caseSensitive bool) []gocui.SearchPosition {
-	return searchModelCommits(caseSensitive, self.GetCommits(), self.ColumnPositions(), self.modelToViewIndexConverter(), searchStr)
+	return self.ModelSearchResultsFrom(0, searchStr, caseSensitive)
 }
 
-func (self *LocalCommitsViewModel) SetLimitCommits(value bool) {
-	self.limitCommits.Store(value)
-}
-
-func (self *LocalCommitsViewModel) GetLimitCommits() bool {
-	return self.limitCommits.Load()
-}
-
-func (self *LocalCommitsViewModel) SetLoadedCommitLimit(value int) {
-	self.loadedCommitLimit = value
-}
-
-func (self *LocalCommitsViewModel) GetLoadedCommitLimit() int {
-	return self.loadedCommitLimit
+func (self *LocalCommitsContext) ModelSearchResultsFrom(start int, searchStr string, caseSensitive bool) []gocui.SearchPosition {
+	return searchModelCommits(caseSensitive, self.GetCommits(), start, self.ColumnPositions(), self.modelToViewIndexConverter(), searchStr)
 }
 
 func (self *LocalCommitsViewModel) SetShowWholeGitGraph(value bool) {
@@ -661,7 +637,9 @@ func commitGraphSymbolSet(c *ContextCommon) graph.SymbolSet {
 	return graph.BoxDrawingSymbols
 }
 
-func searchModelCommits(caseSensitive bool, commits []*models.Commit, columnPositions []int,
+// searchModelCommits returns the matches of searchStr in the commits from index
+// start on
+func searchModelCommits(caseSensitive bool, commits []*models.Commit, start int, columnPositions []int,
 	modelToViewIndex func(int) int, searchStr string,
 ) []gocui.SearchPosition {
 	if columnPositions == nil {
@@ -674,7 +652,7 @@ func searchModelCommits(caseSensitive bool, commits []*models.Commit, columnPosi
 	}
 
 	contains := lo.Ternary(caseSensitive, strings.Contains, utils.LowercaseContains)
-	return lo.FilterMap(commits, func(commit *models.Commit, idx int) (gocui.SearchPosition, bool) {
+	return lo.FilterMap(commits[start:], func(commit *models.Commit, idx int) (gocui.SearchPosition, bool) {
 		// Hashes are lowercase, so they need no normalizing
 		if !strings.Contains(commit.Hash(), searchStr) &&
 			!contains(commit.Name, searchStr) &&
@@ -687,7 +665,7 @@ func searchModelCommits(caseSensitive bool, commits []*models.Commit, columnPosi
 		// searching for a commit hash that is longer than the truncated hash
 		// that we render. So we just set the XStart and XEnd values to the
 		// start and end of the commit hash column, which is the second one.
-		return gocui.SearchPosition{XStart: columnPositions[1], XEnd: columnPositions[2] - 1, Y: modelToViewIndex(idx)}, true
+		return gocui.SearchPosition{XStart: columnPositions[1], XEnd: columnPositions[2] - 1, Y: modelToViewIndex(start + idx)}, true
 	})
 }
 

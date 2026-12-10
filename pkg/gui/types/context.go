@@ -146,6 +146,16 @@ type IFilterableContext interface {
 	IsFilterableContext()
 }
 
+// A searchable context whose model can grow at the end, and that can search
+// just the part that was added
+type IAppendableSearchableContext interface {
+	ISearchableContext
+
+	// ModelSearchResultsFrom is ModelSearchResults for the model items from
+	// index start on
+	ModelSearchResultsFrom(start int, searchStr string, caseSensitive bool) []gocui.SearchPosition
+}
+
 type ISearchableContext interface {
 	Context
 	ISearchHistoryContext

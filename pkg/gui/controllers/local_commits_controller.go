@@ -1888,12 +1888,6 @@ func (self *LocalCommitsController) createTag(commit *models.Commit) error {
 }
 
 func (self *LocalCommitsController) openSearch() error {
-	// we usually lazyload these commits but now that we're searching we need to load them now
-	if self.context().GetLimitCommits() {
-		self.context().SetLimitCommits(false)
-		self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}})
-	}
-
 	self.c.Helpers().Search.OpenSearchPrompt(self.context())
 	return nil
 }
@@ -1906,10 +1900,6 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 				Label: self.c.Tr.ToggleShowGitGraphAll,
 				OnPress: func() error {
 					self.context().SetShowWholeGitGraph(!self.context().GetShowWholeGitGraph())
-
-					if self.context().GetShowWholeGitGraph() {
-						self.context().SetLimitCommits(false)
-					}
 
 					return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
 						self.c.Refresh(
@@ -1999,12 +1989,6 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 			},
 		},
 	})
-}
-
-func (self *LocalCommitsController) GetOnFocus() func(types.OnFocusOpts) {
-	return func(types.OnFocusOpts) {
-		loadAllCommitsIfSelectionIsNearEnd(self.c, self.context(), types.COMMITS)
-	}
 }
 
 func (self *LocalCommitsController) context() *context.LocalCommitsContext {

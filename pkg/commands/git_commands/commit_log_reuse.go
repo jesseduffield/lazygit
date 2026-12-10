@@ -6,20 +6,23 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
-// CommitLog holds the commits that git log returned for GetCommitsReusing,
+// CommitLog holds the commits that git log returned for LoadCommitLog,
 // without the rebase todos, and what a later call needs to reuse them
 type CommitLog struct {
 	commits []*models.Commit
 
 	// What the commits were loaded for
-	key commitLogKey
-	// Whether git log stopped at the limit, so that there may be more commits
+	key  commitLogKey
+	opts GetCommitsOptions
+	// Whether there may be more commits, because git hasn't output all of
+	// them yet
 	truncated bool
 
 	// The sets that the statuses of the commits were computed from
@@ -31,18 +34,30 @@ type CommitLog struct {
 	refTargets *refTargets
 }
 
+// CommitCount returns the number of commits in the log
+func (self *CommitLog) CommitCount() int {
+	return len(self.commits)
+}
+
+// Commits returns the commits of the log
+func (self *CommitLog) Commits() []*models.Commit {
+	return self.commits
+}
+
+// HasMoreToLoad returns whether there may be more commits than these
+func (self *CommitLog) HasMoreToLoad() bool {
+	return self.truncated
+}
+
 type commitLogKey struct {
 	refName string
 	order   string
 }
 
-// isReusableFor reports whether GetCommitsReusing can reuse the commits of the
-// log for the log of key, loaded with opts and the given main branches
+// isReusableFor reports whether LoadCommitLog can reuse the commits of the log
+// for the log of key, loaded with opts and the given main branches
 func (self *CommitLog) isReusableFor(key commitLogKey, opts GetCommitsOptions, mainBranches []string) bool {
 	return self.key == key && self.refTargets != nil &&
-		// A log that stopped at a limit has too few commits for a load of all
-		// of them
-		!(opts.Limit == 0 && self.truncated) &&
 		// The statuses of the commits were computed from the same kinds of
 		// sets
 		(self.unmergedHashes == nil) == (len(mainBranches) == 0) &&
@@ -120,49 +135,54 @@ func (self *CommitLoader) getRefTargets() (*refTargets, error) {
 	return &refTargets{head: headLines[0], headRef: headLines[1], refs: refs}, nil
 }
 
-// The number of commits that GetCommitsReusing loads to see whether it can
-// reuse the commits it loaded before. It is the number of commits that the
-// commits panel loads at first.
-const reuseProbeSize = 300
-
-// How far down the commits that it loaded before GetCommitsReusing looks for a
+// How far down the commits that it loaded before LoadCommitLog looks for a
 // commit at which it can continue with them
 const reuseSearchDepth = 2000
 
-// GetCommitsReusing is GetCommits for the log of HEAD in the commits panel,
-// which loads it again whenever something changes. If previous is the result
-// of the last call, it reuses the commits of that call where it can:
+// LoadCommitLog loads a log for a panel that loads it again whenever
+// something changes. It loads the first firstBatchSize commits, and returns a
+// continuation that loads the others in the same git log, or nil if there are
+// no others. The caller must either continue or stop the continuation. The
+// log always has all commits, so opts.Limit must be 0.
+//
+// For the log of HEAD, unfiltered and without --all, if previous is the
+// result of the last call, it reuses the commits of that call where it can:
 //
 //   - If HEAD still points to the same commit, it reuses all of them.
-//   - Otherwise, it loads the first commits, and looks for one that is a cut
-//     point in both lists: every parent link from the commits above it leads
-//     to it. The commits below such a commit are exactly its ancestors, so
-//     the new commits above it followed by the previous commits from it on
-//     are the log of HEAD.
+//   - Otherwise, it looks for a commit that is a cut point both in the first
+//     batch and in previous: every parent link from the commits above it
+//     leads to it. The commits below such a commit are exactly its
+//     ancestors, so the new commits above it followed by the previous commits
+//     from it on are the log of HEAD.
 //
-// It updates the statuses and decorations of the commits it reuses. If it
-// can't reuse anything, it loads the commits the same way as GetCommits.
-func (self *CommitLoader) GetCommitsReusing(opts GetCommitsOptions, previous *CommitLog) ([]*models.Commit, *CommitLog, error) {
+// It updates the statuses and decorations of the commits it reuses. The
+// commits that it returns are those of the log, after the rebase todos if
+// opts asks for them.
+func (self *CommitLoader) LoadCommitLog(
+	opts GetCommitsOptions,
+	firstBatchSize int,
+	previous *CommitLog,
+) ([]*models.Commit, *CommitLog, *CommitLogContinuation, error) {
 	// For other logs, the commits below a cut point aren't necessarily
 	// its ancestors, or not all of them
-	if opts.RefName != "HEAD" || opts.All || opts.FilterPath != "" || opts.FilterAuthor != "" ||
-		opts.RefToShowDivergenceFrom != "" {
-		commits, err := self.GetCommits(opts)
-		return commits, nil, err
-	}
-
-	refTargetsBefore, err := self.getRefTargets()
-	if err != nil {
+	reusable := opts.RefName == "HEAD" && !opts.All && opts.FilterPath == "" && opts.FilterAuthor == ""
+	var refTargetsBefore *refTargets
+	if reusable {
+		var err error
+		refTargetsBefore, err = self.getRefTargets()
 		// For example, HEAD doesn't point to a commit yet
-		commits, err := self.GetCommits(opts)
-		return commits, nil, err
+		reusable = err == nil
+	}
+	if !reusable {
+		previous = nil
 	}
 
 	var todoCommits []*models.Commit
-	if opts.IncludeRebaseCommits {
+	if opts.IncludeRebaseCommits && opts.FilterPath == "" {
+		var err error
 		todoCommits, err = self.MergeRebasingCommits(opts.HashPool, nil)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 
@@ -172,12 +192,14 @@ func (self *CommitLoader) GetCommitsReusing(opts GetCommitsOptions, previous *Co
 		previous = nil
 	}
 
-	log := &CommitLog{key: key}
+	log := &CommitLog{key: key, opts: opts}
 	var reusedFrom int
+	var stream *commitStream
 	var logErr error
 	wg := sync.WaitGroup{}
 	wg.Go(utils.SafeFunc(func() {
-		log.commits, log.truncated, reusedFrom, logErr = self.loadOrReuseLog(opts, previous, refTargetsBefore.head)
+		log.commits, log.truncated, reusedFrom, stream, logErr = self.loadOrReuseLog(
+			opts, firstBatchSize, previous, refTargetsBefore)
 	}))
 	wg.Go(utils.SafeFunc(func() {
 		if len(mainBranches) > 0 {
@@ -190,15 +212,17 @@ func (self *CommitLoader) GetCommitsReusing(opts GetCommitsOptions, previous *Co
 	}
 	wg.Wait()
 	if logErr != nil {
-		return nil, nil, logErr
+		return nil, nil, nil, logErr
 	}
 
 	setCommitStatuses(log.unpushedHashes, log.unmergedHashes, log.commits[:reusedFrom])
 	if reusedFrom < len(log.commits) {
 		updated, err := self.updateReusedCommits(opts.HashPool, log.commits[reusedFrom:], previous, log, refTargetsBefore)
 		if err != nil {
-			commits, err := self.GetCommits(opts)
-			return commits, nil, err
+			// We don't know which statuses and decorations the reused commits
+			// have, so load all of them afresh. The log that reuses them has
+			// no git log of its own that would need to be stopped.
+			return self.LoadCommitLog(opts, firstBatchSize, nil)
 		}
 		if reusedFrom == 0 {
 			log.commits = updated
@@ -210,58 +234,58 @@ func (self *CommitLoader) GetCommitsReusing(opts GetCommitsOptions, previous *Co
 
 	// If a ref changed while we were loading, we don't know which
 	// decorations the commits have
-	if refTargetsAfter, err := self.getRefTargets(); err == nil && refTargetsAfter.equal(refTargetsBefore) {
-		log.refTargets = refTargetsBefore
+	if reusable {
+		if refTargetsAfter, err := self.getRefTargets(); err == nil && refTargetsAfter.equal(refTargetsBefore) {
+			log.refTargets = refTargetsBefore
+		}
+	}
+
+	var more *CommitLogContinuation
+	if log.truncated {
+		more = &CommitLogContinuation{loader: self, log: log, stream: stream}
 	}
 
 	if len(todoCommits) == 0 {
 		// The same list as before if nothing changed, so that the panel can
 		// keep what it computed from it
-		return log.commits, log, nil
+		return log.commits, log, more, nil
 	}
-	return slices.Concat(todoCommits, log.commits), log, nil
+	return slices.Concat(todoCommits, log.commits), log, more, nil
 }
 
-// loadOrReuseLog returns the log of HEAD, whose tip is the commit head. The
-// commits from reusedFrom on are commits of previous.
+// loadOrReuseLog returns the log. If previous isn't nil, it is the log of HEAD,
+// and refTargets says what HEAD points to. The commits from reusedFrom on are
+// commits of previous. If there may be more commits than it returns, and they
+// come from a git log that it started, it also returns the stream that
+// outputs them.
 func (self *CommitLoader) loadOrReuseLog(
 	opts GetCommitsOptions,
+	firstBatchSize int,
 	previous *CommitLog,
-	head string,
-) (commits []*models.Commit, truncated bool, reusedFrom int, err error) {
-	if previous != nil {
-		if len(previous.commits) > 0 && previous.commits[0].Hash() == head {
-			return previous.commits, previous.truncated, 0, nil
-		}
-
-		probeOpts := opts
-		probeOpts.Limit = reuseProbeSize
-		if opts.Limit > 0 {
-			probeOpts.Limit = min(opts.Limit, reuseProbeSize)
-		}
-		probe, err := self.loadLog(probeOpts)
-		if err != nil {
-			return nil, false, 0, err
-		}
-		if spliced, newCount, ok := spliceLogs(probe, previous.commits); ok {
-			return spliced, previous.truncated, newCount, nil
-		}
-		if opts.Limit > 0 && opts.Limit == probeOpts.Limit {
-			return probe, len(probe) == opts.Limit, len(probe), nil
-		}
+	refTargets *refTargets,
+) (commits []*models.Commit, truncated bool, reusedFrom int, stream *commitStream, err error) {
+	if previous != nil && len(previous.commits) > 0 && previous.commits[0].Hash() == refTargets.head {
+		return previous.commits, previous.truncated, 0, nil, nil
 	}
 
-	commits, err = self.loadLog(opts)
+	stream = self.startCommitStream(opts)
+	commits, more, err := stream.read(firstBatchSize)
 	if err != nil {
-		return nil, false, 0, err
+		stream.stop()
+		return nil, false, 0, nil, err
 	}
-	return commits, opts.Limit > 0 && len(commits) == opts.Limit, len(commits), nil
-}
 
-func (self *CommitLoader) loadLog(opts GetCommitsOptions) ([]*models.Commit, error) {
-	return loadCommits(self.getLogCmd(opts), opts.FilterPath, func(line string) (*models.Commit, bool) {
-		return self.extractCommitFromLine(opts.HashPool, line, false), false
-	})
+	if previous != nil {
+		if spliced, newCount, ok := spliceLogs(commits, previous.commits); ok {
+			stream.stop()
+			return spliced, previous.truncated, newCount, nil, nil
+		}
+	}
+
+	if !more {
+		return commits, false, len(commits), nil, nil
+	}
+	return commits, true, len(commits), stream, nil
 }
 
 // spliceLogs looks for a commit that is a cut point in both newCommits and the
@@ -392,4 +416,93 @@ func symmetricDifference(a *set.Set[string], b *set.Set[string]) *set.Set[string
 		}
 	}
 	return result
+}
+
+// CommitLogContinuation loads the commits that come after those of a
+// CommitLog, from the git log that LoadCommitLog started. Whoever gets one must
+// call either Continue or Stop; until then, git waits for its output to be
+// read.
+type CommitLogContinuation struct {
+	loader *CommitLoader
+	log    *CommitLog
+	// nil if the commits of the log were reused from a log that was still
+	// loading; Continue starts a git log of its own then
+	stream *commitStream
+}
+
+// How often Continue passes on the commits that it loaded in the meantime
+const continueLogInterval = 100 * time.Millisecond
+
+// ErrCommitLogChanged is what Continue returns if git no longer outputs the
+// commits of the log in the same order, so that it can't add more commits to
+// them. The caller has to load the log afresh.
+var ErrCommitLogChanged = errors.New("the commit log changed")
+
+// Continue loads the commits that come after those of the log. It calls
+// onBatch with the log extended by each batch of them, a few times per second,
+// until there are no more commits, or stop is closed.
+func (self *CommitLogContinuation) Continue(stop <-chan struct{}, onBatch func(*CommitLog)) error {
+	if self.stream == nil {
+		stream, status, err := self.loader.restartLog(self.log, stop)
+		if err != nil || status == batchStopped {
+			return err
+		}
+		self.stream = stream
+	}
+	defer self.stream.stop()
+
+	current := *self.log
+	// The list that we append to must be ours alone. Others may still use the
+	// commits of the log, but never the elements after them, so after this the
+	// list grows into memory that nobody else sees.
+	current.commits = slices.Clip(current.commits)
+	for {
+		batch, status, err := self.stream.readBatch(continueLogInterval, stop)
+		if err != nil || status == batchStopped {
+			return err
+		}
+
+		setCommitStatuses(current.unpushedHashes, current.unmergedHashes, batch)
+		next := current
+		next.commits = append(current.commits, batch...)
+		next.truncated = status == batchMore
+		onBatch(&next)
+		if status == batchLast {
+			return nil
+		}
+		current = next
+	}
+}
+
+// Stop stops the git log without loading the commits that come after those of
+// the log
+func (self *CommitLogContinuation) Stop() {
+	if self.stream != nil {
+		self.stream.stop()
+	}
+}
+
+// restartLog starts a git log whose next commit is the one after the commits
+// of log. It lets git start at the first commit of log, because the ref of
+// the log may point elsewhere by now, and skip the commits that log has.
+// Git outputs the commits of a log in the same order every time, but
+// restartLog doesn't rely on that without a check: it lets git output the
+// last commit of log again, and compares it with the one that log has.
+func (self *CommitLoader) restartLog(log *CommitLog, stop <-chan struct{}) (*commitStream, batchStatus, error) {
+	last := len(log.commits) - 1
+	opts := log.opts
+	opts.RefName = log.commits[0].Hash()
+	opts.Skip = last
+	stream := self.startCommitStream(opts)
+	next, status, err := stream.next(stop)
+	if err != nil || status == batchStopped {
+		stream.stop()
+		return nil, status, err
+	}
+	if next == nil || next.Hash() != log.commits[last].Hash() {
+		stream.stop()
+		return nil, batchLast, ErrCommitLogChanged
+	}
+
+	return stream, batchMore, nil
 }

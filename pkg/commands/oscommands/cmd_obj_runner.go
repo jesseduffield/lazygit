@@ -173,6 +173,18 @@ func (self *cmdObjRunner) RunAndProcessLines(cmdObj *CmdObj, onLine func(line st
 		return err
 	}
 
+	if terminate := cmdObj.GetTerminateChannel(); terminate != nil {
+		finished := make(chan struct{})
+		defer close(finished)
+		go utils.Safe(func() {
+			select {
+			case <-terminate:
+				_ = TerminateProcessGracefully(cmd.Process)
+			case <-finished:
+			}
+		})
+	}
+
 	for scanner.Scan() {
 		line := scanner.Text()
 		stop, err := onLine(line)

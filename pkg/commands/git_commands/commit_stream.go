@@ -1,0 +1,191 @@
+package git_commands
+
+import (
+	"sync"
+	"time"
+
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/sasha-s/go-deadlock"
+)
+
+// commitStream is a git log whose commits can be read while git is still
+// outputting the rest. Every stream must be read to its end or stopped;
+// otherwise git waits for a reader forever.
+//
+// Git outputs a million commits within seconds, so handing them over one at a
+// time would mean a million wake-ups of the reader. Instead, the commits pile
+// up in pending, and the reader takes all that are there at once.
+type commitStream struct {
+	mutex deadlock.Mutex
+	// The commits that git output and that nobody took yet
+	pending []*models.Commit
+	// The error that the log ended with. Read it only after done is closed.
+	err error
+
+	// Signaled when commits are added to pending, for a reader that waits
+	added chan struct{}
+	// Signaled when the reader takes commits, for a writer that waits because
+	// too many are pending
+	taken chan struct{}
+	// Closed when git has output all commits
+	done chan struct{}
+
+	stopCh   chan struct{}
+	stopOnce sync.Once
+}
+
+// git can run ahead of the reader by this many commits
+const maxPendingCommits = 50_000
+
+func (self *CommitLoader) startCommitStream(opts GetCommitsOptions) *commitStream {
+	stream := &commitStream{
+		added:  make(chan struct{}, 1),
+		taken:  make(chan struct{}, 1),
+		done:   make(chan struct{}),
+		stopCh: make(chan struct{}),
+	}
+	cmdObj := self.getLogCmd(opts).TerminateWhenClosed(stream.stopCh)
+
+	go utils.Safe(func() {
+		defer close(stream.done)
+		stream.err = streamCommits(cmdObj, opts.FilterPath, func(line string) (*models.Commit, bool) {
+			return self.extractCommitFromLine(opts.HashPool, line, false), false
+		}, stream.add)
+	})
+
+	return stream
+}
+
+// add adds a commit that git output. It returns whether git is to stop.
+func (self *commitStream) add(commit *models.Commit) bool {
+	self.mutex.Lock()
+	self.pending = append(self.pending, commit)
+	full := len(self.pending) >= maxPendingCommits
+	self.mutex.Unlock()
+
+	signal(self.added)
+	if full {
+		select {
+		case <-self.taken:
+		case <-self.stopCh:
+		}
+	}
+	return isClosed(self.stopCh)
+}
+
+// take takes up to n of the pending commits, or all of them if n is negative
+func (self *commitStream) take(n int) []*models.Commit {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	if n < 0 || n > len(self.pending) {
+		n = len(self.pending)
+	}
+	result := self.pending[:n:n]
+	self.pending = self.pending[n:]
+	if len(self.pending) == 0 {
+		self.pending = nil
+	}
+	signal(self.taken)
+	return result
+}
+
+func (self *commitStream) pendingCount() int {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	return len(self.pending)
+}
+
+// waitForCommits waits until at least n commits are pending, git has output all
+// commits, or stop is closed. It returns false if stop was closed.
+func (self *commitStream) waitForCommits(n int, stop <-chan struct{}) bool {
+	for self.pendingCount() < n && !isClosed(self.done) {
+		select {
+		case <-self.added:
+		case <-self.done:
+		case <-stop:
+			return false
+		}
+	}
+	return true
+}
+
+// read returns the next n commits. If the log ends before, it returns fewer,
+// and more is false.
+func (self *commitStream) read(n int) (commits []*models.Commit, more bool, err error) {
+	self.waitForCommits(n, nil)
+	commits = self.take(n)
+	if len(commits) < n {
+		return commits, false, self.err
+	}
+	return commits, true, nil
+}
+
+// next returns the next commit, or nil if the log has ended
+func (self *commitStream) next(stop <-chan struct{}) (*models.Commit, batchStatus, error) {
+	if !self.waitForCommits(1, stop) {
+		return nil, batchStopped, nil
+	}
+	if commits := self.take(1); len(commits) > 0 {
+		return commits[0], batchMore, nil
+	}
+	return nil, batchLast, self.err
+}
+
+type batchStatus int
+
+const (
+	// There may be more commits after the batch
+	batchMore batchStatus = iota
+	// The batch has the last commits of the log
+	batchLast
+	// The caller asked to stop; there is no batch
+	batchStopped
+)
+
+// readBatch waits for the next commit, and returns it together with all
+// commits that git outputs until interval has passed
+func (self *commitStream) readBatch(interval time.Duration, stop <-chan struct{}) ([]*models.Commit, batchStatus, error) {
+	if !self.waitForCommits(1, stop) {
+		return nil, batchStopped, nil
+	}
+
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-self.done:
+	case <-stop:
+		return nil, batchStopped, nil
+	}
+
+	commits := self.take(-1)
+	if isClosed(self.done) && self.pendingCount() == 0 {
+		return commits, batchLast, self.err
+	}
+	return commits, batchMore, nil
+}
+
+// stop makes git stop outputting commits
+func (self *commitStream) stop() {
+	self.stopOnce.Do(func() { close(self.stopCh) })
+}
+
+// signal wakes whoever waits on ch, if anybody does, without waiting itself
+func signal(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}

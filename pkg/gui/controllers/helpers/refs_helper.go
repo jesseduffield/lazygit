@@ -74,9 +74,6 @@ func (self *RefsHelper) CheckoutRef(ref string, options types.CheckoutRefOptions
 	cmdOptions := git_commands.CheckoutOptions{Force: false, EnvVars: options.EnvVars}
 
 	refresh := func() {
-		// loading a heap of commits is slow so we limit them whenever doing a reset
-		self.c.Contexts().LocalCommits.SetLimitCommits(true)
-
 		scope := []types.RefreshableView{
 			types.COMMITS,
 			types.BRANCHES,
@@ -231,9 +228,6 @@ func (self *RefsHelper) ResetToRef(ref string, strength string, envVars []string
 	if err := self.c.Git().Commit.ResetToCommit(ref, strength, envVars); err != nil {
 		return err
 	}
-
-	// loading a heap of commits is slow so we limit them whenever doing a reset
-	self.c.Contexts().LocalCommits.SetLimitCommits(true)
 
 	self.c.RefreshFromWorker(types.RefreshOptions{
 		Scope:                 []types.RefreshableView{types.FILES, types.BRANCHES, types.REFLOG, types.COMMITS},
