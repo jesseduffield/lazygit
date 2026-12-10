@@ -6,7 +6,7 @@ import (
 )
 
 var LineRangeIgnoresWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "Filter commits by a range of lines while the whole git graph is configured to show; only the commits of HEAD are shown",
+	Description:  "Filter commits by a range of lines while the whole git graph is configured to show; only the commits of HEAD are shown, and the whole graph can't be turned on",
 	ExtraCmdArgs: []string{"-f=file.txt", "--line-range=5,6"},
 	Skip:         false,
 	SetupConfig: func(config *config.AppConfig) {
@@ -28,6 +28,13 @@ var LineRangeIgnoresWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 			Lines(
 				Contains("change line 6").IsSelected(),
 				Contains("add file"),
-			)
+			).
+			Press(keys.Commits.OpenLogMenu)
+
+		t.ExpectPopup().Menu().
+			Title(Equals("Commit Log Options")).
+			Select(Contains("Toggle show whole git graph")).
+			Tooltip(Contains("Disabled: Can't show the whole git graph while filtering by a range of lines")).
+			Cancel()
 	},
 })

@@ -1873,12 +1873,23 @@ func (self *LocalCommitsController) openSearch() error {
 	return nil
 }
 
+// canShowWholeGitGraph says why the whole git graph can't be shown, or returns
+// nil if it can
+func (self *LocalCommitsController) canShowWholeGitGraph() *types.DisabledReason {
+	// git log -L can't start from more than one commit
+	if self.c.Modes().Filtering.GetLines() != nil {
+		return &types.DisabledReason{Text: self.c.Tr.CantShowWholeGraphOfLineRange}
+	}
+	return nil
+}
+
 func (self *LocalCommitsController) handleOpenLogMenu() error {
 	return self.c.Menu(types.CreateMenuOptions{
 		Title: self.c.Tr.LogMenuTitle,
 		Items: []*types.MenuItem{
 			{
-				Label: self.c.Tr.ToggleShowGitGraphAll,
+				Label:          self.c.Tr.ToggleShowGitGraphAll,
+				DisabledReason: self.canShowWholeGitGraph(),
 				OnPress: func() error {
 					self.context().SetShowWholeGitGraph(!self.context().GetShowWholeGitGraph())
 
