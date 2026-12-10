@@ -107,6 +107,7 @@ func (cell *Cell) branchDrawingChars() (string, string) {
 var terminalsWithBranchDrawingSymbols = map[string][]int{
 	"kitty":   {0, 36, 2},
 	"ghostty": {1, 0, 0},
+	"rex":     {0, 0, 0},
 }
 
 // TerminalDrawsBranchDrawingSymbols says whether a terminal is known to draw
