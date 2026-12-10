@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
+
+	"github.com/sasha-s/go-deadlock"
 )
 
 const githubPullRequestsCacheFileName = "github_pull_requests.json"
@@ -22,7 +23,7 @@ type CachedPullRequest struct {
 }
 
 type githubPullRequestCache struct {
-	mutex                  sync.Mutex
+	mutex                  deadlock.Mutex
 	path                   string
 	pullRequestsByRepoPath map[string][]CachedPullRequest
 	loadErr                error

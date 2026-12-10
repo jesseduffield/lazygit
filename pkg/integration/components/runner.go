@@ -6,13 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
+	"github.com/sasha-s/go-deadlock"
 )
 
 type RunTestArgs struct {
@@ -140,7 +140,7 @@ func runTest(
 
 // timingsMutex serializes appends to the timings file, since tests run in
 // parallel.
-var timingsMutex sync.Mutex
+var timingsMutex deadlock.Mutex
 
 func logTestTiming(path, name string, duration time.Duration) {
 	timingsMutex.Lock()

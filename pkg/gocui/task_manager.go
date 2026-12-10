@@ -1,6 +1,10 @@
 package gocui
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/sasha-s/go-deadlock"
+)
 
 // Tracks whether the program is busy (i.e. either something is happening on
 // the main goroutine or a worker goroutine). Used by integration tests
@@ -10,7 +14,7 @@ type TaskManager struct {
 	// auto-incrementing id for new tasks
 	nextId int
 
-	mutex sync.Mutex
+	mutex deadlock.Mutex
 	// signalled whenever the program transitions from busy to idle; used by
 	// WaitUntilIdle
 	idleCond *sync.Cond

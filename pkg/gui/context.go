@@ -1,13 +1,12 @@
 package gui
 
 import (
-	"sync"
-
 	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
+	"github.com/sasha-s/go-deadlock"
 )
 
 // This file is for the management of contexts. There is a context stack such that
@@ -17,7 +16,7 @@ import (
 
 type ContextMgr struct {
 	ContextStack []types.Context
-	sync.RWMutex
+	deadlock.RWMutex
 	gui *Gui
 
 	allContexts *context.ContextTree
@@ -29,7 +28,7 @@ func NewContextMgr(
 ) *ContextMgr {
 	return &ContextMgr{
 		ContextStack: []types.Context{},
-		RWMutex:      sync.RWMutex{},
+		RWMutex:      deadlock.RWMutex{},
 		gui:          gui,
 		allContexts:  allContexts,
 	}

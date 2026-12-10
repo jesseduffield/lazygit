@@ -11,14 +11,14 @@ import (
 	"os"
 	"os/signal"
 	"slices"
-	"sync"
 	"syscall"
 
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/sasha-s/go-deadlock"
 )
 
 var (
-	mutex    sync.Mutex
+	mutex    deadlock.Mutex
 	cleanups []func()
 
 	// Gets SIGINT until StopHandlingInterrupts is called

@@ -2,10 +2,10 @@ package graph
 
 import (
 	"io"
-	"sync"
 
 	"github.com/gookit/color"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
+	"github.com/sasha-s/go-deadlock"
 )
 
 const (
@@ -115,7 +115,7 @@ type rgbCacheKey struct {
 
 var (
 	rgbCache      = make(map[rgbCacheKey]string)
-	rgbCacheMutex sync.RWMutex
+	rgbCacheMutex deadlock.RWMutex
 )
 
 func cachedSprint(style style.TextStyle, str string) string {

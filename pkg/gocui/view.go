@@ -11,11 +11,11 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
+	"github.com/sasha-s/go-deadlock"
 	"github.com/stefanhaller/tcell/v3"
 )
 
@@ -153,7 +153,7 @@ type View struct {
 	scrollbarHeightFloor int
 
 	// writeMutex protects locks the write process
-	writeMutex sync.Mutex
+	writeMutex deadlock.Mutex
 
 	// Visible specifies whether the view is visible.
 	Visible bool
