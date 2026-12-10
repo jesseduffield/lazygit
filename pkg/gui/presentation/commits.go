@@ -18,23 +18,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/kyokomi/emoji/v2"
 	"github.com/samber/lo"
-	"github.com/sasha-s/go-deadlock"
 	"github.com/stefanhaller/git-todo-parser/todo"
-)
-
-type pipeSetCacheKey struct {
-	commitHash  string
-	commitCount int
-	divergence  models.Divergence
-}
-
-var (
-	pipeSetCache = make(map[pipeSetCacheKey][][]graph.Pipe)
-	mutex        deadlock.Mutex
-
-	// The pipes have the colors of the authors of the commits they start at,
-	// so they are only good for as long as these colors don't change
-	pipeSetCacheAuthorColors = authors.ColorsVersion()
 )
 
 func GetCommitListDisplayStrings(
@@ -57,10 +41,8 @@ func GetCommitListDisplayStrings(
 	showGraph bool,
 	graphSymbolSet graph.SymbolSet,
 	bisectInfo *git_commands.BisectInfo,
+	listCache *CommitListCache,
 ) [][]string {
-	mutex.Lock()
-	defer mutex.Unlock()
-
 	if len(commits) == 0 {
 		return nil
 	}
@@ -91,12 +73,11 @@ func GetCommitListDisplayStrings(
 
 			if localSectionStart > 0 {
 				// we have some remote commits
-				pipeSets := loadPipesets(commits[:localSectionStart])
 				if startIdx < localSectionStart {
 					// some of the remote commits are visible
 					start := startIdx
 					end := min(endIdx, localSectionStart)
-					graphPipeSets := pipeSets[start:end]
+					graphPipeSets := listCache.graph.pipeSets(commits[:localSectionStart], start, end)
 					graphCommits := commits[start:end]
 					graphLines := graph.RenderAux(
 						graphPipeSets,
@@ -109,12 +90,12 @@ func GetCommitListDisplayStrings(
 			}
 			if localSectionStart < len(commits) {
 				// we have some local commits
-				pipeSets := loadPipesets(commits[localSectionStart:])
 				if localSectionStart < endIdx {
 					// some of the local commits are visible
 					graphOffset := max(startIdx, localSectionStart)
 					pipeSetOffset := max(startIdx-localSectionStart, 0)
-					graphPipeSets := pipeSets[pipeSetOffset : endIdx-localSectionStart]
+					graphPipeSets := listCache.graph.pipeSets(
+						commits[localSectionStart:], pipeSetOffset, endIdx-localSectionStart)
 					graphCommits := commits[graphOffset:endIdx]
 					graphLines := graph.RenderAux(
 						graphPipeSets,
@@ -134,9 +115,11 @@ func GetCommitListDisplayStrings(
 			// but we'll never include TODO commits as part of the graph because it'll be messy)
 			graphOffset := max(startIdx, rebaseOffset)
 
-			pipeSets := loadPipesets(commits[rebaseOffset:])
-			pipeSetOffset := max(startIdx-rebaseOffset, 0)
-			graphPipeSets := pipeSets[pipeSetOffset:max(endIdx-rebaseOffset, 0)]
+			var graphPipeSets [][]graph.Pipe
+			if rebaseOffset < endIdx {
+				pipeSetOffset := max(startIdx-rebaseOffset, 0)
+				graphPipeSets = listCache.graph.pipeSets(commits[rebaseOffset:], pipeSetOffset, endIdx-rebaseOffset)
+			}
 			graphCommits := commits[graphOffset:endIdx]
 			graphLines := graph.RenderAux(
 				graphPipeSets,
@@ -269,34 +252,6 @@ func indexOfFirstNonTODOCommit(commits []*models.Commit) int {
 
 	// shouldn't land here
 	return 0
-}
-
-func loadPipesets(commits []*models.Commit) [][]graph.Pipe {
-	if pipeSetCacheAuthorColors != authors.ColorsVersion() {
-		pipeSetCache = make(map[pipeSetCacheKey][][]graph.Pipe)
-		pipeSetCacheAuthorColors = authors.ColorsVersion()
-	}
-
-	// given that our cache key is a commit hash and a commit count, it's very important that we don't actually try to render pipes
-	// when dealing with things like filtered commits.
-	cacheKey := pipeSetCacheKey{
-		commitHash:  commits[0].Hash(),
-		commitCount: len(commits),
-		divergence:  commits[0].Divergence,
-	}
-
-	pipeSets, ok := pipeSetCache[cacheKey]
-	if !ok {
-		// pipe sets are unique to a commit head. and a commit count. Sometimes we haven't loaded everything for that.
-		// so let's just cache it based on that.
-		getStyle := func(commit *models.Commit) *style.TextStyle {
-			return authors.AuthorStyle(commit.AuthorName)
-		}
-		pipeSets = graph.GetPipeSets(commits, getStyle)
-		pipeSetCache[cacheKey] = pipeSets
-	}
-
-	return pipeSets
 }
 
 // similar to the git_commands.BisectStatus but more gui-focused
