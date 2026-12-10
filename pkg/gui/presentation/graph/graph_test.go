@@ -3,6 +3,7 @@ package graph
 import (
 	"fmt"
 	"math/rand"
+	"slices"
 	"strings"
 	"testing"
 
@@ -275,6 +276,79 @@ func TestRenderCommitGraph(t *testing.T) {
 	}
 }
 
+func TestRenderCommitGraphWithCutLines(t *testing.T) {
+	// The commits a<from> to a<to>, each the parent of the one before
+	chain := func(from int, to int) []string {
+		return lo.Map(lo.RangeFrom(from, to-from+1), func(i int, _ int) string {
+			return fmt.Sprintf("a%d a%d", i, i+1)
+		})
+	}
+	// In each test, m merges far, which is more than cutLineLength rows below
+	// it, and a chain of commits leads from m to far
+	start := []string{"m a1 far"}
+	end := []string{"a114 far", "far root", "root"}
+
+	tests := []struct {
+		name string
+		// Each commit as its hash, followed by those of its parents
+		commits []string
+		// Lines of the graph, by the row of the first of them
+		expected map[int][]string
+	}{
+		{
+			name:    "a line that leads to a commit far below is cut",
+			commits: slices.Concat(start, chain(1, 113), end),
+			// The line from m to far ends in an arrow five rows below m, and
+			// comes back with an arrow five rows above far
+			expected: map[int][]string{
+				0:   {"◎─╮", "○ │", "○ │", "○ │", "○ │", "○ ↓", "○", "○"},
+				108: {"○", "○", "○ ↑", "○ │", "○ │", "○ │", "○ │", "○─╯", "○"},
+			},
+		},
+		{
+			name:     "a down arrow moves up a row if another line would run through it",
+			commits:  slices.Concat(start, chain(1, 4), []string{"a5 a6 b", "b a6"}, chain(6, 113), end),
+			expected: map[int][]string{0: {"◎─╮", "○ │", "○ │", "○ │", "○ ↓", "◎─╮", "│ ○", "○─╯", "○"}},
+		},
+		{
+			name:     "a down arrow stays if another line would run through it a row above too",
+			commits:  slices.Concat(start, chain(1, 3), []string{"a4 a5 b", "a5 a6 c", "b a6", "c a6"}, chain(6, 113), end),
+			expected: map[int][]string{0: {"◎─╮", "○ │", "○ │", "○ │", "◎─│─╮", "◎─↓─│─╮", "│   ○ │", "│ ╭─╯ ○", "○─┴───╯"}},
+		},
+		{
+			name:     "an up arrow moves down a row if another line runs through it",
+			commits:  slices.Concat(start, chain(1, 107), []string{"a108 a109 a110", "a109 a110"}, chain(110, 113), end),
+			expected: map[int][]string{108: {"◎─╮", "○ │", "○─╯", "○ ↑", "○ │", "○ │", "○ │", "○─╯", "○"}},
+		},
+		{
+			name:     "an up arrow stays if another line would run through it a row below too",
+			commits:  slices.Concat(start, chain(1, 107), []string{"a108 a109 a110", "a109 a110 a111"}, chain(110, 113), end),
+			expected: map[int][]string{108: {"◎─╮", "◎─│─╮", "○─↑ │", "○─│─╯", "○ │"}},
+		},
+	}
+
+	getStyle := func(c *models.Commit) *style.TextStyle { return &style.FgDefault }
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			hashPool := &utils.StringPool{}
+			commits := lo.Map(test.commits, func(commit string, _ int) *models.Commit {
+				hashes := strings.Fields(commit)
+				return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hashes[0], Parents: hashes[1:]})
+			})
+			for _, symbolSet := range []SymbolSet{BoxDrawingSymbols, BranchDrawingSymbols} {
+				lines := lo.Map(RenderCommitGraph(commits, hashPool.Add("blah"), getStyle, symbolSet),
+					func(line string, _ int) string {
+						line = strings.TrimSpace(utils.Decolorise(line))
+						return strings.Map(func(r rune) rune { return lo.ValueOr(branchDrawingLookAlikes, r, r) }, line)
+					})
+				for row, expected := range test.expected {
+					assert.Equal(t, expected, lines[row:row+len(expected)], "rows from %d", row)
+				}
+			}
+		})
+	}
+}
+
 // Box drawing look-alikes for the branch drawing symbols, so that the expected
 // output in tests is readable. The box drawing characters of the graph never
 // use ┤ and ┼; here they stand for the symbols that have two bends. Commit
@@ -283,6 +357,8 @@ var branchDrawingLookAlikes = func() map[rune]rune {
 	lookAlikes := map[rune]rune{
 		'\uf5d0': '─',
 		'\uf5d1': '│',
+		'\uf5d4': '↓', // │ fading out towards the bottom
+		'\uf5d5': '↑', // │ fading out towards the top
 		'\uf5d6': '╭',
 		'\uf5d7': '╮',
 		'\uf5d8': '╰',
@@ -905,7 +981,7 @@ func TestGetNextPipes(t *testing.T) {
 
 	for _, test := range tests {
 		getStyle := func(c *models.Commit) *style.TextStyle { return &style.FgDefault }
-		pipes := getNextPipes(test.prevPipes, test.commit, getStyle)
+		pipes := getNextPipes(test.prevPipes, []*models.Commit{test.commit}, 0, cutLines{}, getStyle)
 		// rendering cells so that it's easier to see what went wrong
 		actualStr := renderPipeSet(pipes, pool("selected"), nil, BoxDrawingSymbols)
 		expectedStr := renderPipeSet(test.expected, pool("selected"), nil, BoxDrawingSymbols)
