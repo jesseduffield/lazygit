@@ -36,6 +36,10 @@ type CommitLoader struct {
 	walkFiles           func(root string, fn filepath.WalkFunc) error
 	dotGitDir           string
 	*GitCommon
+
+	// The author names and emails of the commits loaded so far, so that each
+	// of them is in memory once, not once for every commit
+	authorPool utils.StringPool
 }
 
 // making our dependencies explicit for the sake of easier testing
@@ -230,7 +234,7 @@ func (self *CommitLoader) extractCommitFromLine(hashPool *utils.StringPool, line
 			re := regexp.MustCompile(`tag: (.+)`)
 			tagMatch := re.FindStringSubmatch(extraInfoField)
 			if len(tagMatch) > 1 {
-				tags = append(tags, tagMatch[1])
+				tags = append(tags, strings.Clone(tagMatch[1]))
 			}
 		}
 
@@ -244,14 +248,16 @@ func (self *CommitLoader) extractCommitFromLine(hashPool *utils.StringPool, line
 		parents = strings.Split(parentHashes, " ")
 	}
 
+	// The fields of the commit mustn't be parts of the line; that would keep
+	// the whole line in memory for as long as the commit is
 	return models.NewCommit(hashPool, models.NewCommitOpts{
 		Hash:          hash,
-		Name:          message,
+		Name:          strings.Clone(message),
 		Tags:          tags,
 		ExtraInfo:     extraInfo,
 		UnixTimestamp: int64(unitTimestampInt),
-		AuthorName:    authorName,
-		AuthorEmail:   authorEmail,
+		AuthorName:    *self.authorPool.Add(authorName),
+		AuthorEmail:   *self.authorPool.Add(authorEmail),
 		Parents:       parents,
 		Divergence:    divergence,
 	})
@@ -355,7 +361,7 @@ func (self *CommitLoader) getHydratedTodoCommits(
 			hydratedCommits = append(hydratedCommits, rebasingCommit)
 		} else if commit := findFullCommit(rebasingCommit.Hash()); commit != nil {
 			commit.Action = rebasingCommit.Action
-			commit.ActionFlag = rebasingCommit.ActionFlag
+			commit.SetActionFlag(rebasingCommit.ActionFlag())
 			commit.Status = rebasingCommit.Status
 			hydratedCommits = append(hydratedCommits, commit)
 		}

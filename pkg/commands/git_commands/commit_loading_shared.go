@@ -46,13 +46,13 @@ func streamCommits(
 			if lo.SomeBy(filterPaths, func(path string) bool {
 				return !strings.HasPrefix(path, filterPath)
 			}) {
-				commit.FilterPaths = lo.Map(filterPaths, func(path string, _ int) string {
+				commit.SetFilterPaths(lo.Map(filterPaths, func(path string, _ int) string {
 					if v, ok := pool[path]; ok {
 						return v
 					}
 					pool[path] = path
 					return path
-				})
+				}))
 			}
 			stopped = onCommit(commit)
 			commit = nil

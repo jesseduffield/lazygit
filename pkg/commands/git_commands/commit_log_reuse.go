@@ -360,15 +360,15 @@ func (self *CommitLoader) updateReusedCommits(
 		}
 		decorated, decorationChanged := decorations[commit.Hash()]
 		if status == commit.Status && (!decorationChanged ||
-			(decorated.ExtraInfo == commit.ExtraInfo && slices.Equal(decorated.Tags, commit.Tags))) {
+			(decorated.ExtraInfo() == commit.ExtraInfo() && slices.Equal(decorated.Tags(), commit.Tags()))) {
 			continue
 		}
 
 		updated := *commit
 		updated.Status = status
 		if decorationChanged {
-			updated.ExtraInfo = decorated.ExtraInfo
-			updated.Tags = decorated.Tags
+			updated.SetExtraInfo(decorated.ExtraInfo())
+			updated.SetTags(decorated.Tags())
 		}
 		result[i] = &updated
 	}

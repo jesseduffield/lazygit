@@ -298,7 +298,7 @@ func NewLocalCommitsContext(c *ContextCommon) *LocalCommitsContext {
 			if c.Model().WorkingTreeStateAtLastCommitRefresh.ApplyingPatches {
 				_, firstPatch, found := lo.FindIndexOf(
 					c.Model().Commits, func(c *models.Commit) bool {
-						return c.PatchFile != ""
+						return c.PatchFile() != ""
 					})
 				if !found {
 					firstPatch = 0
@@ -656,7 +656,7 @@ func searchModelCommits(caseSensitive bool, commits []*models.Commit, start int,
 		// Hashes are lowercase, so they need no normalizing
 		if !strings.Contains(commit.Hash(), searchStr) &&
 			!contains(commit.Name, searchStr) &&
-			!contains(commit.ExtraInfo, searchStr) { // allow searching for tags
+			!contains(commit.ExtraInfo(), searchStr) { // allow searching for tags
 			return gocui.SearchPosition{}, false
 		}
 

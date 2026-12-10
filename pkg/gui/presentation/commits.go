@@ -347,8 +347,8 @@ func getActionText(commit *models.Commit) string {
 
 	text := commit.Action.String()
 	// Only show the flag for fixup commands (where -C changes the meaning)
-	if commit.ActionFlag != "" && commit.Action == todo.Fixup {
-		text += " " + commit.ActionFlag
+	if commit.ActionFlag() != "" && commit.Action == todo.Fixup {
+		text += " " + commit.ActionFlag()
 	}
 	return text
 }
@@ -405,12 +405,12 @@ func displayCommit(
 
 	tagString := ""
 	if fullDescription {
-		if commit.ExtraInfo != "" {
-			tagString = style.FgMagenta.SetBold().Sprint(commit.ExtraInfo) + " "
+		if commit.ExtraInfo() != "" {
+			tagString = style.FgMagenta.SetBold().Sprint(commit.ExtraInfo()) + " "
 		}
 	} else {
-		if len(commit.Tags) > 0 {
-			tagString = theme.DiffTerminalColor.SetBold().Sprint(strings.Join(commit.Tags, " ")) + " "
+		if len(commit.Tags()) > 0 {
+			tagString = theme.DiffTerminalColor.SetBold().Sprint(strings.Join(commit.Tags(), " ")) + " "
 		}
 
 		if branchHeadsToVisualize.Includes(commit.Hash()) &&

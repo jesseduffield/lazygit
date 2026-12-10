@@ -46,8 +46,6 @@ const (
 type Commit struct {
 	hash          *string
 	Name          string
-	Tags          []string
-	ExtraInfo     string // something like 'HEAD -> master, tag: v0.15.2'
 	AuthorName    string // something like 'Jesse Duffield'
 	AuthorEmail   string // something like 'jessedduffield@gmail.com'
 	UnixTimestamp int64
@@ -55,18 +53,30 @@ type Commit struct {
 	// Hashes of parent commits (will be multiple if it's a merge commit)
 	parents []*string
 
-	// When filtering by path, this contains the paths that were changed in this
-	// commit; nil when not filtering by path.
-	FilterPaths []string
+	// The fields that most commits don't have; nil if the commit has none of
+	// them. A repository can have millions of commits, so keeping these fields
+	// out of Commit saves a lot of memory. A copy of a commit shares them with
+	// the original, so they are never modified; the setters replace them.
+	rare *rareCommitFields
 
 	Status     CommitStatus
 	Action     todo.TodoCommand
-	ActionFlag string     // e.g. "-C" for fixup -C
 	Divergence Divergence // set to DivergenceNone unless we are showing the divergence view
+}
+
+type rareCommitFields struct {
+	tags      []string
+	extraInfo string // something like 'HEAD -> master, tag: v0.15.2'
+
+	// When filtering by path, the paths that were changed in this commit; nil
+	// when not filtering by path.
+	filterPaths []string
+
+	actionFlag string // e.g. "-C" for fixup -C
 
 	// For a patch that "git am" hasn't applied yet, the file that contains
 	// it; empty for all other commits.
-	PatchFile string
+	patchFile string
 }
 
 type NewCommitOpts struct {
@@ -86,21 +96,90 @@ type NewCommitOpts struct {
 }
 
 func NewCommit(hashPool *utils.StringPool, opts NewCommitOpts) *Commit {
+	var rare *rareCommitFields
+	if len(opts.Tags) > 0 || opts.ExtraInfo != "" || opts.ActionFlag != "" || opts.PatchFile != "" {
+		rare = &rareCommitFields{
+			tags:       opts.Tags,
+			extraInfo:  opts.ExtraInfo,
+			actionFlag: opts.ActionFlag,
+			patchFile:  opts.PatchFile,
+		}
+	}
+
 	return &Commit{
 		hash:          hashPool.Add(opts.Hash),
 		Name:          opts.Name,
 		Status:        opts.Status,
 		Action:        opts.Action,
-		ActionFlag:    opts.ActionFlag,
-		Tags:          opts.Tags,
-		ExtraInfo:     opts.ExtraInfo,
 		AuthorName:    opts.AuthorName,
 		AuthorEmail:   opts.AuthorEmail,
 		UnixTimestamp: opts.UnixTimestamp,
 		Divergence:    opts.Divergence,
-		PatchFile:     opts.PatchFile,
 		parents:       lo.Map(opts.Parents, func(s string, _ int) *string { return hashPool.Add(s) }),
+		rare:          rare,
 	}
+}
+
+func (c *Commit) Tags() []string {
+	if c.rare == nil {
+		return nil
+	}
+	return c.rare.tags
+}
+
+func (c *Commit) ExtraInfo() string {
+	if c.rare == nil {
+		return ""
+	}
+	return c.rare.extraInfo
+}
+
+func (c *Commit) FilterPaths() []string {
+	if c.rare == nil {
+		return nil
+	}
+	return c.rare.filterPaths
+}
+
+func (c *Commit) ActionFlag() string {
+	if c.rare == nil {
+		return ""
+	}
+	return c.rare.actionFlag
+}
+
+func (c *Commit) PatchFile() string {
+	if c.rare == nil {
+		return ""
+	}
+	return c.rare.patchFile
+}
+
+func (c *Commit) SetTags(tags []string) {
+	c.updateRare(func(rare *rareCommitFields) { rare.tags = tags })
+}
+
+func (c *Commit) SetExtraInfo(extraInfo string) {
+	c.updateRare(func(rare *rareCommitFields) { rare.extraInfo = extraInfo })
+}
+
+func (c *Commit) SetFilterPaths(filterPaths []string) {
+	c.updateRare(func(rare *rareCommitFields) { rare.filterPaths = filterPaths })
+}
+
+func (c *Commit) SetActionFlag(actionFlag string) {
+	c.updateRare(func(rare *rareCommitFields) { rare.actionFlag = actionFlag })
+}
+
+// updateRare replaces the rare fields of the commit with a modified copy, so
+// that copies of the commit keep theirs
+func (c *Commit) updateRare(modify func(rare *rareCommitFields)) {
+	var rare rareCommitFields
+	if c.rare != nil {
+		rare = *c.rare
+	}
+	modify(&rare)
+	c.rare = &rare
 }
 
 func (c *Commit) Hash() string {
