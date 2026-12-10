@@ -545,16 +545,18 @@ func setCommitStatuses(unpushedCommitHashes *set.Set[string], unmergedCommitHash
 			continue
 		}
 
-		if unmergedCommitHashes == nil || unmergedCommitHashes.Includes(commit.Hash()) {
-			if unpushedCommitHashes != nil && unpushedCommitHashes.Includes(commit.Hash()) {
-				commits[i].Status = models.StatusUnpushed
-			} else {
-				commits[i].Status = models.StatusPushed
-			}
-		} else {
-			commits[i].Status = models.StatusMerged
-		}
+		commits[i].Status = commitStatus(commit.Hash(), unpushedCommitHashes, unmergedCommitHashes)
 	}
+}
+
+func commitStatus(hash string, unpushedCommitHashes *set.Set[string], unmergedCommitHashes *set.Set[string]) models.CommitStatus {
+	if unmergedCommitHashes == nil || unmergedCommitHashes.Includes(hash) {
+		if unpushedCommitHashes != nil && unpushedCommitHashes.Includes(hash) {
+			return models.StatusUnpushed
+		}
+		return models.StatusPushed
+	}
+	return models.StatusMerged
 }
 
 func (self *CommitLoader) getReachableHashes(refName string, notRefNames []string) *set.Set[string] {
