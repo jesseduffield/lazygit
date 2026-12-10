@@ -108,6 +108,18 @@ because making every reader take a lock is impractical. If a mutex is local to
 one type, or hidden behind its API so that callers don't know about it, use the
 mutex. `PatchBuilder.mutex` and `View.writeMutex` are examples.
 
+## Use `deadlock.Mutex`
+
+Declare mutexes as `deadlock.Mutex` or `deadlock.RWMutex` from
+`github.com/sasha-s/go-deadlock`, not as the types from `sync`. In `-debug`
+builds, which the integration tests use, go-deadlock reports lock-order
+inversions and locks that wait too long.
+
+Test binaries run these checks too, and they make benchmarks much slower. So if
+you add the first benchmark to a package, give the package a `TestMain` that
+calls `deadlocktest.Run`, as `pkg/gocui/main_test.go` does. It turns the checks
+off when benchmarks run.
+
 ## No UI-thread detection in production code
 
 Don't let production code check at runtime whether it runs on the UI thread. Go
