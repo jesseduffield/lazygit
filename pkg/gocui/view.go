@@ -1809,19 +1809,11 @@ func (v *View) SetContent(str string) {
 }
 
 func (v *View) CopyContent(from *View) {
-	v.writeMutex.Lock()
-	defer v.writeMutex.Unlock()
-
-	// A background task may be streaming output into the source view's buffer
-	// via Write, so read it under its own lock. The source is always a
-	// different view than the destination — its callers hand content from one
-	// view to another — and no other code holds two view write locks at once, so
-	// this can't deadlock.
+	// A background task may be streaming output into either view via Write, so
+	// read the source under its lock, and write the destination under its own.
+	// Callers copy in both directions, so holding both locks at once could
+	// deadlock.
 	from.writeMutex.Lock()
-	defer from.writeMutex.Unlock()
-
-	v.clear()
-
 	// Clone the row slices rather than sharing them: the source view stays
 	// live (its streaming task keeps appending rows, and refreshViewLinesIfNeeded
 	// fills each row's wrapping cache in place via &lines[i]), so sharing the
@@ -1829,13 +1821,23 @@ func (v *View) CopyContent(from *View) {
 	// This is a shallow clone -- the per-row cell data is immutable once written
 	// and stays shared, so the cost is proportional to the number of rows, not
 	// their contents.
-	v.buf.lines = slices.Clone(from.buf.lines)
-	v.buf.partial = from.buf.partial
-	v.viewLines = slices.Clone(from.viewLines)
-	v.SetOriginX(from.ox)
-	v.SetOriginY(from.oy)
-	v.cx = from.cx
-	v.cy = from.cy
+	lines := slices.Clone(from.buf.lines)
+	partial := from.buf.partial
+	viewLines := slices.Clone(from.viewLines)
+	ox, oy, cx, cy := from.ox, from.oy, from.cx, from.cy
+	from.writeMutex.Unlock()
+
+	v.writeMutex.Lock()
+	defer v.writeMutex.Unlock()
+
+	v.clear()
+	v.buf.lines = lines
+	v.buf.partial = partial
+	v.viewLines = viewLines
+	v.SetOriginX(ox)
+	v.SetOriginY(oy)
+	v.cx = cx
+	v.cy = cy
 }
 
 // Rewind sets read and write pos to (0, 0).
