@@ -180,9 +180,8 @@ func (cell *Cell) setStyle(style *style.TextStyle) *Cell {
 	return cell
 }
 
-func (cell *Cell) setType(cellType cellType) *Cell {
+func (cell *Cell) setType(cellType cellType) {
 	cell.cellType = cellType
-	return cell
 }
 
 func getBoxDrawingChars(up, down, left, right bool) (string, string) {
