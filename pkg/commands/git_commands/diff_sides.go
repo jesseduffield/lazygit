@@ -97,6 +97,19 @@ func (self *DiffCommands) OldPathOf(diff DiffSides, path string) (string, error)
 func (self *DiffCommands) OldLineOfLine(
 	diff DiffSides, oldPath string, newPath string, newLine int, ignoreWhitespace bool,
 ) (int, bool, error) {
+	changes, err := self.changedLines(diff, oldPath, newPath, ignoreWhitespace)
+	if err != nil {
+		return 0, false, err
+	}
+	oldLine, ok := changes.OldLineNumber(newLine)
+	return oldLine, ok, nil
+}
+
+// changedLines returns the diff of a file without context lines. oldPath and
+// newPath are the paths of the file on the two sides of diff.
+func (self *DiffCommands) changedLines(
+	diff DiffSides, oldPath string, newPath string, ignoreWhitespace bool,
+) (*patch.Patch, error) {
 	cmdArgs := NewGitCmd("diff").
 		Arg("--no-ext-diff", "--no-color", "--unified=0").
 		ArgIf(ignoreWhitespace, "--ignore-all-space").
@@ -108,8 +121,7 @@ func (self *DiffCommands) OldLineOfLine(
 
 	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
 	if err != nil {
-		return 0, false, err
+		return nil, err
 	}
-	oldLine, ok := patch.Parse(output).OldLineNumber(newLine)
-	return oldLine, ok, nil
+	return patch.Parse(output), nil
 }
