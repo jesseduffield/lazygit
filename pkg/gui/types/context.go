@@ -338,6 +338,9 @@ type IListContext interface {
 	IsListContext() // used for type switch
 	RangeSelectEnabled() bool
 	RenderOnlyVisibleLines() bool
+	// RenderAfterLayout renders the context after the next layout, once,
+	// however often it is called before then
+	RenderAfterLayout()
 	SetNeedRerenderVisibleLines()
 
 	IndexForGotoBottom() int

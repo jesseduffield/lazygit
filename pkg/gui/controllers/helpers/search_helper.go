@@ -260,7 +260,11 @@ func (self *SearchHelper) ReApplySearch(ctx types.Context) {
 	// to the view.
 	searchableContext, ok := ctx.(types.ISearchableContext)
 	if ok {
-		ctx.GetView().UpdateSearchResults(searchableContext.GetSearchString(), modelSearchResults(searchableContext))
+		// Every item matches an empty search string; without a search going on,
+		// there are no results to pass on
+		if searchableContext.IsSearching() {
+			ctx.GetView().UpdateSearchResults(searchableContext.GetSearchString(), modelSearchResults(searchableContext))
+		}
 
 		state := self.searchState()
 		if ctx == state.Context {

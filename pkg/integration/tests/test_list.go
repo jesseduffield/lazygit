@@ -205,6 +205,7 @@ var tests = []*components.IntegrationTest{
 	commit.RevertWithConflictMultipleCommits,
 	commit.RevertWithConflictSingleCommit,
 	commit.Reword,
+	commit.ScrollCommitsWithTheWheel,
 	commit.Search,
 	commit.SearchKeepsTheCurrentMatchOnRefresh,
 	commit.SearchKeepsTheSecondMatchOnALineOnRefresh,
