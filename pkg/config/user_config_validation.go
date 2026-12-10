@@ -47,7 +47,7 @@ func (config *UserConfig) Validate() error {
 		return err
 	}
 	if err := validateEnum("git.log.order", config.Git.Log.Order,
-		[]string{"date-order", "author-date-order", "topo-order", "default"}); err != nil {
+		[]string{"date-order", "author-date-order", "topo-order"}); err != nil {
 		return err
 	}
 	if err := validateEnum("git.log.showGraph", config.Git.Log.ShowGraph,
