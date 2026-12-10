@@ -141,9 +141,10 @@ func (gui *Gui) resetHelpersAndControllers() {
 			modeHelper,
 			appStatusHelper,
 		),
-		Search:     searchHelper,
-		Worktree:   worktreeHelper,
-		SubCommits: helpers.NewSubCommitsHelper(helperCommon, refreshHelper),
+		Search:               searchHelper,
+		Worktree:             worktreeHelper,
+		SubCommits:           helpers.NewSubCommitsHelper(helperCommon, refreshHelper),
+		CommitMessageOverlay: helpers.NewCommitMessageOverlayHelper(helperCommon),
 	}
 
 	gui.CustomCommandsClient = custom_commands.NewClient(
@@ -203,6 +204,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 	statusController := controllers.NewStatusController(common)
 	commandLogController := controllers.NewCommandLogController(common)
 	confirmationController := controllers.NewConfirmationController(common)
+	commitMessageOverlayController := controllers.NewCommitMessageOverlayController(common)
 	promptController := controllers.NewPromptController(common)
 	suggestionsController := controllers.NewSuggestionsController(common)
 	jumpToSideWindowController := controllers.NewJumpToSideWindowController(common, gui.handleNextTab)
@@ -397,6 +399,11 @@ func (gui *Gui) resetHelpersAndControllers() {
 
 	controllers.AttachControllers(gui.State.Contexts.Confirmation,
 		confirmationController,
+	)
+
+	controllers.AttachControllers(gui.State.Contexts.CommitMessageOverlay,
+		commitMessageOverlayController,
+		horizontalScrollControllerFactory.Create(gui.State.Contexts.CommitMessageOverlay),
 	)
 
 	controllers.AttachControllers(gui.State.Contexts.Prompt,

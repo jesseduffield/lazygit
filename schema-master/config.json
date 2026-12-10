@@ -3988,6 +3988,20 @@
             }
           ],
           "default": "\u003calt+shift+c\u003e"
+        },
+        "showCommitMessage": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "u"
         }
       },
       "additionalProperties": false,

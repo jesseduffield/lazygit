@@ -35,15 +35,16 @@ const (
 	STATUS_SPACER1_CONTEXT_KEY types.ContextKey = "statusSpacer1"
 	STATUS_SPACER2_CONTEXT_KEY types.ContextKey = "statusSpacer2"
 
-	MENU_CONTEXT_KEY               types.ContextKey = "menu"
-	CONFIRMATION_CONTEXT_KEY       types.ContextKey = "confirmation"
-	PROMPT_CONTEXT_KEY             types.ContextKey = "prompt"
-	SEARCH_CONTEXT_KEY             types.ContextKey = "search"
-	COMMIT_MESSAGE_CONTEXT_KEY     types.ContextKey = "commitMessage"
-	COMMIT_DESCRIPTION_CONTEXT_KEY types.ContextKey = "commitDescription"
-	SUBMODULES_CONTEXT_KEY         types.ContextKey = "submodules"
-	SUGGESTIONS_CONTEXT_KEY        types.ContextKey = "suggestions"
-	COMMAND_LOG_CONTEXT_KEY        types.ContextKey = "cmdLog"
+	MENU_CONTEXT_KEY                   types.ContextKey = "menu"
+	CONFIRMATION_CONTEXT_KEY           types.ContextKey = "confirmation"
+	PROMPT_CONTEXT_KEY                 types.ContextKey = "prompt"
+	SEARCH_CONTEXT_KEY                 types.ContextKey = "search"
+	COMMIT_MESSAGE_CONTEXT_KEY         types.ContextKey = "commitMessage"
+	COMMIT_DESCRIPTION_CONTEXT_KEY     types.ContextKey = "commitDescription"
+	SUBMODULES_CONTEXT_KEY             types.ContextKey = "submodules"
+	SUGGESTIONS_CONTEXT_KEY            types.ContextKey = "suggestions"
+	COMMAND_LOG_CONTEXT_KEY            types.ContextKey = "cmdLog"
+	COMMIT_MESSAGE_OVERLAY_CONTEXT_KEY types.ContextKey = "commitMessageOverlay"
 )
 
 var AllContextKeys = []types.ContextKey{
@@ -75,31 +76,32 @@ var AllContextKeys = []types.ContextKey{
 }
 
 type ContextTree struct {
-	Global            types.Context
-	Status            types.Context
-	Snake             types.Context
-	Files             *WorkingTreeContext
-	Menu              *MenuContext
-	Branches          *BranchesContext
-	Tags              *TagsContext
-	LocalCommits      *LocalCommitsContext
-	CommitFiles       *CommitFilesContext
-	Remotes           *RemotesContext
-	Worktrees         *WorktreesContext
-	Submodules        *SubmodulesContext
-	RemoteBranches    *RemoteBranchesContext
-	ReflogCommits     *ReflogCommitsContext
-	SubCommits        *SubCommitsContext
-	Stash             *StashContext
-	Suggestions       *SuggestionsContext
-	Normal            *MainContext
-	NormalSecondary   *MainContext
-	MergeConflicts    *MergeConflictsContext
-	Confirmation      *ConfirmationContext
-	Prompt            *PromptContext
-	CommitMessage     *CommitMessageContext
-	CommitDescription types.Context
-	CommandLog        types.Context
+	Global               types.Context
+	Status               types.Context
+	Snake                types.Context
+	Files                *WorkingTreeContext
+	Menu                 *MenuContext
+	Branches             *BranchesContext
+	Tags                 *TagsContext
+	LocalCommits         *LocalCommitsContext
+	CommitFiles          *CommitFilesContext
+	Remotes              *RemotesContext
+	Worktrees            *WorktreesContext
+	Submodules           *SubmodulesContext
+	RemoteBranches       *RemoteBranchesContext
+	ReflogCommits        *ReflogCommitsContext
+	SubCommits           *SubCommitsContext
+	Stash                *StashContext
+	Suggestions          *SuggestionsContext
+	Normal               *MainContext
+	NormalSecondary      *MainContext
+	MergeConflicts       *MergeConflictsContext
+	Confirmation         *ConfirmationContext
+	Prompt               *PromptContext
+	CommitMessage        *CommitMessageContext
+	CommitDescription    types.Context
+	CommandLog           types.Context
+	CommitMessageOverlay types.Context
 
 	// display contexts
 	AppStatus     types.Context
@@ -135,6 +137,7 @@ func (self *ContextTree) Flatten() []types.Context {
 		self.Prompt,
 		self.CommitMessage,
 		self.CommitDescription,
+		self.CommitMessageOverlay,
 
 		self.MergeConflicts,
 		self.NormalSecondary,

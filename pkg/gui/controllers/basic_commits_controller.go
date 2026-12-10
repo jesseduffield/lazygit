@@ -129,6 +129,12 @@ func (self *BasicCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Description:       self.c.Tr.OpenDiffTool,
 		},
 		{
+			Keys:        opts.GetKeys(opts.Config.Universal.ShowCommitMessage),
+			Handler:     self.withItem(self.c.Helpers().CommitMessageOverlay.Show),
+			Description: self.c.Tr.ShowCommitMessage,
+			Tooltip:     self.c.Tr.ShowCommitMessageTooltip,
+		},
+		{
 			Keys:              opts.GetKeys(opts.Config.Commits.SelectCommitsOfCurrentBranch),
 			Handler:           self.selectCommitsOfCurrentBranch,
 			GetDisabledReason: self.require(self.canSelectCommitsOfCurrentBranch),

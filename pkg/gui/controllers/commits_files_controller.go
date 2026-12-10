@@ -127,6 +127,14 @@ func (self *CommitFilesController) GetKeybindings(opts types.KeybindingsOpts) []
 			Tooltip:           self.c.Tr.FocusCommitFileDiffTooltip,
 		},
 		{
+			Keys:              opts.GetKeys(opts.Config.Universal.ShowCommitMessage),
+			Handler:           self.showCommitMessage,
+			Description:       self.c.Tr.ShowCommitMessage,
+			DescriptionFunc:   self.showCommitMessageDescription,
+			GetDisabledReason: self.showCommitMessageDisabledReason,
+			Tooltip:           self.c.Tr.ShowCommitMessageTooltip,
+		},
+		{
 			Keys:        opts.GetKeys(opts.Config.Files.ToggleTreeView),
 			Handler:     self.toggleTreeView,
 			Description: self.c.Tr.ToggleTreeView,
@@ -149,6 +157,31 @@ func (self *CommitFilesController) GetKeybindings(opts types.KeybindingsOpts) []
 	}
 
 	return bindings
+}
+
+func (self *CommitFilesController) showCommitMessage() error {
+	commit := self.context().GetCommit()
+	if commit == nil {
+		return nil
+	}
+	return self.c.Helpers().CommitMessageOverlay.Show(commit)
+}
+
+// showCommitMessageDescription describes showing the commit message as nothing
+// over the files of a stash entry; this keeps it out of the keybindings menu
+// there.
+func (self *CommitFilesController) showCommitMessageDescription() string {
+	if self.context().GetCommit() == nil {
+		return ""
+	}
+	return self.c.Tr.ShowCommitMessage
+}
+
+func (self *CommitFilesController) showCommitMessageDisabledReason() *types.DisabledReason {
+	if self.context().GetCommit() == nil {
+		return &types.DisabledReason{Text: self.c.Tr.OnlyAvailableForCommits}
+	}
+	return nil
 }
 
 func (self *CommitFilesController) context() *context.CommitFilesContext {

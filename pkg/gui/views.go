@@ -59,6 +59,7 @@ func (gui *Gui) orderedViewNameMappings() []viewNameMapping {
 		{viewPtr: &gui.Views.StatusSpacer2, name: "statusSpacer2"},
 
 		// popups.
+		{viewPtr: &gui.Views.CommitMessageOverlay, name: "commitMessageOverlay"},
 		{viewPtr: &gui.Views.CommitMessage, name: "commitMessage"},
 		{viewPtr: &gui.Views.CommitDescription, name: "commitDescription"},
 		{viewPtr: &gui.Views.Menu, name: "menu"},
@@ -135,6 +136,9 @@ func (gui *Gui) createAllViews() error {
 		gui.helpers.Commits.HandlePasteIntoDescription(text)
 		return nil
 	}
+
+	gui.Views.CommitMessageOverlay.Visible = false
+	gui.Views.CommitMessageOverlay.AutoRenderHyperLinks = true
 
 	gui.Views.Confirmation.Visible = false
 	gui.Views.Confirmation.Wrap = true

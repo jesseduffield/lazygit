@@ -584,6 +584,7 @@ type KeybindingUniversalConfig struct {
 	DecreaseRenameSimilarityThreshold Keybinding `yaml:"decreaseRenameSimilarityThreshold"`
 	OpenDiffTool                      Keybinding `yaml:"openDiffTool"`
 	EditConfig                        Keybinding `yaml:"editConfig"`
+	ShowCommitMessage                 Keybinding `yaml:"showCommitMessage"`
 }
 
 type KeybindingStatusConfig struct {
@@ -1109,6 +1110,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				DecreaseRenameSimilarityThreshold: Keybinding{"("},
 				OpenDiffTool:                      Keybinding{"<ctrl+t>"},
 				EditConfig:                        Keybinding{"<alt+shift+c>"},
+				ShowCommitMessage:                 Keybinding{"u"},
 			},
 			Status: KeybindingStatusConfig{
 				CheckForUpdate:             Keybinding{"u"},
