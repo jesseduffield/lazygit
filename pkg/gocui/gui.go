@@ -8,7 +8,6 @@ import (
 	standardErrors "errors"
 	"runtime"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/petermattis/goid"
 	"github.com/rivo/uniseg"
 	"github.com/samber/lo"
+	"github.com/sasha-s/go-deadlock"
 	"github.com/stefanhaller/tcell/v3"
 )
 
@@ -121,7 +121,7 @@ type MouseEvent struct {
 }
 
 type GuiMutexes struct {
-	ViewsMutex sync.Mutex
+	ViewsMutex deadlock.Mutex
 }
 
 type replayedEvents struct {
@@ -227,7 +227,7 @@ type Gui struct {
 	ShouldHandleMouseEvent func(view *View, key KeyName) bool
 
 	screen         tcell.Screen
-	suspendedMutex sync.Mutex
+	suspendedMutex deadlock.Mutex
 	suspended      bool
 
 	taskManager *TaskManager
@@ -876,7 +876,7 @@ type userEvent struct {
 // single wake. A token left over after a drain (because the drain happened to
 // empty the slice after the ring) just causes one harmless empty wake.
 type userEventQueue struct {
-	mutex    sync.Mutex
+	mutex    deadlock.Mutex
 	events   []userEvent
 	doorbell chan struct{}
 

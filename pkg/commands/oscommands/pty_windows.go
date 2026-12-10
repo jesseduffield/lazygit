@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/sasha-s/go-deadlock"
 	"golang.org/x/sys/windows"
 )
 
@@ -30,7 +31,7 @@ type winPty struct {
 	// been freed: the background waiter in StartPty closes the pseudoconsole
 	// on child exit, which would otherwise race a concurrent onResize and
 	// hand ResizePseudoConsole a freed handle.
-	mu        sync.Mutex
+	mu        deadlock.Mutex
 	hpcClosed bool
 }
 
@@ -228,7 +229,7 @@ func startWaiter(proc *os.Process, p *winPty) func() error {
 // conhostScanMu serializes CreatePseudoConsole and the child-process scans
 // around it, so that two concurrently starting ptys can't make each other's
 // "which conhost is new" diff ambiguous.
-var conhostScanMu sync.Mutex
+var conhostScanMu deadlock.Mutex
 
 // conhostChildren returns the pids of all conhost.exe processes that are
 // direct children of this process. Errors just yield a smaller (possibly

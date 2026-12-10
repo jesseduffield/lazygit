@@ -13,6 +13,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/sasha-s/go-deadlock"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -876,7 +877,7 @@ func TestReadToEndWaitingWhenARerenderReplacesTheTask(t *testing.T) {
 		_ = manager.NewTask(manager.NewCmdTask(start, nil, linesToRead, nil), "cmd")
 	}
 
-	var mutex sync.Mutex
+	var mutex deadlock.Mutex
 	linesWrittenWhenAnswered := []int{}
 	var answered sync.WaitGroup
 	readToEnd := func() {
@@ -1062,7 +1063,7 @@ func TestReservedTaskDoesntReplaceATaskAskedForLater(t *testing.T) {
 		func(f func()) error { f(); return nil },
 	)
 
-	var mutex sync.Mutex
+	var mutex deadlock.Mutex
 	var tasksRun []string
 	task := func(name string) func(TaskOpts) error {
 		return func(TaskOpts) error {

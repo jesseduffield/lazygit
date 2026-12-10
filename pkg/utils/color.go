@@ -2,16 +2,16 @@ package utils
 
 import (
 	"regexp"
-	"sync"
 
 	"github.com/gookit/color"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/samber/lo"
+	"github.com/sasha-s/go-deadlock"
 )
 
 var (
 	decoloriseCache = make(map[string]string)
-	decoloriseMutex sync.RWMutex
+	decoloriseMutex deadlock.RWMutex
 
 	colorCodeRe = regexp.MustCompile(`\x1B\[([0-9]{1,3}(;[0-9]{1,3})*)?[mGK]`)
 	linkRe      = regexp.MustCompile(`\x1B]8;[^;]*;(.*?)(\x1B.|\x07)`)
