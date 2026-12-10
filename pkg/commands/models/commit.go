@@ -72,6 +72,13 @@ type rareCommitFields struct {
 	// when not filtering by path.
 	filterPaths []string
 
+	// When filtering by a range of lines, the ranges that git log -L shows the
+	// changes of for this commit: where the lines are in the commit's version
+	// of the file. The path of the file in the commit is the last of
+	// filterPaths. nil for a merge commit, for which git log -L shows no
+	// changes.
+	lineRanges []LineRange
+
 	actionFlag string // e.g. "-C" for fixup -C
 
 	// For a patch that "git am" hasn't applied yet, the file that contains
@@ -141,6 +148,13 @@ func (c *Commit) FilterPaths() []string {
 	return c.rare.filterPaths
 }
 
+func (c *Commit) LineRanges() []LineRange {
+	if c.rare == nil {
+		return nil
+	}
+	return c.rare.lineRanges
+}
+
 func (c *Commit) ActionFlag() string {
 	if c.rare == nil {
 		return ""
@@ -165,6 +179,10 @@ func (c *Commit) SetExtraInfo(extraInfo string) {
 
 func (c *Commit) SetFilterPaths(filterPaths []string) {
 	c.updateRare(func(rare *rareCommitFields) { rare.filterPaths = filterPaths })
+}
+
+func (c *Commit) SetLineRanges(lineRanges []LineRange) {
+	c.updateRare(func(rare *rareCommitFields) { rare.lineRanges = lineRanges })
 }
 
 func (c *Commit) SetActionFlag(actionFlag string) {

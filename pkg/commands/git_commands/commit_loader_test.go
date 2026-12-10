@@ -902,3 +902,89 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadCommitLogFilteredByLines(t *testing.T) {
+	// git log -L follows the lines into the commits before the file was
+	// renamed from old.txt to new.txt, and shows no changes for merges
+	output := strings.ReplaceAll(`|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|1640826609|Author|author@example.com|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|>||change the lines
+diff --git a/new.txt b/new.txt
+--- a/new.txt
++++ b/new.txt
+@@ -3,3 +3,4 @@
+ three
+---- a/looks like a header
+++++ b/looks like a header
++@@ -1 +1 @@
+ five
+
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|1640826608|Author|author@example.com|cccccccccccccccccccccccccccccccccccccccc dddddddddddddddddddddddddddddddddddddddd|>||merge
+|cccccccccccccccccccccccccccccccccccccccc|1640826607|Author|author@example.com|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|>||rename the file
+diff --git a/old.txt b/new.txt
+--- a/old.txt
++++ b/new.txt
+@@ -2,3 +3,3 @@
+ three
+-four
++4
+ five
+
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|1640826606|Author|author@example.com||>||add the file
+diff --git a/old.txt b/old.txt
+--- /dev/null
++++ b/old.txt
+@@ -0,0 +1,2 @@
++three
++four
+@@ -0,0 +5,1 @@
++five
+`, "|", "\x00")
+
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
+		ExpectGitArgs([]string{
+			"-c", "diff.dstPrefix=b/", "-c", "diff.srcPrefix=a/", "-c", "diff.noprefix=false",
+			"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:%x00%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s",
+			"--abbrev=40", "--no-color", "-L3,6:new.txt", "--no-show-signature", "--",
+		}, output, nil)
+	common := common.NewDummyCommon()
+	common.UserConfig().Git.Log.Order = "topo-order"
+	common.UserConfig().Git.MainBranches = nil
+	cmd := oscommands.NewDummyCmdObjBuilder(runner)
+	loader := &CommitLoader{
+		Common:              common,
+		cmd:                 cmd,
+		getWorkingTreeState: func() models.WorkingTreeState { return models.WorkingTreeState{} },
+		dotGitDir:           ".git",
+		readFile:            func(string) ([]byte, error) { return []byte(""), nil },
+		walkFiles:           func(string, filepath.WalkFunc) error { return nil },
+	}
+
+	commits, _, more, err := loader.LoadCommitLog(CommitLogOptions{
+		RefName:            "HEAD",
+		RefForPushedStatus: &models.Branch{Name: "mybranch"},
+		FilterPath:         "new.txt",
+		FilterLines:        &models.LineRange{Start: 3, End: 6},
+		MainBranches:       NewMainBranches(common, cmd),
+		HashPool:           &utils.StringPool{},
+	}, 300)
+	assert.NoError(t, err)
+	assert.Nil(t, more, "all commits are in the first batch")
+
+	type commitLines struct {
+		name        string
+		filterPaths []string
+		lineRanges  []models.LineRange
+	}
+	assert.Equal(t,
+		[]commitLines{
+			{name: "change the lines", filterPaths: []string{"new.txt"}, lineRanges: []models.LineRange{{Start: 3, End: 6}}},
+			{name: "merge"},
+			{name: "rename the file", filterPaths: []string{"old.txt", "new.txt"}, lineRanges: []models.LineRange{{Start: 3, End: 5}}},
+			{name: "add the file", filterPaths: []string{"old.txt"}, lineRanges: []models.LineRange{{Start: 1, End: 2}, {Start: 5, End: 5}}},
+		},
+		lo.Map(commits, func(commit *models.Commit, _ int) commitLines {
+			return commitLines{name: commit.Name, filterPaths: commit.FilterPaths(), lineRanges: commit.LineRanges()}
+		}))
+
+	runner.CheckForMissingCalls()
+}

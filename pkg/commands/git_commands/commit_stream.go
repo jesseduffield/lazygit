@@ -59,7 +59,7 @@ func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream
 	go utils.Safe(func() {
 		defer close(stream.done)
 		for _, cmdObj := range cmdObjs {
-			stream.err = streamCommits(cmdObj.TerminateWhenClosed(stream.stopCh), opts.FilterPath, func(line string) (*models.Commit, bool) {
+			stream.err = streamCommits(cmdObj.TerminateWhenClosed(stream.stopCh), opts.FilterPath, opts.FilterLines != nil, func(line string) (*models.Commit, bool) {
 				return self.extractCommitFromLine(opts.HashPool, line, showDivergence), false
 			}, stream.add)
 			if stream.err != nil || isClosed(stream.stopCh) {
