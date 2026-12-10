@@ -6,7 +6,7 @@ import (
 )
 
 var CliArgForLineRange = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "Filter commits by a range of lines of a file in the working tree, using CLI args; the range is mapped to HEAD",
+	Description:  "Filter commits by a range of lines of a file in the working tree, using CLI args; the range is mapped to HEAD, and the diff pane shows only the changes of the lines",
 	ExtraCmdArgs: []string{"-f=file.txt", "--line-range=6,8"},
 	Skip:         false,
 	SetupConfig:  func(config *config.AppConfig) {},
@@ -24,7 +24,25 @@ var CliArgForLineRange = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Main().
 			ContainsLines(
-				Equals(" file.txt | 2 +-"),
-			)
+				Contains("@@ -4,3 +4,3 @@"),
+				Equals(" line 4"),
+				Equals("-line 5"),
+				Equals("+line 5 changed"),
+				Equals(" line 6"),
+			).
+			Content(DoesNotContain("line 3")).
+			Content(DoesNotContain("line 7"))
+
+		t.Views().Commits().
+			NavigateToLine(Contains("add file"))
+
+		t.Views().Main().
+			ContainsLines(
+				Equals("+line 4"),
+				Equals("+line 5"),
+				Equals("+line 6"),
+			).
+			Content(DoesNotContain("line 3")).
+			Content(DoesNotContain("line 7"))
 	},
 })

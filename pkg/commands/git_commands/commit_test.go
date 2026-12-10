@@ -492,6 +492,22 @@ func TestCommitShowCmdObj(t *testing.T) {
 	}
 }
 
+func TestCommitShowLinesCmdObj(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).ExpectGitArgs([]string{
+		"-C", "/path/to/worktree", "-c", "diff.dstPrefix=b/", "-c", "diff.srcPrefix=a/", "-c", "diff.noprefix=false",
+		"log", "--no-ext-diff", "--unified=3", "--find-renames=50%", "--color=always", "--decorate",
+		"-L3,5:dir/file.txt", "-L10,10:dir/file.txt", "-1", "1234567890",
+	}, "", nil)
+	repoPaths := RepoPaths{
+		worktreePath: "/path/to/worktree",
+	}
+	instance := buildCommitCommands(commonDeps{runner: runner, repoPaths: &repoPaths})
+
+	ranges := []models.LineRange{{Start: 3, End: 5}, {Start: 10, End: 10}}
+	assert.NoError(t, instance.ShowLinesCmdObj("1234567890", "dir/file.txt", ranges, DiffModeRendered).Run())
+	runner.CheckForMissingCalls()
+}
+
 func TestGetCommitMsg(t *testing.T) {
 	type scenario struct {
 		testName       string
