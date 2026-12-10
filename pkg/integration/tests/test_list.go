@@ -399,6 +399,7 @@ var tests = []*components.IntegrationTest{
 	filter_by_path.LineRangeIgnoresWholeGraph,
 	filter_by_path.Request,
 	filter_by_path.RequestForFileInSubmodule,
+	filter_by_path.RequestForLineRange,
 	filter_by_path.RequestResetsModes,
 	filter_by_path.RewordCommitInFilteringMode,
 	filter_by_path.SelectFile,

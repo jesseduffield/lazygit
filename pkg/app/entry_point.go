@@ -290,7 +290,8 @@ const exitCodeNoLazygitListening = 3
 
 // sendRequestToServer sends the request that the command line asks for to the
 // lazygit that listens at the socket of the --server option, and quits. The
-// request is the one of --blame or of --filter. It quits with exit code 0 if
+// request is the one of --blame or of --filter, together with --line-range if
+// it is given. It quits with exit code 0 if
 // that lazygit accepted the request, and with exitCodeNoLazygitListening if no
 // lazygit listens there. Otherwise, it prints why on stderr, for example
 // because that lazygit has a popup open, or didn't take the request in time,
@@ -305,7 +306,15 @@ func sendRequestToServer(cliArgs *cliArgs) {
 		}
 		request.Blame = &ipc.BlameRequest{Path: path, Line: line}
 	case cliArgs.FilterPath != "":
-		request.Filter = &ipc.FilterRequest{Path: absFilterPath(cliArgs.FilterPath)}
+		path := absFilterPath(cliArgs.FilterPath)
+		lines, err := parseLineRangeArg(cliArgs.LineRange, path)
+		if err != nil {
+			fatal(err)
+		}
+		request.Filter = &ipc.FilterRequest{Path: path}
+		if lines != nil {
+			request.Filter.Lines = &ipc.LineRange{Start: lines.Start, End: lines.End}
+		}
 	default:
 		fatal("--server needs --blame or --filter")
 	}
@@ -414,7 +423,7 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	flaggy.String(&listen, "", "listen", "Listen for requests from other lazygit processes at the Unix domain socket at this path. See --server.")
 
 	server := ""
-	flaggy.String(&server, "", "server", "Don't start the UI, but send a request to the lazygit that runs with --listen at the Unix domain socket at this path. Currently supported for --blame and --filter.")
+	flaggy.String(&server, "", "server", "Don't start the UI, but send a request to the lazygit that runs with --listen at the Unix domain socket at this path. Currently supported for --blame and --filter (with --line-range, if given).")
 
 	gitArg := ""
 	flaggy.AddPositionalValue(&gitArg, "git-arg", 1, false, "Panel to focus upon opening lazygit. Accepted values (based on git terminology): status, branch, log, stash. Ignored if --filter arg is passed.")

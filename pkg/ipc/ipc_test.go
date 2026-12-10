@@ -73,6 +73,20 @@ func TestSendAcceptedRequest(t *testing.T) {
 	assert.WithinRange(t, request.Deadline, sent, time.Now().Add(acceptTimeout))
 }
 
+func TestSendFilterRequestForLines(t *testing.T) {
+	path := socketPath(t)
+	received := make(chan Request, 1)
+	serve(t, path, func(request Request) error {
+		received <- request
+		return nil
+	})
+
+	filterRequest := Request{Filter: &FilterRequest{Path: "/repo/file.txt", Lines: &LineRange{Start: 13, End: 27}}}
+	assert.NoError(t, Send(path, filterRequest))
+	request := <-received
+	assert.Equal(t, filterRequest.Filter, request.Filter)
+}
+
 func TestSendRejectedRequest(t *testing.T) {
 	path := socketPath(t)
 	serve(t, path, func(Request) error {

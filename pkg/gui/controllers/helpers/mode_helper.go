@@ -228,14 +228,19 @@ func (self *ModeHelper) ExitFilterMode() error {
 }
 
 func (self *ModeHelper) SetFilteringPath(path string) error {
-	return self.SetFilteringPathThen(path, nil)
+	return self.SetFilteringPathThen(path, nil, nil)
 }
 
 // SetFilteringPathThen sets the filter like SetFilteringPath, and calls then,
-// unless it is nil, once the commits panel shows the filtered commits.
-func (self *ModeHelper) SetFilteringPathThen(path string, then func() error) error {
+// unless it is nil, once the commits panel shows the filtered commits. If
+// lines isn't nil, the filter is these lines of the file at path, as lines of
+// the file in the working tree (see LinesInHead).
+func (self *ModeHelper) SetFilteringPathThen(path string, lines *models.LineRange, then func() error) error {
 	return self.setFiltering(func() {
 		self.c.Modes().Filtering.SetPath(path)
+		if lines != nil {
+			self.c.Modes().Filtering.SetLines(self.LinesInHead(self.c.Modes().Filtering.GetPath(), *lines))
+		}
 	}, then)
 }
 

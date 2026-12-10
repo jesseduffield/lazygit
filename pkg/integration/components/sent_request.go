@@ -44,6 +44,16 @@ func (self *TestDriver) SendFilterRequest(path string) *SentRequest {
 	return self.sendFilterRequest(ipc.FilterRequest{Path: path})
 }
 
+// SendFilterRequestForLines sends lazygit the request that
+// `lazygit --server=<socket> --filter=<path> --line-range=<start>,<end>`
+// sends to a lazygit that runs with --listen=<socket>: to filter the commits
+// by a range of lines of the file at path. path is relative to the directory
+// that the test runs in.
+func (self *TestDriver) SendFilterRequestForLines(path string, start int, end int) *SentRequest {
+	self.SetCaption(fmt.Sprintf("Sending a request to filter by lines %d-%d of %s", start, end, path))
+	return self.sendFilterRequest(ipc.FilterRequest{Path: path, Lines: &ipc.LineRange{Start: start, End: end}})
+}
+
 // sendFilterRequest sends lazygit the given request to filter the commits.
 // Its path is relative to the directory that the test runs in.
 func (self *TestDriver) sendFilterRequest(request ipc.FilterRequest) *SentRequest {
