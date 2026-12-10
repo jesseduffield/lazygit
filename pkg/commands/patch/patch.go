@@ -307,9 +307,7 @@ func (self *Patch) AdjustLineNumber(lineNumber int) int {
 func (self *Patch) OldLineNumber(newLineNumber int) (oldLineNumber int, ok bool) {
 	offset := 0
 	for _, hunk := range self.hunks {
-		if hunk.declaredNewLength > 0 && newLineNumber >= hunk.newStart &&
-			newLineNumber < hunk.newStart+hunk.declaredNewLength {
-			// The hunk changes the line
+		if hunk.changesNewLine(newLineNumber) {
 			if hunk.declaredOldLength == 0 {
 				return 0, false
 			}
