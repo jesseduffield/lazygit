@@ -183,6 +183,9 @@ type Gui struct {
 
 	integrationTest integrationTypes.IntegrationTest
 
+	// The file that writeFocusStateFile writes to, or empty if there is none
+	focusStateFile string
+
 	afterLayoutFuncs chan func() error
 }
 
@@ -418,6 +421,8 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 	gui.toastIgnoredConfigFiles()
 
 	gui.g.SetFocusHandler(func(Focused bool) error {
+		gui.writeFocusStateFile(Focused)
+
 		if Focused {
 			gui.git.Config.DropConfigCache()
 
@@ -1039,6 +1044,9 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 	defer gui.g.Close()
 
 	g.ErrorHandler = gui.PopupHandler.ErrorHandler
+
+	gui.focusStateFile = startArgs.FocusStateFile
+	gui.writeFocusStateFile(g.IsFocused())
 
 	terminalName, terminalVersion := g.Terminal()
 	gui.c.Log.Infof("Terminal: %s %s", terminalName, terminalVersion)

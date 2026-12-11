@@ -304,3 +304,42 @@ func TestParseLineRangeArg(t *testing.T) {
 		})
 	}
 }
+
+func TestTakeFocusStateFilePath(t *testing.T) {
+	cwd, err := os.Getwd()
+	assert.NoError(t, err)
+	absPath := filepath.Join(t.TempDir(), "focus-state")
+
+	scenarios := []struct {
+		name     string
+		envVar   string
+		expected string
+	}{
+		{
+			name:     "no env var",
+			envVar:   "",
+			expected: "",
+		},
+		{
+			name:     "relative path",
+			envVar:   "../focus-state",
+			expected: filepath.Join(filepath.Dir(cwd), "focus-state"),
+		},
+		{
+			name:     "absolute path",
+			envVar:   absPath,
+			expected: absPath,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			t.Setenv(focusStateFileEnvVar, s.envVar)
+			path, err := takeFocusStateFilePath()
+			assert.NoError(t, err)
+			assert.Equal(t, s.expected, path)
+			_, isSet := os.LookupEnv(focusStateFileEnvVar)
+			assert.False(t, isSet)
+		})
+	}
+}

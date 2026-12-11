@@ -671,6 +671,7 @@ var tests = []*components.IntegrationTest{
 	misc.RecentReposReftableRepo,
 	misc.RecentReposWithLongNames,
 	misc.StartInGitDir,
+	misc.WriteFocusStateFile,
 	patch_building.CopyRenamedFileDiff,
 	patch_building.DoubleClickTogglesFileInPatch,
 	patch_building.RenameSimilarityThresholdChange,
