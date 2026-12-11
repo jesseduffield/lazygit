@@ -251,7 +251,7 @@ func (self *CommitLoader) getHydratedTodoCommits(
 		).DontLog()
 
 		err := cmdObj.RunAndProcessLines(func(line string) (bool, error) {
-			if line == "" || line[0] != '+' {
+			if line == "" || line[0] != commitMarker {
 				return false, nil
 			}
 			commit := self.extractCommitFromLine(hashPool, line[1:], false)

@@ -429,7 +429,7 @@ func (self *CommitLoader) getDecorations(hashPool *utils.StringPool, hashes *set
 	).SetStdin(strings.Join(hashes.ToSlice(), "\n")).DontLog()
 
 	err := cmdObj.RunAndProcessLines(func(line string) (bool, error) {
-		if line == "" || line[0] != '+' {
+		if line == "" || line[0] != commitMarker {
 			return false, nil
 		}
 		if commit := self.extractCommitFromLine(hashPool, line[1:], false); commit != nil {
