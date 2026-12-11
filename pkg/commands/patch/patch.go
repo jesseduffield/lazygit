@@ -307,9 +307,7 @@ func (self *Patch) AdjustLineNumber(lineNumber int) int {
 func (self *Patch) OldLineNumber(newLineNumber int) (oldLineNumber int, ok bool) {
 	offset := 0
 	for _, hunk := range self.hunks {
-		if hunk.declaredNewLength > 0 && newLineNumber >= hunk.newStart &&
-			newLineNumber < hunk.newStart+hunk.declaredNewLength {
-			// The hunk changes the line
+		if hunk.changesNewLine(newLineNumber) {
 			if hunk.declaredOldLength == 0 {
 				return 0, false
 			}
@@ -326,4 +324,36 @@ func (self *Patch) OldLineNumber(newLineNumber int) (oldLineNumber int, ok bool)
 		offset = oldLineAfter - newLineAfter
 	}
 	return newLineNumber + offset, true
+}
+
+// OldLineRange is OldLineNumber for the range of lines from newStart to newEnd
+// in the new file, both included. If the range ends with the last line of a
+// change, it covers all the lines that the change replaces. If the patch adds
+// the first line of the range without replacing any, the range starts at the
+// line of the old file after the added lines; if it adds the last line, the
+// range ends at the line before them. ok is false if the patch adds all lines
+// of the range. Like OldLineNumber, it only works for a patch without context
+// lines, which must come from Parse.
+func (self *Patch) OldLineRange(newStart int, newEnd int) (oldStart int, oldEnd int, ok bool) {
+	hunkThatChanges := func(newLineNumber int) *Hunk {
+		hunk, _ := lo.Find(self.hunks, func(hunk *Hunk) bool { return hunk.changesNewLine(newLineNumber) })
+		return hunk
+	}
+
+	oldStart, ok = self.OldLineNumber(newStart)
+	if !ok {
+		// The old start of a hunk that only adds lines is the line before them
+		oldStart = hunkThatChanges(newStart).oldStart + 1
+	}
+
+	oldEnd, ok = self.OldLineNumber(newEnd)
+	if hunk := hunkThatChanges(newEnd); hunk != nil {
+		if !ok {
+			oldEnd = hunk.oldStart
+		} else if newEnd == hunk.newStart+hunk.declaredNewLength-1 {
+			oldEnd = hunk.oldStart + hunk.declaredOldLength - 1
+		}
+	}
+
+	return oldStart, oldEnd, oldStart <= oldEnd
 }

@@ -114,6 +114,12 @@ type Gui struct {
 		line int
 	}
 
+	// The range of lines of the file of the filter that the --line-range
+	// option asks to filter the commits by, as lines of the file in the
+	// working tree, or nil if there is none. The commits are filtered by these
+	// lines once the repo that lazygit started in has loaded.
+	filterLinesOnStartup *models.LineRange
+
 	Mutexes types.Mutexes
 
 	// when you enter into a submodule we'll append the superproject's location to
@@ -1086,6 +1092,7 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 	}
 
 	gui.blameOnStartup.path, gui.blameOnStartup.line = startArgs.BlamePath, startArgs.BlameLine
+	gui.filterLinesOnStartup = startArgs.FilterLines
 
 	// onNewRepo must be called after g.SetManager because SetManager deletes keybindings
 	if err := gui.onNewRepo(startArgs, context.NO_CONTEXT); err != nil {
@@ -1246,6 +1253,13 @@ var isFirstRefreshAfterStartup = true
 func (gui *Gui) loadNewRepo() error {
 	if err := gui.updateRecentRepoList(); err != nil {
 		return err
+	}
+
+	// Before the refresh, so that it loads the commits that change the lines
+	if lines := gui.filterLinesOnStartup; lines != nil {
+		gui.filterLinesOnStartup = nil
+		filtering := &gui.c.Modes().Filtering
+		filtering.SetLines(gui.helpers.Mode.LinesInHead(filtering.GetPath(), *lines))
 	}
 
 	// On startup we don't want to block input during the initial refresh (it

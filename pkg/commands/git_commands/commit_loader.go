@@ -59,8 +59,13 @@ func NewCommitLoader(
 
 // CommitLogOptions say which log LoadCommitLog loads
 type CommitLogOptions struct {
-	Skip                 int // the number of commits to leave out at the start
-	FilterPath           string
+	Skip       int // the number of commits to leave out at the start
+	FilterPath string
+	// If not nil, log only the commits that change this range of lines of
+	// the file at FilterPath, as `git log -L` does. The range is a range of
+	// lines in the version of the file at RefName. git log -L can't start
+	// from more than one commit, so All must be false.
+	FilterLines          *models.LineRange
 	FilterAuthor         string
 	IncludeRebaseCommits bool
 	RefName              string     // e.g. "HEAD" or "my_branch"
@@ -246,7 +251,7 @@ func (self *CommitLoader) getHydratedTodoCommits(
 		).DontLog()
 
 		err := cmdObj.RunAndProcessLines(func(line string) (bool, error) {
-			if line == "" || line[0] != '+' {
+			if line == "" || line[0] != commitMarker {
 				return false, nil
 			}
 			commit := self.extractCommitFromLine(hashPool, line[1:], false)
@@ -509,24 +514,45 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 		refSpec += "..." + opts.RefToShowDivergenceFrom
 	}
 
-	cmdArgs := NewGitCmd("log").
+	filterByPath := opts.FilterPath != "" && opts.FilterLines == nil
+	filterByLines := opts.FilterLines != nil
+	cmd := NewGitCmd("log")
+	lineRangeArg := ""
+	if filterByLines {
+		// We read the paths in the patch that git log -L outputs
+		cmd = cmd.ParseableDiffPrefixes()
+		lineRangeArg = fmt.Sprintf("-L%d,%d:%s", opts.FilterLines.Start, opts.FilterLines.End, opts.FilterPath)
+	}
+
+	cmdArgs := cmd.
 		Arg(refSpec).
 		Arg("--"+gitLogOrder).
 		ArgIf(opts.All, "--all").
 		Arg("--oneline").
-		Arg(prettyFormat).
+		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
 		Arg("--abbrev=40").
 		ArgIf(opts.FilterAuthor != "", "--author="+opts.FilterAuthor).
 		ArgIf(opts.Skip > 0, fmt.Sprintf("--skip=%d", opts.Skip)).
-		ArgIf(opts.FilterPath != "", "--follow", "--name-status").
+		ArgIf(filterByPath, "--follow", "--name-status").
+		ArgIf(filterByLines, "--no-color", lineRangeArg).
 		Arg("--no-show-signature").
 		ArgIf(opts.RefToShowDivergenceFrom != "", "--left-right").
 		Arg(extraArgs...).
 		Arg("--").
-		ArgIf(opts.FilterPath != "", opts.FilterPath).
+		// git log -L doesn't take a pathspec
+		ArgIf(filterByPath, opts.FilterPath).
 		ToArgv()
 
 	return self.cmd.New(cmdArgs).DontLog()
 }
 
-const prettyFormat = `--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s`
+const (
+	prettyFormatFields = `%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s`
+	prettyFormat       = `--pretty=format:` + string(commitMarker) + prettyFormatFields
+	// git log -L outputs the patch of each commit, and the lines of a patch
+	// can start with '+'. So the commit lines start with a NUL character,
+	// which no line of a patch starts with. The %x00 is lineLogCommitMarker;
+	// it can't be written as a NUL character, because an argument of a
+	// command can't contain one.
+	lineLogPrettyFormat = `--pretty=format:%x00` + prettyFormatFields
+)

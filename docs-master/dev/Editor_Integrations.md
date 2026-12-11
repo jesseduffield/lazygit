@@ -54,6 +54,20 @@ An editor can offer a command that shows the commit that last changed the line a
 
 Older versions of lazygit exit with an error if you pass `--blame`. To check whether the lazygit that you run supports it, look for `--blame` in the output of `lazygit --help`.
 
+## Showing the history of lines
+
+An editor can offer a command that shows the history of the selected lines, as `git log -L` does. For this, run lazygit with `--filter=<path> --line-range=<start>,<end>` in a terminal of the editor. Lazygit then shows only the commits that changed these lines, and the diff pane shows only the changes of the lines in each commit.
+
+- Pass the numbers of the first and the last line in the file on disk, counted from 1. Lazygit maps them to the lines that they are in HEAD, through the staged and the unstaged changes of the file. If none of the lines are committed yet, lazygit shows an error and filters by the whole file.
+- Lazygit maps the lines only once. If HEAD moves later, for example because the user makes a commit, lazygit uses the same line numbers in the new HEAD, so they may stand for other lines there.
+- `--line-range` needs `--filter`, and the path of `--filter` has to be a file that exists in the working tree.
+- The reflog, the stash and the commits of a branch in the sub-commits panel are filtered by the whole file. While the commits are filtered by lines, lazygit doesn't show the whole git graph.
+- Lazygit itself has no command to filter by lines; only the arg does that.
+
+### Checking for support
+
+Older versions of lazygit exit with an error if you pass `--line-range`. To check whether the lazygit that you run supports it, look for `--line-range` in the output of `lazygit --help`.
+
 ## Sending requests to a running lazygit
 
 An integration may offer commands that start lazygit with an arg, for example `--blame=<path>:<line>` to show the commit that last changed the line at the cursor, or `--filter=<path>` to show the history of a file. If lazygit runs in the editor's terminal already, quitting it and starting a new one loses what the user was doing in it, such as a commit message that they were typing. The new lazygit also has to load the commits again. Instead, your integration can send the request to the lazygit that is running:
@@ -61,7 +75,7 @@ An integration may offer commands that start lazygit with an arg, for example `-
 - Start lazygit with `--listen=<socket>`. It then listens for requests at a Unix domain socket at that path. This works on Windows too.
 - To send a request, run `lazygit --server=<socket>` together with `--blame` or `--filter`. This doesn't start the UI. It sends the request to the lazygit that listens at the socket, waits until that lazygit accepts or rejects it, and exits.
 
-`--server` supports every arg that it makes sense for. Currently these are `--blame` and `--filter`.
+`--server` supports every arg that it makes sense for. Currently these are `--blame`, and `--filter` with or without `--line-range`.
 
 ### Exit codes
 
@@ -80,7 +94,7 @@ So your integration doesn't need to keep track of whether lazygit is still runni
 The listening lazygit does what the arg does at startup. It also turns off the modes that would keep it from showing the result in the same way:
 
 - For `--blame`, it turns off filtering and diffing mode, and switches to the screen mode of the `gui.screenMode` config. The commit may not be in the filtered list, and in diffing mode the diff pane shows a diff against another commit.
-- For `--filter`, it replaces a filter by an author, and turns off diffing mode. It focuses the commits panel and switches to the half screen mode, as `--filter` does at startup.
+- For `--filter`, it replaces a filter by an author, and turns off diffing mode. It focuses the commits panel and switches to the half screen mode, as `--filter` does at startup. With `--line-range`, it maps the lines to HEAD as it does at startup. Without it, it filters by the whole file, also if it was filtering by lines of the file before.
 
 If the path is in another repo than the one that lazygit has open, lazygit switches to that repo first. If that repo is a submodule of the current one, directly or through other submodules, escape goes back to the current repo, as after entering the submodule from the submodules panel.
 
@@ -96,7 +110,7 @@ The request doesn't bring lazygit's terminal to the front. Your integration has 
 
 ### Checking for support
 
-Older versions of lazygit exit with an error if you pass `--listen` or `--server`. To check whether the lazygit that you run supports them, look for `--server` in the output of `lazygit --help`. If it is there, `--server` supports both `--blame` and `--filter`.
+Older versions of lazygit exit with an error if you pass `--listen` or `--server`. To check whether the lazygit that you run supports them, look for `--server` in the output of `lazygit --help`. If it is there, `--server` supports both `--blame` and `--filter`. If `--line-range` is there too, `--server` supports it as well.
 
 ## Keeping error messages on screen
 

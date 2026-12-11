@@ -42,6 +42,17 @@ type FilterRequest struct {
 	// The absolute path of the file or directory. The listener's working
 	// directory isn't that of the sender.
 	Path string `json:"path"`
+	// The range of lines of the file to filter by, as lines of the file in
+	// the working tree, as the --line-range option gives them; nil to filter
+	// by the whole file
+	Lines *LineRange `json:"lines,omitempty"`
+}
+
+// LineRange is a range of lines of a file, counted from 1, with both ends
+// included
+type LineRange struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
 }
 
 // The answer to a request

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/controllers/helpers"
 	"github.com/jesseduffield/lazygit/pkg/ipc"
 )
@@ -22,8 +23,12 @@ func (gui *Gui) handleRequest(request ipc.Request) error {
 	}
 	if request.Filter != nil {
 		filter := *request.Filter
+		var lines *models.LineRange
+		if filter.Lines != nil {
+			lines = &models.LineRange{Start: filter.Lines.Start, End: filter.Lines.End}
+		}
 		return gui.handleRequestAbout(filter.Path, request.Deadline, func(requests *helpers.RequestsHelper) error {
-			return requests.FilterByPath(filter.Path)
+			return requests.FilterByPath(filter.Path, lines)
 		})
 	}
 

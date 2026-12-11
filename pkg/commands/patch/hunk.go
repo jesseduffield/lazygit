@@ -35,6 +35,14 @@ func (self *Hunk) newLength() int {
 	return nLinesWithKind(self.bodyLines, []PatchLineKind{CONTEXT, ADDITION})
 }
 
+// changesNewLine reports whether the hunk changes the given line of the new
+// file. It reads the lines that the hunk adds from its header, so the hunk must
+// come from Parse.
+func (self *Hunk) changesNewLine(newLineNumber int) bool {
+	return self.declaredNewLength > 0 && newLineNumber >= self.newStart &&
+		newLineNumber < self.newStart+self.declaredNewLength
+}
+
 // Returns true if the hunk contains any changes (i.e. if it's not just a context hunk).
 // We'll end up with a context hunk if we're transforming a patch and one of the hunks
 // has no selected lines.

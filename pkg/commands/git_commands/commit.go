@@ -342,6 +342,27 @@ func (self *CommitCommands) ShowCmdObj(hash string, filterPaths []string, mode D
 	return self.cmd.New(cmdArgs).DontLog()
 }
 
+// ShowLinesCmdObj shows a commit like ShowCmdObj, but with only the changes
+// of the given ranges of lines of the file at path, as git log -L shows them.
+// The ranges are ranges of lines in the commit's version of the file, and
+// path is the file's path in the commit.
+func (self *CommitCommands) ShowLinesCmdObj(hash string, path string, ranges []models.LineRange, mode DiffMode) *oscommands.CmdObj {
+	cmdArgs := NewGitCmd("log").
+		ParseableDiffPrefixes().
+		AddCommonDiffArgs(self.diffRendererConfigManager, self.UserConfig(), mode).
+		Arg("--color="+mode.colorArg(self.diffRendererConfigManager)).
+		Arg("--decorate").
+		Arg(lo.Map(ranges, func(lines models.LineRange, _ int) string {
+			return fmt.Sprintf("-L%d,%d:%s", lines.Start, lines.End, path)
+		})...).
+		// The commit is the first one from itself on that changes the lines
+		Arg("-1", hash).
+		Dir(self.repoPaths.worktreePath).
+		ToArgv()
+
+	return self.cmd.New(cmdArgs).DontLog()
+}
+
 func (self *CommitCommands) ShowFileContentCmdObj(hash string, filePath string) *oscommands.CmdObj {
 	cmdArgs := NewGitCmd("show").
 		Arg(fmt.Sprintf("%s:%s", hash, filePath)).

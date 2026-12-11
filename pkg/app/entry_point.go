@@ -21,6 +21,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	appTypes "github.com/jesseduffield/lazygit/pkg/app/types"
 	"github.com/jesseduffield/lazygit/pkg/cleanup"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/env"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -40,6 +41,7 @@ import (
 type cliArgs struct {
 	RepoPath           string
 	FilterPath         string
+	LineRange          string
 	GitArg             string
 	UseConfigDir       string
 	WorkTree           string
@@ -88,6 +90,10 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	// The commit that last changed the line may not be in the filtered list
 	if cliArgs.Blame != "" && cliArgs.FilterPath != "" {
 		fatal("--blame and --filter can't be used together")
+	}
+
+	if cliArgs.LineRange != "" && cliArgs.FilterPath == "" {
+		fatal("--line-range needs --filter")
 	}
 
 	if cliArgs.Server != "" {
@@ -167,6 +173,10 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	// With --path or --work-tree, lazygit has changed to that directory
 	// already, and a relative path is relative to it
 	filterPath := absFilterPath(cliArgs.FilterPath)
+	filterLines, err := parseLineRangeArg(cliArgs.LineRange, filterPath)
+	if err != nil {
+		fatal(err)
+	}
 
 	// Open the repo that the file of --blame or the path of --filter is in,
 	// unless the user named one
@@ -270,7 +280,7 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	parsedGitArg := parseGitArg(cliArgs.GitArg)
 
 	Run(appConfig, common, appTypes.NewStartArgs(
-		filterPath, parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, listenPath,
+		filterPath, filterLines, parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, listenPath,
 		integrationTest))
 }
 
@@ -280,7 +290,8 @@ const exitCodeNoLazygitListening = 3
 
 // sendRequestToServer sends the request that the command line asks for to the
 // lazygit that listens at the socket of the --server option, and quits. The
-// request is the one of --blame or of --filter. It quits with exit code 0 if
+// request is the one of --blame or of --filter, together with --line-range if
+// it is given. It quits with exit code 0 if
 // that lazygit accepted the request, and with exitCodeNoLazygitListening if no
 // lazygit listens there. Otherwise, it prints why on stderr, for example
 // because that lazygit has a popup open, or didn't take the request in time,
@@ -295,7 +306,15 @@ func sendRequestToServer(cliArgs *cliArgs) {
 		}
 		request.Blame = &ipc.BlameRequest{Path: path, Line: line}
 	case cliArgs.FilterPath != "":
-		request.Filter = &ipc.FilterRequest{Path: absFilterPath(cliArgs.FilterPath)}
+		path := absFilterPath(cliArgs.FilterPath)
+		lines, err := parseLineRangeArg(cliArgs.LineRange, path)
+		if err != nil {
+			fatal(err)
+		}
+		request.Filter = &ipc.FilterRequest{Path: path}
+		if lines != nil {
+			request.Filter.Lines = &ipc.LineRange{Start: lines.Start, End: lines.End}
+		}
 	default:
 		fatal("--server needs --blame or --filter")
 	}
@@ -334,6 +353,35 @@ func parseBlameArg(arg string) (string, int, error) {
 	return path, line, nil
 }
 
+// parseLineRangeArg parses the value of the --line-range option,
+// <start>,<end>, for the absolute path of the --filter option. It returns nil
+// if the value is empty.
+func parseLineRangeArg(arg string, filterPath string) (*models.LineRange, error) {
+	if arg == "" {
+		return nil, nil
+	}
+
+	// The lines are lines of the file in the working tree
+	info, err := os.Stat(filterPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("--line-range needs --filter to name a file, but %s doesn't exist", filterPath)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, fmt.Errorf("--line-range needs --filter to name a file, but %s is a directory", filterPath)
+	}
+
+	startArg, endArg, found := strings.Cut(arg, ",")
+	start, startErr := strconv.Atoi(startArg)
+	end, endErr := strconv.Atoi(endArg)
+	if !found || startErr != nil || endErr != nil || start < 1 || end < start {
+		return nil, fmt.Errorf("--line-range expects <start>,<end>, got %q", arg)
+	}
+	return &models.LineRange{Start: start, End: end}, nil
+}
+
 // The filter path is relative to the directory that lazygit was started in,
 // but lazygit changes to the root of the worktree before it uses the path.
 // Make the path absolute so that it keeps pointing at the same file. Resolve
@@ -365,6 +413,9 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	filterPath := ""
 	flaggy.String(&filterPath, "f", "filter", "Path to filter on in `git log -- <path>`. When in filter mode, the commits, reflog, and stash are filtered based on the given path, and some operations are restricted. Opens the repo that the path is in, unless another option names one.")
 
+	lineRange := ""
+	flaggy.String(&lineRange, "", "line-range", "Log only the commits that change a range of lines of the file of --filter, given as <start>,<end>, as `git log -L` does. The lines are lines of the file in the working tree.")
+
 	blame := ""
 	flaggy.String(&blame, "b", "blame", "Show the commit that last changed a line of a file, given as <path>:<line>, with the line selected in its diff. Changes to the file that aren't staged don't count. Opens the repo that the file is in, unless another option names one.")
 
@@ -372,7 +423,7 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	flaggy.String(&listen, "", "listen", "Listen for requests from other lazygit processes at the Unix domain socket at this path. See --server.")
 
 	server := ""
-	flaggy.String(&server, "", "server", "Don't start the UI, but send a request to the lazygit that runs with --listen at the Unix domain socket at this path. Currently supported for --blame and --filter.")
+	flaggy.String(&server, "", "server", "Don't start the UI, but send a request to the lazygit that runs with --listen at the Unix domain socket at this path. Currently supported for --blame and --filter (with --line-range, if given).")
 
 	gitArg := ""
 	flaggy.AddPositionalValue(&gitArg, "git-arg", 1, false, "Panel to focus upon opening lazygit. Accepted values (based on git terminology): status, branch, log, stash. Ignored if --filter arg is passed.")
@@ -425,6 +476,7 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	return &cliArgs{
 		RepoPath:           repoPath,
 		FilterPath:         filterPath,
+		LineRange:          lineRange,
 		GitArg:             gitArg,
 		PrintVersionInfo:   printVersionInfo,
 		Debug:              debug,

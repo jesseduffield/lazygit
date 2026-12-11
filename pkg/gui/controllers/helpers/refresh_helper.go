@@ -820,6 +820,7 @@ type capturedCommitState struct {
 	subCommitLog         *git_commands.CommitLog
 	showWholeGitGraph    bool
 	filterPath           string
+	filterLines          *models.LineRange
 	filterAuthor         string
 	mainBranches         *git_commands.MainBranches
 	hashPool             *utils.StringPool
@@ -832,13 +833,17 @@ type capturedCommitState struct {
 // received while the git work is in flight is not overwritten.
 func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 	parentCtx := self.c.Contexts().CommitFiles.GetParentContext()
+	filterLines := self.c.Modes().Filtering.GetLines()
+	// git log -L can't start from more than one commit
+	showWholeGitGraph := self.c.Contexts().LocalCommits.GetShowWholeGitGraph() && filterLines == nil
 
 	return capturedCommitState{
 		load:                 self.localCommits.loads.start(),
 		commitLog:            self.c.Model().CommitLog,
 		subCommitLog:         self.c.Model().SubCommitLog,
-		showWholeGitGraph:    self.c.Contexts().LocalCommits.GetShowWholeGitGraph(),
+		showWholeGitGraph:    showWholeGitGraph,
 		filterPath:           self.c.Modes().Filtering.GetPath(),
+		filterLines:          filterLines,
 		filterAuthor:         self.c.Modes().Filtering.GetAuthor(),
 		mainBranches:         self.c.Model().MainBranches,
 		hashPool:             self.c.Model().HashPool,
@@ -913,6 +918,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	commits, commitLog, more, err := env.git.Loaders.CommitLoader.LoadCommitLog(
 		git_commands.CommitLogOptions{
 			FilterPath:           captured.filterPath,
+			FilterLines:          captured.filterLines,
 			FilterAuthor:         captured.filterAuthor,
 			IncludeRebaseCommits: true,
 			RefName:              refName,

@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -128,8 +129,9 @@ func (self *RequestsHelper) ShowOriginOfFileLine(path string, line int) error {
 
 // FilterByPath filters the commits by path, as --filter does when lazygit
 // starts: it focuses the commits panel and switches to the half screen mode. It
-// replaces a filter by an author, and turns off diffing.
-func (self *RequestsHelper) FilterByPath(path string) error {
+// replaces a filter by an author, and turns off diffing. If lines isn't nil, it
+// filters by these lines of the file, as --line-range does.
+func (self *RequestsHelper) FilterByPath(path string, lines *models.LineRange) error {
 	// The diff pane of the commits panel would show diffs against another
 	// commit
 	if self.c.Modes().Diffing.Active() {
@@ -141,7 +143,7 @@ func (self *RequestsHelper) FilterByPath(path string) error {
 	// This sets the filter right away. If the request switched to another
 	// repo, the refresh that loads that repo starts later, in the next layout,
 	// and loads the filtered commits too.
-	return self.modeHelper.SetFilteringPathThen(path, func() error {
+	return self.modeHelper.SetFilteringPathThen(path, lines, func() error {
 		// Setting the filter switches from the normal screen mode to the half
 		// one, but not from the full one
 		if self.c.State().GetRepoState().GetScreenMode() != types.SCREEN_HALF {

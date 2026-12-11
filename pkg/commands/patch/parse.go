@@ -57,6 +57,17 @@ func headerInfo(header string) (oldStart int, oldLength int, newStart int, newLe
 	return oldStart, oldLength, newStart, newLength, headerContext
 }
 
+// NewLinesOfHunkHeader returns the first line and the number of lines of the
+// new side of a hunk, given the hunk's header line. ok is false if the line
+// isn't a hunk header.
+func NewLinesOfHunkHeader(header string) (start int, count int, ok bool) {
+	match := hunkHeaderRegexp.FindStringSubmatch(header)
+	if match == nil {
+		return 0, 0, false
+	}
+	return utils.MustConvertToInt(match[3]), declaredLength(match[4]), true
+}
+
 // declaredLength parses a length capture of a hunk header, which git omits when
 // it is 1 (e.g. "@@ -0,0 +1 @@").
 func declaredLength(match string) int {
