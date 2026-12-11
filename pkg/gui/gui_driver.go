@@ -166,6 +166,15 @@ func (self *GuiDriver) FocusIn() {
 	self.waitTillIdle()
 }
 
+// FocusOut simulates the terminal window losing focus.
+func (self *GuiDriver) FocusOut() {
+	self.gui.g.ReplayFocusEvent(gocui.NewTcellFocusEventWrapper(
+		tcell.NewEventFocus(false),
+	))
+
+	self.waitTillIdle()
+}
+
 func (self *GuiDriver) UpdateAppStateFile(update func(*config.AppState)) {
 	if err := self.gui.Config.UpdateAppState(update); err != nil {
 		self.Fail(fmt.Sprintf("Failed to update state.yml: %v", err))

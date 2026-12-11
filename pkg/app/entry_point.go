@@ -143,6 +143,11 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		}
 	}
 
+	focusStateFile, err := takeFocusStateFilePath()
+	if err != nil {
+		fatal(err)
+	}
+
 	if cliArgs.RepoPath != "" {
 		if cliArgs.WorkTree != "" || cliArgs.GitDir != "" {
 			fatal("--path option is incompatible with the --work-tree and --git-dir options")
@@ -281,7 +286,7 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 
 	Run(appConfig, common, appTypes.NewStartArgs(
 		filterPath, filterLines, parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, listenPath,
-		integrationTest))
+		focusStateFile, integrationTest))
 }
 
 // The exit code of --server if no lazygit listens at its socket. Go exits with
@@ -551,6 +556,26 @@ func makeConfigDirAbsolute() error {
 	}
 	os.Setenv("CONFIG_DIR", absConfigDir)
 	return nil
+}
+
+// The environment variable in which an editor integration names the file that
+// lazygit writes the focus state of its terminal to
+const focusStateFileEnvVar = "LAZYGIT_FOCUS_STATE_FILE"
+
+// Returns the path in the LAZYGIT_FOCUS_STATE_FILE environment variable, made
+// absolute for the same reasons as in makeConfigFilePathsAbsolute, or an empty
+// string if the variable isn't set. It removes the variable, so that the
+// programs that lazygit runs don't inherit it. Otherwise, a lazygit that the
+// user starts in lazygit's terminal, for example from a shell that a custom
+// command opens, would write to the same file.
+func takeFocusStateFilePath() (string, error) {
+	path := os.Getenv(focusStateFileEnvVar)
+	_ = os.Unsetenv(focusStateFileEnvVar)
+	if path == "" {
+		return "", nil
+	}
+
+	return filepath.Abs(path)
 }
 
 func parseGitArg(gitArg string) appTypes.GitArg {

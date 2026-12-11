@@ -103,6 +103,9 @@ func (self *fakeGuiDriver) WaitUntilIdle() {
 func (self *fakeGuiDriver) FocusIn() {
 }
 
+func (self *fakeGuiDriver) FocusOut() {
+}
+
 func (self *fakeGuiDriver) UpdateAppStateFile(update func(*config.AppState)) {
 }
 

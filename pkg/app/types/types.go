@@ -28,6 +28,9 @@ type StartArgs struct {
 	// listen for requests from other lazygit processes, as the --listen option
 	// asks, or "" if there is none
 	ListenPath string
+	// FocusStateFile is the file that lazygit writes the focus state of its
+	// terminal to, for editor integrations, or empty if there is none
+	FocusStateFile string
 }
 
 type GitArg string
@@ -42,7 +45,7 @@ const (
 
 func NewStartArgs(
 	filterPath string, filterLines *models.LineRange, gitArg GitArg, screenMode string, blamePath string,
-	blameLine int, listenPath string, test integrationTypes.IntegrationTest,
+	blameLine int, listenPath string, focusStateFile string, test integrationTypes.IntegrationTest,
 ) StartArgs {
 	return StartArgs{
 		FilterPath:      filterPath,
@@ -52,6 +55,7 @@ func NewStartArgs(
 		BlamePath:       blamePath,
 		BlameLine:       blameLine,
 		ListenPath:      listenPath,
+		FocusStateFile:  focusStateFile,
 		IntegrationTest: test,
 	}
 }

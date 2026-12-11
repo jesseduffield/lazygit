@@ -120,3 +120,20 @@ If your integration runs lazygit in a terminal that closes when lazygit exits, t
 - After the key, lazygit exits with the same exit code as without the variable.
 
 Older versions of lazygit ignore the variable, so you can set it without checking which version you run.
+
+## Finding out whether lazygit has the focus
+
+An integration may need to know whether lazygit's terminal has the focus. For example, a key that toggles lazygit can hide lazygit if it has the focus, and focus it if it is visible but the focus is in another part of the editor's window. Some editors, such as VS Code, don't tell their extensions which part of the window has the focus. Lazygit knows it from the focus reports of its terminal.
+
+To find out, set the environment variable `LAZYGIT_FOCUS_STATE_FILE` to the path of a file for this lazygit. Lazygit then writes `focused` or `unfocused` to the file, at startup and whenever its terminal gains or loses the focus. Read the file whenever you need to know, for example when the user presses the key.
+
+- The file has no newline at the end. Lazygit replaces the file in one step, so you never read a half-written file.
+- Use a separate path for each lazygit, in a directory that exists. Lazygit doesn't create the directory, and it doesn't remove the file when it quits.
+- Relative paths are relative to the directory that lazygit was started in.
+- If the terminal doesn't send focus reports, the file says `focused` all the time.
+- While lazygit runs another program in its terminal, such as an editor, the file keeps the state from before. The same holds while lazygit waits for a key after an error (see [Keeping error messages on screen](#keeping-error-messages-on-screen)).
+- Lazygit removes the variable from its environment, so that the programs that it runs don't inherit it. Otherwise, a lazygit that the user starts in lazygit's terminal, for example from a shell, would write to the same file.
+
+### Checking for support
+
+Older versions of lazygit ignore the variable and never create the file. So if the file doesn't exist, the lazygit that you run doesn't support it, or hasn't started yet. In both cases, behave as you would without the file.
