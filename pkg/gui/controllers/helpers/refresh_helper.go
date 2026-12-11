@@ -844,7 +844,7 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 }
 
 func (self *RefreshHelper) refreshCommitsAndCommitFiles(captured capturedCommitState, commitSelection types.CommitSelectionBehavior, env refreshEnv) {
-	_ = self.refreshCommitsWithLimit(captured, commitSelection, env)
+	_ = self.refreshCommits(captured, commitSelection, env)
 	if captured.parentIsLocalCommits {
 		// This makes sense when we've e.g. just amended a commit, meaning we get a new commit hash at the same position.
 		// However if we've just added a brand new commit, it pushes the list down by one and so we would end up
@@ -853,7 +853,7 @@ func (self *RefreshHelper) refreshCommitsAndCommitFiles(captured capturedCommitS
 		// or perhaps we could just pop that context off the stack whenever cycling windows.
 		// For now the awkwardness remains.
 		//
-		// The commit selection is restored in refreshCommitsWithLimit's bounce,
+		// The commit selection is restored in the bounce of refreshCommits,
 		// so read it on the UI thread after that bounce; then load the commit
 		// files back on a worker (refreshCommitFilesContext does git work).
 		self.onUIThreadUnlessRepoChanged(env, func() {
@@ -899,7 +899,7 @@ func (self *RefreshHelper) determineCheckedOutRef(env refreshEnv) models.Ref {
 	return nil
 }
 
-func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState, commitSelection types.CommitSelectionBehavior, env refreshEnv) error {
+func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSelection types.CommitSelectionBehavior, env refreshEnv) error {
 	// Whatever it loads would be replaced by what we load now
 	self.commitsLoad.cancel(captured.load)
 
