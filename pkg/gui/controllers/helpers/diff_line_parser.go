@@ -9,6 +9,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -382,24 +383,15 @@ func pathFromDiffHeaderField(field string) string {
 
 // unquoteDiffPath decodes a path as git spells it in a diff header. git does this
 // in three ways: plain; terminated by a tab, when the path contains a space; or
-// C-quoted as a whole, when the path contains characters git won't print raw —
-// which, with core.quotePath enabled (the default), includes every non-ASCII byte,
-// so `café` arrives as `"b/caf\303\251"`. The quoting is Go's string syntax, octal
-// escapes included, so strconv decodes it for us.
+// C-quoted as a whole (see utils.UnquoteGitPath).
 //
 // ok is false for a quoted path we can't decode.
 func unquoteDiffPath(field string) (path string, ok bool) {
-	field = strings.TrimSuffix(field, "\t")
-
-	if strings.HasPrefix(field, `"`) {
-		unquoted, err := strconv.Unquote(field)
-		if err != nil {
-			return "", false
-		}
-		return unquoted, true
+	path, err := utils.UnquoteGitPath(strings.TrimSuffix(field, "\t"))
+	if err != nil {
+		return "", false
 	}
-
-	return field, true
+	return path, true
 }
 
 // stripDiffPathPrefix removes the prefix git puts in front of the paths in a diff

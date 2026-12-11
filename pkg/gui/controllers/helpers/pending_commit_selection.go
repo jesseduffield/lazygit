@@ -25,47 +25,61 @@ type pendingCommitSelection struct {
 	selection *localCommitSelectionRange
 	// The line that was selected when the selection was asked for
 	selectedIdx int
+	// Set if the user asked for the selection, as opposed to a refresh
+	// restoring the selection that the list had before
+	jump *commitJump
 }
 
 // set gives the list of context the selection once the commits that it
-// selects arrive
-func (self *pendingCommitSelection) set(context commitListContext, selection *localCommitSelectionRange) {
+// selects arrive. jump is nil if the user didn't ask for the selection.
+func (self *pendingCommitSelection) set(
+	context commitListContext, selection *localCommitSelectionRange, jump *commitJump,
+) {
 	// Rendering the commits that are there so far would move the selection
 	// within them; do it now, so that it doesn't look like the user moved it
 	context.ClampSelection()
 	*self = pendingCommitSelection{
 		selection:   selection,
 		selectedIdx: context.GetSelectedLineIdx(),
+		jump:        jump,
 	}
 }
 
-// take returns the selection that set asked for, unless the user moved the
-// selection of context since, and forgets it
-func (self *pendingCommitSelection) take(context commitListContext) *localCommitSelectionRange {
+// take returns the selection that set asked for and its jump, unless the user
+// moved on since, and forgets them
+func (self *pendingCommitSelection) take(context commitListContext) (*localCommitSelectionRange, *commitJump) {
 	pending := *self
 	self.clear()
-	if pending.selection == nil || context.GetSelectedLineIdx() != pending.selectedIdx {
-		return nil
+	if pending.selection == nil || pending.userMovedOn(context) {
+		return nil, nil
 	}
-	return pending.selection
+	return pending.selection, pending.jump
 }
 
 func (self *pendingCommitSelection) clear() {
 	*self = pendingCommitSelection{}
 }
 
+// userMovedOn returns whether the user did something that the selection
+// would undo: moving the selection of context, or leaving the place where they
+// asked for a jump
+func (self *pendingCommitSelection) userMovedOn(context commitListContext) bool {
+	return context.GetSelectedLineIdx() != self.selectedIdx ||
+		(self.jump != nil && !self.jump.isWanted())
+}
+
 // selectArrived selects the commits that set asked for in the list of
 // context, whose commits are commits, if they are there now that newCommits
-// arrived. It returns whether it selected them.
+// arrived. hasMoreToLoad says whether more commits are still to come. It
+// returns whether it selected the commits.
 func (self *pendingCommitSelection) selectArrived(
-	context commitListContext, commits []*models.Commit, newCommits []*models.Commit,
+	context commitListContext, commits []*models.Commit, newCommits []*models.Commit, hasMoreToLoad bool,
 ) bool {
 	if self.selection == nil {
 		return false
 	}
 
-	if context.GetSelectedLineIdx() != self.selectedIdx {
-		// The user moved the selection
+	if self.userMovedOn(context) {
 		self.clear()
 		return false
 	}
@@ -73,17 +87,33 @@ func (self *pendingCommitSelection) selectArrived(
 	if !slices.ContainsFunc(newCommits, func(commit *models.Commit) bool {
 		return commit.Hash() == self.selection.selectedHash || commit.Hash() == self.selection.rangeStartHash
 	}) {
+		self.giveUpUnless(hasMoreToLoad)
 		return false
 	}
 
 	selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, self.selection)
 	if !found {
 		// The other end of the range is yet to come
+		self.giveUpUnless(hasMoreToLoad)
 		return false
 	}
 
-	mode := self.selection.mode
+	pending := *self
 	self.clear()
-	context.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, mode)
+	context.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, pending.selection.mode)
+	if pending.jump != nil {
+		pending.jump.onSelected()
+	}
 	return true
+}
+
+// giveUpUnless gives up a jump if no more commits are to come, and tells it
+// that the commit is missing
+func (self *pendingCommitSelection) giveUpUnless(hasMoreToLoad bool) {
+	if hasMoreToLoad || self.jump == nil {
+		return
+	}
+	jump := self.jump
+	self.clear()
+	jump.onMissing()
 }

@@ -98,6 +98,15 @@ func NewRefreshHelper(
 	}
 }
 
+// commitListFor returns the commitList of list, which is the commits panel or
+// the sub-commits panel
+func (self *RefreshHelper) commitListFor(list types.Context) *commitList {
+	if list.GetKey() == self.c.Contexts().SubCommits.GetKey() {
+		return self.subCommits
+	}
+	return self.localCommits
+}
+
 func (self *RefreshHelper) Refresh(options types.RefreshOptions) {
 	self.performRefresh(options, false, false)
 }
@@ -933,11 +942,13 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		}
 
 		var selectionRange *localCommitSelectionRange
+		var commitJump *commitJump
 		var jumpToCommitIdx *int
+		jumpLanded := false
 		if commitSelection == types.KeepCommitSelectionByHash {
 			// The selection that the panel is to get once its commits arrive
 			// matters more than the one it has until then
-			selectionRange = self.localCommits.pendingSelection.take(self.c.Contexts().LocalCommits)
+			selectionRange, commitJump = self.localCommits.pendingSelection.take(self.c.Contexts().LocalCommits)
 			if selectionRange == nil {
 				selectedIdx, rangeStartIdx, rangeSelectMode := self.c.Contexts().LocalCommits.GetSelectionRangeAndMode()
 				selectionRange = captureLocalCommitSelectionRange(self.c.Model().Commits, selectedIdx, rangeStartIdx, rangeSelectMode)
@@ -952,6 +963,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		self.c.Model().BisectInfo = bisectInfo
 		self.c.Model().Commits = commits
 		self.c.Model().CommitLog = commitLog
+		self.localCommits.loadedInRepoGeneration = env.generation
 		self.c.Model().CommitsWereFilteredAtLastRefresh = captured.filterPath != "" || captured.filterAuthor != ""
 		self.RefreshAuthors(commits)
 		self.c.Model().WorkingTreeStateAtLastCommitRefresh = workingTreeState
@@ -973,10 +985,16 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 				selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, selectionRange)
 				if found {
 					self.c.Contexts().LocalCommits.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selectionRange.mode)
+					if commitJump != nil {
+						commitJump.onSelected()
+						jumpLanded = true
+					}
 				} else if more != nil {
 					// The selected commits may be among those that are still
 					// to come
-					self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, selectionRange)
+					self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, selectionRange, commitJump)
+				} else if commitJump != nil {
+					commitJump.onMissing()
 				}
 			}
 		case types.KeepCommitSelectionIndex:
@@ -984,7 +1002,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		}
 
 		focusOpts := env.focusOpts()
-		if jumpToCommitIdx != nil {
+		if jumpToCommitIdx != nil || jumpLanded {
 			// We selected a commit that the user needs to look at next, so
 			// scroll it into view even if the refresh keeps the scroll position
 			// otherwise.
@@ -1214,9 +1232,14 @@ func (self *RefreshHelper) refreshSubCommits(captured capturedSubCommitState, en
 		}
 
 		self.setSubCommits(commits, commitLog)
+		focusOpts := env.focusOpts()
+		if self.subCommits.pendingSelection.selectArrived(self.c.Contexts().SubCommits, commits, commits, more != nil) {
+			// We selected a commit that the user asked for, so scroll it into
+			// view even if the refresh keeps the scroll position otherwise.
+			focusOpts.KeepScrollPosition = false
+		}
+		self.rerenderView(self.c.Contexts().SubCommits, focusOpts)
 	})
-
-	self.refreshView(self.c.Contexts().SubCommits, env)
 
 	if more != nil {
 		self.loadMoreInBackground(self.subCommits, captured.load, commitLog, more, env)
@@ -1232,6 +1255,7 @@ func (self *RefreshHelper) loadSubCommits(ref models.Ref, refToShowDivergenceFro
 
 	// Whatever it loads would be replaced by what we load now
 	self.subCommits.background.cancel(state.load)
+	self.subCommits.pendingSelection.clear()
 
 	env := refreshEnv{generation: self.c.State().GetRepoGeneration(), git: self.c.Git()}
 	commits, commitLog, more, err := getSubCommits(state, env.git)
@@ -1253,6 +1277,7 @@ func (self *RefreshHelper) loadSubCommits(ref models.Ref, refToShowDivergenceFro
 // of the sub-commits panel. It must run on the UI thread.
 func (self *RefreshHelper) setSubCommits(commits []*models.Commit, commitLog *git_commands.CommitLog) {
 	self.subCommits.panel.setCommits(commits, commitLog)
+	self.subCommits.loadedInRepoGeneration = self.c.State().GetRepoGeneration()
 	self.RefreshAuthors(commits)
 }
 

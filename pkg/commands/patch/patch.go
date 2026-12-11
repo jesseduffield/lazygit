@@ -294,3 +294,24 @@ func (self *Patch) AdjustLineNumber(lineNumber int) int {
 
 	return adjustedLineNumber
 }
+
+// OldLineNumberOfUnchangedLine is the reverse of AdjustLineNumber for a line
+// that the patch leaves unchanged: given the line number (one-based) of the
+// line in the new file, it returns the one in the old file. Each hunk shifts
+// the lines after it by the difference of the number of lines that it removes
+// and adds. It reads these numbers from the headers of the hunks, so it only
+// works for a patch without context lines. The patch must come from Parse.
+func (self *Patch) OldLineNumberOfUnchangedLine(newLineNumber int) int {
+	offset := 0
+	for _, hunk := range self.hunks {
+		// An empty range starts at the line before the place where the hunk
+		// goes, so the line after the hunk is the one after that line
+		newLineAfter := hunk.newStart + max(hunk.declaredNewLength, 1)
+		oldLineAfter := hunk.oldStart + max(hunk.declaredOldLength, 1)
+		if newLineNumber < newLineAfter {
+			break
+		}
+		offset = oldLineAfter - newLineAfter
+	}
+	return newLineNumber + offset
+}

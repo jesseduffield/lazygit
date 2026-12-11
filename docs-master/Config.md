@@ -868,6 +868,7 @@ keybinding:
     toggleSelectHunk: a
     pickBothHunks: b
     editSelectHunk: E
+    showOriginOfLine: <enter>
   submodules:
     init: i
     update: u

@@ -31,17 +31,33 @@ func selectionOf(hash string) *localCommitSelectionRange {
 	return &localCommitSelectionRange{selectedHash: hash, rangeStartHash: hash}
 }
 
+// recordingJump is a commit jump that records which of its functions were
+// called
+type recordingJump struct {
+	wanted   bool
+	selected int
+	missing  int
+}
+
+func (self *recordingJump) jump() *commitJump {
+	return &commitJump{
+		isWanted:   func() bool { return self.wanted },
+		onSelected: func() { self.selected++ },
+		onMissing:  func() { self.missing++ },
+	}
+}
+
 func TestPendingCommitSelectionWaitsForItsCommits(t *testing.T) {
 	context := &fakeCommitListContext{}
 	pending := pendingCommitSelection{}
-	pending.set(context, selectionOf("c"))
+	pending.set(context, selectionOf("c"), nil)
 
 	commits := makeCommits("a", "b")
-	assert.False(t, pending.selectArrived(context, commits, commits[1:]))
+	assert.False(t, pending.selectArrived(context, commits, commits[1:], true))
 	assert.Equal(t, 0, context.selectedIdx)
 
 	commits = makeCommits("a", "b", "c", "d")
-	assert.True(t, pending.selectArrived(context, commits, commits[2:]))
+	assert.True(t, pending.selectArrived(context, commits, commits[2:], true))
 	assert.Equal(t, 2, context.selectedIdx)
 	assert.Equal(t, 2, context.rangeStartIdx)
 	assert.Equal(t, traits.RangeSelectModeNone, context.mode)
@@ -53,11 +69,11 @@ func TestPendingCommitSelectionWaitsForItsCommits(t *testing.T) {
 func TestPendingCommitSelectionIsDroppedWhenTheUserMovesTheSelection(t *testing.T) {
 	context := &fakeCommitListContext{}
 	pending := pendingCommitSelection{}
-	pending.set(context, selectionOf("c"))
+	pending.set(context, selectionOf("c"), nil)
 
 	context.selectedIdx = 1
 	commits := makeCommits("a", "b", "c")
-	assert.False(t, pending.selectArrived(context, commits, commits[2:]))
+	assert.False(t, pending.selectArrived(context, commits, commits[2:], false))
 	assert.Equal(t, 1, context.selectedIdx)
 	assert.Nil(t, pending.selection)
 }
@@ -65,12 +81,101 @@ func TestPendingCommitSelectionIsDroppedWhenTheUserMovesTheSelection(t *testing.
 func TestPendingCommitSelectionIsTaken(t *testing.T) {
 	context := &fakeCommitListContext{}
 	pending := pendingCommitSelection{}
-	pending.set(context, selectionOf("b"))
+	pending.set(context, selectionOf("b"), nil)
 
-	assert.Equal(t, selectionOf("b"), pending.take(context))
-	assert.Nil(t, pending.take(context), "taking forgets the selection")
+	selection, jump := pending.take(context)
+	assert.Equal(t, selectionOf("b"), selection)
+	assert.Nil(t, jump)
+	selection, _ = pending.take(context)
+	assert.Nil(t, selection, "taking forgets the selection")
 
-	pending.set(context, selectionOf("c"))
+	pending.set(context, selectionOf("b"), nil)
 	context.selectedIdx = 1
-	assert.Nil(t, pending.take(context), "the user moved the selection")
+	selection, _ = pending.take(context)
+	assert.Nil(t, selection, "the user moved the selection")
+}
+
+func TestPendingCommitJumpWaitsForItsCommit(t *testing.T) {
+	context := &fakeCommitListContext{}
+	recorder := &recordingJump{wanted: true}
+	pending := pendingCommitSelection{}
+	pending.set(context, selectionOf("c"), recorder.jump())
+
+	commits := makeCommits("a", "b")
+	assert.False(t, pending.selectArrived(context, commits, commits[1:], true))
+	assert.Equal(t, 0, recorder.selected)
+	assert.Equal(t, 0, recorder.missing)
+
+	commits = makeCommits("a", "b", "c", "d")
+	assert.True(t, pending.selectArrived(context, commits, commits[2:], true))
+	assert.Equal(t, 2, context.selectedIdx)
+	assert.Equal(t, 1, recorder.selected)
+	assert.Equal(t, 0, recorder.missing)
+
+	// The jump is over
+	assert.False(t, pending.selectArrived(context, commits, commits[2:], false))
+	assert.Equal(t, 1, recorder.selected)
+	assert.Equal(t, 0, recorder.missing)
+}
+
+func TestPendingCommitJumpGivesUpWhenAllCommitsArrivedWithoutItsCommit(t *testing.T) {
+	context := &fakeCommitListContext{}
+	recorder := &recordingJump{wanted: true}
+	pending := pendingCommitSelection{}
+	pending.set(context, selectionOf("x"), recorder.jump())
+
+	commits := makeCommits("a", "b", "c")
+	assert.False(t, pending.selectArrived(context, commits, commits[1:], false))
+	assert.Equal(t, 0, recorder.selected)
+	assert.Equal(t, 1, recorder.missing)
+	assert.Nil(t, pending.selection)
+}
+
+func TestPendingCommitJumpIsDroppedWhenTheUserMovesOn(t *testing.T) {
+	scenarios := []struct {
+		name          string
+		moveSelection bool
+		wanted        bool
+	}{
+		{name: "user moved the selection of the list", moveSelection: true, wanted: true},
+		{name: "user left the place of the jump", moveSelection: false, wanted: false},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			context := &fakeCommitListContext{}
+			recorder := &recordingJump{wanted: true}
+			pending := pendingCommitSelection{}
+			pending.set(context, selectionOf("c"), recorder.jump())
+
+			if s.moveSelection {
+				context.selectedIdx = 1
+			}
+			recorder.wanted = s.wanted
+
+			commits := makeCommits("a", "b", "c")
+			assert.False(t, pending.selectArrived(context, commits, commits[2:], false))
+			assert.Equal(t, 0, recorder.selected)
+			assert.Equal(t, 0, recorder.missing)
+			assert.Nil(t, pending.selection)
+		})
+	}
+}
+
+func TestPendingCommitSelectionIsTakenWithItsJump(t *testing.T) {
+	context := &fakeCommitListContext{}
+	recorder := &recordingJump{wanted: true}
+	pending := pendingCommitSelection{}
+	jump := recorder.jump()
+	pending.set(context, selectionOf("c"), jump)
+
+	selection, takenJump := pending.take(context)
+	assert.Equal(t, selectionOf("c"), selection)
+	assert.Same(t, jump, takenJump)
+
+	pending.set(context, selectionOf("c"), jump)
+	recorder.wanted = false
+	selection, takenJump = pending.take(context)
+	assert.Nil(t, selection)
+	assert.Nil(t, takenJump)
 }

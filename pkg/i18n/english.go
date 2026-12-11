@@ -339,6 +339,14 @@ type TranslationSet struct {
 	OpenPullRequestInBrowser              string
 	OpenPullRequestAtSelectedLine         string
 	OpenPullRequestAtSelectedLineTooltip  string
+	ShowOriginOfLine                      string
+	ShowOriginOfLineTooltip               string
+	FindingOriginOfLineStatus             string
+	LineAddedInThisDiff                   string
+	SelectDeletedOrContextLine            string
+	NotAvailableForThisDiff               string
+	LineNotCommittedYet                   string
+	LineOriginNotInList                   string
 	NoPullRequestForBranch                string
 	NoBranchOnRemote                      string
 	Fetch                                 string
@@ -1596,6 +1604,14 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenPullRequestInBrowser:             `Open pull request in browser`,
 		OpenPullRequestAtSelectedLine:        `Open pull request at selected line`,
 		OpenPullRequestAtSelectedLineTooltip: "Open the branch's pull request in your browser, at the line the selection is on, so that you can comment on it there. Only pull requests on GitHub are found.",
+		ShowOriginOfLine:                     "Show origin of line",
+		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines. If several lines are selected, it uses the first of them.",
+		FindingOriginOfLineStatus:            "Finding origin of line",
+		LineAddedInThisDiff:                  "This line was added in the diff shown here",
+		SelectDeletedOrContextLine:           "Select a deleted line or a context line",
+		NotAvailableForThisDiff:              "Not available for this diff",
+		LineNotCommittedYet:                  "This line hasn't been committed yet",
+		LineOriginNotInList:                  "The commit that last changed this line ({{.commit}}) is not in the list of commits",
 		NoPullRequestForBranch:               `No pull request found for this branch`,
 		NoBranchOnRemote:                     `This branch doesn't exist on remote. You need to push it to remote first.`,
 		Fetch:                                `Fetch`,

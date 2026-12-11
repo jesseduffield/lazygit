@@ -66,6 +66,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 		helpers.NewCommitGraphHelper(helperCommon),
 	)
 	diffLineHelper := helpers.NewDiffLineHelper(helperCommon)
+	commitJumpHelper := helpers.NewCommitJumpHelper(helperCommon, refreshHelper, diffLineHelper)
 	filesHelper := helpers.NewFilesHelper(helperCommon)
 	diffHelper := helpers.NewDiffHelper(helperCommon, diffLineHelper, filesHelper)
 	cherryPickHelper := helpers.NewCherryPickHelper(
@@ -111,6 +112,8 @@ func (gui *Gui) resetHelpersAndControllers() {
 		Snake:           helpers.NewSnakeHelper(helperCommon),
 		Diff:            diffHelper,
 		DiffLine:        diffLineHelper,
+		CommitJump:      commitJumpHelper,
+		LineOrigin:      helpers.NewLineOriginHelper(helperCommon, commitJumpHelper),
 		Repos:           reposHelper,
 		RecordDirectory: recordDirectoryHelper,
 		Update:          helpers.NewUpdateHelper(helperCommon, gui.Updater, gui.waitForIntro.Wait),

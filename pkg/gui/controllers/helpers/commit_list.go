@@ -21,6 +21,9 @@ type commitList struct {
 	// The selection that the list is to get once the commits that it selects
 	// arrive; only accessed on the UI thread
 	pendingSelection pendingCommitSelection
+	// The repo generation in which the list got its commits last; only
+	// accessed on the UI thread
+	loadedInRepoGeneration int
 }
 
 func newCommitList(c *HelperCommon, panel commitListPanel) *commitList {
@@ -58,6 +61,13 @@ func (self *commitList) shownLog() *git_commands.CommitLog {
 		return nil
 	}
 	return self.panel.log()
+}
+
+// hasLoadedCommits returns whether the list got its commits in the repo that we
+// are in. Right after startup, or after switching repos, the commits panel may
+// not have got any commits yet. It must be called on the UI thread.
+func (self *commitList) hasLoadedCommits() bool {
+	return self.loadedInRepoGeneration == self.c.State().GetRepoGeneration()
 }
 
 // reload loads the commits of the list afresh, without reusing those of its

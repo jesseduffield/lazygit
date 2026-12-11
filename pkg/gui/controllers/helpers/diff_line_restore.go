@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"github.com/jesseduffield/lazygit/pkg/gocui"
+	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/tasks"
 	"github.com/samber/lo"
@@ -328,6 +329,46 @@ func (self *DiffLineHelper) RevealChangeLineAtOrdinal(
 		},
 		place,
 		done,
+	)
+}
+
+// RevealDiffLineOnNextRender arranges for pane's next render to be shown with the
+// given line of the diff selected on its own, and scrolled into view. The render is of
+// a diff that the user is going to, such as that of another commit, so there is no
+// position in it to keep. If the diff doesn't have the line, the pane gets the
+// selection that focusing it gives it.
+func (self *DiffLineHelper) RevealDiffLineOnNextRender(pane *context.MainContext, line types.DiffLineInfo) {
+	view := pane.GetView()
+	// The search of the loading content runs on the task's own goroutine, where the
+	// repo we are in may not be read, so take it here, on the UI thread.
+	worktreePath := self.c.Git().RepoPaths.WorktreePath()
+	found := false
+
+	pane.ResetDiffSelectMode()
+	self.installDiffLineRestore(view,
+		func(rows []gocui.DiffLineContent, offset int) (int, bool) {
+			for i, row := range rows {
+				if rowShowsDiffLine(row, worktreePath, line) {
+					found = true
+					return offset + i, true
+				}
+			}
+			return 0, false
+		},
+		func(contents []gocui.DiffLineContent) (int, bool) {
+			bufferLine, ok := self.patchLineRows(contents)[patchLineOf(line)]
+			found = ok
+			// Without the line, place still has to give the pane a selection
+			return bufferLine, true
+		},
+		func(viewLine int) {
+			if !found {
+				self.EstablishSelection(pane, -1)
+				return
+			}
+			self.ShowSelectionAtLine(view, viewLine, true)
+		},
+		nil,
 	)
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
@@ -176,6 +177,14 @@ func (self *MainViewController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			DescriptionFunc:   self.pullRequestDescription(self.c.Tr.OpenPullRequestAtSelectedLine),
 			GetDisabledReason: self.openPullRequestDisabledReason,
 			Tooltip:           self.c.Tr.OpenPullRequestAtSelectedLineTooltip,
+		},
+		{
+			Keys:              opts.GetKeys(opts.Config.Main.ShowOriginOfLine),
+			Handler:           self.showOriginOfLine,
+			Description:       self.c.Tr.ShowOriginOfLine,
+			DescriptionFunc:   self.lineOriginDescription(self.c.Tr.ShowOriginOfLine),
+			GetDisabledReason: self.showOriginOfLineDisabledReason,
+			Tooltip:           self.c.Tr.ShowOriginOfLineTooltip,
 		},
 		{
 			Keys:            opts.GetKeys(opts.Config.Universal.Return),
@@ -478,6 +487,18 @@ func (self *MainViewController) pullRequestDescription(description string) func(
 	})
 }
 
+// lineOriginDescription describes a command that shows where a line of the diff came
+// from. Over a diff whose panel can't show that, such as a stash entry's, it describes
+// it as nothing; this keeps the command out of the keybindings menu there.
+func (self *MainViewController) lineOriginDescription(description string) func() string {
+	return self.diffSelectionDescription(func() string {
+		if _, ok := self.lineOriginDiff(); !ok {
+			return ""
+		}
+		return description
+	})
+}
+
 // copySelection copies the selected diff lines to the clipboard — not as the diff
 // renderer drew them, but as they read in the diff itself, which is both what you meant
 // to copy and the only form a renderer can't have mangled. A selection that is all
@@ -614,6 +635,35 @@ func (self *MainViewController) commitsOutsidePullRequestDisabledReason(commits 
 		return &types.DisabledReason{Text: self.c.Tr.CommitNotInPullRequest}
 	}
 	return &types.DisabledReason{Text: self.c.Tr.CommitsNotInPullRequest}
+}
+
+// showOriginOfLineDisabledReason disables showing where the selected line came from
+// where there is no such line, or where its panel can't show it. The diff has to be the
+// one of the commits that the panel has selected, so that the commit that last changed
+// a line that the diff deletes or leaves alone is older than them; a diff against
+// another ref or the custom patch is no such diff.
+func (self *MainViewController) showOriginOfLineDisabledReason() *types.DisabledReason {
+	if reason := self.diffSelectionDisabledReason(); reason != nil {
+		return reason
+	}
+	if self.c.Modes().Diffing.Active() {
+		return &types.DisabledReason{Text: self.c.Tr.NotAvailableInDiffingMode}
+	}
+	if self.c.Helpers().DiffLine.ShowsCustomPatch(self.context.GetView()) {
+		return &types.DisabledReason{Text: self.c.Tr.NotAvailableForCustomPatch}
+	}
+	if _, ok := self.lineOriginDiff(); !ok {
+		return &types.DisabledReason{Text: self.c.Tr.NotAvailableForThisDiff}
+	}
+
+	info, ok := self.firstSelectedDiffLine()
+	if ok && info.Type == types.DiffLineAdded {
+		return &types.DisabledReason{Text: self.c.Tr.LineAddedInThisDiff}
+	}
+	if !ok || (info.Type != types.DiffLineDeleted && info.Type != types.DiffLineContext) {
+		return &types.DisabledReason{Text: self.c.Tr.SelectDeletedOrContextLine}
+	}
+	return nil
 }
 
 func (self *MainViewController) onClickInAlreadyFocusedView(opts gocui.ViewMouseBindingOpts) error {
@@ -1123,6 +1173,71 @@ func (self *MainViewController) openPullRequestAtSelectedLine() error {
 	self.c.LogAction(self.c.Tr.Actions.OpenPullRequest)
 	url := githubPullRequestLineURL(pr.Url, githubCommitRange(diff.Commits, diff.BaseHash), relativePath, info)
 	return self.c.OS().OpenLink(url)
+}
+
+// showOriginOfLine selects the commit that last changed the selected line, and the line
+// in that commit's diff. Of several selected lines, it takes the first: in hunk mode,
+// that is the first deletion of the hunk if it has any.
+//
+// Finding the commit can take a while, during which the user may go elsewhere. The
+// commit is only shown if they are still looking at the same diff when it is found.
+func (self *MainViewController) showOriginOfLine() error {
+	diff, ok := self.lineOriginDiff()
+	if !ok {
+		return nil
+	}
+	info, ok := self.firstSelectedDiffLine()
+	if !ok {
+		return nil
+	}
+
+	return self.c.Helpers().LineOrigin.FindOriginOfLine(diff, info, func(origin git_commands.LineOrigin) {
+		if self.c.Context().Current() != self.context {
+			return
+		}
+		if currentDiff, ok := self.lineOriginDiff(); !ok || currentDiff != diff {
+			return
+		}
+		self.lineOriginSource().showLineOrigin(origin)
+	})
+}
+
+// firstSelectedDiffLine returns the identity of the first line of the selection.
+func (self *MainViewController) firstSelectedDiffLine() (types.DiffLineInfo, bool) {
+	view := self.context.GetView()
+	first, _ := view.SelectedLineRange()
+	return self.c.Helpers().DiffLine.GetDiffLineInfo(view, first)
+}
+
+// lineOriginSource returns the panel beneath as the thing that shows where the lines of
+// its diff came from, or nil where it doesn't.
+func (self *MainViewController) lineOriginSource() lineOriginSource {
+	source, _ := self.diffSource().(lineOriginSource)
+	return source
+}
+
+// lineOriginDiff returns the diff whose lines lineOriginSource shows the origins of, as
+// the panel beneath names it. ok is false where the panel can't show where its lines
+// came from.
+func (self *MainViewController) lineOriginDiff() (git_commands.DiffSides, bool) {
+	source := self.lineOriginSource()
+	if source == nil {
+		return git_commands.DiffSides{}, false
+	}
+	return source.lineOriginDiff(self.context)
+}
+
+// lineOriginSource is implemented by the panels that can show where a line of the diff
+// that they show in the focused main view came from: the commit that last changed the
+// line, in a list of commits.
+type lineOriginSource interface {
+	// lineOriginDiff returns the diff that pane shows. ok is false if the panel can't
+	// show where the lines of that diff came from.
+	lineOriginDiff(pane types.DiffPaneContext) (diff git_commands.DiffSides, ok bool)
+
+	// showLineOrigin selects the commit of origin in a list of commits, and the line of
+	// origin in the commit's diff.
+	showLineOrigin(origin git_commands.LineOrigin)
 }
 
 // pullRequestDiff returns the commits whose diff this pane is showing, and the branch
