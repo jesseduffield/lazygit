@@ -826,15 +826,10 @@ func TestNewCmdTaskRefresh(t *testing.T) {
 			return ExecCmd{Cmd: cmd}, &reader
 		}
 
-		fn := manager.NewCmdTask(start, nil, s.linesToRead, func() {})
-		wg := sync.WaitGroup{}
-		wg.Go(func() {
-			time.Sleep(100 * time.Millisecond)
-			close(stop)
-		})
+		linesToRead := s.linesToRead
+		linesToRead.Then = func() { close(stop) }
+		fn := manager.NewCmdTask(start, nil, linesToRead, func() {})
 		_ = fn(TaskOpts{Stop: stop, InitialContentLoaded: func() { task.Done() }})
-
-		wg.Wait()
 
 		if !reflect.DeepEqual(lineCountsOnRefresh, s.expectedLineCountsOnRefresh) {
 			t.Errorf("%s: expected line counts on refresh: %v, got %v",
