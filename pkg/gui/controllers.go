@@ -18,6 +18,12 @@ func (gui *Gui) Helpers() *helpers.Helpers {
 // in the keybinding menu: the earlier that the controller is attached to a context,
 // the lower in the list the keybindings will appear.
 func (gui *Gui) resetHelpersAndControllers() {
+	if gui.helpers != nil {
+		// The commits that a jump waits for in the repo that we leave won't
+		// arrive any more
+		gui.helpers.CommitJump.EndWaitingJump()
+	}
+
 	for _, context := range gui.Contexts().Flatten() {
 		context.ClearAllAttachedControllerFunctions()
 	}
@@ -66,7 +72,6 @@ func (gui *Gui) resetHelpersAndControllers() {
 		helpers.NewCommitGraphHelper(helperCommon),
 	)
 	diffLineHelper := helpers.NewDiffLineHelper(helperCommon)
-	commitJumpHelper := helpers.NewCommitJumpHelper(helperCommon, refreshHelper, diffLineHelper)
 	filesHelper := helpers.NewFilesHelper(helperCommon)
 	diffHelper := helpers.NewDiffHelper(helperCommon, diffLineHelper, filesHelper)
 	cherryPickHelper := helpers.NewCherryPickHelper(
@@ -89,6 +94,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 		func() *status.StatusManager { return gui.statusManager },
 		modeHelper,
 	)
+	commitJumpHelper := helpers.NewCommitJumpHelper(helperCommon, refreshHelper, diffLineHelper, appStatusHelper)
 
 	gui.helpers = &helpers.Helpers{
 		Refs:            refsHelper,

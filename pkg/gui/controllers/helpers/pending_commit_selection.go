@@ -35,6 +35,9 @@ type pendingCommitSelection struct {
 func (self *pendingCommitSelection) set(
 	context commitListContext, selection *localCommitSelectionRange, jump *commitJump,
 ) {
+	if self.jump != jump {
+		self.drop()
+	}
 	// Rendering the commits that are there so far would move the selection
 	// within them; do it now, so that it doesn't look like the user moved it
 	context.ClampSelection()
@@ -48,16 +51,30 @@ func (self *pendingCommitSelection) set(
 // take returns the selection that set asked for and its jump, unless the user
 // moved on since, and forgets them
 func (self *pendingCommitSelection) take(context commitListContext) (*localCommitSelectionRange, *commitJump) {
-	pending := *self
-	self.clear()
-	if pending.selection == nil || pending.userMovedOn(context) {
+	if self.selection == nil {
 		return nil, nil
 	}
+	if self.userMovedOn(context) {
+		self.drop()
+		return nil, nil
+	}
+	pending := *self
+	self.clear()
 	return pending.selection, pending.jump
 }
 
 func (self *pendingCommitSelection) clear() {
 	*self = pendingCommitSelection{}
+}
+
+// drop forgets the selection, and tells its jump, if it has one, that it won't
+// happen
+func (self *pendingCommitSelection) drop() {
+	jump := self.jump
+	self.clear()
+	if jump != nil && jump.onDropped != nil {
+		jump.onDropped()
+	}
 }
 
 // userMovedOn returns whether the user did something that the selection
@@ -80,7 +97,7 @@ func (self *pendingCommitSelection) selectArrived(
 	}
 
 	if self.userMovedOn(context) {
-		self.clear()
+		self.drop()
 		return false
 	}
 

@@ -86,14 +86,17 @@ func (self *DiffCommands) OldPathOf(diff DiffSides, path string) (string, error)
 	return path, nil
 }
 
-// OldLineOfUnchangedLine returns the number on the old side of diff of a line
-// that the diff leaves unchanged, given its number on the new side. oldPath and
-// newPath are the paths of its file on the two sides. ignoreWhitespace says
-// whether a line whose whitespace changed counts as unchanged, as it does in
-// the diffs that we show if the user asks for it.
-func (self *DiffCommands) OldLineOfUnchangedLine(
+// OldLineOfLine returns the number on the old side of diff of a line, given its
+// number on the new side. oldPath and newPath are the paths of its file on the
+// two sides. A line that the diff changes stands for a line that the change
+// replaces: the one at the same place among the lines of the change, or the
+// last of them if the change replaces fewer lines. ok is false for a line that
+// the diff adds without replacing any. ignoreWhitespace says whether a line
+// whose whitespace changed counts as unchanged, as it does in the diffs that we
+// show if the user asks for it.
+func (self *DiffCommands) OldLineOfLine(
 	diff DiffSides, oldPath string, newPath string, newLine int, ignoreWhitespace bool,
-) (int, error) {
+) (int, bool, error) {
 	cmdArgs := NewGitCmd("diff").
 		Arg("--no-ext-diff", "--no-color", "--unified=0").
 		ArgIf(ignoreWhitespace, "--ignore-all-space").
@@ -105,7 +108,8 @@ func (self *DiffCommands) OldLineOfUnchangedLine(
 
 	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	return patch.Parse(output).OldLineNumberOfUnchangedLine(newLine), nil
+	oldLine, ok := patch.Parse(output).OldLineNumber(newLine)
+	return oldLine, ok, nil
 }

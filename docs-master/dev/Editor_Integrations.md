@@ -37,3 +37,19 @@ The args don't replace the files in the env vars; they add their files to the en
 ### Checking for support
 
 Older versions of lazygit exit with an error if you pass these args, and they ignore the env vars. To check whether the lazygit that you run supports them, look for `--base-config-file` and `--override-config-file` in the output of `lazygit --help`. Note that lazygit prints the help text to stderr.
+
+## Showing where a line came from
+
+An editor can offer a command that shows the commit that last changed the line at the cursor. For this, run lazygit with `--blame=<path>:<line>` (or `-b`) in a terminal of the editor. Lazygit then selects that commit in the commits panel, focuses its diff, and selects the line there. The user sees the whole change and the commits around it.
+
+- The path is absolute, or relative to the directory that lazygit is started in. Lines are numbered from 1.
+- Lazygit opens the repo that the file is in, so your integration doesn't need to find it. If you pass `--path`, `--work-tree` or `--git-dir`, lazygit opens that repo instead, and shows an error if the file isn't in it. If the file isn't in any repo, lazygit prints an error and exits.
+- Pass the number of the line in the file on disk. If the user has unsaved changes in the editor, the line at the cursor may have another number there.
+- Changes that aren't staged don't count. For a line that they change, lazygit shows the origin of the line of the index that it replaces. For a line that only the working tree or the index has, lazygit shows an error that the line hasn't been committed yet.
+- In a large repo, the commit may be further down the list than lazygit has loaded yet. Lazygit then waits until the commit has loaded, and says in the diff pane which commit it waits for.
+- Lazygit shows errors that it finds after it has started in a popup, for example if the file has fewer lines. It keeps running, so the user can go on using it.
+- `--blame` can't be combined with `--filter`.
+
+### Checking for support
+
+Older versions of lazygit exit with an error if you pass `--blame`. To check whether the lazygit that you run supports it, look for `--blame` in the output of `lazygit --help`.

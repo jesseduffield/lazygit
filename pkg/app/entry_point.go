@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 
 	"github.com/integrii/flaggy"
@@ -44,6 +45,7 @@ type cliArgs struct {
 	BaseConfigFile     string
 	OverrideConfigFile string
 	ScreenMode         string
+	Blame              string
 	PrintVersionInfo   bool
 	Debug              bool
 	TailLogs           bool
@@ -69,6 +71,11 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	// package reads it without synchronization whenever a mutex is locked.
 	deadlock.Opts.Disable = !cliArgs.Debug || os.Getenv(components.WAIT_FOR_DEBUGGER_ENV_VAR) != ""
 
+	// The commit that last changed the line may not be in the filtered list
+	if cliArgs.Blame != "" && cliArgs.FilterPath != "" {
+		fatal("--blame and --filter can't be used together")
+	}
+
 	goBuildInfo, _ := debug.ReadBuildInfo()
 	mergeBuildInfo(buildInfo, goBuildInfo)
 
@@ -89,6 +96,17 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 	}
 	if err := makeConfigDirAbsolute(); err != nil {
 		fatal(err)
+	}
+
+	// The path is relative to the directory that lazygit was started in, so
+	// read it before changing to another one
+	blamePath, blameLine := "", 0
+	if cliArgs.Blame != "" {
+		var err error
+		blamePath, blameLine, err = parseBlameArg(cliArgs.Blame)
+		if err != nil {
+			fatal(err)
+		}
 	}
 
 	if cliArgs.RepoPath != "" {
@@ -115,6 +133,14 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 
 		if err := os.Chdir(cliArgs.WorkTree); err != nil {
 			fatalf("Failed to change directory to %s: %v", cliArgs.WorkTree, err)
+		}
+	}
+
+	// Open the repo that the file of --blame is in, unless the user named one
+	if blamePath != "" && cliArgs.RepoPath == "" && cliArgs.WorkTree == "" && cliArgs.GitDir == "" {
+		dir := filepath.Dir(blamePath)
+		if err := os.Chdir(dir); err != nil {
+			fatalf("Failed to change directory to %s: %v", dir, err)
 		}
 	}
 
@@ -207,7 +233,32 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 
 	parsedGitArg := parseGitArg(cliArgs.GitArg)
 
-	Run(appConfig, common, appTypes.NewStartArgs(absFilterPath(cliArgs.FilterPath), parsedGitArg, cliArgs.ScreenMode, integrationTest))
+	Run(appConfig, common, appTypes.NewStartArgs(
+		absFilterPath(cliArgs.FilterPath), parsedGitArg, cliArgs.ScreenMode, blamePath, blameLine, integrationTest))
+}
+
+// parseBlameArg splits the value of the --blame option, <path>:<line>, into the
+// absolute path of the file and the line number. Like the filter path, the
+// path is relative to the directory that lazygit was started in, and symlinks
+// in its directory are resolved now (see absFilterPath).
+func parseBlameArg(arg string) (string, int, error) {
+	colon := strings.LastIndex(arg, ":")
+	if colon <= 0 {
+		return "", 0, fmt.Errorf("--blame expects <path>:<line>, got %q", arg)
+	}
+	line, err := strconv.Atoi(arg[colon+1:])
+	if err != nil || line < 1 {
+		return "", 0, fmt.Errorf("--blame expects <path>:<line>, got %q", arg)
+	}
+
+	path, err := filepath.Abs(arg[:colon])
+	if err != nil {
+		return "", 0, err
+	}
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		path = filepath.Join(dir, filepath.Base(path))
+	}
+	return path, line, nil
 }
 
 // The filter path is relative to the directory that lazygit was started in,
@@ -240,6 +291,9 @@ func parseCliArgsAndEnvVars() *cliArgs {
 
 	filterPath := ""
 	flaggy.String(&filterPath, "f", "filter", "Path to filter on in `git log -- <path>`. When in filter mode, the commits, reflog, and stash are filtered based on the given path, and some operations are restricted")
+
+	blame := ""
+	flaggy.String(&blame, "b", "blame", "Show the commit that last changed a line of a file, given as <path>:<line>, with the line selected in its diff. Changes to the file that aren't staged don't count. Opens the repo that the file is in, unless another option names one.")
 
 	gitArg := ""
 	flaggy.AddPositionalValue(&gitArg, "git-arg", 1, false, "Panel to focus upon opening lazygit. Accepted values (based on git terminology): status, branch, log, stash. Ignored if --filter arg is passed.")
@@ -306,6 +360,7 @@ func parseCliArgsAndEnvVars() *cliArgs {
 		BaseConfigFile:     baseConfigFile,
 		OverrideConfigFile: overrideConfigFile,
 		ScreenMode:         screenMode,
+		Blame:              blame,
 	}
 }
 

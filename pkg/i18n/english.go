@@ -347,6 +347,8 @@ type TranslationSet struct {
 	NotAvailableForThisDiff               string
 	LineNotCommittedYet                   string
 	LineOriginNotInList                   string
+	WaitingForCommitToLoad                string
+	WaitingForCommitWithSubjectToLoad     string
 	JumpBack                              string
 	JumpBackTooltip                       string
 	JumpForward                           string
@@ -354,6 +356,8 @@ type TranslationSet struct {
 	NoJumpToGoBackTo                      string
 	NoJumpToGoForwardTo                   string
 	JumpHistoryCommitNotInList            string
+	FileNotInRepository                   string
+	FileNotInAnyRepository                string
 	NoPullRequestForBranch                string
 	NoBranchOnRemote                      string
 	Fetch                                 string
@@ -1619,6 +1623,8 @@ func EnglishTranslationSet() *TranslationSet {
 		NotAvailableForThisDiff:              "Not available for this diff",
 		LineNotCommittedYet:                  "This line hasn't been committed yet",
 		LineOriginNotInList:                  "The commit that last changed this line ({{.commit}}) is not in the list of commits",
+		WaitingForCommitToLoad:               "Waiting for commit {{.commit}} to load...",
+		WaitingForCommitWithSubjectToLoad:    `Waiting for commit {{.commit}} "{{.subject}}" to load...`,
 		JumpBack:                             "Jump back",
 		JumpBackTooltip:                      "Go back to where you showed the origin of a line from, selecting its commit and its line again.",
 		JumpForward:                          "Jump forward",
@@ -1626,6 +1632,8 @@ func EnglishTranslationSet() *TranslationSet {
 		NoJumpToGoBackTo:                     "There is no jump to go back from",
 		NoJumpToGoForwardTo:                  "There is no jump to go forward to",
 		JumpHistoryCommitNotInList:           "Commit {{.commit}} is not in the list of commits any more",
+		FileNotInRepository:                  "{{.path}} is not in this repository",
+		FileNotInAnyRepository:               "{{.path}} is not in a git repository",
 		NoPullRequestForBranch:               `No pull request found for this branch`,
 		NoBranchOnRemote:                     `This branch doesn't exist on remote. You need to push it to remote first.`,
 		Fetch:                                `Fetch`,

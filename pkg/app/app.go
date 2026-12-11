@@ -25,6 +25,7 @@ import (
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
 	"github.com/jesseduffield/lazygit/pkg/logs"
 	"github.com/jesseduffield/lazygit/pkg/updates"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 // App is the struct that's instantiated from within main.go and it manages
@@ -42,7 +43,7 @@ func Run(
 	common *common.Common,
 	startArgs appTypes.StartArgs,
 ) {
-	app, err := NewApp(config, startArgs.IntegrationTest, common)
+	app, err := NewApp(config, startArgs.IntegrationTest, startArgs.BlamePath, common)
 
 	if err == nil {
 		err = app.Run(startArgs)
@@ -88,8 +89,12 @@ func NewLogger(debug bool) *logrus.Entry {
 	return logs.NewProductionLogger()
 }
 
-// NewApp bootstrap a new application
-func NewApp(config config.AppConfigurer, test integrationTypes.IntegrationTest, common *common.Common) (*App, error) {
+// NewApp bootstrap a new application. targetPath is the file that lazygit is
+// started for, as the --blame option names it, or "". lazygit quits if it
+// isn't in a repo.
+func NewApp(
+	config config.AppConfigurer, test integrationTypes.IntegrationTest, targetPath string, common *common.Common,
+) (*App, error) {
 	app := &App{
 		closers: []io.Closer{},
 		Config:  config,
@@ -117,7 +122,7 @@ func NewApp(config config.AppConfigurer, test integrationTypes.IntegrationTest, 
 		common.Log.Infof("Error getting repo paths: %v", err)
 	}
 
-	showRecentRepos, err := app.setupRepo(repoPaths)
+	showRecentRepos, err := app.setupRepo(repoPaths, targetPath)
 	if err != nil {
 		return app, err
 	}
@@ -190,6 +195,7 @@ func openRecentRepo(app *App) bool {
 
 func (app *App) setupRepo(
 	repoPaths *git_commands.RepoPaths,
+	targetPath string,
 ) (bool, error) {
 	if env.GetGitDirEnv() != "" {
 		// we've been given the git dir directly. Skip setup
@@ -205,6 +211,12 @@ func (app *App) setupRepo(
 
 		if isRepo, err := isDirectoryAGitRepository(cwd); isRepo {
 			return false, err
+		}
+
+		// Creating a repo or opening another one doesn't help with the file
+		// that lazygit was started for
+		if targetPath != "" {
+			app.quitBecauseTargetIsNotInARepo(targetPath)
 		}
 
 		var shouldInitRepo bool
@@ -258,6 +270,9 @@ func (app *App) setupRepo(
 
 	// Run this afterward so that the previous repo creation steps can run without this interfering
 	if repoPaths.IsBareRepo() {
+		if targetPath != "" {
+			app.quitBecauseTargetIsNotInARepo(targetPath)
+		}
 
 		fmt.Print(app.Tr.BareRepo)
 
@@ -276,6 +291,12 @@ func (app *App) setupRepo(
 	}
 
 	return false, nil
+}
+
+func (app *App) quitBecauseTargetIsNotInARepo(targetPath string) {
+	fmt.Fprintln(os.Stderr, utils.ResolvePlaceholderString(
+		app.Tr.FileNotInAnyRepository, map[string]string{"path": targetPath}))
+	exit(1)
 }
 
 func (app *App) Run(startArgs appTypes.StartArgs) error {

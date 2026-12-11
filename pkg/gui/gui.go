@@ -101,6 +101,14 @@ type Gui struct {
 	// recent repo with the recent repos popup showing
 	showRecentRepos bool
 
+	// The line of a file whose origin to show once the repo that lazygit
+	// started in has loaded, as the --blame option asks. path is "" if there is
+	// none.
+	blameOnStartup struct {
+		path string
+		line int
+	}
+
 	Mutexes types.Mutexes
 
 	// when you enter into a submodule we'll append the superproject's location to
@@ -809,7 +817,7 @@ func parseScreenModeArg(screenModeArg string) types.ScreenMode {
 func initialContext(contextTree *context.ContextTree, startArgs appTypes.StartArgs, bisectStarted bool) types.IListContext {
 	var initialContext types.IListContext = contextTree.Files
 
-	if startArgs.FilterPath != "" {
+	if startArgs.BlamePath != "" || startArgs.FilterPath != "" {
 		initialContext = contextTree.LocalCommits
 	} else if startArgs.GitArg != appTypes.GitArgNone {
 		switch startArgs.GitArg {
@@ -1068,6 +1076,8 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 		return err
 	}
 
+	gui.blameOnStartup.path, gui.blameOnStartup.line = startArgs.BlamePath, startArgs.BlameLine
+
 	// onNewRepo must be called after g.SetManager because SetManager deletes keybindings
 	if err := gui.onNewRepo(startArgs, context.NO_CONTEXT); err != nil {
 		return err
@@ -1075,7 +1085,10 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 
 	gui.waitForIntro.Add(1)
 
-	gui.BackgroundRoutineMgr.startBackgroundRoutines()
+	// With --blame, lazygit is started to show where a line came from, and a
+	// fetch doesn't help with that. The fetches at the fetch interval still
+	// happen, since the user may go on to use lazygit for other things.
+	gui.BackgroundRoutineMgr.startBackgroundRoutines(startArgs.BlamePath == "")
 
 	gui.Helpers().SuspendResume.InstallResumeSignalHandler()
 
@@ -1237,6 +1250,14 @@ func (gui *Gui) loadNewRepo() error {
 		refresh = gui.c.RefreshBlockingInput
 	}
 	refresh(options)
+
+	// The blame doesn't need the commits yet; the jump waits for them
+	if blame := gui.blameOnStartup; blame.path != "" {
+		gui.blameOnStartup.path = ""
+		if err := gui.helpers.LineOrigin.ShowOriginOfFileLine(blame.path, blame.line); err != nil {
+			return err
+		}
+	}
 
 	if err := gui.os.UpdateWindowTitle(); err != nil {
 		return err

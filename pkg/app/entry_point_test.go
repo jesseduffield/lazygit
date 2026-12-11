@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"testing"
 
@@ -206,6 +207,62 @@ func TestMakeConfigDirAbsolute(t *testing.T) {
 			t.Setenv("CONFIG_DIR", s.envVar)
 			assert.NoError(t, makeConfigDirAbsolute())
 			assert.Equal(t, s.expected, os.Getenv("CONFIG_DIR"))
+		})
+	}
+}
+
+func TestParseBlameArg(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	assert.NoError(t, err)
+	t.Chdir(dir)
+
+	scenarios := []struct {
+		name          string
+		arg           string
+		expectedPath  string
+		expectedLine  int
+		expectError   bool
+		skipOnWindows bool
+	}{
+		{
+			name:         "relative path",
+			arg:          "file.txt:12",
+			expectedPath: filepath.Join(dir, "file.txt"),
+			expectedLine: 12,
+		},
+		{
+			name:         "absolute path",
+			arg:          filepath.Join(dir, "sub", "file.txt") + ":3",
+			expectedPath: filepath.Join(dir, "sub", "file.txt"),
+			expectedLine: 3,
+		},
+		{
+			name:          "path with a colon",
+			arg:           "a:b.txt:7",
+			expectedPath:  filepath.Join(dir, "a:b.txt"),
+			expectedLine:  7,
+			skipOnWindows: true,
+		},
+		{name: "no line", arg: "file.txt", expectError: true},
+		{name: "empty line", arg: "file.txt:", expectError: true},
+		{name: "line that is no number", arg: "file.txt:abc", expectError: true},
+		{name: "line zero", arg: "file.txt:0", expectError: true},
+		{name: "no path", arg: ":12", expectError: true},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			if s.skipOnWindows && runtime.GOOS == "windows" {
+				t.Skip("file names can't contain colons on Windows")
+			}
+			path, line, err := parseBlameArg(s.arg)
+			if s.expectError {
+				assert.Error(t, err)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedPath, path)
+			assert.Equal(t, s.expectedLine, line)
 		})
 	}
 }

@@ -749,7 +749,9 @@ func (self *LocalCommitsController) GetOnRenderToMain() func() {
 		self.c.Helpers().Diff.WithDiffModeCheck(func() {
 			var task types.UpdateTask
 			commit := self.context().GetSelected()
-			if commit == nil {
+			if message, waits := self.c.Helpers().CommitJump.WaitingMessage(self.context()); waits {
+				task = types.NewRenderStringTask(message)
+			} else if commit == nil {
 				task = types.NewRenderStringTask(self.c.Tr.NoCommitsThisBranch)
 			} else if commit.Action == todo.UpdateRef {
 				task = types.NewRenderStringTask(

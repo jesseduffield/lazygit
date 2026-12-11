@@ -27,9 +27,10 @@ func TestOriginOfLine(t *testing.T) {
 	origin, err := instance.OriginOfLine("abc123^", "pkg/commands/git_commands/blame.go", 12, false)
 	assert.NoError(t, err)
 	assert.Equal(t, LineOrigin{
-		Hash: "ac90ebac688fe8bc2ffd922157a9d2c54681d2aa",
-		Path: "pkg/commands/git_commands/old_blame.go",
-		Line: 11,
+		Hash:    "ac90ebac688fe8bc2ffd922157a9d2c54681d2aa",
+		Path:    "pkg/commands/git_commands/old_blame.go",
+		Line:    11,
+		Subject: "Add blame commands",
 	}, origin)
 	assert.True(t, origin.IsCommitted())
 	runner.CheckForMissingCalls()

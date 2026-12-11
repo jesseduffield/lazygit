@@ -39,7 +39,7 @@ func (self *BackgroundRoutineMgr) backgroundRefreshesPaused() bool {
 	return self.pauseRefreshesCount.Load() > 0
 }
 
-func (self *BackgroundRoutineMgr) startBackgroundRoutines() {
+func (self *BackgroundRoutineMgr) startBackgroundRoutines(fetchAtStartup bool) {
 	userConfig := self.gui.UserConfig()
 
 	if userConfig.Git.AutoFetch {
@@ -50,7 +50,7 @@ func (self *BackgroundRoutineMgr) startBackgroundRoutines() {
 			// running on the UI thread) can read the field without racing the
 			// write. See triggerImmediateFetch for why it is buffered.
 			self.triggerFetch = make(chan struct{}, 1)
-			go utils.Safe(self.startBackgroundFetch)
+			go utils.Safe(func() { self.startBackgroundFetch(fetchAtStartup) })
 		} else {
 			self.gui.c.Log.Errorf(
 				"Value of config option 'refresher.fetchInterval' (%d) is invalid, disabling auto-fetch",
@@ -120,7 +120,7 @@ func (self *BackgroundRoutineMgr) startBackgroundRoutines() {
 	}
 }
 
-func (self *BackgroundRoutineMgr) startBackgroundFetch() {
+func (self *BackgroundRoutineMgr) startBackgroundFetch(fetchAtStartup bool) {
 	self.gui.waitForIntro.Wait()
 
 	fetch := func(firstTimeOrRetriggered bool) error {
@@ -156,7 +156,9 @@ func (self *BackgroundRoutineMgr) startBackgroundFetch() {
 
 	// We want an immediate fetch at startup, and since goEvery starts by
 	// waiting for the interval, we need to trigger one manually first
-	_ = fetch(true)
+	if fetchAtStartup {
+		_ = fetch(true)
+	}
 
 	userConfig := self.gui.UserConfig()
 	self.goEvery(userConfig.Refresher.FetchIntervalDuration(), self.gui.stopChan, self.triggerFetch, fetch)

@@ -14,6 +14,11 @@ type StartArgs struct {
 	FilterPath string
 	// ScreenMode determines the initial Screen Mode (normal, half or full) to use
 	ScreenMode string
+	// BlamePath and BlameLine name a line of a file whose origin to show: the
+	// commit that last changed it, with the line selected in its diff.
+	// BlamePath is absolute, and "" if there is no such line.
+	BlamePath string
+	BlameLine int
 }
 
 type GitArg string
@@ -26,11 +31,16 @@ const (
 	GitArgStash  GitArg = "stash"
 )
 
-func NewStartArgs(filterPath string, gitArg GitArg, screenMode string, test integrationTypes.IntegrationTest) StartArgs {
+func NewStartArgs(
+	filterPath string, gitArg GitArg, screenMode string, blamePath string, blameLine int,
+	test integrationTypes.IntegrationTest,
+) StartArgs {
 	return StartArgs{
 		FilterPath:      filterPath,
 		GitArg:          gitArg,
 		ScreenMode:      screenMode,
+		BlamePath:       blamePath,
+		BlameLine:       blameLine,
 		IntegrationTest: test,
 	}
 }

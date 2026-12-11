@@ -87,6 +87,13 @@ func (self *AppStatusHelper) WithWaitingStatusImpl(message string, lowPriority b
 	})
 }
 
+// ShowWaitingStatus shows a waiting status until the function that it returns
+// is called. It is for waiting for something across several calls on the UI
+// thread, as opposed to waiting for a function to finish its work.
+func (self *AppStatusHelper) ShowWaitingStatus(message string) func() {
+	return self.statusMgr().ShowWaitingStatus(message, self.renderAppStatus).Hide
+}
+
 func (self *AppStatusHelper) WithBackgroundWaitingStatus(message string, f func() error) {
 	self.c.OnWorkerBackground(func(gocui.Task) error {
 		return self.statusMgr().WithWaitingStatus(message, self.renderAppStatus, func(*status.WaitingStatusHandle) error {

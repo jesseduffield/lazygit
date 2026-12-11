@@ -45,6 +45,8 @@ type LineOrigin struct {
 	// that was blamed if the file was renamed since.
 	Path string
 	Line int
+	// Subject is the subject of the commit
+	Subject string
 }
 
 // IsCommitted reports whether a commit changed the line, as opposed to the line
@@ -93,11 +95,13 @@ func (self *BlameCommands) OriginOfLine(rev string, path string, line int, ignor
 
 // parseLineOrigin parses the output of git blame --porcelain for a single
 // line. It starts with the commit's hash, the line's number in that commit, and
-// its number in the version that was blamed, and goes on with headers, one of
-// which names the file in that commit:
+// its number in the version that was blamed, and goes on with headers. They
+// give the commit's subject, and end with the name of the file in that commit:
 //
 //	ac90ebac688fe8bc2ffd922157a9d2c54681d2aa 11 12 1
 //	author Stefan Haller
+//	...
+//	summary Add blame commands
 //	...
 //	filename pkg/commands/git_commands/blame.go
 //		func NewBlameCommands(gitCommon *GitCommon) *BlameCommands {
@@ -112,16 +116,20 @@ func parseLineOrigin(output string) (LineOrigin, error) {
 		return LineOrigin{}, fmt.Errorf("unexpected output of git blame: %q", output)
 	}
 
+	subject := ""
 	for _, header := range lines[1:] {
 		if strings.HasPrefix(header, "\t") {
 			break
+		}
+		if summary, ok := strings.CutPrefix(header, "summary "); ok {
+			subject = summary
 		}
 		if filename, ok := strings.CutPrefix(header, "filename "); ok {
 			path, err := utils.UnquoteGitPath(filename)
 			if err != nil {
 				return LineOrigin{}, err
 			}
-			return LineOrigin{Hash: fields[0], Path: path, Line: line}, nil
+			return LineOrigin{Hash: fields[0], Path: path, Line: line, Subject: subject}, nil
 		}
 	}
 

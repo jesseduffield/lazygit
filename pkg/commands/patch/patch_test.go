@@ -953,84 +953,120 @@ func TestAdjustLineNumber(t *testing.T) {
 	}
 }
 
-func TestOldLineNumberOfUnchangedLine(t *testing.T) {
+func TestOldLineNumber(t *testing.T) {
 	scenarios := []struct {
-		name     string
-		hunks    string
-		newLine  int
-		expected int
+		name       string
+		hunks      string
+		newLine    int
+		expected   int
+		expectedOk bool
 	}{
 		{
-			name:     "no hunks",
-			hunks:    "",
-			newLine:  7,
-			expected: 7,
+			name:       "no hunks",
+			hunks:      "",
+			newLine:    7,
+			expected:   7,
+			expectedOk: true,
 		},
 		{
-			name:     "line before the only hunk",
-			hunks:    "@@ -10,2 +10,5 @@",
-			newLine:  9,
-			expected: 9,
+			name:       "line before the only hunk",
+			hunks:      "@@ -10,2 +10,5 @@",
+			newLine:    9,
+			expected:   9,
+			expectedOk: true,
 		},
 		{
-			name:     "line after a modification that adds lines",
-			hunks:    "@@ -10,2 +10,5 @@",
-			newLine:  15,
-			expected: 12,
+			name:       "line after a modification that adds lines",
+			hunks:      "@@ -10,2 +10,5 @@",
+			newLine:    15,
+			expected:   12,
+			expectedOk: true,
 		},
 		{
-			name:     "line after a modification of a single line",
-			hunks:    "@@ -3 +3 @@ func main() {",
-			newLine:  4,
-			expected: 4,
+			name:       "line after a modification of a single line",
+			hunks:      "@@ -3 +3 @@ func main() {",
+			newLine:    4,
+			expected:   4,
+			expectedOk: true,
 		},
 		{
-			name:     "line right after an insertion",
-			hunks:    "@@ -5,0 +6,2 @@",
-			newLine:  8,
-			expected: 6,
+			name:       "line right after an insertion",
+			hunks:      "@@ -5,0 +6,2 @@",
+			newLine:    8,
+			expected:   6,
+			expectedOk: true,
 		},
 		{
-			name:     "line right before an insertion",
-			hunks:    "@@ -5,0 +6,2 @@",
-			newLine:  5,
-			expected: 5,
+			name:       "line right before an insertion",
+			hunks:      "@@ -5,0 +6,2 @@",
+			newLine:    5,
+			expected:   5,
+			expectedOk: true,
 		},
 		{
-			name:     "line right after a deletion",
-			hunks:    "@@ -6,2 +5,0 @@",
-			newLine:  6,
-			expected: 8,
+			name:       "line right after a deletion",
+			hunks:      "@@ -6,2 +5,0 @@",
+			newLine:    6,
+			expected:   8,
+			expectedOk: true,
 		},
 		{
-			name:     "line right before a deletion",
-			hunks:    "@@ -6,2 +5,0 @@",
-			newLine:  5,
-			expected: 5,
+			name:       "line right before a deletion",
+			hunks:      "@@ -6,2 +5,0 @@",
+			newLine:    5,
+			expected:   5,
+			expectedOk: true,
 		},
 		{
-			name:     "insertion at the start of the file",
-			hunks:    "@@ -0,0 +1,3 @@",
-			newLine:  4,
-			expected: 1,
+			name:       "insertion at the start of the file",
+			hunks:      "@@ -0,0 +1,3 @@",
+			newLine:    4,
+			expected:   1,
+			expectedOk: true,
 		},
 		{
-			name:     "line between hunks",
-			hunks:    "@@ -2,0 +3,4 @@\n@@ -20,3 +24 @@",
-			newLine:  10,
-			expected: 6,
+			name:       "line between hunks",
+			hunks:      "@@ -2,0 +3,4 @@\n@@ -20,3 +24 @@",
+			newLine:    10,
+			expected:   6,
+			expectedOk: true,
 		},
 		{
-			name:     "line after several hunks",
-			hunks:    "@@ -2,0 +3,4 @@\n@@ -20,3 +24 @@",
-			newLine:  30,
-			expected: 28,
+			name:       "modified line",
+			hunks:      "@@ -2,0 +3,4 @@\n@@ -20 +24 @@",
+			newLine:    24,
+			expected:   20,
+			expectedOk: true,
+		},
+		{
+			name:       "line of a change that replaces fewer lines",
+			hunks:      "@@ -10,2 +10,5 @@",
+			newLine:    13,
+			expected:   11,
+			expectedOk: true,
+		},
+		{
+			name:       "added line",
+			hunks:      "@@ -2,0 +3,4 @@",
+			newLine:    4,
+			expectedOk: false,
+		},
+		{
+			name:       "line after several hunks",
+			hunks:      "@@ -2,0 +3,4 @@\n@@ -20,3 +24 @@",
+			newLine:    30,
+			expected:   28,
+			expectedOk: true,
 		},
 	}
 
 	for _, s := range scenarios {
 		t.Run(s.name, func(t *testing.T) {
-			assert.Equal(t, s.expected, Parse(s.hunks).OldLineNumberOfUnchangedLine(s.newLine))
+			oldLine, ok := Parse(s.hunks).OldLineNumber(s.newLine)
+			assert.Equal(t, s.expectedOk, ok)
+			if s.expectedOk {
+				assert.Equal(t, s.expected, oldLine)
+			}
 		})
 	}
 }

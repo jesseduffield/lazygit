@@ -762,12 +762,13 @@ func (self *MainViewController) onDragRelease(gocui.ViewMouseBindingOpts) error 
 // mid-drag, e.g. because a popup appeared, and gives up the mouse capture with it —
 // otherwise the pointer would keep driving a view that no longer has focus.
 func (self *MainViewController) GetOnFocusLost() func(types.OnFocusLostOpts) {
-	return func(types.OnFocusLostOpts) {
+	return func(opts types.OnFocusLostOpts) {
 		self.dragAutoscroller.Cancel()
 		if self.draggingWithMouse {
 			self.draggingWithMouse = false
 			self.c.GocuiGui().CancelMouseCapture()
 		}
+		self.c.Helpers().CommitJump.DiffPaneLostFocus(self.context, opts)
 	}
 }
 
@@ -1199,7 +1200,7 @@ func (self *MainViewController) showOriginOfLine() error {
 			return
 		}
 		self.lineOriginSource().showLineOrigin(self.context, info, origin)
-	})
+	}, self.c.ErrorToast)
 }
 
 // firstSelectedDiffLine returns the identity of the first line of the selection.
