@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/sasha-s/go-deadlock"
 )
@@ -38,20 +39,33 @@ type commitStream struct {
 // git can run ahead of the reader by this many commits
 const maxPendingCommits = 50_000
 
-func (self *CommitLoader) startCommitStream(opts GetCommitsOptions) *commitStream {
+// startCommitStream starts the git log of opts. For a divergence log, it
+// outputs the remote commits first, and then the local ones; that's the order
+// in which the divergence view shows them. A divergence log can't be continued
+// with opts.Skip.
+func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream {
 	stream := &commitStream{
 		added:  make(chan struct{}, 1),
 		taken:  make(chan struct{}, 1),
 		done:   make(chan struct{}),
 		stopCh: make(chan struct{}),
 	}
-	cmdObj := self.getLogCmd(opts).TerminateWhenClosed(stream.stopCh)
+	showDivergence := opts.RefToShowDivergenceFrom != ""
+	cmdObjs := []*oscommands.CmdObj{self.getLogCmd(opts)}
+	if showDivergence {
+		cmdObjs = []*oscommands.CmdObj{self.getLogCmd(opts, "--right-only"), self.getLogCmd(opts, "--left-only")}
+	}
 
 	go utils.Safe(func() {
 		defer close(stream.done)
-		stream.err = streamCommits(cmdObj, opts.FilterPath, func(line string) (*models.Commit, bool) {
-			return self.extractCommitFromLine(opts.HashPool, line, false), false
-		}, stream.add)
+		for _, cmdObj := range cmdObjs {
+			stream.err = streamCommits(cmdObj.TerminateWhenClosed(stream.stopCh), opts.FilterPath, func(line string) (*models.Commit, bool) {
+				return self.extractCommitFromLine(opts.HashPool, line, showDivergence), false
+			}, stream.add)
+			if stream.err != nil || isClosed(stream.stopCh) {
+				return
+			}
+		}
 	})
 
 	return stream

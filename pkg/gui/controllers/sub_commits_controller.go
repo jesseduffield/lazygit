@@ -61,9 +61,3 @@ func (self *SubCommitsController) GetOnRenderToMain() func() {
 		})
 	}
 }
-
-func (self *SubCommitsController) GetOnFocus() func(types.OnFocusOpts) {
-	return func(types.OnFocusOpts) {
-		loadAllCommitsIfSelectionIsNearEnd(self.c, self.context(), types.SUB_COMMITS)
-	}
-}
