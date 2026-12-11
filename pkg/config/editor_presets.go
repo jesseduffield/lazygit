@@ -63,6 +63,10 @@ func getPreset(shell string, osConfig *OSConfig, guessDefaultEditor func() strin
 		nvimRemoteEditTemplate = `if ($env.NVIM? | is-empty) { nvim -- {{filename}} } else { nvim --server $env.NVIM --remote-send "q"; nvim --server $env.NVIM --remote-tab {{filename}} }`
 		nvimRemoteEditAtLineTemplate = `if ($env.NVIM? | is-empty) { nvim +{{line}} -- {{filename}} } else { nvim --server $env.NVIM --remote-send "q"; nvim --server $env.NVIM --remote-tab {{filename}}; nvim --server $env.NVIM --remote-send ":{{line}}<CR>" }`
 		nvimRemoteOpenDirInEditorTemplate = `if ($env.NVIM? | is-empty) { nvim -- {{dir}} } else { nvim --server $env.NVIM --remote-send "q"; nvim --server $env.NVIM --remote-tab {{dir}} }`
+	} else if shell == "cmd" {
+		nvimRemoteEditTemplate = `if not defined NVIM (nvim -- {{filename}}) else (nvim --server "%NVIM%" --remote-send "q" && nvim --server "%NVIM%" --remote-tab {{filename}})`
+		nvimRemoteEditAtLineTemplate = `if not defined NVIM (nvim +{{line}} -- {{filename}}) else (nvim --server "%NVIM%" --remote-send "q" && nvim --server "%NVIM%" --remote-tab {{filename}} && nvim --server "%NVIM%" --remote-send ":{{line}}<CR>")`
+		nvimRemoteOpenDirInEditorTemplate = `if not defined NVIM (nvim -- {{dir}}) else (nvim --server "%NVIM%" --remote-send "q" && nvim --server "%NVIM%" --remote-tab {{dir}})`
 	} else {
 		nvimRemoteEditTemplate = `[ -z "$NVIM" ] && (nvim -- {{filename}}) || (nvim --server "$NVIM" --remote-send "q" && nvim --server "$NVIM" --remote-tab {{filename}})`
 		nvimRemoteEditAtLineTemplate = `[ -z "$NVIM" ] && (nvim +{{line}} -- {{filename}}) || (nvim --server "$NVIM" --remote-send "q" &&  nvim --server "$NVIM" --remote-tab {{filename}} && nvim --server "$NVIM" --remote-send ":{{line}}<CR>")`

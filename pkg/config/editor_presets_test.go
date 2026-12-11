@@ -147,13 +147,11 @@ func TestNvimRemotePresetForShell(t *testing.T) {
 		editAtLine:      `if ($env.NVIM? | is-empty) { nvim +{{line}} -- {{filename}} } else { nvim --server $env.NVIM --remote-send "q"; nvim --server $env.NVIM --remote-tab {{filename}}; nvim --server $env.NVIM --remote-send ":{{line}}<CR>" }`,
 		openDirInEditor: `if ($env.NVIM? | is-empty) { nvim -- {{dir}} } else { nvim --server $env.NVIM --remote-send "q"; nvim --server $env.NVIM --remote-tab {{dir}} }`,
 	}
-	/* EXPECTED:
 	cmd := templates{
 		edit:            `if not defined NVIM (nvim -- {{filename}}) else (nvim --server "%NVIM%" --remote-send "q" && nvim --server "%NVIM%" --remote-tab {{filename}})`,
 		editAtLine:      `if not defined NVIM (nvim +{{line}} -- {{filename}}) else (nvim --server "%NVIM%" --remote-send "q" && nvim --server "%NVIM%" --remote-tab {{filename}} && nvim --server "%NVIM%" --remote-send ":{{line}}<CR>")`,
 		openDirInEditor: `if not defined NVIM (nvim -- {{dir}}) else (nvim --server "%NVIM%" --remote-send "q" && nvim --server "%NVIM%" --remote-tab {{dir}})`,
 	}
-	*/
 
 	scenarios := []struct {
 		name      string
@@ -165,10 +163,7 @@ func TestNvimRemotePresetForShell(t *testing.T) {
 		{name: "fish", shell: "/usr/bin/fish", expected: fish},
 		{name: "nushell", shell: "/usr/bin/nu", expected: nushell},
 		{name: "zsh started from nushell", shell: "/bin/zsh", nuVersion: "0.117.0", expected: posix},
-		/* EXPECTED:
 		{name: "cmd", shell: "cmd", expected: cmd},
-		ACTUAL: */
-		{name: "cmd", shell: "cmd", expected: posix},
 	}
 	for _, s := range scenarios {
 		t.Run(s.name, func(t *testing.T) {
