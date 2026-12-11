@@ -58,6 +58,8 @@ type GuiDriver interface {
 	// Simulate the terminal window regaining focus (which triggers a reload of
 	// changed config files)
 	FocusIn()
+	// Simulate the terminal window losing focus
+	FocusOut()
 	// Change state.yml the way another lazygit instance would, without
 	// changing what the running instance has read from it
 	UpdateAppStateFile(func(*config.AppState))

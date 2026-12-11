@@ -169,6 +169,13 @@ func (self *TestDriver) FocusIn() {
 	self.Wait(self.inputDelay)
 }
 
+// FocusOut simulates the terminal window losing focus.
+func (self *TestDriver) FocusOut() {
+	self.SetCaption("Unfocusing window")
+	self.gui.FocusOut()
+	self.Wait(self.inputDelay)
+}
+
 // Change state.yml the way another lazygit instance would, e.g. to test that
 // lazygit picks up the change when its window regains focus
 func (self *TestDriver) UpdateAppStateFile(update func(*config.AppState)) {
