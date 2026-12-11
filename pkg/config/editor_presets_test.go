@@ -164,10 +164,7 @@ func TestNvimRemotePresetForShell(t *testing.T) {
 		{name: "bash", shell: "/bin/bash", expected: posix},
 		{name: "fish", shell: "/usr/bin/fish", expected: fish},
 		{name: "nushell", shell: "/usr/bin/nu", expected: nushell},
-		/* EXPECTED:
 		{name: "zsh started from nushell", shell: "/bin/zsh", nuVersion: "0.117.0", expected: posix},
-		ACTUAL: */
-		{name: "zsh started from nushell", shell: "/bin/zsh", nuVersion: "0.117.0", expected: nushell},
 		/* EXPECTED:
 		{name: "cmd", shell: "cmd", expected: cmd},
 		ACTUAL: */
