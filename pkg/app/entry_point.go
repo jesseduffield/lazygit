@@ -62,6 +62,8 @@ type BuildInfo struct {
 }
 
 func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTest) {
+	defer waitForKeyOnPanic()
+
 	cliArgs := parseCliArgsAndEnvVars()
 
 	// disable deadlock reporting if we're not running in debug mode, or if
