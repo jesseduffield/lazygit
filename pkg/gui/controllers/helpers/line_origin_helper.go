@@ -6,6 +6,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
+	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
@@ -89,12 +90,18 @@ func findOriginOfLine(
 
 // ShowOriginInCommitList selects the commit of origin in list, which is the
 // commits panel or the sub-commits panel, and the line of origin in the commit's
-// diff (see CommitJumpHelper.JumpTo). It must be called on the UI thread.
-func (self *LineOriginHelper) ShowOriginInCommitList(list types.Context, origin git_commands.LineOrigin) {
-	self.commitJumpHelper.JumpTo(list, origin.Hash, self.lineOfOrigin(origin), func() {
-		self.c.ErrorToast(utils.ResolvePlaceholderString(self.c.Tr.LineOriginNotInList,
-			map[string]string{"commit": utils.ShortHash(origin.Hash)}))
-	})
+// diff (see CommitJumpHelper.JumpTo). It records the jump in the jump history of
+// list, as a jump from the place from. It must be called on the UI thread.
+func (self *LineOriginHelper) ShowOriginInCommitList(
+	list types.Context, origin git_commands.LineOrigin, from context.JumpHistoryEntry,
+) {
+	to := context.JumpHistoryEntry{SelectedHash: origin.Hash, RangeStartHash: origin.Hash, Line: self.lineOfOrigin(origin)}
+	self.commitJumpHelper.JumpTo(list, to,
+		func() {
+			self.c.ErrorToast(utils.ResolvePlaceholderString(self.c.Tr.LineOriginNotInList,
+				map[string]string{"commit": utils.ShortHash(origin.Hash)}))
+		},
+		func() { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
 }
 
 // lineOfOrigin returns the line of origin as a line of its commit's diff, which

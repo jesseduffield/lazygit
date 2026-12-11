@@ -347,6 +347,13 @@ type TranslationSet struct {
 	NotAvailableForThisDiff               string
 	LineNotCommittedYet                   string
 	LineOriginNotInList                   string
+	JumpBack                              string
+	JumpBackTooltip                       string
+	JumpForward                           string
+	JumpForwardTooltip                    string
+	NoJumpToGoBackTo                      string
+	NoJumpToGoForwardTo                   string
+	JumpHistoryCommitNotInList            string
 	NoPullRequestForBranch                string
 	NoBranchOnRemote                      string
 	Fetch                                 string
@@ -1612,6 +1619,13 @@ func EnglishTranslationSet() *TranslationSet {
 		NotAvailableForThisDiff:              "Not available for this diff",
 		LineNotCommittedYet:                  "This line hasn't been committed yet",
 		LineOriginNotInList:                  "The commit that last changed this line ({{.commit}}) is not in the list of commits",
+		JumpBack:                             "Jump back",
+		JumpBackTooltip:                      "Go back to where you showed the origin of a line from, selecting its commit and its line again.",
+		JumpForward:                          "Jump forward",
+		JumpForwardTooltip:                   "Go forward again to the origin of a line that you jumped back from, selecting its commit and its line again.",
+		NoJumpToGoBackTo:                     "There is no jump to go back from",
+		NoJumpToGoForwardTo:                  "There is no jump to go forward to",
+		JumpHistoryCommitNotInList:           "Commit {{.commit}} is not in the list of commits any more",
 		NoPullRequestForBranch:               `No pull request found for this branch`,
 		NoBranchOnRemote:                     `This branch doesn't exist on remote. You need to push it to remote first.`,
 		Fetch:                                `Fetch`,

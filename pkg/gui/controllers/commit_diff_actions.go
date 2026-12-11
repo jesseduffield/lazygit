@@ -526,8 +526,30 @@ func (self *CommitDiffActions) lineOriginDiff(types.DiffPaneContext) (git_comman
 // and the line of origin in the commit's diff. From the commit files panel, it goes
 // back to the list, where the commits around the one that last changed the line and its
 // message are on screen.
-func (self *CommitDiffActions) showLineOrigin(origin git_commands.LineOrigin) {
-	self.c.Helpers().LineOrigin.ShowOriginInCommitList(self.lineOriginList(), origin)
+func (self *CommitDiffActions) showLineOrigin(
+	_ types.DiffPaneContext, line types.DiffLineInfo, origin git_commands.LineOrigin,
+) {
+	list := self.lineOriginList()
+	self.c.Helpers().LineOrigin.ShowOriginInCommitList(list, origin, self.jumpStart(list, line))
+}
+
+// jumpStart returns the place in the jump history of list that a jump from line
+// starts at: the commits whose diff the panel shows, and line. For the commit files
+// panel, these are the commits whose files it shows; selecting them in list shows the
+// line in their diff.
+func (self *CommitDiffActions) jumpStart(list types.Context, line types.DiffLineInfo) context.JumpHistoryEntry {
+	if self.panel.GetKey() != context.COMMIT_FILES_CONTEXT_KEY {
+		return self.c.Helpers().CommitJump.PlaceOfSelection(list, line)
+	}
+
+	commitFiles := self.c.Contexts().CommitFiles
+	if refRange := commitFiles.GetRefRange(); refRange != nil {
+		return context.JumpHistoryEntry{
+			SelectedHash: refRange.To.RefName(), RangeStartHash: refRange.From.RefName(), Line: line,
+		}
+	}
+	hash := commitFiles.GetRef().RefName()
+	return context.JumpHistoryEntry{SelectedHash: hash, RangeStartHash: hash, Line: line}
 }
 
 // lineOriginList returns the list of commits that shows the commits which last

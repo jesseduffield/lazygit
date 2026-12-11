@@ -3,6 +3,8 @@ package helpers
 import (
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/context/traits"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 )
 
@@ -52,6 +54,10 @@ type commitListPanel interface {
 type commitListPanelContext interface {
 	commitListContext
 	types.IAppendableSearchableContext
+	GetSelectionRangeAndMode() (int, int, traits.RangeSelectMode)
+	// JumpHistory returns the history of the jumps to the origins of lines
+	// that the panel made
+	JumpHistory() *context.JumpHistory
 }
 
 // shownLog returns the log whose commits the panel shows, or nil if the panel

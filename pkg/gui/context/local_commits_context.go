@@ -31,6 +31,8 @@ type LocalCommitsContext struct {
 	// returns, while commits are dragged, so that they can be dropped between
 	// them.
 	showUpdateRefRows bool
+
+	jumpHistory JumpHistory
 }
 
 type commitDropIndicator struct {
@@ -550,6 +552,12 @@ func (self *LocalCommitsContext) GetSelectedCommitHash() string {
 		return ""
 	}
 	return commit.Hash()
+}
+
+// JumpHistory returns the history of the jumps to the origins of lines that
+// the panel made
+func (self *LocalCommitsContext) JumpHistory() *JumpHistory {
+	return &self.jumpHistory
 }
 
 func (self *LocalCommitsContext) SelectCommitByHash(hash string) bool {

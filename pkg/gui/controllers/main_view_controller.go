@@ -1198,7 +1198,7 @@ func (self *MainViewController) showOriginOfLine() error {
 		if currentDiff, ok := self.lineOriginDiff(); !ok || currentDiff != diff {
 			return
 		}
-		self.lineOriginSource().showLineOrigin(origin)
+		self.lineOriginSource().showLineOrigin(self.context, info, origin)
 	})
 }
 
@@ -1236,8 +1236,9 @@ type lineOriginSource interface {
 	lineOriginDiff(pane types.DiffPaneContext) (diff git_commands.DiffSides, ok bool)
 
 	// showLineOrigin selects the commit of origin in a list of commits, and the line of
-	// origin in the commit's diff.
-	showLineOrigin(origin git_commands.LineOrigin)
+	// origin in the commit's diff. line is the line of the diff that pane shows whose
+	// origin it is; the jump from there is recorded in the jump history of the list.
+	showLineOrigin(pane types.DiffPaneContext, line types.DiffLineInfo, origin git_commands.LineOrigin)
 }
 
 // pullRequestDiff returns the commits whose diff this pane is showing, and the branch
