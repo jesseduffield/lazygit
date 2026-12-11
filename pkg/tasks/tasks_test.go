@@ -132,15 +132,9 @@ func TestNewCmdTask(t *testing.T) {
 		return ExecCmd{Cmd: cmd}, reader
 	}
 
-	fn := manager.NewCmdTask(start, func() string { return "prefix\n" }, LinesToRead{Total: 20, InitialRefreshAfter: -1}, onDone)
-	wg := sync.WaitGroup{}
-	wg.Go(func() {
-		time.Sleep(100 * time.Millisecond)
-		close(stop)
-	})
+	linesToRead := LinesToRead{Total: 20, InitialRefreshAfter: -1, Then: func() { close(stop) }}
+	fn := manager.NewCmdTask(start, func() string { return "prefix\n" }, linesToRead, onDone)
 	_ = fn(TaskOpts{Stop: stop, InitialContentLoaded: func() { task.Done() }})
-
-	wg.Wait()
 
 	callCountExpectations := []struct {
 		expected int
