@@ -1313,7 +1313,7 @@ func (g *Gui) handleEvent(ev *GocuiEvent) error {
 		g.lastInputTime.Store(time.Now().UnixNano())
 	}
 
-	if g.withholdingInput() && eventWithheldWhileBlocking(ev) {
+	if g.WithholdingInput() && eventWithheldWhileBlocking(ev) {
 		if ev.Type == eventKey || ev.Type == eventPaste {
 			// Buffer keys so they replay against fresh state on unblock. Buffer
 			// the start and end of a paste with them, so that pasted keys are
@@ -1365,10 +1365,10 @@ func (g *Gui) LastInputTime() time.Time {
 	return time.Unix(0, nanos)
 }
 
-// withholdingInput reports whether events are being kept from the handlers. They
+// WithholdingInput reports whether events are being kept from the handlers. They
 // are while a block is in force, and on until the keys it buffered have been
-// replayed.
-func (g *Gui) withholdingInput() bool {
+// replayed. Must be called on the UI thread.
+func (g *Gui) WithholdingInput() bool {
 	return g.blockInputCount > 0 || g.replayPending
 }
 

@@ -9,11 +9,12 @@ import (
 )
 
 // These helpers let a test press keys (with PressWithoutWaitingForIdle) while
-// lazygit is busy with a git command. HoldFetches and HoldCheckouts make the
-// command wait until the test calls ReleaseHeldGitCommands, so that it can't
-// finish before the test has pressed its keys. Install them at the end of the
-// setup, because they would hold the setup's own git commands too.
-// HoldNextStatus holds a single git status instead (see PrepareToHoldStatus).
+// lazygit is busy with a git command. HoldFetches, HoldCheckouts and
+// HoldCommits make the command wait until the test calls
+// ReleaseHeldGitCommands, so that it can't finish before the test has pressed
+// its keys. Install them at the end of the setup, because they would hold the
+// setup's own git commands too. HoldNextStatus holds a single git status
+// instead (see PrepareToHoldStatus).
 //
 // A held command creates a file in .git to say that it is being held, and then
 // waits until ReleaseHeldGitCommands creates another one.
@@ -22,6 +23,7 @@ const (
 	releaseFile      = ".git/release-held-git-commands"
 	fetchHeldFile    = ".git/fetch-held"
 	checkoutHeldFile = ".git/checkout-held"
+	commitHeldFile   = ".git/commit-held"
 
 	holdNextStatusFile = ".git/hold-next-status"
 	statusHeldFile     = ".git/status-held"
@@ -56,6 +58,14 @@ func HoldFetches(shell *Shell) {
 func HoldCheckouts(shell *Shell) {
 	shell.CreateFile(".git/hooks/post-checkout", "#!/bin/sh\n"+holdScript(checkoutHeldFile))
 	shell.MakeExecutable(".git/hooks/post-checkout")
+}
+
+// HoldCommits makes the git commands that make commits, such as revert, wait
+// until ReleaseHeldGitCommands is called. They are held after they have made
+// the commit, but before the git command has finished.
+func HoldCommits(shell *Shell) {
+	shell.CreateFile(".git/hooks/post-commit", "#!/bin/sh\n"+holdScript(commitHeldFile))
+	shell.MakeExecutable(".git/hooks/post-commit")
 }
 
 // PrepareToHoldStatus lets HoldNextStatus hold a git status. Git asks the
@@ -102,8 +112,14 @@ func WaitUntilCheckoutIsHeld(t *TestDriver) {
 	waitUntilFileExists(t, checkoutHeldFile)
 }
 
-// ReleaseHeldGitCommands lets the commands that HoldFetches, HoldCheckouts and
-// HoldNextStatus hold go on, and waits until lazygit is idle.
+// WaitUntilCommitIsHeld waits until a command that HoldCommits holds has made
+// its commit.
+func WaitUntilCommitIsHeld(t *TestDriver) {
+	waitUntilFileExists(t, commitHeldFile)
+}
+
+// ReleaseHeldGitCommands lets the commands that HoldFetches, HoldCheckouts,
+// HoldCommits and HoldNextStatus hold go on, and waits until lazygit is idle.
 func ReleaseHeldGitCommands(t *TestDriver) {
 	t.Shell().CreateFile(releaseFile, "")
 	t.WaitUntilIdle()

@@ -187,18 +187,24 @@ func (self *ModeHelper) ExitFilterMode() error {
 }
 
 func (self *ModeHelper) SetFilteringPath(path string) error {
+	return self.SetFilteringPathThen(path, nil)
+}
+
+// SetFilteringPathThen sets the filter like SetFilteringPath, and calls then,
+// unless it is nil, once the commits panel shows the filtered commits.
+func (self *ModeHelper) SetFilteringPathThen(path string, then func() error) error {
 	return self.setFiltering(func() {
 		self.c.Modes().Filtering.SetPath(path)
-	})
+	}, then)
 }
 
 func (self *ModeHelper) SetFilteringAuthor(author string) error {
 	return self.setFiltering(func() {
 		self.c.Modes().Filtering.SetAuthor(author)
-	})
+	}, nil)
 }
 
-func (self *ModeHelper) setFiltering(setFilter func()) error {
+func (self *ModeHelper) setFiltering(setFilter func(), then func() error) error {
 	return self.changeFiltering(
 		func() {
 			// Whatever we were filtering by before is replaced, not added to
@@ -207,8 +213,12 @@ func (self *ModeHelper) setFiltering(setFilter func()) error {
 			self.c.Modes().Filtering.SetSelectedCommitHash(
 				self.c.Contexts().LocalCommits.GetSelectedCommitHash())
 		},
-		func() {
+		func() error {
 			self.c.Contexts().LocalCommits.SetSelection(0)
+			if then != nil {
+				return then()
+			}
+			return nil
 		},
 	)
 }
@@ -218,7 +228,7 @@ func (self *ModeHelper) ClearFiltering() error {
 
 	return self.changeFiltering(
 		self.c.Modes().Filtering.Reset,
-		func() {
+		func() error {
 			// Find the commit that was last selected in filtering mode, and select it again after refreshing
 			if !self.c.Contexts().LocalCommits.SelectCommitByHash(selectedCommitHash) {
 				// If we couldn't find it (either because no commit was selected
@@ -227,8 +237,16 @@ func (self *ModeHelper) ClearFiltering() error {
 				// before we entered filtering
 				self.c.Contexts().LocalCommits.SelectCommitByHash(self.c.Modes().Filtering.GetSelectedCommitHash())
 			}
+			return nil
 		},
 	)
+}
+
+// ClearFilteringThen clears the filter, and calls then once the commits panel
+// shows its commits without it. Unlike ClearFiltering, it leaves selecting a
+// commit to then.
+func (self *ModeHelper) ClearFilteringThen(then func() error) error {
+	return self.changeFiltering(self.c.Modes().Filtering.Reset, then)
 }
 
 // changeFiltering applies a change to the filtering mode: setFilter mutates the
@@ -250,7 +268,7 @@ func (self *ModeHelper) ClearFiltering() error {
 // change, which is where they meant them to go, and it keeps a second filter
 // change from racing this one — they would both refresh with whichever filter
 // happened to be set when their git commands ran.
-func (self *ModeHelper) changeFiltering(setFilter func(), selectCommit func()) error {
+func (self *ModeHelper) changeFiltering(setFilter func(), selectCommit func() error) error {
 	setFilter()
 
 	filtering := self.c.Modes().Filtering.Active()
@@ -271,9 +289,9 @@ func (self *ModeHelper) changeFiltering(setFilter func(), selectCommit func()) e
 					repoState.SetScreenMode(types.SCREEN_NORMAL)
 				}
 
-				selectCommit()
+				err := selectCommit()
 				self.c.PostRefreshUpdate(self.c.Contexts().LocalCommits)
-				return nil
+				return err
 			},
 		})
 		return nil

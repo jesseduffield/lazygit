@@ -7,6 +7,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 // Reading a rendering back to the diff it came from. What a diff view shows is a diff
@@ -165,8 +166,8 @@ func repoRelativePaths(worktreePath string, paths []string) []string {
 // repoRelativePath turns one such path into the repo-relative one, and is "" for a path
 // that lies outside the worktree.
 func repoRelativePath(worktreePath string, path string) string {
-	relPath, err := filepath.Rel(worktreePath, path)
-	if err != nil || strings.HasPrefix(relPath, "..") {
+	relPath, ok := utils.RelPathInside(worktreePath, path)
+	if !ok {
 		return ""
 	}
 	return filepath.ToSlash(relPath)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -43,7 +44,7 @@ func Run(
 	common *common.Common,
 	startArgs appTypes.StartArgs,
 ) {
-	app, err := NewApp(config, startArgs.IntegrationTest, startArgs.BlamePath, common)
+	app, err := NewApp(config, startArgs.IntegrationTest, cmp.Or(startArgs.BlamePath, startArgs.FilterPath), common)
 
 	if err == nil {
 		err = app.Run(startArgs)
@@ -89,9 +90,9 @@ func NewLogger(debug bool) *logrus.Entry {
 	return logs.NewProductionLogger()
 }
 
-// NewApp bootstrap a new application. targetPath is the file that lazygit is
-// started for, as the --blame option names it, or "". lazygit quits if it
-// isn't in a repo.
+// NewApp bootstrap a new application. targetPath is the file or directory that
+// lazygit is started for, as the --blame or --filter option names it, or "".
+// lazygit quits if it isn't in a repo.
 func NewApp(
 	config config.AppConfigurer, test integrationTypes.IntegrationTest, targetPath string, common *common.Common,
 ) (*App, error) {
@@ -213,7 +214,7 @@ func (app *App) setupRepo(
 			return false, err
 		}
 
-		// Creating a repo or opening another one doesn't help with the file
+		// Creating a repo or opening another one doesn't help with the path
 		// that lazygit was started for
 		if targetPath != "" {
 			app.quitBecauseTargetIsNotInARepo(targetPath)

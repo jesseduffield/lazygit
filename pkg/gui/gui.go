@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -44,6 +45,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/i18n"
 	"github.com/jesseduffield/lazygit/pkg/integration/components"
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
+	"github.com/jesseduffield/lazygit/pkg/ipc"
 	"github.com/jesseduffield/lazygit/pkg/tasks"
 	"github.com/jesseduffield/lazygit/pkg/theme"
 	"github.com/jesseduffield/lazygit/pkg/updates"
@@ -96,6 +98,9 @@ type Gui struct {
 	// the window, we can tell the pty it needs to resize accordingly.
 	viewPtmxMap map[string]oscommands.Pty
 	stopChan    chan struct{}
+
+	// Lets the requests that other lazygit processes send run on the UI thread
+	requestGate *requestGate
 
 	// when lazygit is opened outside a git directory we want to open to the most
 	// recent repo with the recent repos popup showing
@@ -795,23 +800,12 @@ func (gui *Gui) initialWindowViewNameMap(contextTree *context.ContextTree) *util
 
 func initialScreenMode(startArgs appTypes.StartArgs, config config.AppConfigurer) types.ScreenMode {
 	if startArgs.ScreenMode != "" {
-		return parseScreenModeArg(startArgs.ScreenMode)
+		return types.ParseScreenMode(startArgs.ScreenMode)
 	} else if startArgs.FilterPath != "" || startArgs.GitArg != appTypes.GitArgNone {
 		return types.SCREEN_HALF
 	}
 
-	return parseScreenModeArg(config.GetUserConfig().Gui.ScreenMode)
-}
-
-func parseScreenModeArg(screenModeArg string) types.ScreenMode {
-	switch screenModeArg {
-	case "half":
-		return types.SCREEN_HALF
-	case "full":
-		return types.SCREEN_FULL
-	default:
-		return types.SCREEN_NORMAL
-	}
+	return types.ParseScreenMode(config.GetUserConfig().Gui.ScreenMode)
 }
 
 func initialContext(contextTree *context.ContextTree, startArgs appTypes.StartArgs, bisectStarted bool) types.IListContext {
@@ -869,6 +863,7 @@ func NewGui(
 		RepoPathStack:         &utils.Stack[types.RepoLocation]{},
 		RepoStateMap:          map[Repo]*GuiRepoState{},
 		cherryPicking:         cherrypicking.New(),
+		requestGate:           newRequestGate(),
 		GuiLog:                []string{},
 
 		// initializing this to true for the time being; it will be reset to the
@@ -1014,6 +1009,20 @@ func viewsBelongToSamePopupPanel(viewName string, otherViewName string) bool {
 
 // Run: setup the gui with keybindings and start the mainloop
 func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
+	// Before the UI takes over the terminal, so that the user can read the
+	// error
+	var requestListener net.Listener
+	if startArgs.ListenPath != "" {
+		var err error
+		requestListener, err = ipc.Listen(startArgs.ListenPath)
+		if err != nil {
+			return &types.ErrQuitWithMessage{Message: utils.ResolvePlaceholderString(gui.c.Tr.CantListenForRequests,
+				map[string]string{"path": startArgs.ListenPath, "error": err.Error()})}
+		}
+		defer requestListener.Close()
+		cleanup.OnTermination(func() { requestListener.Close() })
+	}
+
 	g, err := gui.initGocui(Headless(), startArgs.IntegrationTest)
 	if err != nil {
 		return err
@@ -1091,6 +1100,10 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 	gui.BackgroundRoutineMgr.startBackgroundRoutines(startArgs.BlamePath == "")
 
 	gui.Helpers().SuspendResume.InstallResumeSignalHandler()
+
+	if requestListener != nil {
+		go utils.Safe(func() { ipc.Serve(requestListener, gui.handleRequest) })
+	}
 
 	gui.c.Log.Info("starting main loop")
 
@@ -1180,6 +1193,9 @@ func (gui *Gui) resume() error {
 func (gui *Gui) runSubprocessWithSuspense(subprocess *oscommands.CmdObj) (bool, error) {
 	gui.Mutexes.SubprocessMutex.Lock()
 	defer gui.Mutexes.SubprocessMutex.Unlock()
+
+	gui.requestGate.block(errors.New(gui.c.Tr.CantHandleRequestWhileSubprocessRuns))
+	defer gui.requestGate.unblock()
 
 	if err := gui.suspend(); err != nil {
 		return false, err

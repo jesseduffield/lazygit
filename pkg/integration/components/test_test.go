@@ -11,6 +11,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
+	"github.com/jesseduffield/lazygit/pkg/ipc"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/stretchr/testify/assert"
 )
@@ -103,6 +104,10 @@ func (self *fakeGuiDriver) FocusIn() {
 }
 
 func (self *fakeGuiDriver) UpdateAppStateFile(update func(*config.AppState)) {
+}
+
+func (self *fakeGuiDriver) SendRequest(request ipc.Request) error {
+	return nil
 }
 
 func (self *fakeGuiDriver) Paste(text string) {
