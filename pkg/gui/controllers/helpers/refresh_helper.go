@@ -1884,7 +1884,6 @@ func (self *RefreshHelper) refreshStashEntries(load int64, filterPath string, en
 	self.refreshView(self.c.Contexts().Stash, env)
 }
 
-// never call this on its own, it should only be called from within refreshCommits()
 func (self *RefreshHelper) refreshStatus(env refreshEnv) {
 	load := self.statusLoads.start()
 	workingTreeState := env.git.Status.WorkingTreeState()
