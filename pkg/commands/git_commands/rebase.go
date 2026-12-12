@@ -683,13 +683,17 @@ func (self *RebaseCommands) DropMergeCommit(commits []*models.Commit, commitInde
 // we can't start an interactive rebase from the first commit without passing the
 // '--root' arg
 func getBaseHashOrRoot(commits []*models.Commit, index int) string {
-	// We assume that the commits slice contains the initial commit of the repo.
-	// Technically this assumption could prove false, but it's unlikely you'll
-	// be starting a rebase from 300 commits ago (which is the original commit limit
-	// at time of writing)
 	if index < len(commits) {
 		return commits[index].Hash()
 	}
 
-	return "--root"
+	// The commits may end before the first commit of the repo, because the
+	// others aren't loaded yet. Git lists a commit only after all of its
+	// children, so none of the commits is an ancestor of the parent of the
+	// last one, and the rebase includes all of them.
+	last := commits[index-1]
+	if last.IsFirstCommit() {
+		return "--root"
+	}
+	return last.Parents()[0]
 }

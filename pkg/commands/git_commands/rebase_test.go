@@ -203,10 +203,7 @@ func TestGetBaseHashOrRoot(t *testing.T) {
 				{Hash: "aaa", Parents: []string{"bbb"}},
 				{Hash: "bbb", Parents: []string{"ccc", "ddd"}},
 			},
-			/* EXPECTED:
 			expected: "ccc",
-			ACTUAL: */
-			expected: "--root",
 		},
 	}
 
