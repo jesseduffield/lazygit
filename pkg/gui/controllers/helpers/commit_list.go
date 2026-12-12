@@ -76,6 +76,14 @@ func (self *commitList) hasLoadedCommits() bool {
 	return self.loadedInRepoGeneration == self.c.State().GetRepoGeneration()
 }
 
+// hasMoreToLoad returns whether more commits of the list are still to come:
+// either it hasn't got any commits in the repo that we are in yet, or they are
+// still loading in the background. It must be called on the UI thread.
+func (self *commitList) hasMoreToLoad() bool {
+	log := self.panel.log()
+	return !self.hasLoadedCommits() || log != nil && log.HasMoreToLoad()
+}
+
 // reload loads the commits of the list afresh, without reusing those of its
 // log. It must be called on the UI thread.
 func (self *commitList) reload() {
