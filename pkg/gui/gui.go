@@ -506,7 +506,7 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 		ctx, ok := gui.helpers.View.ContextForView(v.Name())
 		if ok {
 			if searchableContext, ok := ctx.(types.ISearchableContext); ok {
-				searchableContext.RenderSearchStatus(index, total)
+				gui.helpers.Search.RenderSearchMatchStatus(searchableContext, index, total)
 			}
 		}
 	})

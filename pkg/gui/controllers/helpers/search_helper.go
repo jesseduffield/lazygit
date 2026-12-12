@@ -96,7 +96,14 @@ func (self *SearchHelper) DisplaySearchStatus(context types.ISearchableContext) 
 
 	self.searchPrefixView().SetContent(self.c.Tr.SearchPrefix)
 	index, totalCount := context.GetView().GetSearchStatus()
-	context.RenderSearchStatus(index, totalCount)
+	self.RenderSearchMatchStatus(context, index, totalCount)
+}
+
+// RenderSearchMatchStatus shows that the match with the given index is the
+// current one of total matches of the search in context. If there are none,
+// it also says whether more items of the list of context are still to come.
+func (self *SearchHelper) RenderSearchMatchStatus(context types.ISearchableContext, index int, total int) {
+	context.RenderSearchStatus(index, total, total == 0 && self.hasMoreToLoad(context))
 }
 
 func (self *SearchHelper) searchState() *types.SearchState {
