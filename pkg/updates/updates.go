@@ -332,6 +332,10 @@ func (u *Updater) reminderPostponed(state *config.AppState) bool {
 // without asking the user, or nil if there's none. Don't call it on the UI
 // thread, because it accesses the file system.
 func (u *Updater) VersionToInstallInBackground() *types.VersionNumber {
+	if !u.ChecksEnabled() {
+		return nil
+	}
+
 	version := u.pendingVersion(u.readAppState())
 	if version == nil || !u.installsInBackground() {
 		return nil
