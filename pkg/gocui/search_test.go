@@ -207,3 +207,28 @@ func TestAppendSearchResults(t *testing.T) {
 	_, total = v.GetSearchStatus()
 	assert.Equal(t, 0, total)
 }
+
+func TestSelectFirstSearchResultAfterCursor(t *testing.T) {
+	v := NewView("name", 0, 0, 40, 10, OutputNormal)
+	v.Highlight = true
+	writeLines(v, "ab", "cd", "cd", "cd", "ab")
+	v.FocusPoint(0, 2, true)
+
+	// The model has no matches yet
+	v.Search("ab", []SearchPosition{})
+	assert.False(t, v.SelectFirstSearchResultAfterCursor())
+	assert.Equal(t, 2, v.SelectedLineIdx())
+
+	v.AppendSearchResults([]SearchPosition{{XStart: 0, XEnd: 2, Y: 4}})
+	assert.True(t, v.SelectFirstSearchResultAfterCursor())
+	assert.Equal(t, 4, v.SelectedLineIdx())
+
+	// With no match after the cursor, it wraps around to the first one
+	v.FocusPoint(0, 2, true)
+	v.UpdateSearchResults("ab", []SearchPosition{{XStart: 0, XEnd: 2, Y: 0}})
+	assert.True(t, v.SelectFirstSearchResultAfterCursor())
+	assert.Equal(t, 0, v.SelectedLineIdx())
+	index, total := v.GetSearchStatus()
+	assert.Equal(t, 0, index)
+	assert.Equal(t, 1, total)
+}
