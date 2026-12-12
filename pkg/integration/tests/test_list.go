@@ -80,6 +80,7 @@ var tests = []*components.IntegrationTest{
 	blame_from_command_line.RequestResetsModes,
 	blame_from_command_line.RequestSwitchesToConfiguredScreenMode,
 	branch.CheckoutAutostash,
+	branch.CheckoutAutostashKeepsChangesWhenCheckoutFails,
 	branch.CheckoutByName,
 	branch.CheckoutPreviousBranch,
 	branch.CreateTag,
