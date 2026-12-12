@@ -195,6 +195,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 
 | Key | Action | Info |
 |-----|--------|-------------|
+| `` <ctrl+o> `` | Copy stash ref to clipboard |  |
 | `` <space> `` | 套用 | 將貯藏項應用到您的工作目錄。 |
 | `` g `` | 還原 | 將儲存項應用到工作目錄並刪除儲存項。 |
 | `` d `` | 捨棄 | 從貯藏列表中刪除該貯藏項。 |
@@ -266,6 +267,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 
 | Key | Action | Info |
 |-----|--------|-------------|
+| `` <ctrl+o> `` | Copy worktree name to clipboard |  |
 | `` n `` | 新建工作樹 |  |
 | `` <space> `` | 切換 | 切換到選中的工作樹。 |
 | `` o `` | 在編輯器中開啟 |  |
@@ -419,6 +421,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 
 | Key | Action | Info |
 |-----|--------|-------------|
+| `` <ctrl+o> `` | Copy remote name to clipboard |  |
 | `` <enter> `` | 檢視分支 |  |
 | `` n `` | 新增遠端 |  |
 | `` d `` | 刪除 | 刪除選中的遠端。從遠端跟蹤遠端分支的任何本地分支都不會受到影響。 |

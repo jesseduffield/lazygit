@@ -153,14 +153,27 @@ func (gui *Gui) handleCopySelectedSideContextItemToClipboardWithTruncation(maxWi
 		itemId = itemId[:min(len(itemId), maxWidth)]
 	}
 
+	return gui.copyItemToClipboard(itemId)
+}
+
+func (gui *Gui) handleCopySelectedWorktreeNameToClipboard() error {
+	worktree := gui.State.Contexts.Worktrees.GetSelected()
+	if worktree == nil {
+		return nil
+	}
+
+	return gui.copyItemToClipboard(worktree.Name)
+}
+
+func (gui *Gui) copyItemToClipboard(text string) error {
 	gui.c.LogAction(gui.c.Tr.Actions.CopyToClipboard)
-	if err := gui.os.CopyToClipboard(itemId); err != nil {
+	if err := gui.os.CopyToClipboard(text); err != nil {
 		return err
 	}
 
-	truncatedItemId := utils.TruncateWithEllipsis(strings.ReplaceAll(itemId, "\n", " "), 50)
+	truncatedText := utils.TruncateWithEllipsis(strings.ReplaceAll(text, "\n", " "), 50)
 
-	gui.c.Toast(fmt.Sprintf("'%s' %s", truncatedItemId, gui.c.Tr.CopiedToClipboard))
+	gui.c.Toast(fmt.Sprintf("'%s' %s", truncatedText, gui.c.Tr.CopiedToClipboard))
 
 	return nil
 }
