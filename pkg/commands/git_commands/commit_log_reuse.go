@@ -247,14 +247,11 @@ func (self *CommitLoader) LoadCommitLog(
 	})
 
 	log := &CommitLog{opts: opts, order: order}
-	var reusedFrom int
-	var reusedLog *CommitLog
-	var stream *commitStream
+	var loaded loadedLog
 	var logErr error
 	wg := sync.WaitGroup{}
 	wg.Go(utils.SafeFunc(func() {
-		log.commits, log.truncated, reusedFrom, reusedLog, stream, log.firstBatchTruncated, log.firstBatchDuration, logErr = self.loadOrReuseLog(
-			opts, firstBatchSize, previous, refTargetsBefore)
+		loaded, logErr = self.loadOrReuseLog(opts, firstBatchSize, previous, refTargetsBefore)
 	}))
 	wg.Go(utils.SafeFunc(func() {
 		if len(mainBranches) > 0 {
@@ -272,21 +269,25 @@ func (self *CommitLoader) LoadCommitLog(
 	if logErr != nil {
 		return nil, nil, nil, logErr
 	}
+	log.commits = loaded.commits
+	log.truncated = loaded.truncated
+	log.firstBatchTruncated = loaded.firstBatchTruncated
+	log.firstBatchDuration = loaded.firstBatchDuration
 
-	log.setStatuses(log.commits[:reusedFrom])
-	if reusedFrom < len(log.commits) {
-		updated, err := self.updateReusedCommits(opts.HashPool, log.commits[reusedFrom:], reusedLog, log, refTargetsBefore)
+	log.setStatuses(log.commits[:loaded.reusedFrom])
+	if loaded.reusedFrom < len(log.commits) {
+		updated, err := self.updateReusedCommits(opts.HashPool, log.commits[loaded.reusedFrom:], loaded.reusedLog, log, refTargetsBefore)
 		if err != nil {
 			// We don't know which statuses and decorations the reused commits
 			// have, so load all of them afresh. The log that reuses them has
 			// no git log of its own that would need to be stopped.
 			return self.LoadCommitLog(opts, firstBatchSize)
 		}
-		if reusedFrom == 0 {
+		if loaded.reusedFrom == 0 {
 			log.commits = updated
 		} else {
 			// The new commits are followed by a copy of the reused ones
-			copy(log.commits[reusedFrom:], updated)
+			copy(log.commits[loaded.reusedFrom:], updated)
 		}
 	}
 
@@ -300,7 +301,7 @@ func (self *CommitLoader) LoadCommitLog(
 
 	var more *CommitLogContinuation
 	if log.truncated {
-		more = &CommitLogContinuation{loader: self, log: log, stream: stream}
+		more = &CommitLogContinuation{loader: self, log: log, stream: loaded.stream}
 	}
 
 	if len(todoCommits) == 0 {
@@ -311,46 +312,82 @@ func (self *CommitLoader) LoadCommitLog(
 	return slices.Concat(todoCommits, log.commits), log, more, nil
 }
 
+// loadedLog is the log that loadOrReuseLog returns
+type loadedLog struct {
+	commits []*models.Commit
+	// Whether there may be more commits than these
+	truncated bool
+	// The commits from reusedFrom on are commits of reusedLog, one of the
+	// earlier logs
+	reusedFrom int
+	reusedLog  *CommitLog
+	// If there may be more commits, and they come from a git log that
+	// loadOrReuseLog started, the stream that outputs them
+	stream *commitStream
+	// Whether git log had more commits to output after the first batch, and
+	// how long it took to output the first batch. They are false and zero if
+	// loadOrReuseLog didn't start git log.
+	firstBatchTruncated bool
+	firstBatchDuration  time.Duration
+}
+
 // loadOrReuseLog returns the log. previous are logs of single refs whose
-// commits it may reuse, and refTargets says what the refs point to. The
-// commits from reusedFrom on are commits of reusedLog, one of previous. If
-// there may be more commits than it returns, and they come from a git log that
-// it started, it also returns the stream that outputs them. firstBatchTruncated
-// says whether git log had more commits to output after the first batch, and is
-// false if it didn't start git log. firstBatchDuration is how long git log took
-// to output the first batch, or zero if it didn't start git log.
+// commits it may reuse, and refTargets says what the refs point to.
 func (self *CommitLoader) loadOrReuseLog(
 	opts CommitLogOptions,
 	firstBatchSize int,
 	previous []*CommitLog,
 	refTargets *refTargets,
-) (commits []*models.Commit, truncated bool, reusedFrom int, reusedLog *CommitLog, stream *commitStream, firstBatchTruncated bool, firstBatchDuration time.Duration, err error) {
+) (loadedLog, error) {
 	for _, previous := range previous {
 		if len(previous.commits) > 0 && previous.commits[0].Hash() == refTargets.target(opts.RefName) {
-			return previous.commits, previous.truncated, 0, previous, nil, false, 0, nil
+			return loadedLog{
+				commits:    previous.commits,
+				truncated:  previous.truncated,
+				reusedFrom: 0,
+				reusedLog:  previous,
+			}, nil
 		}
 	}
 
 	start := time.Now()
-	stream = self.startCommitStream(opts)
+	stream := self.startCommitStream(opts)
 	commits, more, err := stream.read(firstBatchSize)
 	if err != nil {
 		stream.stop()
-		return nil, false, 0, nil, nil, false, 0, err
+		return loadedLog{}, err
 	}
-	firstBatchDuration = time.Since(start)
+	firstBatchDuration := time.Since(start)
 
 	for _, previous := range previous {
 		if spliced, newCount, ok := spliceLogs(commits, previous.commits); ok {
 			stream.stop()
-			return spliced, previous.truncated, newCount, previous, nil, more, firstBatchDuration, nil
+			return loadedLog{
+				commits:             spliced,
+				truncated:           previous.truncated,
+				reusedFrom:          newCount,
+				reusedLog:           previous,
+				firstBatchTruncated: more,
+				firstBatchDuration:  firstBatchDuration,
+			}, nil
 		}
 	}
 
 	if !more {
-		return commits, false, len(commits), nil, nil, false, firstBatchDuration, nil
+		return loadedLog{
+			commits:            commits,
+			reusedFrom:         len(commits),
+			firstBatchDuration: firstBatchDuration,
+		}, nil
 	}
-	return commits, true, len(commits), nil, stream, true, firstBatchDuration, nil
+	return loadedLog{
+		commits:             commits,
+		truncated:           true,
+		reusedFrom:          len(commits),
+		stream:              stream,
+		firstBatchTruncated: true,
+		firstBatchDuration:  firstBatchDuration,
+	}, nil
 }
 
 // spliceLogs looks for a commit that is a cut point in both newCommits and the
