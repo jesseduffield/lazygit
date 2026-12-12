@@ -2,12 +2,15 @@ package gui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/samber/lo"
 )
 
 const HORIZONTAL_SCROLL_FACTOR = 3
@@ -143,59 +146,50 @@ func (gui *Gui) handleCopySelectedSideContextItemToClipboardWithTruncation(maxWi
 		return nil
 	}
 
-	itemId := listContext.GetSelectedItemId()
+	itemIds, _, _ := listContext.GetSelectedItemIds()
 
-	if itemId == "" {
-		return nil
-	}
+	// Some items have no ID, e.g. update-ref todos in the commits panel
+	itemIds = lo.Compact(itemIds)
 
 	if maxWidth > 0 {
-		itemId = itemId[:min(len(itemId), maxWidth)]
+		itemIds = lo.Map(itemIds, func(itemId string, _ int) string {
+			return itemId[:min(len(itemId), maxWidth)]
+		})
 	}
 
-	return gui.copyItemToClipboard(itemId)
+	return gui.copyItemsToClipboard(itemIds)
 }
 
 func (gui *Gui) handleCopySelectedWorktreeNameToClipboard() error {
-	worktree := gui.State.Contexts.Worktrees.GetSelected()
-	if worktree == nil {
+	worktrees, _, _ := gui.State.Contexts.Worktrees.GetSelectedItems()
+
+	return gui.copyItemsToClipboard(lo.Map(worktrees, func(worktree *models.Worktree, _ int) string {
+		return worktree.Name
+	}))
+}
+
+func (gui *Gui) copyItemsToClipboard(items []string) error {
+	if len(items) == 0 {
 		return nil
 	}
 
-	return gui.copyItemToClipboard(worktree.Name)
-}
+	var text, toast string
+	if len(items) == 1 {
+		text = items[0]
+		truncatedText := utils.TruncateWithEllipsis(strings.ReplaceAll(text, "\n", " "), 50)
+		toast = fmt.Sprintf("'%s' %s", truncatedText, gui.c.Tr.CopiedToClipboard)
+	} else {
+		text = strings.Join(items, "\n") + "\n"
+		toast = utils.ResolvePlaceholderString(gui.c.Tr.ItemsCopiedToClipboard,
+			map[string]string{"count": strconv.Itoa(len(items))})
+	}
 
-func (gui *Gui) copyItemToClipboard(text string) error {
 	gui.c.LogAction(gui.c.Tr.Actions.CopyToClipboard)
 	if err := gui.os.CopyToClipboard(text); err != nil {
 		return err
 	}
 
-	truncatedText := utils.TruncateWithEllipsis(strings.ReplaceAll(text, "\n", " "), 50)
-
-	gui.c.Toast(fmt.Sprintf("'%s' %s", truncatedText, gui.c.Tr.CopiedToClipboard))
-
-	return nil
-}
-
-func (gui *Gui) getCopySelectedSideContextItemToClipboardDisabledReason() *types.DisabledReason {
-	// important to note that this assumes we've selected an item in a side context
-	currentSideContext := gui.c.Context().CurrentSide()
-	if currentSideContext == nil {
-		// This should never happen but if it does we'll just ignore the keypress
-		return nil
-	}
-
-	listContext, ok := currentSideContext.(types.IListContext)
-	if !ok {
-		// This should never happen but if it does we'll just ignore the keypress
-		return nil
-	}
-
-	startIdx, endIdx := listContext.GetList().GetSelectionRange()
-	if startIdx != endIdx {
-		return &types.DisabledReason{Text: gui.Tr.RangeSelectNotSupported}
-	}
+	gui.c.Toast(toast)
 
 	return nil
 }
