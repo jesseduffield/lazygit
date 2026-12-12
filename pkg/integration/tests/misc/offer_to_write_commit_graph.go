@@ -14,7 +14,8 @@ var OfferToWriteCommitGraph = NewIntegrationTest(NewIntegrationTestArgs{
 	GitVersion:  Before("2.54.0"),
 	SetupConfig: func(config *config.AppConfig) {},
 	SetupRepo: func(shell *Shell) {
-		shell.CreateNCommits(3)
+		// More commits than lazygit loads in its first batch
+		shell.CreateNEmptyCommits(400)
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.FileSystem().PathNotPresent(".git/objects/info/commit-graph")

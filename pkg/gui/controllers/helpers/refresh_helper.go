@@ -1045,8 +1045,10 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		self.loadMoreInBackground(self.localCommits, captured.load, commitLog, more, env)
 	}
 
-	// A filtered load is slow for reasons that a commit-graph doesn't fix
-	if captured.filterPath == "" && captured.filterAuthor == "" &&
+	// A filtered load is slow for reasons that a commit-graph doesn't fix. So
+	// is a load whose first batch has the whole log: git didn't have to read
+	// more of the history than it output.
+	if captured.filterPath == "" && captured.filterAuthor == "" && commitLog.FirstBatchTruncated() &&
 		self.commitGraphHelper.ShouldOffer(env.git, loadDuration) {
 		self.onUIThreadUnlessRepoChanged(env, func() {
 			self.commitGraphHelper.Offer(loadStart, loadDuration)
