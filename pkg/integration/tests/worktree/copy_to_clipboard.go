@@ -6,7 +6,7 @@ import (
 )
 
 var CopyToClipboard = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "Copy the name of a worktree to the clipboard",
+	Description:  "Copy the name of a worktree, then the names of a range of worktrees, to the clipboard",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(config *config.AppConfig) {
@@ -30,5 +30,13 @@ var CopyToClipboard = NewIntegrationTest(NewIntegrationTestArgs{
 		t.ExpectToast(Equals("'linked-worktree' copied to clipboard"))
 
 		t.FileSystem().FileContent("clipboard", Equals("linked-worktree"))
+
+		t.Views().Worktrees().
+			Press(keys.Universal.RangeSelectUp).
+			Press(keys.Universal.CopyToClipboard)
+
+		t.ExpectToast(Equals("2 items copied to clipboard"))
+
+		t.FileSystem().FileContent("clipboard", Equals("repo\nlinked-worktree\n"))
 	},
 })
