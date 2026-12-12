@@ -69,6 +69,10 @@ type FileTree struct {
 	collapsedPaths  *CollapsedPaths
 	textFilter      string
 	useFuzzySearch  bool
+	// If not nil, only the files that pass it are in the tree, whatever the
+	// filters above say. This is how a section of the files panel picks its
+	// files.
+	sectionFilter func(*models.File) bool
 }
 
 var _ IFileTree = &FileTree{}
@@ -113,6 +117,10 @@ func (self *FileTree) getFilesForDisplay() []*models.File {
 		})
 	default:
 		panic(fmt.Sprintf("Unexpected files display filter: %d", self.filter))
+	}
+
+	if self.sectionFilter != nil {
+		files = lo.Filter(files, func(file *models.File, _ int) bool { return self.sectionFilter(file) })
 	}
 
 	if self.textFilter != "" {

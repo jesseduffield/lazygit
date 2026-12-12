@@ -51,6 +51,8 @@ type TranslationSet struct {
 	GlobalTitle                           string
 	Execute                               string
 	Stage                                 string
+	Unstage                               string
+	UnstageAll                            string
 	StageTooltip                          string
 	ToggleStagedAll                       string
 	ToggleStagedAllTooltip                string
@@ -235,7 +237,11 @@ type TranslationSet struct {
 	UndoMergeResolveTooltip               string
 	DiscardAllTooltip                     string
 	DiscardUnstagedTooltip                string
-	DiscardUnstagedDisabled               string
+	NoUnstagedChangesToDiscard            string
+	DiscardOnlyUnstagedSameAsAll          string
+	DiscardOnlyStagedTooltip              string
+	NoStagedChangesToDiscard              string
+	DiscardOnlyStagedSameAsAll            string
 	Pop                                   string
 	StashPopTooltip                       string
 	Drop                                  string
@@ -594,6 +600,11 @@ type TranslationSet struct {
 	Cancel                                string
 	DiscardAllChanges                     string
 	DiscardUnstagedChanges                string
+	DiscardOnlyStagedChanges              string
+	DiscardUnstagedInSectionPrompt        string
+	DiscardStagedInSectionPrompt          string
+	DiscardUnstagedInSectionTooltip       string
+	DiscardStagedInSectionTooltip         string
 	DiscardAllChangesToAllFiles           string
 	DiscardAnyUnstagedChanges             string
 	DiscardUntrackedFiles                 string
@@ -844,6 +855,7 @@ type TranslationSet struct {
 	SelectionNotFoundInDiffToast          string
 	DiffLinesFileNotFound                 string
 	DiffLinesNotFound                     string
+	DiscardStagedLinesBlocked             string
 	CommitNotInCommitsPanel               string
 	NoFilesStagedTitle                    string
 	NoFilesStagedPrompt                   string
@@ -1203,6 +1215,7 @@ type Actions struct {
 	CustomCommand                    string
 	DiscardAllChangesInFile          string
 	DiscardAllUnstagedChangesInFile  string
+	DiscardAllStagedChangesInFile    string
 	StageFile                        string
 	StageResolvedFiles               string
 	UnstageFile                      string
@@ -1343,6 +1356,8 @@ func EnglishTranslationSet() *TranslationSet {
 		StatusTitle:                          "Status",
 		Execute:                              "Execute",
 		Stage:                                "Stage",
+		Unstage:                              "Unstage",
+		UnstageAll:                           "Unstage all",
 		StageTooltip:                         "Toggle staged for selected file.",
 		ToggleStagedAll:                      "Stage all",
 		ToggleStagedAllTooltip:               "Toggle staged/unstaged for all files in working tree.",
@@ -1526,9 +1541,13 @@ func EnglishTranslationSet() *TranslationSet {
 		UndoTooltip:                          "The reflog will be used to determine what git command to run to undo the last git command. This does not include changes to the working tree; only commits are taken into consideration.",
 		RedoTooltip:                          "The reflog will be used to determine what git command to run to redo the last git command. This does not include changes to the working tree; only commits are taken into consideration.",
 		UndoMergeResolveTooltip:              "Undo last merge conflict resolution.",
-		DiscardAllTooltip:                    "Discard both staged and unstaged changes in '{{.path}}'.",
-		DiscardUnstagedTooltip:               "Discard unstaged changes in '{{.path}}'.",
-		DiscardUnstagedDisabled:              "The selected items don't have both staged and unstaged changes.",
+		DiscardAllTooltip:                    "Discard all changes in '{{.path}}', whether they are staged or not.",
+		DiscardUnstagedTooltip:               "Discard the unstaged changes in '{{.path}}', and keep the staged ones.",
+		NoUnstagedChangesToDiscard:           "There are no unstaged changes to discard.",
+		DiscardOnlyUnstagedSameAsAll:         "There are no staged changes, so this would be the same as discarding all changes.",
+		DiscardOnlyStagedTooltip:             "Discard the staged changes in '{{.path}}' from both the index and the working tree, and keep the unstaged ones.",
+		NoStagedChangesToDiscard:             "There are no staged changes to discard.",
+		DiscardOnlyStagedSameAsAll:           "There are no unstaged changes, so this would be the same as discarding all changes.",
 		Pop:                                  "Pop",
 		StashPopTooltip:                      "Apply the stash entry to your working directory and remove the stash entry.",
 		Drop:                                 "Drop",
@@ -1674,7 +1693,7 @@ func EnglishTranslationSet() *TranslationSet {
 		FileEnterTooltip:                     "If the selected item is a file, focus its diff so you can act on individual hunks or lines. If it is a directory, collapse or expand it.",
 		StageSelectionTooltip:                "Toggle selection staged / unstaged.",
 		DiscardSelection:                     "Discard",
-		DiscardSelectionTooltip:              "When unstaged change is selected, discard the change using `git reset`. When staged change is selected, unstage the change.",
+		DiscardSelectionTooltip:              "Discard the selected change. If it is staged, discard it from both the index and the working tree.",
 		ToggleRangeSelect:                    "Toggle range select",
 		DismissRangeSelect:                   "Dismiss range select",
 		ToggleSelectHunk:                     "Toggle hunk selection",
@@ -1893,7 +1912,12 @@ func EnglishTranslationSet() *TranslationSet {
 		DiscardChangesTitle:                  "Discard changes",
 		Cancel:                               "Cancel",
 		DiscardAllChanges:                    "Discard all changes",
-		DiscardUnstagedChanges:               "Discard unstaged changes",
+		DiscardUnstagedChanges:               "Discard only unstaged changes",
+		DiscardOnlyStagedChanges:             "Discard only staged changes",
+		DiscardUnstagedInSectionPrompt:       "Are you sure you want to discard the unstaged changes in '{{.path}}'? This can't be undone.",
+		DiscardStagedInSectionPrompt:         "Are you sure you want to discard the staged changes in '{{.path}}' from both the index and the working tree? This can't be undone.",
+		DiscardUnstagedInSectionTooltip:      "Discard the unstaged changes of the selected items.",
+		DiscardStagedInSectionTooltip:        "Discard the staged changes of the selected items, from both the index and the working tree.",
 		DiscardAllChangesToAllFiles:          "Nuke working tree",
 		DiscardAnyUnstagedChanges:            "Discard unstaged changes",
 		DiscardUntrackedFiles:                "Discard untracked files",
@@ -2142,6 +2166,7 @@ func EnglishTranslationSet() *TranslationSet {
 		SelectionNotFoundInDiffToast:             "Nothing in the selection could be found in the diff",
 		DiffLinesFileNotFound:                    "Can't find the file '{{.path}}' that the selected lines belong to",
 		DiffLinesNotFound:                        "Can't find the selected lines in the diff of '{{.path}}'",
+		DiscardStagedLinesBlocked:                "Can't discard the staged changes of {{.paths}}, because there are unstaged changes in the same place. Stage or discard those first.",
 		CommitNotInCommitsPanel:                  "Can't find commit {{.hash}} in the commits panel",
 		CommitPrefixPatternError:                 "Error in commitPrefix pattern",
 		NoFilesStagedTitle:                       "No files staged",
@@ -2151,7 +2176,7 @@ func EnglishTranslationSet() *TranslationSet {
 		BranchUnknown:                            "Branch unknown",
 		HeadDetachedAt:                           "HEAD detached at {{.hash}}",
 		DiscardChangeTitle:                       "Discard change",
-		DiscardChangePrompt:                      "Are you sure you want to discard this change (git reset)? It is irreversible.\nTo disable this dialogue set the config key of 'gui.skipDiscardChangeWarning' to true",
+		DiscardChangePrompt:                      "Are you sure you want to discard this change? It is irreversible.\nTo disable this dialog set the config key of 'gui.skipDiscardChangeWarning' to true",
 		DiscardLinesFromCommitTitle:              "Discard lines from commit",
 		DiscardLinesFromCommitPrompt:             "Are you sure you want to discard the selected lines from this commit?",
 		DiscardLinesFromCommitPromptWithReset:    "Are you sure you want to discard the selected lines from this commit?\n\nNote: This will reset the active custom patch!",
@@ -2451,7 +2476,8 @@ func EnglishTranslationSet() *TranslationSet {
 			MoveCommitDown:                   "Move commit down",
 			CustomCommand:                    "Custom command",
 			DiscardAllChangesInFile:          "Discard all changes in selected file(s)",
-			DiscardAllUnstagedChangesInFile:  "Discard all unstaged changes selected file(s)",
+			DiscardAllUnstagedChangesInFile:  "Discard all unstaged changes in selected file(s)",
+			DiscardAllStagedChangesInFile:    "Discard all staged changes in selected file(s)",
 			StageFile:                        "Stage file",
 			StageResolvedFiles:               "Stage files whose merge conflicts were resolved",
 			UnstageFile:                      "Unstage file",

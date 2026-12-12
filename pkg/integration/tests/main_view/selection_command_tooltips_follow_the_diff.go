@@ -31,7 +31,7 @@ var SelectionCommandTooltipsFollowTheDiff = NewIntegrationTest(NewIntegrationTes
 			Select(Contains("Stage")).
 			Tooltip(Equals("Toggle selection staged / unstaged.")).
 			Select(Contains("Discard")).
-			Tooltip(Contains("discard the change using `git reset`")).
+			Tooltip(Contains("discard it from both the index and the working tree")).
 			Cancel()
 
 		t.Views().Main().PressEscape()

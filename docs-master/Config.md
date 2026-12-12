@@ -273,6 +273,18 @@ gui:
   # If true, show the number of lines changed per file in the Files view
   showNumstatInFilesView: false
 
+  # If true, the Files view shows files with unstaged changes and files with
+  # staged changes in two separate sections. A file that has both appears in both
+  # sections. The main view then never splits for a file in the Files view, so
+  # 'splitDiff' doesn't apply.
+  showStagedFilesSeparately: true
+
+  # PROTOTYPE: If true, staging or unstaging the last change of a file in the
+  # focused main view returns to the Files view, instead of carrying on with the
+  # next file of the same section. Only relevant if 'showStagedFilesSeparately' is
+  # true.
+  exitMainViewAfterLastChangeOfFile: true
+
   # If true, show a random tip in the command log when Lazygit starts
   showRandomTip: true
 

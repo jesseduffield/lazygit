@@ -21,19 +21,20 @@ type IFileTreeViewModel interface {
 // after the files are refreshed
 type FileTreeViewModel struct {
 	types.IListCursor
-	IFileTree
+	*SectionedFileTree
 	searchHistory *utils.HistoryBuffer[string]
 }
 
 var _ IFileTreeViewModel = &FileTreeViewModel{}
 
 func NewFileTreeViewModel(getFiles func() []*models.File, common *common.Common, showTree bool) *FileTreeViewModel {
-	fileTree := NewFileTree(getFiles, common, showTree)
+	fileTree := NewSectionedFileTree(getFiles, common, showTree)
 	listCursor := traits.NewListCursor(fileTree.Len)
+	listCursor.SetRangeBounds(fileTree.SectionBounds)
 	return &FileTreeViewModel{
-		IFileTree:     fileTree,
-		IListCursor:   listCursor,
-		searchHistory: utils.NewHistoryBuffer[string](1000),
+		SectionedFileTree: fileTree,
+		IListCursor:       listCursor,
+		searchHistory:     utils.NewHistoryBuffer[string](1000),
 	}
 }
 
@@ -102,26 +103,71 @@ func (self *FileTreeViewModel) SetTree() {
 	prevNodes := self.GetAllItems()
 	prevSelectedLineIdx := self.GetSelectedLineIdx()
 
-	self.IFileTree.SetTree()
+	self.SectionedFileTree.SetTree()
 
 	if selectedNode != nil {
 		// If the selected file has become the old half of a rename, e.g. because
 		// its deletion was staged, make sure the rename is visible so that the
 		// selection can move to it.
-		for _, node := range self.GetRoot().GetLeaves() {
-			if node.File.PreviousPath == selectedNode.GetPath() {
-				self.ExpandToPath(node.GetInternalPath())
+		for _, section := range self.Sections() {
+			for _, node := range section.Root.GetLeaves() {
+				if node.File.PreviousPath == selectedNode.GetPath() {
+					self.ExpandToPathInSection(node.GetInternalPath(), section.Section)
+				}
 			}
 		}
 
 		newNodes := self.GetAllItems()
-		newIdx := self.findNewSelectedIdx(prevNodes[prevSelectedLineIdx:], newNodes)
+		newIdx := self.findNewSelectedIdxInSection(prevNodes, prevSelectedLineIdx, newNodes)
 		if newIdx != -1 && newIdx != prevSelectedLineIdx {
 			self.SetSelection(newIdx)
 		}
 	}
 
 	self.ClampSelection()
+}
+
+// sameSection reports whether two nodes are in the same section of the files
+// panel. A node of the single tree that the panel shows when it has no
+// sections is in the same section as any node.
+func sameSection(a *FileNode, b *FileNode) bool {
+	return a.Section == b.Section || a.Section == NoSection || b.Section == NoSection
+}
+
+// findNewSelectedIdxInSection finds where the selection goes after a refresh.
+// In sections mode, it stays in the section it was in: a file that left the
+// section is followed by the next one in the section, or if there is none, by
+// the one before it. Only once the section is empty does the selection follow
+// the file into the other section.
+func (self *FileTreeViewModel) findNewSelectedIdxInSection(prevNodes []*FileNode, prevSelectedLineIdx int, currNodes []*FileNode) int {
+	if !self.IsSectioned() {
+		return self.findNewSelectedIdx(prevNodes[prevSelectedLineIdx:], currNodes)
+	}
+
+	selectedNode := prevNodes[prevSelectedLineIdx]
+	inSection := func(nodes []*FileNode) []*FileNode {
+		return lo.Filter(nodes, func(node *FileNode, _ int) bool { return sameSection(node, selectedNode) })
+	}
+	candidates := inSection(prevNodes[prevSelectedLineIdx:])
+	candidates = append(candidates, lo.Reverse(inSection(prevNodes[:prevSelectedLineIdx]))...)
+
+	if idx := self.findNewSelectedIdx(candidates, maskOtherSections(currNodes, selectedNode)); idx != -1 {
+		return idx
+	}
+
+	return self.findNewSelectedIdx([]*FileNode{selectedNode}, currNodes)
+}
+
+// maskOtherSections returns the nodes in the same section as the given node,
+// with the nodes of other sections replaced by nil, so that indices into the
+// result are still indices into the list.
+func maskOtherSections(nodes []*FileNode, node *FileNode) []*FileNode {
+	return lo.Map(nodes, func(n *FileNode, _ int) *FileNode {
+		if sameSection(n, node) {
+			return n
+		}
+		return nil
+	})
 }
 
 // Let's try to find our file again and move the cursor to that.
@@ -155,6 +201,9 @@ func (self *FileTreeViewModel) findNewSelectedIdx(prevNodes []*FileNode, currNod
 		selectedPaths := getPaths(prevNode)
 
 		for idx, node := range currNodes {
+			if node == nil {
+				continue
+			}
 			paths := getPaths(node)
 
 			// If you started off with a rename selected, and now it's broken in two, we want you to jump to the new file, not the old file.
@@ -171,7 +220,7 @@ func (self *FileTreeViewModel) findNewSelectedIdx(prevNodes []*FileNode, currNod
 }
 
 func (self *FileTreeViewModel) SetStatusFilter(filter FileTreeDisplayFilter) {
-	self.IFileTree.SetStatusFilter(filter)
+	self.SectionedFileTree.SetStatusFilter(filter)
 	self.IListCursor.SetSelection(0)
 }
 
@@ -184,20 +233,37 @@ func (self *FileTreeViewModel) SetStatusFilterPreservingSelection(filter FileTre
 func (self *FileTreeViewModel) preserveSelection(f func()) {
 	selectedNode := self.GetSelected()
 	var selectedPath string
+	section := NoSection
 	if selectedNode != nil {
 		selectedPath = selectedNode.GetInternalPath()
+		section = selectedNode.Section
 	}
 
 	f()
 
 	if selectedPath != "" {
-		self.ExpandToPath(selectedPath)
-		if idx, found := self.GetIndexForPath(selectedPath); found {
+		self.ExpandToPathInSection(selectedPath, section)
+		if idx, found := self.indexForPath(selectedPath, section); found {
 			self.SetSelection(idx)
 			return
 		}
 	}
 	self.ClampSelection()
+}
+
+// indexForPath returns the index of the item with the given path in the given
+// section, or of the first item with the path if the section is NoSection.
+func (self *FileTreeViewModel) indexForPath(path string, section FileTreeSection) (int, bool) {
+	if section == NoSection || !self.IsSectioned() {
+		return self.GetIndexForPath(path)
+	}
+	return self.GetIndexForPathInSection(path, section)
+}
+
+// ToggleCollapsedNode collapses or expands the given directory node in the
+// section it is in.
+func (self *FileTreeViewModel) ToggleCollapsedNode(node *FileNode) {
+	self.ToggleCollapsedInSection(node.GetInternalPath(), node.Section)
 }
 
 // If we're going from flat to tree we want to select the same file.
@@ -206,7 +272,7 @@ func (self *FileTreeViewModel) preserveSelection(f func()) {
 func (self *FileTreeViewModel) ToggleShowTree() {
 	selectedNode := self.GetSelected()
 
-	self.IFileTree.ToggleShowTree()
+	self.SectionedFileTree.ToggleShowTree()
 
 	if selectedNode == nil {
 		return
@@ -214,12 +280,12 @@ func (self *FileTreeViewModel) ToggleShowTree() {
 	path := selectedNode.path
 
 	if self.InTreeMode() {
-		self.ExpandToPath(path)
+		self.ExpandToPathInSection(path, selectedNode.Section)
 	} else if len(selectedNode.Children) > 0 {
 		path = selectedNode.GetLeaves()[0].path
 	}
 
-	index, found := self.GetIndexForPath(path)
+	index, found := self.indexForPath(path, selectedNode.Section)
 	if found {
 		self.SetSelectedLineIdx(index)
 	}
@@ -228,13 +294,13 @@ func (self *FileTreeViewModel) ToggleShowTree() {
 func (self *FileTreeViewModel) CollapseAll() {
 	selectedNode := self.GetSelected()
 
-	self.IFileTree.CollapseAll()
+	self.SectionedFileTree.CollapseAll()
 	if selectedNode == nil {
 		return
 	}
 
 	topLevelPath := strings.Split(selectedNode.path, "/")[0]
-	index, found := self.GetIndexForPath(topLevelPath)
+	index, found := self.indexForPath(topLevelPath, selectedNode.Section)
 	if found {
 		self.SetSelectedLineIdx(index)
 	}
@@ -243,13 +309,13 @@ func (self *FileTreeViewModel) CollapseAll() {
 func (self *FileTreeViewModel) ExpandAll() {
 	selectedNode := self.GetSelected()
 
-	self.IFileTree.ExpandAll()
+	self.SectionedFileTree.ExpandAll()
 
 	if selectedNode == nil {
 		return
 	}
 
-	index, found := self.GetIndexForPath(selectedNode.path)
+	index, found := self.indexForPath(selectedNode.path, selectedNode.Section)
 	if found {
 		self.SetSelectedLineIdx(index)
 	}
@@ -258,25 +324,25 @@ func (self *FileTreeViewModel) ExpandAll() {
 // IFilterableContext methods
 
 func (self *FileTreeViewModel) SetFilter(filter string, useFuzzySearch bool) {
-	self.IFileTree.SetTextFilter(filter, useFuzzySearch)
+	self.SectionedFileTree.SetTextFilter(filter, useFuzzySearch)
 }
 
 func (self *FileTreeViewModel) GetFilter() string {
-	return self.IFileTree.GetTextFilter()
+	return self.SectionedFileTree.GetTextFilter()
 }
 
 func (self *FileTreeViewModel) ClearFilter() {
 	self.preserveSelection(func() {
-		self.IFileTree.SetTextFilter("", false)
+		self.SectionedFileTree.SetTextFilter("", false)
 	})
 }
 
 func (self *FileTreeViewModel) ReApplyFilter(useFuzzySearch bool) {
-	self.IFileTree.SetTextFilter(self.IFileTree.GetTextFilter(), useFuzzySearch)
+	self.SectionedFileTree.SetTextFilter(self.SectionedFileTree.GetTextFilter(), useFuzzySearch)
 }
 
 func (self *FileTreeViewModel) IsFiltering() bool {
-	return self.IFileTree.GetTextFilter() != ""
+	return self.SectionedFileTree.GetTextFilter() != ""
 }
 
 // used for type switch
