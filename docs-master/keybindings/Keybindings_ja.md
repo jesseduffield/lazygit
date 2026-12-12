@@ -435,6 +435,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 
 | Key | Action | Info |
 |-----|--------|-------------|
+| `` <ctrl+o> `` | Copy worktree name to clipboard |  |
 | `` n `` | 新しいワークツリー |  |
 | `` <space> `` | チェックアウト（切り替え） | 選択したワークツリーをチェックアウト（切り替え）します。 |
 | `` o `` | エディタで開く |  |

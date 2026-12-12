@@ -260,6 +260,13 @@ func (gui *Gui) GetInitialKeybindings() ([]*types.Binding, []*gocui.ViewMouseBin
 			Description:       gui.c.Tr.CopyStashRefToClipboard,
 		},
 		{
+			ViewName:          "worktrees",
+			Keys:              opts.GetKeys(opts.Config.Universal.CopyToClipboard),
+			Handler:           gui.handleCopySelectedWorktreeNameToClipboard,
+			GetDisabledReason: gui.getCopySelectedSideContextItemToClipboardDisabledReason,
+			Description:       gui.c.Tr.CopyWorktreeNameToClipboard,
+		},
+		{
 			ViewName: "extras",
 			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseWheelUp)},
 			Handler:  gui.scrollUpExtra,

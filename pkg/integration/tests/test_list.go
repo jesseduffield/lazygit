@@ -895,6 +895,7 @@ var tests = []*components.IntegrationTest{
 	worktree.AssociateBranchRebase,
 	worktree.BareRepo,
 	worktree.BareRepoWorktreeConfig,
+	worktree.CopyToClipboard,
 	worktree.Crud,
 	worktree.CustomCommand,
 	worktree.DefaultPathTilde,

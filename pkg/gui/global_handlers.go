@@ -156,6 +156,15 @@ func (gui *Gui) handleCopySelectedSideContextItemToClipboardWithTruncation(maxWi
 	return gui.copyItemToClipboard(itemId)
 }
 
+func (gui *Gui) handleCopySelectedWorktreeNameToClipboard() error {
+	worktree := gui.State.Contexts.Worktrees.GetSelected()
+	if worktree == nil {
+		return nil
+	}
+
+	return gui.copyItemToClipboard(worktree.Name)
+}
+
 func (gui *Gui) copyItemToClipboard(text string) error {
 	gui.c.LogAction(gui.c.Tr.Actions.CopyToClipboard)
 	if err := gui.os.CopyToClipboard(text); err != nil {
