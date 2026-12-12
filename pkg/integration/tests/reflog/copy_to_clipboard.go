@@ -25,11 +25,7 @@ var CopyToClipboard = NewIntegrationTest(NewIntegrationTestArgs{
 			).
 			Press(keys.Universal.CopyToClipboard)
 
-		/* EXPECTED:
 		t.ExpectToast(Equals("'" + hash[:12] + "' copied to clipboard"))
 		t.FileSystem().FileContent("clipboard", Equals(hash[:12]))
-		ACTUAL: */
-		t.ExpectToast(Equals("'" + hash + "' copied to clipboard"))
-		t.FileSystem().FileContent("clipboard", Equals(hash))
 	},
 })

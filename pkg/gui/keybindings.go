@@ -143,7 +143,7 @@ func (gui *Gui) GetInitialKeybindings() ([]*types.Binding, []*gocui.ViewMouseBin
 		{
 			ViewName:          "reflogCommits",
 			Keys:              opts.GetKeys(opts.Config.Universal.CopyToClipboard),
-			Handler:           gui.handleCopySelectedSideContextItemToClipboard,
+			Handler:           gui.handleCopySelectedSideContextItemCommitHashToClipboard,
 			GetDisabledReason: gui.getCopySelectedSideContextItemToClipboardDisabledReason,
 			Description:       gui.c.Tr.CopyCommitHashToClipboard,
 		},
