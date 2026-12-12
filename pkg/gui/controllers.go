@@ -60,9 +60,13 @@ func (gui *Gui) resetHelpersAndControllers() {
 	viewHelper := helpers.NewViewHelper(helperCommon, gui.State.Contexts)
 	customPatchHelper := helpers.NewCustomPatchHelper(helperCommon)
 	mergeConflictsHelper := helpers.NewMergeConflictsHelper(helperCommon)
-	searchHelper := helpers.NewSearchHelper(helperCommon)
+	// The refresh helper needs the search helper, so it is created after it
+	var refreshHelper *helpers.RefreshHelper
+	searchHelper := helpers.NewSearchHelper(helperCommon, func(context types.Context) bool {
+		return refreshHelper.HasMoreToLoad(context)
+	})
 
-	refreshHelper := helpers.NewRefreshHelper(
+	refreshHelper = helpers.NewRefreshHelper(
 		helperCommon,
 		refsHelper,
 		rebaseHelper,
