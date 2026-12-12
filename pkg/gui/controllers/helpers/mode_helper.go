@@ -278,9 +278,9 @@ func (self *ModeHelper) ClearFiltering() error {
 			// Find the commit that was last selected in filtering mode, and select it again after refreshing
 			if !self.c.Contexts().LocalCommits.SelectCommitByHash(selectedCommitHash) {
 				// If we couldn't find it (either because no commit was selected
-				// in filtering mode, or because the commit is outside the
-				// initial 300 range), go back to the commit that was selected
-				// before we entered filtering
+				// in filtering mode, or because the commit isn't loaded yet), go
+				// back to the commit that was selected before we entered
+				// filtering
 				self.c.Contexts().LocalCommits.SelectCommitByHash(self.c.Modes().Filtering.GetSelectedCommitHash())
 			}
 			return nil

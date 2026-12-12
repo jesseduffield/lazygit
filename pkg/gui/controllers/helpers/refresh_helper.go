@@ -805,7 +805,17 @@ func (self *RefreshHelper) refreshReflogAndBranches(capturedReflog capturedReflo
 
 // The number of commits that the commits and sub-commits views load before
 // they show them, to keep things fast. They go on loading the others in the
-// background.
+// background. If a view is taller than this, it shows the rest with the next
+// batch, a fraction of a second later.
+//
+// A smaller number would hardly show the commits sooner. With a commit-graph
+// file, git outputs a few hundred commits within milliseconds, and without
+// one, it outputs nothing before it has walked the whole history. But when a
+// refresh loads a log again, LoadCommitLog can reuse the commits of the
+// previous log only if the first batch reaches a cut point that the previous
+// log has too (see spliceLogs). With a smaller number, a refresh would load
+// all commits again more often, for example after a pull that brings in many
+// commits.
 const firstCommitBatchSize = 300
 
 // capturedCommitState holds everything the commits refresh reads from the

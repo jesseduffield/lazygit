@@ -97,10 +97,11 @@ func (self *FixupHelper) HandleFindBaseCommitForFixupPress() error {
 	if len(hashGroups[CANNOT_TELL]) > 0 {
 		// If we have any commits that we can't tell if they're merged, just
 		// show the generic "not in current view" error. This can only happen if
-		// a feature branch has more than 300 commits, or there is no main
-		// branch. Both are so unlikely that we don't bother returning a more
-		// detailed error message (e.g. we could say something about the commits
-		// that *are* in the current branch, but it's not worth it).
+		// the commits panel hasn't loaded all commits of a feature branch yet,
+		// or there is no main branch. Both are so unlikely that we don't
+		// bother returning a more detailed error message (e.g. we could say
+		// something about the commits that *are* in the current branch, but
+		// it's not worth it).
 		return errors.New(self.c.Tr.BaseCommitIsNotInCurrentView)
 	}
 
