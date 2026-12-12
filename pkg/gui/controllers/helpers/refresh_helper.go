@@ -960,7 +960,6 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	if err != nil {
 		return err
 	}
-	loadDuration := time.Since(loadStart)
 	if err := env.git.Bisect.LoadCandidates(bisectInfo, commits); err != nil {
 		self.c.Log.Warnf("Failed to find the commits that the bisect hasn't ruled out yet: %v", err)
 	}
@@ -1049,9 +1048,9 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	// is a load whose first batch has the whole log: git didn't have to read
 	// more of the history than it output.
 	if captured.filterPath == "" && captured.filterAuthor == "" && commitLog.FirstBatchTruncated() &&
-		self.commitGraphHelper.ShouldOffer(env.git, loadDuration) {
+		self.commitGraphHelper.ShouldOffer(env.git, commitLog.FirstBatchDuration()) {
 		self.onUIThreadUnlessRepoChanged(env, func() {
-			self.commitGraphHelper.Offer(loadStart, loadDuration)
+			self.commitGraphHelper.Offer(loadStart, commitLog.FirstBatchDuration())
 		})
 	}
 

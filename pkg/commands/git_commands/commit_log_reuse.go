@@ -28,6 +28,8 @@ type CommitLog struct {
 	truncated bool
 	// Whether git log had more commits to output after the first batch
 	firstBatchTruncated bool
+	// How long git log took to output the first batch of commits
+	firstBatchDuration time.Duration
 
 	// The sets that the statuses of the commits were computed from. In a
 	// divergence log, those of the remote commits are computed from
@@ -63,6 +65,13 @@ func (self *CommitLog) HasMoreToLoad() bool {
 // earlier log.
 func (self *CommitLog) FirstBatchTruncated() bool {
 	return self.firstBatchTruncated
+}
+
+// FirstBatchDuration returns how long git log took to output the first batch
+// of commits. It is zero if the log reuses all commits of an earlier log, and
+// git log didn't run.
+func (self *CommitLog) FirstBatchDuration() time.Duration {
+	return self.firstBatchDuration
 }
 
 // setStatuses sets the statuses of commits, which are commits of the log
@@ -244,7 +253,7 @@ func (self *CommitLoader) LoadCommitLog(
 	var logErr error
 	wg := sync.WaitGroup{}
 	wg.Go(utils.SafeFunc(func() {
-		log.commits, log.truncated, reusedFrom, reusedLog, stream, log.firstBatchTruncated, logErr = self.loadOrReuseLog(
+		log.commits, log.truncated, reusedFrom, reusedLog, stream, log.firstBatchTruncated, log.firstBatchDuration, logErr = self.loadOrReuseLog(
 			opts, firstBatchSize, previous, refTargetsBefore)
 	}))
 	wg.Go(utils.SafeFunc(func() {
@@ -308,37 +317,40 @@ func (self *CommitLoader) LoadCommitLog(
 // there may be more commits than it returns, and they come from a git log that
 // it started, it also returns the stream that outputs them. firstBatchTruncated
 // says whether git log had more commits to output after the first batch, and is
-// false if it didn't start git log.
+// false if it didn't start git log. firstBatchDuration is how long git log took
+// to output the first batch, or zero if it didn't start git log.
 func (self *CommitLoader) loadOrReuseLog(
 	opts CommitLogOptions,
 	firstBatchSize int,
 	previous []*CommitLog,
 	refTargets *refTargets,
-) (commits []*models.Commit, truncated bool, reusedFrom int, reusedLog *CommitLog, stream *commitStream, firstBatchTruncated bool, err error) {
+) (commits []*models.Commit, truncated bool, reusedFrom int, reusedLog *CommitLog, stream *commitStream, firstBatchTruncated bool, firstBatchDuration time.Duration, err error) {
 	for _, previous := range previous {
 		if len(previous.commits) > 0 && previous.commits[0].Hash() == refTargets.target(opts.RefName) {
-			return previous.commits, previous.truncated, 0, previous, nil, false, nil
+			return previous.commits, previous.truncated, 0, previous, nil, false, 0, nil
 		}
 	}
 
+	start := time.Now()
 	stream = self.startCommitStream(opts)
 	commits, more, err := stream.read(firstBatchSize)
 	if err != nil {
 		stream.stop()
-		return nil, false, 0, nil, nil, false, err
+		return nil, false, 0, nil, nil, false, 0, err
 	}
+	firstBatchDuration = time.Since(start)
 
 	for _, previous := range previous {
 		if spliced, newCount, ok := spliceLogs(commits, previous.commits); ok {
 			stream.stop()
-			return spliced, previous.truncated, newCount, previous, nil, more, nil
+			return spliced, previous.truncated, newCount, previous, nil, more, firstBatchDuration, nil
 		}
 	}
 
 	if !more {
-		return commits, false, len(commits), nil, nil, false, nil
+		return commits, false, len(commits), nil, nil, false, firstBatchDuration, nil
 	}
-	return commits, true, len(commits), nil, stream, true, nil
+	return commits, true, len(commits), nil, stream, true, firstBatchDuration, nil
 }
 
 // spliceLogs looks for a commit that is a cut point in both newCommits and the

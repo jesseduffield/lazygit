@@ -157,6 +157,7 @@ func TestLoadCommitLog(t *testing.T) {
 	assert.Same(t, firstCommits[2], secondCommits[2], "a commit that didn't change is reused")
 	assert.Equal(t, models.StatusUnpushed, firstCommits[0].Status, "the previous commits are left alone")
 	assert.Nil(t, firstCommits[1].Tags(), "the previous commits are left alone")
+	assert.Zero(t, secondLog.FirstBatchDuration(), "git log didn't run")
 
 	// A new commit on top. It loads the first commits, and reuses the others
 	// from the commit that they have in common on; it stops git from

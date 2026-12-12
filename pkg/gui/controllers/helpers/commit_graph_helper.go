@@ -29,9 +29,9 @@ func NewCommitGraphHelper(c *HelperCommon) *CommitGraphHelper {
 	}
 }
 
-// How long loading the commits may take before lazygit offers to write a
-// commit-graph. Integration tests can't make git slow, so they set
-// LAZYGIT_COMMIT_GRAPH_OFFER_THRESHOLD to a duration such as "0s" instead.
+// How long git log may take to output the first batch of commits before lazygit
+// offers to write a commit-graph. Integration tests can't make git slow, so they
+// set LAZYGIT_COMMIT_GRAPH_OFFER_THRESHOLD to a duration such as "0s" instead.
 func commitGraphOfferThreshold() time.Duration {
 	if value := os.Getenv("LAZYGIT_COMMIT_GRAPH_OFFER_THRESHOLD"); value != "" {
 		if threshold, err := time.ParseDuration(value); err == nil {
@@ -43,10 +43,10 @@ func commitGraphOfferThreshold() time.Duration {
 }
 
 // ShouldOffer returns whether lazygit should offer to write a commit-graph,
-// given that loading the commits took loadDuration. Call it on a worker,
-// because it accesses the file system.
-func (self *CommitGraphHelper) ShouldOffer(git *commands.GitCommand, loadDuration time.Duration) bool {
-	if loadDuration < commitGraphOfferThreshold() {
+// given that git log took logDuration to output the first batch of commits.
+// Call it on a worker, because it accesses the file system.
+func (self *CommitGraphHelper) ShouldOffer(git *commands.GitCommand, logDuration time.Duration) bool {
+	if logDuration < commitGraphOfferThreshold() {
 		return false
 	}
 
@@ -68,7 +68,7 @@ func (self *CommitGraphHelper) ShouldOffer(git *commands.GitCommand, loadDuratio
 // something else could end up in the menu. Lazygit offers it at most once per
 // repository and session, so if it doesn't now, it does after the next slow
 // load. Call it on the UI thread.
-func (self *CommitGraphHelper) Offer(loadStart time.Time, loadDuration time.Duration) {
+func (self *CommitGraphHelper) Offer(loadStart time.Time, logDuration time.Duration) {
 	repoState := self.c.State().GetRepoState()
 	if repoState.GetCommitGraphOffered() {
 		return
@@ -91,7 +91,7 @@ func (self *CommitGraphHelper) Offer(loadStart time.Time, loadDuration time.Dura
 		Prompt: utils.ResolvePlaceholderString(
 			self.c.Tr.WriteCommitGraphPrompt,
 			map[string]string{
-				"duration":  loadDuration.Round(100 * time.Millisecond).String(),
+				"duration":  logDuration.Round(100 * time.Millisecond).String(),
 				"learnMore": style.PrintHyperlink(self.c.Tr.LearnMore, constants.Links.Docs.CommitGraphFile),
 			},
 		),
