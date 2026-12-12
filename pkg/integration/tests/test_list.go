@@ -687,6 +687,7 @@ var tests = []*components.IntegrationTest{
 	patch_building.ToggleRange,
 	reflog.Checkout,
 	reflog.CherryPick,
+	reflog.CopyToClipboard,
 	reflog.DoNotShowBranchMarkersInReflogSubcommits,
 	reflog.Patch,
 	reflog.Reset,
