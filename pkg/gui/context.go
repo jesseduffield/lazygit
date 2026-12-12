@@ -185,6 +185,7 @@ func (self *ContextMgr) Activate(c types.Context, opts types.OnFocusOpts) {
 	}
 
 	self.gui.helpers.Search.RenderSearchStatus(c)
+	self.gui.helpers.Search.ContextActivated(c)
 
 	desiredTitle := c.Title()
 	if desiredTitle != "" {

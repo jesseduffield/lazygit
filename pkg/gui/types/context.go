@@ -166,7 +166,10 @@ type ISearchableContext interface {
 	ClearSearchString()
 	IsSearching() bool
 	IsSearchableContext()
-	RenderSearchStatus(int, int)
+	// RenderSearchStatus shows that the match with the given index is the
+	// current one of total matches. If there are none, moreToLoad says whether
+	// more items of the context are still to come.
+	RenderSearchStatus(index int, total int, moreToLoad bool)
 
 	// This must be implemented by each concrete context. Return nil if not searching the model.
 	ModelSearchResults(searchStr string, caseSensitive bool) []gocui.SearchPosition

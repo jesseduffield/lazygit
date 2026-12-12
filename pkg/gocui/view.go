@@ -667,22 +667,38 @@ func (v *View) AppendSearchResults(modelSearchResults []SearchPosition) {
 // Search starts a search for str and goes to its first match after the cursor. See
 // UpdateSearchResults for what modelSearchResults is.
 func (v *View) Search(str string, modelSearchResults []SearchPosition) {
-	if v.startSearch(str, modelSearchResults) {
-		v.SelectSearchResult(v.searcher.currentSearchIndex)
-	} else {
+	v.startSearch(str, modelSearchResults)
+	if !v.SelectFirstSearchResultAfterCursor() {
 		v.renderSearchStatus(0, 0)
 	}
 }
 
-// startSearch runs a new search for str and makes its first match after the cursor the
-// current one. It returns whether there are any matches.
-func (v *View) startSearch(str string, modelSearchResults []SearchPosition) bool {
+// startSearch runs a new search for str.
+func (v *View) startSearch(str string, modelSearchResults []SearchPosition) {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
 	v.searcher.search(str, modelSearchResults)
 	v.updateSearchPositions()
+}
 
+// SelectFirstSearchResultAfterCursor goes to the first match after the cursor, as
+// Search does, and returns true. If there are no matches, it returns false.
+func (v *View) SelectFirstSearchResultAfterCursor() bool {
+	if !v.makeFirstSearchPositionAfterCursorCurrent() {
+		return false
+	}
+	v.SelectSearchResult(v.searcher.currentSearchIndex)
+	return true
+}
+
+// makeFirstSearchPositionAfterCursorCurrent makes the first match after the cursor the
+// current one. It returns whether there are any matches.
+func (v *View) makeFirstSearchPositionAfterCursorCurrent() bool {
+	v.writeMutex.Lock()
+	defer v.writeMutex.Unlock()
+
+	v.refreshSearchPositionsIfNeeded()
 	if len(v.searcher.searchPositions) == 0 {
 		return false
 	}

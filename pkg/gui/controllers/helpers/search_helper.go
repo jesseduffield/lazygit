@@ -19,13 +19,22 @@ import (
 
 type SearchHelper struct {
 	c *HelperCommon
+
+	// hasMoreToLoad returns whether more items of the list of a context are
+	// still to come
+	hasMoreToLoad func(types.Context) bool
+
+	// The search that waits for its first match to arrive, if there is one
+	waiting *waitingSearch
 }
 
 func NewSearchHelper(
 	c *HelperCommon,
+	hasMoreToLoad func(types.Context) bool,
 ) *SearchHelper {
 	return &SearchHelper{
-		c: c,
+		c:             c,
+		hasMoreToLoad: hasMoreToLoad,
 	}
 }
 
@@ -51,6 +60,9 @@ func (self *SearchHelper) OpenSearchPrompt(context types.ISearchableContext) {
 	state := self.searchState()
 
 	state.PrevSearchIndex = -1
+	// A search that waits for its first match ends when the user starts
+	// another one
+	self.waiting = nil
 
 	state.Context = context
 
@@ -84,7 +96,14 @@ func (self *SearchHelper) DisplaySearchStatus(context types.ISearchableContext) 
 
 	self.searchPrefixView().SetContent(self.c.Tr.SearchPrefix)
 	index, totalCount := context.GetView().GetSearchStatus()
-	context.RenderSearchStatus(index, totalCount)
+	self.RenderSearchMatchStatus(context, index, totalCount)
+}
+
+// RenderSearchMatchStatus shows that the match with the given index is the
+// current one of total matches of the search in context. If there are none,
+// it also says whether more items of the list of context are still to come.
+func (self *SearchHelper) RenderSearchMatchStatus(context types.ISearchableContext, index int, total int) {
+	context.RenderSearchStatus(index, total, total == 0 && self.hasMoreToLoad(context))
 }
 
 func (self *SearchHelper) searchState() *types.SearchState {
@@ -159,6 +178,53 @@ func (self *SearchHelper) ConfirmSearch() {
 	self.c.Context().Pop()
 
 	context.GetView().Search(searchString, modelSearchResults(context))
+	self.waitForFirstMatchIfNoneYet(context)
+}
+
+// waitForFirstMatchIfNoneYet lets the search in context go to its first match
+// once it arrives, if it has found none yet and the list of context is still
+// loading its items
+func (self *SearchHelper) waitForFirstMatchIfNoneYet(context types.ISearchableContext) {
+	listContext, ok := context.(waitingSearchContext)
+	if !ok {
+		return
+	}
+	if _, total := context.GetView().GetSearchStatus(); total > 0 || !self.hasMoreToLoad(context) {
+		return
+	}
+
+	self.waiting = newWaitingSearch(listContext)
+}
+
+// ContextActivated gives up a search that waits for its first match if c,
+// which just got the focus, is another context than the list that the search
+// is in. Popups don't count.
+func (self *SearchHelper) ContextActivated(c types.Context) {
+	if self.waiting == nil || c.GetKind() == types.TEMPORARY_POPUP || c.GetKind() == types.PERSISTENT_POPUP {
+		return
+	}
+	if c != self.waiting.context {
+		self.waiting = nil
+	}
+}
+
+// goToArrivedMatch goes to the first match of the search that waits in context,
+// if one has arrived. It gives the search up if the user has moved on, or if no
+// more items are to come.
+func (self *SearchHelper) goToArrivedMatch(context types.ISearchableContext) {
+	waiting := self.waiting
+	if waiting == nil || waiting.context != context {
+		return
+	}
+
+	if waiting.userMovedOn() {
+		self.waiting = nil
+		return
+	}
+	found := context.GetView().SelectFirstSearchResultAfterCursor()
+	if found || !self.hasMoreToLoad(context) {
+		self.waiting = nil
+	}
 }
 
 func modelSearchResults(context types.ISearchableContext) []gocui.SearchPosition {
@@ -267,6 +333,7 @@ func (self *SearchHelper) ReApplySearch(ctx types.Context) {
 		// there are no results to pass on
 		if searchableContext.IsSearching() {
 			ctx.GetView().UpdateSearchResults(searchableContext.GetSearchString(), modelSearchResults(searchableContext))
+			self.goToArrivedMatch(searchableContext)
 		}
 
 		state := self.searchState()
@@ -289,6 +356,7 @@ func (self *SearchHelper) AppendSearchResults(ctx types.IAppendableSearchableCon
 
 	searchString, caseSensitive := normalizedSearchString(ctx)
 	ctx.GetView().AppendSearchResults(ctx.ModelSearchResultsFrom(start, searchString, caseSensitive))
+	self.goToArrivedMatch(ctx)
 
 	if ctx == self.searchState().Context && self.c.Context().Current().GetKey() != context.SEARCH_CONTEXT_KEY {
 		self.RenderSearchStatus(ctx)

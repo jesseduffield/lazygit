@@ -1012,6 +1012,7 @@ type TranslationSet struct {
 	MustStageFilesAffectedByPatchTitle       string
 	MustStageFilesAffectedByPatchWarning     string
 	NoMatchesFor                             string
+	NoMatchesYetFor                          string
 	MatchesFor                               string
 	SearchKeybindings                        string
 	SearchPrefix                             string
@@ -2307,6 +2308,7 @@ func EnglishTranslationSet() *TranslationSet {
 		MustStageFilesAffectedByPatchTitle:       "Must stage files",
 		MustStageFilesAffectedByPatchWarning:     "Applying a patch to the index requires staging the unstaged files that are affected by the patch. Note that you might get conflicts when applying the patch. Continue?",
 		NoMatchesFor:                             "No matches for '%s' %s",
+		NoMatchesYetFor:                          "No matches for '{{.searchString}}' yet, loading commits... {{.exitSearchMode}}",
 		ExitSearchMode:                           "%s: Exit search mode",
 		ExitTextFilterMode:                       "%s: Exit filter mode",
 		MatchesFor:                               "matches for '%s' (%d of %d) %s", // lowercase because it's after other text

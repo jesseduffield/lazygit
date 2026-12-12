@@ -253,7 +253,7 @@ func (self *CommitJumpHelper) selectCommitsWhenLoaded(
 		return false
 	}
 
-	if log := commitList.panel.log(); !commitList.hasLoadedCommits() || log != nil && log.HasMoreToLoad() {
+	if commitList.hasMoreToLoad() {
 		commitList.pendingSelection.set(context, selection, jump)
 		return true
 	}

@@ -107,6 +107,20 @@ func (self *RefreshHelper) commitListFor(list types.Context) *commitList {
 	return self.localCommits
 }
 
+// HasMoreToLoad returns whether more items of the list of context are still to
+// come. Only the commits panel and the sub-commits panel load their items in
+// the background. It must be called on the UI thread.
+func (self *RefreshHelper) HasMoreToLoad(context types.Context) bool {
+	switch context.GetKey() {
+	case self.c.Contexts().LocalCommits.GetKey():
+		return self.localCommits.hasMoreToLoad()
+	case self.c.Contexts().SubCommits.GetKey():
+		return self.subCommits.hasMoreToLoad()
+	default:
+		return false
+	}
+}
+
 func (self *RefreshHelper) Refresh(options types.RefreshOptions) {
 	self.performRefresh(options, false, false)
 }
