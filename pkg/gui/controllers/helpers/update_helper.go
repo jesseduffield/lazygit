@@ -122,10 +122,6 @@ func (self *UpdateHelper) rerenderNote() {
 // Note returns the note that tells the user about an update, for the bottom-right
 // corner, or "" if there's nothing to tell
 func (self *UpdateHelper) Note() string {
-	if !self.updater.ChecksEnabled() {
-		return ""
-	}
-
 	status := self.updater.Status()
 	if status.AvailableVersion == nil {
 		return ""
