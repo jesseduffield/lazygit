@@ -251,6 +251,17 @@ func (self *CommitCommands) GetCommitSubject(commitHash string) (string, error) 
 	return strings.TrimSpace(subject), err
 }
 
+// GetCommitHeaderAndMessage returns the commit's header (hash, refs, author and
+// date) and its message, in color, as they appear at the top of its diff.
+func (self *CommitCommands) GetCommitHeaderAndMessage(commitHash string) (string, error) {
+	cmdArgs := NewGitCmd("show").
+		Arg("--no-patch", "--decorate", "--color=always", commitHash).
+		Dir(self.repoPaths.worktreePath).
+		ToArgv()
+
+	return self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+}
+
 func (self *CommitCommands) GetCommitDiff(commitHash string) (string, error) {
 	cmdArgs := NewGitCmd("show").Arg("--no-color", commitHash).ToArgv()
 

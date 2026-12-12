@@ -780,6 +780,7 @@ keybinding:
     decreaseRenameSimilarityThreshold: (
     openDiffTool: <ctrl+t>
     editConfig: <alt+shift+c>
+    showCommitMessage: u
   status:
     checkForUpdate: u
     recentRepos: <enter>

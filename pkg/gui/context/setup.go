@@ -57,6 +57,16 @@ func NewContextTree(c *ContextCommon) *ContextTree {
 				HasUncontrolledBounds: true,
 			}),
 		),
+		CommitMessageOverlay: NewSimpleContext(
+			NewBaseContext(NewBaseContextOpts{
+				Kind:                  types.TEMPORARY_POPUP,
+				View:                  c.Views().CommitMessageOverlay,
+				WindowName:            "commitMessageOverlay",
+				Key:                   COMMIT_MESSAGE_OVERLAY_CONTEXT_KEY,
+				Focusable:             true,
+				HasUncontrolledBounds: true,
+			}),
+		),
 		Search: NewSimpleContext(
 			NewBaseContext(NewBaseContextOpts{
 				Kind:       types.PERSISTENT_POPUP,

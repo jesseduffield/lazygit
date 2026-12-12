@@ -319,6 +319,8 @@ func (self *ConfirmationHelper) ResizeCurrentPopupPanels() {
 			self.resizePromptPanel(parentPopupContext)
 		case self.c.Contexts().CommitMessage, self.c.Contexts().CommitDescription:
 			self.ResizeCommitMessagePanels(parentPopupContext)
+		case self.c.Contexts().CommitMessageOverlay:
+			self.resizeCommitMessageOverlay()
 		}
 
 		parentPopupContext = c
@@ -439,6 +441,45 @@ func (self *ConfirmationHelper) resizeConfirmationPanel(parentPopupContext types
 	contentHeight := getMessageHeight(true, false, prompt, contentWidth, confirmationView.TabWidth)
 	x0, y0, x1, y1 := self.getPopupPanelDimensionsAux(contentWidth, contentHeight, parentPopupContext)
 	_, _ = self.c.GocuiGui().SetView(confirmationView.Name(), x0, y0, x1, y1, 0)
+}
+
+// The narrowest content that the commit message popup takes over the main view.
+// If the main view is narrower, or hidden behind a side panel that takes the
+// whole screen, the popup sits in the middle of the screen like other popups.
+const commitMessageOverlayMinContentWidth = 40
+
+// resizeCommitMessageOverlay places the commit message popup over the top of the
+// main view. It is inset from the main view's frame, so that the frame stays
+// visible around it. It is as wide as the message's longest line and as tall as
+// the message, up to the size of the main view.
+func (self *ConfirmationHelper) resizeCommitMessageOverlay() {
+	view := self.c.Views().CommitMessageOverlay
+	message := view.Buffer()
+	widestLine := widestLineWidth(message)
+	contentHeight := getMessageHeight(false, false, message, widestLine, view.TabWidth)
+	mainX0, mainY0, mainX1, mainY1 := self.c.Views().Main.Dimensions()
+	x0, y0, maxX1 := mainX0+2, mainY0+1, mainX1-2
+	if maxX1-x0-1 < commitMessageOverlayMinContentWidth {
+		contentWidth := min(widestLine, self.getPopupPanelWidth(widestLine+2)-2)
+		x0, y0, x1, y1 := self.getPopupPanelDimensionsAux(contentWidth, contentHeight, nil)
+		_, _ = self.c.GocuiGui().SetView(view.Name(), x0, y0, x1, y1, 0)
+		return
+	}
+	x1 := min(x0+widestLine+1, maxX1)
+	y1 := min(y0+contentHeight+1, mainY1-1)
+	_, _ = self.c.GocuiGui().SetView(view.Name(), x0, y0, x1, y1, 0)
+}
+
+func widestLineWidth(text string) int {
+	header, message, _ := strings.Cut(text, "\n\n")
+	getWidth := func(text string) int {
+		return lo.Max(lo.Map(strings.Split(text, "\n"), func(line string, _ int) int {
+			return utils.StringWidth(line)
+		}))
+	}
+	// Since the message is indented by 4 spaces, add four more so that there's the
+	// same margin on the right (unless the header is wider)
+	return max(getWidth(header), getWidth(message)+4)
 }
 
 func (self *ConfirmationHelper) resizePromptPanel(parentPopupContext types.Context) {

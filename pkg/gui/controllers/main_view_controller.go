@@ -250,6 +250,14 @@ func (self *MainViewController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 		{Tag: "navigation", Keys: opts.GetKeys(opts.Config.Universal.GotoBottom), Handler: self.handleGotoBottom, Description: self.c.Tr.GotoBottom},
 		{Tag: "navigation", Keys: opts.GetKeys(opts.Config.Universal.ScrollLeft), Handler: self.handleScrollLeft, Description: self.c.Tr.ScrollLeft},
 		{Tag: "navigation", Keys: opts.GetKeys(opts.Config.Universal.ScrollRight), Handler: self.handleScrollRight, Description: self.c.Tr.ScrollRight},
+		{
+			Keys:              opts.GetKeys(opts.Config.Universal.ShowCommitMessage),
+			Handler:           self.showCommitMessage,
+			Description:       self.c.Tr.ShowCommitMessage,
+			DescriptionFunc:   self.showCommitMessageDescription,
+			GetDisabledReason: self.showCommitMessageDisabledReason,
+			Tooltip:           self.c.Tr.ShowCommitMessageTooltip,
+		},
 	}
 }
 
@@ -1201,6 +1209,44 @@ func (self *MainViewController) showOriginOfLine() error {
 		}
 		self.lineOriginSource().showLineOrigin(self.context, info, origin)
 	}, self.c.ErrorToast)
+}
+
+func (self *MainViewController) showCommitMessage() error {
+	commit := self.commitOfDiff()
+	if commit == nil {
+		return nil
+	}
+	return self.c.Helpers().CommitMessageOverlay.Show(commit)
+}
+
+// showCommitMessageDescription describes showing the commit message as nothing over
+// a diff that isn't a commit's, such as a stash entry's; this keeps it out of the
+// keybindings menu there.
+func (self *MainViewController) showCommitMessageDescription() string {
+	if self.commitOfDiff() == nil {
+		return ""
+	}
+	return self.c.Tr.ShowCommitMessage
+}
+
+func (self *MainViewController) showCommitMessageDisabledReason() *types.DisabledReason {
+	if self.commitOfDiff() == nil {
+		return &types.DisabledReason{Text: self.c.Tr.OnlyAvailableForCommits}
+	}
+	return nil
+}
+
+// commitOfDiff returns the commit whose diff the pane shows: the selected commit of
+// the list of commits beneath it, or the commit whose files the commit files panel
+// beneath it shows. It returns nil for any other diff.
+func (self *MainViewController) commitOfDiff() *models.Commit {
+	switch sidePanel := self.sidePanelBeneath().(type) {
+	case ContainsCommits:
+		return sidePanel.GetSelected()
+	case *context.CommitFilesContext:
+		return sidePanel.GetCommit()
+	}
+	return nil
 }
 
 // firstSelectedDiffLine returns the identity of the first line of the selection.
