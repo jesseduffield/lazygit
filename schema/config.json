@@ -394,10 +394,16 @@
             "main"
           ]
         },
-        "skipHookPrefix": {
-          "type": "string",
-          "description": "Prefix to use when skipping hooks. E.g. if set to 'WIP', then pre-commit hooks will be skipped when the commit message starts with 'WIP'",
-          "default": "WIP"
+        "skipHookPrefixes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Prefixes to use when skipping hooks. E.g. if set to ['WIP'], then pre-commit hooks will be skipped when the commit message starts with 'WIP'. The first entry in the array will be used for the \"Commit changes without pre-commit hook\" command.",
+          "default": [
+            "WIP"
+          ]
         },
         "autoFetch": {
           "type": "boolean",
@@ -1228,7 +1234,7 @@
             "classic",
             "detailed"
           ],
-          "description": "How the commit graph is drawn.\nOne of: 'auto' (default) | 'classic' | 'detailed'\n'detailed' connects the lines to the commit circles, and shows exactly where branches fork off and merge. It draws the graph with the git branch drawing symbols (U+F5D0 to U+F60D), so it needs a terminal that draws these itself: kitty, Ghostty, WezTerm (nightly builds), Contour, or VS Code's terminal with GPU acceleration. Other terminals need a font that contains them, such as https://github.com/rbong/flog-symbols.\n'auto' uses 'detailed' if lazygit recognizes the terminal as one that draws these symbols (kitty and Ghostty), and 'classic' otherwise.",
+          "description": "How the commit graph is drawn.\nOne of: 'auto' (default) | 'classic' | 'detailed'\n'detailed' connects the lines to the commit circles, and shows exactly where branches fork off and merge. It draws the graph with the git branch drawing symbols (U+F5D0 to U+F60D), so it needs a terminal that draws these itself: kitty, Ghostty, Rex, WezTerm (nightly builds), Contour, or VS Code's terminal with GPU acceleration. Other terminals need a font that contains them, such as https://github.com/rbong/flog-symbols.\n'auto' uses 'detailed' if lazygit recognizes the terminal as one that draws these symbols (kitty, Ghostty and Rex), and 'classic' otherwise.",
           "default": "auto"
         },
         "commitAuthorShortLength": {
@@ -2540,6 +2546,20 @@
             }
           ],
           "default": "E"
+        },
+        "showOriginOfLine": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003center\u003e"
         }
       },
       "additionalProperties": false,
@@ -3151,6 +3171,40 @@
             }
           ],
           "default": "\u003cctrl+g\u003e"
+        },
+        "jumpBack": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": [
+            "\u003calt+left\u003e",
+            "\u003calt+b\u003e"
+          ]
+        },
+        "jumpForward": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": [
+            "\u003calt+right\u003e",
+            "\u003calt+f\u003e"
+          ]
         },
         "nextMatch": {
           "oneOf": [
@@ -3934,6 +3988,20 @@
             }
           ],
           "default": "\u003calt+shift+c\u003e"
+        },
+        "showCommitMessage": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "u"
         }
       },
       "additionalProperties": false,
@@ -3946,10 +4014,9 @@
           "enum": [
             "date-order",
             "author-date-order",
-            "topo-order",
-            "default"
+            "topo-order"
           ],
-          "description": "One of: 'date-order' | 'author-date-order' | 'topo-order' | 'default'\n'topo-order' makes it easier to read the git log graph, but commits may not appear chronologically. See https://git-scm.com/docs/\n\nCan be changed from within Lazygit with `Log menu -\u003e Commit sort order` (`\u003cctrl+l\u003e` in the commits window by default).",
+          "description": "One of: 'date-order' | 'author-date-order' | 'topo-order'\n'topo-order' makes it easier to read the git log graph, but commits may not appear chronologically. See https://git-scm.com/docs/\n\nCan be changed from within Lazygit with `Log menu -\u003e Commit sort order` (`\u003cctrl+l\u003e` in the commits window by default).",
           "default": "topo-order"
         },
         "showGraph": {
@@ -4138,13 +4205,13 @@
             "background",
             "never"
           ],
-          "description": "One of: 'prompt' (default) | 'background' | 'never'\n'prompt': check for updates regularly, and remind you when there is one.\n'background': like 'prompt', but if lazygit was installed from one of our release archives, install updates without asking.\n'never': check for updates, and show a note in the bottom-right corner when there is one, but don't remind you of it.",
+          "description": "One of: 'prompt' (default) | 'background' | 'never'\n'prompt': check for updates regularly, and remind you when there is one.\n'background': like 'prompt', but if lazygit was installed from one of our release archives, install updates without asking.\n'never': check for updates, and show a note in the bottom-right corner when there is one, but don't remind you of it. To turn off the checks, set 'days' to 0.",
           "default": "prompt"
         },
         "days": {
           "type": "integer",
           "minimum": 0,
-          "description": "Period in days between update checks",
+          "description": "Period in days between update checks. Set it to 0 to turn off the checks; you can still check for an update with 'u' in the status panel.",
           "default": 1
         }
       },

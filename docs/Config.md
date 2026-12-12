@@ -301,11 +301,11 @@ gui:
   # 'detailed' connects the lines to the commit circles, and shows exactly where
   # branches fork off and merge. It draws the graph with the git branch drawing
   # symbols (U+F5D0 to U+F60D), so it needs a terminal that draws these itself:
-  # kitty, Ghostty, WezTerm (nightly builds), Contour, or VS Code's terminal with
-  # GPU acceleration. Other terminals need a font that contains them, such as
+  # kitty, Ghostty, Rex, WezTerm (nightly builds), Contour, or VS Code's terminal
+  # with GPU acceleration. Other terminals need a font that contains them, such as
   # https://github.com/rbong/flog-symbols.
   # 'auto' uses 'detailed' if lazygit recognizes the terminal as one that draws
-  # these symbols (kitty and Ghostty), and 'classic' otherwise.
+  # these symbols (kitty, Ghostty and Rex), and 'classic' otherwise.
   commitGraphStyle: auto
 
   # Length of author name in (non-expanded) commits view. 2 means show initials
@@ -460,9 +460,12 @@ git:
     - master
     - main
 
-  # Prefix to use when skipping hooks. E.g. if set to 'WIP', then pre-commit hooks
-  # will be skipped when the commit message starts with 'WIP'
-  skipHookPrefix: WIP
+  # Prefixes to use when skipping hooks. E.g. if set to ['WIP'], then pre-commit
+  # hooks will be skipped when the commit message starts with 'WIP'. The first
+  # entry in the array will be used for the "Commit changes without pre-commit
+  # hook" command.
+  skipHookPrefixes:
+    - WIP
 
   # If true, periodically fetch from remote
   autoFetch: true
@@ -535,7 +538,7 @@ git:
 
   # Config for showing the log in the commits view
   log:
-    # One of: 'date-order' | 'author-date-order' | 'topo-order' | 'default'
+    # One of: 'date-order' | 'author-date-order' | 'topo-order'
     # 'topo-order' makes it easier to read the git log graph, but commits may not
     # appear chronologically. See https://git-scm.com/docs/
     #
@@ -586,10 +589,12 @@ update:
   # 'background': like 'prompt', but if lazygit was installed from one of our
   # release archives, install updates without asking.
   # 'never': check for updates, and show a note in the bottom-right corner when
-  # there is one, but don't remind you of it.
+  # there is one, but don't remind you of it. To turn off the checks, set 'days'
+  # to 0.
   method: prompt
 
-  # Period in days between update checks
+  # Period in days between update checks. Set it to 0 to turn off the checks; you
+  # can still check for an update with 'u' in the status panel.
   days: 1
 
 # Background refreshes
@@ -713,6 +718,8 @@ keybinding:
       - "5"
     focusMainView: "0"
     jumpToFile: <ctrl+g>
+    jumpBack: [<alt+left>, <alt+b>]
+    jumpForward: [<alt+right>, <alt+f>]
     nextMatch: "n"
     prevMatch: "N"
     startSearch: /
@@ -775,6 +782,7 @@ keybinding:
     decreaseRenameSimilarityThreshold: (
     openDiffTool: <ctrl+t>
     editConfig: <alt+shift+c>
+    showCommitMessage: u
   status:
     checkForUpdate: u
     recentRepos: <enter>
@@ -865,6 +873,7 @@ keybinding:
     toggleSelectHunk: a
     pickBothHunks: b
     editSelectHunk: E
+    showOriginOfLine: <enter>
   submodules:
     init: i
     update: u

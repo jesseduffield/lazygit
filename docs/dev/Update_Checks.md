@@ -52,6 +52,11 @@ tags, or with `go run`) don't check, and neither do integration tests.
   each day. Every hour, lazygit tests again whether a check is due.
 - With `u` in the status panel.
 
+With `update.days: 0`, lazygit doesn't check on its own (see `ChecksEnabled`).
+It then doesn't show the note or the menu for an update that an earlier check
+recorded in `state.yml`, and doesn't install it in the background. `u` still
+checks, and the note shows its result until lazygit quits.
+
 All install kinds compare with our latest release on GitHub. Package managers
 get a new release some time later; the menu tells the user so.
 
@@ -204,6 +209,10 @@ GOMODCACHE=/tmp/lg/modcache GOCACHE=/tmp/lg/gocache \
       the menu doesn't appear.
 - [ ] `update.method: never`: the check happens and the note appears, but
       the menu doesn't; `u` works.
+- [ ] `update.days: 0`, with `latestversion` in `state.yml` newer than the
+      binary: the log shows no check, and neither the note nor the menu
+      appears, also not after an hour. `u` shows the menu, and the note
+      appears. After "Install now", the note says "Restart to use vX".
 - [ ] Installed through a symlink (e.g. `~/bin/lazygit` pointing to the
       binary): the update replaces the binary, and the symlink stays.
 
