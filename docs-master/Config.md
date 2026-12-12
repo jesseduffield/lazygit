@@ -589,10 +589,12 @@ update:
   # 'background': like 'prompt', but if lazygit was installed from one of our
   # release archives, install updates without asking.
   # 'never': check for updates, and show a note in the bottom-right corner when
-  # there is one, but don't remind you of it.
+  # there is one, but don't remind you of it. To turn off the checks, set 'days'
+  # to 0.
   method: prompt
 
-  # Period in days between update checks
+  # Period in days between update checks. Set it to 0 to turn off the checks; you
+  # can still check for an update with 'u' in the status panel.
   days: 1
 
 # Background refreshes

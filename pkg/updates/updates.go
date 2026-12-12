@@ -127,10 +127,12 @@ type Status struct {
 }
 
 // ChecksEnabled returns whether lazygit checks for updates regularly. It
-// doesn't if it has no version to compare with our releases, e.g. for a dev
-// build that isn't based on a release.
+// doesn't if the user turned the checks off by setting update.days to 0, or if
+// it has no version to compare with our releases, e.g. for a dev build that
+// isn't based on a release. Without the regular checks, lazygit doesn't tell
+// the user about an update on its own.
 func (u *Updater) ChecksEnabled() bool {
-	return u.currentVersion != nil
+	return u.currentVersion != nil && u.UserConfig().Update.Days > 0
 }
 
 // CheckForUpdateIfDue checks for an update if lazygit checks regularly, and

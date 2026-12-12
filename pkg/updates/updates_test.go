@@ -11,6 +11,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/common"
 	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -42,6 +43,27 @@ func TestCheckForUpdate(t *testing.T) {
 			assert.WithinDuration(t, time.Now(), time.Unix(state.Updates.LastCheck, 0), time.Minute)
 		})
 	}
+}
+
+func TestCheckForUpdateWithChecksTurnedOff(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name":"v0.67.0"}`))
+	}))
+	defer server.Close()
+	v0670 := &types.VersionNumber{Major: 0, Minor: 67, Patch: 0}
+
+	updater := newTestUpdater(t, server, "0.66.2", Installation{Kind: InstallKindRelease})
+	updater.UserConfig().Update.Days = 0
+
+	// The user checks with `u`, and the note shows the result
+	newVersion, err := updater.CheckForUpdate()
+	assert.NoError(t, err)
+	assert.Equal(t, v0670, newVersion)
+	assert.Equal(t, v0670, updater.Status().AvailableVersion)
+
+	// The hourly test whether a check is due keeps the status
+	assert.NoError(t, updater.CheckForUpdateIfDue())
+	assert.Equal(t, v0670, updater.Status().AvailableVersion)
 }
 
 func TestComparableVersion(t *testing.T) {
@@ -132,13 +154,24 @@ func TestCheckForUpdateIfDue(t *testing.T) {
 			expectStatus: &types.VersionNumber{Major: 0, Minor: 67, Patch: 0},
 		},
 		{
-			name:         "checked earlier today, checking at every start",
-			version:      "0.66.2",
-			method:       "prompt",
-			days:         0,
-			lastCheck:    time.Date(2026, 11, 3, 8, 59, 0, 0, time.Local),
-			expectCheck:  true,
-			expectStatus: &types.VersionNumber{Major: 0, Minor: 67, Patch: 0},
+			name:          "update.days 0",
+			version:       "0.66.2",
+			method:        "prompt",
+			days:          0,
+			lastCheck:     time.Date(2026, 10, 1, 9, 0, 0, 0, time.Local),
+			latestVersion: "v0.66.3",
+			expectCheck:   false,
+			expectStatus:  nil,
+		},
+		{
+			name:          "update.days negative",
+			version:       "0.66.2",
+			method:        "prompt",
+			days:          -1,
+			lastCheck:     time.Date(2026, 10, 1, 9, 0, 0, 0, time.Local),
+			latestVersion: "v0.66.3",
+			expectCheck:   false,
+			expectStatus:  nil,
 		},
 		{
 			name:         "checked in the future, when the clock was wrong",
@@ -243,6 +276,7 @@ func TestDueReminder(t *testing.T) {
 		name            string
 		kind            InstallKind
 		method          string
+		days            *int64
 		state           config.UpdatesState
 		updateInstalled bool
 		expected        *types.VersionNumber
@@ -304,6 +338,13 @@ func TestDueReminder(t *testing.T) {
 			expected: nil,
 		},
 		{
+			name:     "update.days 0",
+			kind:     InstallKindRelease,
+			days:     lo.ToPtr(int64(0)),
+			state:    config.UpdatesState{LatestVersion: "v0.67.0"},
+			expected: nil,
+		},
+		{
 			name:     "update.method background",
 			kind:     InstallKindRelease,
 			method:   "background",
@@ -340,6 +381,9 @@ func TestDueReminder(t *testing.T) {
 			updater := newTestUpdater(t, nil, "0.66.2", Installation{Kind: s.kind, ExecutablePath: executablePath})
 			if s.method != "" {
 				updater.UserConfig().Update.Method = s.method
+			}
+			if s.days != nil {
+				updater.UserConfig().Update.Days = *s.days
 			}
 			updater.now = func() time.Time { return now }
 			updater.appState.(*fakeAppStateStore).state.Updates = s.state
@@ -387,6 +431,7 @@ func TestVersionToInstallInBackground(t *testing.T) {
 		name            string
 		kind            InstallKind
 		method          string
+		days            *int64
 		state           config.UpdatesState
 		updateInstalled bool
 		expected        *types.VersionNumber
@@ -397,6 +442,14 @@ func TestVersionToInstallInBackground(t *testing.T) {
 			method:   "background",
 			state:    config.UpdatesState{LatestVersion: "v0.67.0"},
 			expected: v0670,
+		},
+		{
+			name:     "update.days 0",
+			kind:     InstallKindRelease,
+			method:   "background",
+			days:     lo.ToPtr(int64(0)),
+			state:    config.UpdatesState{LatestVersion: "v0.67.0"},
+			expected: nil,
 		},
 		{
 			name:     "prompt",
@@ -457,6 +510,9 @@ func TestVersionToInstallInBackground(t *testing.T) {
 
 			updater := newTestUpdater(t, nil, "0.66.2", Installation{Kind: s.kind, ExecutablePath: executablePath})
 			updater.UserConfig().Update.Method = s.method
+			if s.days != nil {
+				updater.UserConfig().Update.Days = *s.days
+			}
 			updater.appState.(*fakeAppStateStore).state.Updates = s.state
 			if s.updateInstalled {
 				assert.NoError(t, os.WriteFile(executablePath, []byte("new"), 0o755))
