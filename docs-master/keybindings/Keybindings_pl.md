@@ -339,6 +339,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 
 | Key | Action | Info |
 |-----|--------|-------------|
+| `` <ctrl+o> `` | Copy stash ref to clipboard |  |
 | `` <space> `` | Zastosuj | Zastosuj wpis schowka do katalogu roboczego. |
 | `` g `` | Wyciągnij | Zastosuj wpis schowka do katalogu roboczego i usuń wpis schowka. |
 | `` d `` | Usuń | Usuń wpis schowka z listy schowka. |

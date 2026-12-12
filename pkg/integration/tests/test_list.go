@@ -720,6 +720,7 @@ var tests = []*components.IntegrationTest{
 	skip_hooks.SwitchToEditorWhenRewording,
 	stash.Apply,
 	stash.ApplyPatch,
+	stash.CopyToClipboard,
 	stash.CreateBranch,
 	stash.Drop,
 	stash.DropMultiple,

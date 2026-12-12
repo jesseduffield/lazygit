@@ -835,6 +835,7 @@ type TranslationSet struct {
 	CopyBranchNameToClipboard             string
 	CopyTagToClipboard                    string
 	CopyRemoteNameToClipboard             string
+	CopyStashRefToClipboard               string
 	CopyPathToClipboard                   string
 	CommitPrefixPatternError              string
 	CopySelectedDiffLinesToClipboard      string
@@ -2130,6 +2131,7 @@ func EnglishTranslationSet() *TranslationSet {
 		CopyBranchNameToClipboard:                "Copy branch name to clipboard",
 		CopyTagToClipboard:                       "Copy tag to clipboard",
 		CopyRemoteNameToClipboard:                "Copy remote name to clipboard",
+		CopyStashRefToClipboard:                  "Copy stash ref to clipboard",
 		CopyPathToClipboard:                      "Copy path to clipboard",
 		CopySelectedDiffLinesToClipboard:         "Copy selected diff lines to clipboard",
 		SelectedDiffLinesCopiedToast:             "Selected diff lines copied to clipboard",

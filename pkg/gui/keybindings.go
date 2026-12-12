@@ -253,6 +253,13 @@ func (gui *Gui) GetInitialKeybindings() ([]*types.Binding, []*gocui.ViewMouseBin
 			Description:       gui.c.Tr.CopySubmoduleNameToClipboard,
 		},
 		{
+			ViewName:          "stash",
+			Keys:              opts.GetKeys(opts.Config.Universal.CopyToClipboard),
+			Handler:           gui.handleCopySelectedSideContextItemToClipboard,
+			GetDisabledReason: gui.getCopySelectedSideContextItemToClipboardDisabledReason,
+			Description:       gui.c.Tr.CopyStashRefToClipboard,
+		},
+		{
 			ViewName: "extras",
 			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseWheelUp)},
 			Handler:  gui.scrollUpExtra,

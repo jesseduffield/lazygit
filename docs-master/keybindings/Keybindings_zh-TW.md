@@ -195,6 +195,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 
 | Key | Action | Info |
 |-----|--------|-------------|
+| `` <ctrl+o> `` | Copy stash ref to clipboard |  |
 | `` <space> `` | 套用 | 將貯藏項應用到您的工作目錄。 |
 | `` g `` | 還原 | 將儲存項應用到工作目錄並刪除儲存項。 |
 | `` d `` | 捨棄 | 從貯藏列表中刪除該貯藏項。 |
