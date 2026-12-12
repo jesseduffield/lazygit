@@ -419,6 +419,10 @@ func gocuiEventFromTcellEvent(tev tcell.Event) GocuiEvent {
 				dragState = MAYBE_DRAGGING
 				lastX = x
 				lastY = y
+			case tcell.Button4:
+				mouseKey = MouseBack
+			case tcell.Button5:
+				mouseKey = MouseForward
 			case tcell.ButtonSecondary:
 				mouseKey = MouseRight
 			case tcell.ButtonMiddle:
@@ -431,6 +435,7 @@ func gocuiEventFromTcellEvent(tev tcell.Event) GocuiEvent {
 		case tcell.ButtonNone:
 			if lastMouseKey != tcell.ButtonNone {
 				buttonReleased = true
+				releasedButton := lastMouseKey
 				switch lastMouseKey {
 				case tcell.ButtonPrimary:
 					dragState = NOT_DRAGGING
@@ -441,11 +446,14 @@ func gocuiEventFromTcellEvent(tev tcell.Event) GocuiEvent {
 				mouseMod = Modifier(lastMouseMod)
 				lastMouseMod = tcell.ModNone
 				lastMouseKey = tcell.ButtonNone
+				if releasedButton == tcell.Button4 || releasedButton == tcell.Button5 {
+					return GocuiEvent{Type: eventNone}
+				}
 			}
 		default:
 		}
 
-		if !wheeling && !buttonReleased {
+		if !wheeling && !buttonReleased && mouseKey != MouseBack && mouseKey != MouseForward {
 			switch dragState {
 			case NOT_DRAGGING:
 				return GocuiEvent{

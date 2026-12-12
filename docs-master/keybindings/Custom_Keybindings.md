@@ -53,6 +53,7 @@ the same binding:
 | `<backspace>`                           | Backspace           |
 | `<space>`                               | Space               |
 | `<mouse wheel up>`/`<mouse wheel down>` | Mouse wheel up/down |
+| `<mouse back>` / `<mouse forward>`        | Side buttons        |
 
 These can be combined with modifiers, e.g. `<ctrl+up>`, `<ctrl+shift+f1>`, `<alt+enter>`.
 

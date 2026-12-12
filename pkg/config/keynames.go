@@ -41,6 +41,8 @@ var labelByKey = map[gocui.KeyName]string{
 	gocui.KeyEnter:       "enter",
 	gocui.KeyEsc:         "esc",
 	gocui.KeyBackspace:   "backspace",
+	gocui.MouseBack:      "mouse back",
+	gocui.MouseForward:   "mouse forward",
 	gocui.MouseWheelUp:   "mouse wheel up",
 	gocui.MouseWheelDown: "mouse wheel down",
 }
