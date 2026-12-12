@@ -419,6 +419,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 
 | Key | Action | Info |
 |-----|--------|-------------|
+| `` <ctrl+o> `` | Copy remote name to clipboard |  |
 | `` <enter> `` | 檢視分支 |  |
 | `` n `` | 新增遠端 |  |
 | `` d `` | 刪除 | 刪除選中的遠端。從遠端跟蹤遠端分支的任何本地分支都不會受到影響。 |

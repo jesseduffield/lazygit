@@ -121,6 +121,13 @@ func (gui *Gui) GetInitialKeybindings() ([]*types.Binding, []*gocui.ViewMouseBin
 			Description:       gui.c.Tr.CopyBranchNameToClipboard,
 		},
 		{
+			ViewName:          "remotes",
+			Keys:              opts.GetKeys(opts.Config.Universal.CopyToClipboard),
+			Handler:           gui.handleCopySelectedSideContextItemToClipboard,
+			GetDisabledReason: gui.getCopySelectedSideContextItemToClipboardDisabledReason,
+			Description:       gui.c.Tr.CopyRemoteNameToClipboard,
+		},
+		{
 			ViewName:          "tags",
 			Keys:              opts.GetKeys(opts.Config.Universal.CopyToClipboard),
 			Handler:           gui.handleCopySelectedSideContextItemToClipboard,

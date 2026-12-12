@@ -692,6 +692,7 @@ var tests = []*components.IntegrationTest{
 	reflog.Patch,
 	reflog.Reset,
 	remote.AddForkRemote,
+	remote.CopyToClipboard,
 	shell_commands.BasicShellCommand,
 	shell_commands.ComplexShellCommand,
 	shell_commands.DeleteFromHistory,
