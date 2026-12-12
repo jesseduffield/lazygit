@@ -9,3 +9,4 @@
 * [Range Select](./Range_Select.md)
 * [Searching/Filtering](./Searching.md)
 * [Stacked Branches](./Stacked_Branches.md)
+* [Commit-Graph File](./Commit_Graph_File.md)
