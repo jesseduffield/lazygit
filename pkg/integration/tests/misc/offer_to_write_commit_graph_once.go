@@ -14,17 +14,24 @@ var OfferToWriteCommitGraphOnce = NewIntegrationTest(NewIntegrationTestArgs{
 	GitVersion:  Before("2.54.0"),
 	SetupConfig: func(config *config.AppConfig) {},
 	SetupRepo: func(shell *Shell) {
-		shell.CreateNCommits(3)
+		// More commits than lazygit loads in its first batch
+		shell.CreateNEmptyCommits(400)
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.ExpectPopup().Menu().
 			Title(Equals("Load commits faster")).
 			Cancel()
 
+		// A new commit, so that lazygit runs git log again rather than reusing
+		// the commits that it loaded before
+		t.Shell().EmptyCommit("new commit")
+
 		t.Views().Files().
 			IsFocused().
 			Press(keys.Universal.Refresh)
 
+		t.Views().Commits().
+			TopLines(Contains("new commit"))
 		t.Views().Files().IsFocused()
 		t.FileSystem().PathNotPresent(".git/objects/info/commit-graph")
 	},

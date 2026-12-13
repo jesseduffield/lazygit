@@ -666,6 +666,7 @@ var tests = []*components.IntegrationTest{
 	misc.DirenvApprovesEnvrc,
 	misc.DirenvLoadedOnRepoSwitch,
 	misc.DirenvUnloadsOnBlockedEnvrc,
+	misc.DontOfferToWriteCommitGraphForShortLog,
 	misc.DontOfferToWriteCommitGraphWithRecentGit,
 	misc.FilterRecentRepos,
 	misc.InitialOpen,

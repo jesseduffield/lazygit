@@ -157,6 +157,7 @@ func TestLoadCommitLog(t *testing.T) {
 	assert.Same(t, firstCommits[2], secondCommits[2], "a commit that didn't change is reused")
 	assert.Equal(t, models.StatusUnpushed, firstCommits[0].Status, "the previous commits are left alone")
 	assert.Nil(t, firstCommits[1].Tags(), "the previous commits are left alone")
+	assert.Zero(t, secondLog.FirstBatchDuration(), "git log didn't run")
 
 	// A new commit on top. It loads the first commits, and reuses the others
 	// from the commit that they have in common on; it stops git from
@@ -497,4 +498,54 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, hashes, commitHashes(commits))
 	runner.CheckForMissingCalls()
+}
+
+func TestFirstBatchTruncated(t *testing.T) {
+	hashes, lines := linearLog(5)
+	n := strings.Repeat("n", 40)
+	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature", "--"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature"}
+	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+
+	hashPool := &utils.StringPool{}
+	loadLog := func(runner *oscommands.FakeCmdObjRunner, head string, previous *CommitLog) (*CommitLog, *CommitLogContinuation) {
+		runner.
+			ExpectGitArgs(headArgs, head+"\nrefs/heads/main\n", nil).
+			ExpectGitArgs(headArgs, head+"\nrefs/heads/main\n", nil).
+			ExpectGitArgs(refsArgs, "", nil).
+			ExpectGitArgs(refsArgs, "", nil)
+		loader := newCommitLoaderForTest(runner)
+		_, log, more, err := loader.LoadCommitLog(CommitLogOptions{
+			RefName:      "HEAD",
+			MainBranches: NewMainBranches(loader.Common, loader.cmd),
+			HashPool:     hashPool,
+		}, 2, previous)
+		assert.NoError(t, err)
+		runner.CheckForMissingCalls()
+		return log, more
+	}
+
+	runner := oscommands.NewFakeRunner(t).ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
+	log, more := loadLog(runner, hashes[0], nil)
+	assert.True(t, log.FirstBatchTruncated())
+	err := more.Continue(make(chan struct{}), func(extended *CommitLog) { log = extended })
+	assert.NoError(t, err)
+	assert.False(t, log.HasMoreToLoad())
+
+	// HEAD didn't move, so it reuses all commits, and git log doesn't run
+	reused, _ := loadLog(oscommands.NewFakeRunner(t), hashes[0], log)
+	assert.False(t, reused.FirstBatchTruncated())
+
+	// A new commit on top. Git log has more commits after the first batch,
+	// even though the earlier log that it reuses the others from was loaded
+	// completely.
+	runner = oscommands.NewFakeRunner(t).
+		ExpectGitArgs(logArgs, strings.Join(append([]string{logLine(n, hashes[0], "", "subject")}, lines...), "\n"), nil).
+		// The decorations of the commit that HEAD pointed to before
+		ExpectGitArgs(decorationArgs, lines[0], nil)
+	spliced, _ := loadLog(runner, n, log)
+	assert.Equal(t, append([]string{n}, hashes...), commitHashes(spliced.Commits()))
+	assert.False(t, spliced.HasMoreToLoad())
+	assert.True(t, spliced.FirstBatchTruncated())
 }
