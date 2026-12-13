@@ -25,7 +25,7 @@ func NewTestDriver(gui integrationTypes.GuiDriver, shell *Shell, keys config.Key
 		gui:             gui,
 		keys:            keys,
 		inputDelay:      inputDelay,
-		assertionHelper: &assertionHelper{gui: gui},
+		assertionHelper: newAssertionHelper(gui),
 		shell:           shell,
 	}
 }
