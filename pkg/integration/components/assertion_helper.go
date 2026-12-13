@@ -10,6 +10,13 @@ const eventuallyTimeout = 2 * time.Second
 
 type assertionHelper struct {
 	gui integrationTypes.GuiDriver
+	// Unit tests replace the clock, so that they can let time pass while an
+	// assertion runs without waiting for it
+	now func() time.Time
+}
+
+func newAssertionHelper(gui integrationTypes.GuiDriver) *assertionHelper {
+	return &assertionHelper{gui: gui, now: time.Now}
 }
 
 func (self *assertionHelper) matchString(matcher *TextMatcher, context string, getValue func() string) {
@@ -29,13 +36,13 @@ func (self *assertionHelper) assertWithRetries(test func() (bool, string)) {
 }
 
 func (self *assertionHelper) assertEventually(test func() (bool, string)) {
-	deadline := time.Now().Add(eventuallyTimeout)
+	deadline := self.now().Add(eventuallyTimeout)
 	for {
 		ok, message := test()
 		if ok {
 			return
 		}
-		if time.Now().After(deadline) {
+		if self.now().After(deadline) {
 			self.fail(message)
 			return
 		}
