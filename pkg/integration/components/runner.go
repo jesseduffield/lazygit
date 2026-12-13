@@ -305,6 +305,12 @@ func getLazygitCommand(
 	// Set a race detector log path only to avoid spamming the terminal with the
 	// logs. We are not showing this anywhere yet.
 	cmdObj.AddEnvVars(fmt.Sprintf("GORACE=log_path=%s", raceDetectorLogsPath(args)))
+	// On a busy machine, loading the commits of a test repo can take longer
+	// than the threshold at which lazygit offers to write a commit-graph, and
+	// the offer's menu then gets in the way of the test. The tests of the
+	// offer set a threshold of their own in ExtraEnvVars. These come later,
+	// and for a variable that is set twice, the last value wins.
+	cmdObj.AddEnvVars("LAZYGIT_COMMIT_GRAPH_OFFER_THRESHOLD=24h")
 	if test.ExtraEnvVars() != nil {
 		for key, value := range test.ExtraEnvVars() {
 			resolvedValue := utils.ResolvePlaceholderString(value, map[string]string{
