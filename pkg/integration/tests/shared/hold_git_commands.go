@@ -72,11 +72,19 @@ func HoldCommits(shell *Shell) {
 // fsmonitor hook which files have changed after it has read the index, so a
 // held status reports the index as it was when the status started, even if a
 // command that runs meanwhile changes it. The hook holds only a git status, not
-// the other commands that ask it, such as checkout. It tells them apart by
-// looking at its parent process with ps, so this doesn't work on Windows.
+// the other commands that ask it, such as checkout. It tells them apart by the
+// command line of its parent process, so this doesn't work on Windows. It reads
+// the command line from /proc if there is one, because minimal Linux systems,
+// such as the build roots of Linux distributions, often don't have ps. It uses
+// ps on systems without /proc, such as macOS.
 func PrepareToHoldStatus(shell *Shell) {
 	shell.CreateFile(".git/hold-status", fmt.Sprintf(`#!/bin/sh
-case "$(ps -o args= -p $PPID)" in
+if [ -r /proc/$PPID/cmdline ]; then
+	parent=$(tr '\0' ' ' </proc/$PPID/cmdline)
+else
+	parent=$(ps -o args= -p $PPID)
+fi
+case "$parent" in
 *" status "*)
 	if mv %s %s.claimed 2>/dev/null; then
 %s	fi
