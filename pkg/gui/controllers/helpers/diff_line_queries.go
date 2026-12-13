@@ -131,6 +131,29 @@ func (self *DiffLineHelper) ChangeLinesInBufferRange(view *gocui.View, first int
 		func(info types.DiffLineInfo, _ int) bool { return info.IsChange() })
 }
 
+// LinesWithOldSideInBufferRange returns the lines that are on the old side of the
+// diff, among the diff lines shown by the rows in the inclusive buffer-line range: its
+// deleted lines and its context lines. They are in display order (see
+// DiffLinesInBufferRange).
+func (self *DiffLineHelper) LinesWithOldSideInBufferRange(view *gocui.View, first int, last int) []types.DiffLineInfo {
+	identities := self.resolveDiffLineIdentities(diffLineContents(view))
+	return self.inRepoTerms(view, linesWithOldSide(identities, first, last))
+}
+
+// linesWithOldSide is LinesWithOldSideInBufferRange for the identities of the
+// diff lines that each row shows.
+func linesWithOldSide(identities [][]types.DiffLineInfo, first int, last int) []types.DiffLineInfo {
+	lines := []types.DiffLineInfo{}
+	for bufferLine := max(first, 0); bufferLine <= min(last, len(identities)-1); bufferLine++ {
+		for _, info := range identities[bufferLine] {
+			if info.Type == types.DiffLineDeleted || info.Type == types.DiffLineContext {
+				lines = append(lines, info)
+			}
+		}
+	}
+	return lines
+}
+
 // changeLines resolves view's rendered diff to one flag per buffer line: whether
 // that row is a change line (an addition or a deletion), as opposed to context, a
 // header, or a row whose identity couldn't be recovered. Those are the rows a

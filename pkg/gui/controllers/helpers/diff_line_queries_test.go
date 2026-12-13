@@ -3,6 +3,7 @@ package helpers
 import (
 	"testing"
 
+	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -134,6 +135,41 @@ func TestFileStart(t *testing.T) {
 			if s.found {
 				assert.Equal(t, s.expected, got)
 			}
+		})
+	}
+}
+
+func TestLinesWithOldSide(t *testing.T) {
+	header := types.DiffLineInfo{Type: types.DiffLineHunkHeader, NewLine: 1}
+	context1 := types.DiffLineInfo{Type: types.DiffLineContext, NewLine: 1}
+	deleted2 := types.DiffLineInfo{Type: types.DiffLineDeleted, NewLine: 2, OldLine: 2}
+	added2 := types.DiffLineInfo{Type: types.DiffLineAdded, NewLine: 2}
+	context3 := types.DiffLineInfo{Type: types.DiffLineContext, NewLine: 3}
+	// A hunk header, a context line, a deletion and its addition side by side
+	// on one row, a context line, and a row without identity
+	identities := [][]types.DiffLineInfo{
+		{header},
+		{context1},
+		{deleted2, added2},
+		{context3},
+		nil,
+	}
+
+	scenarios := []struct {
+		name     string
+		first    int
+		last     int
+		expected []types.DiffLineInfo
+	}{
+		{"a header", 0, 0, []types.DiffLineInfo{}},
+		{"all rows", 0, 4, []types.DiffLineInfo{context1, deleted2, context3}},
+		{"the row of a modification", 2, 2, []types.DiffLineInfo{deleted2}},
+		{"a range past the end", 3, 10, []types.DiffLineInfo{context3}},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			assert.Equal(t, s.expected, linesWithOldSide(identities, s.first, s.last))
 		})
 	}
 }

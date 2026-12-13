@@ -351,8 +351,10 @@ type TranslationSet struct {
 	NotAvailableForThisDiff               string
 	LineNotCommittedYet                   string
 	LineOriginNotInList                   string
+	LineOriginsNotInList                  string
 	WaitingForCommitToLoad                string
 	WaitingForCommitWithSubjectToLoad     string
+	WaitingForCommitsOfLinesToLoad        string
 	JumpBack                              string
 	JumpBackTooltip                       string
 	JumpForward                           string
@@ -1634,7 +1636,7 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenPullRequestAtSelectedLine:        "Open pull request at selected line",
 		OpenPullRequestAtSelectedLineTooltip: "Open the branch's pull request in your browser, at the line the selection is on, so that you can comment on it there. Only pull requests on GitHub are found.",
 		ShowOriginOfLine:                     "Show origin of line",
-		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines. If several lines are selected, it uses the first of them.",
+		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines. If several lines are selected, it selects the commit that changed one of them most recently.",
 		ShowCommitMessage:                    "Show commit message",
 		ShowCommitMessageTooltip:             "Show the whole message of the commit in a popup over the diff, without scrolling the diff or changing its selection. While the popup is open, move the mouse over a commit in a list of commits to show that commit's message instead.",
 		CommitMessageOverlayTitle:            "Commit message",
@@ -1645,8 +1647,10 @@ func EnglishTranslationSet() *TranslationSet {
 		NotAvailableForThisDiff:              "Not available for this diff",
 		LineNotCommittedYet:                  "This line hasn't been committed yet",
 		LineOriginNotInList:                  "The commit that last changed this line ({{.commit}}) is not in the list of commits",
+		LineOriginsNotInList:                 "None of the commits that last changed these lines is in the list of commits",
 		WaitingForCommitToLoad:               "Waiting for commit {{.commit}} to load...",
 		WaitingForCommitWithSubjectToLoad:    `Waiting for commit {{.commit}} "{{.subject}}" to load...`,
+		WaitingForCommitsOfLinesToLoad:       "Waiting for the commits that last changed these lines to load...",
 		JumpBack:                             "Jump back",
 		JumpBackTooltip:                      "Go back to where you showed the origin of a line from, selecting its commit and its line again.",
 		JumpForward:                          "Jump forward",

@@ -643,6 +643,7 @@ var tests = []*components.IntegrationTest{
 	main_view.ShowOriginOfLineOnlyWhereItApplies,
 	main_view.ShowOriginOfLineThatIsStillLoading,
 	main_view.ShowOriginOfLineUnderUnsupportedDiffRenderer,
+	main_view.ShowOriginOfSeveralLines,
 	main_view.ShowTheTabSwitchedToLast,
 	main_view.StageDeletedFile,
 	main_view.StageDiffLines,
