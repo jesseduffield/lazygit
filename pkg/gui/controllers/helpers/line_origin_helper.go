@@ -125,7 +125,11 @@ func findOriginOfLine(
 		}
 	}
 
-	return git.Blame.OriginOfLine(diff.OldRevision(), oldPath, oldLine, ignoreWhitespace)
+	origins, err := git.Blame.OriginsOfLines(diff.OldRevision(), oldPath, []int{oldLine}, ignoreWhitespace)
+	if err != nil {
+		return git_commands.LineOrigin{}, err
+	}
+	return origins[0], nil
 }
 
 // ShowOriginInCommitList selects the commit of origin in list, which is the
