@@ -152,6 +152,24 @@ func TestFindLocalCommitSelectionRange(t *testing.T) {
 	}
 }
 
+func TestFindFirstLocalCommitSelectionRange(t *testing.T) {
+	commits := makeCommits("a", "b", "c", "d")
+	selection := func(selectedHash string, rangeStartHash string) *localCommitSelectionRange {
+		return &localCommitSelectionRange{selectedHash: selectedHash, rangeStartHash: rangeStartHash}
+	}
+
+	idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commits,
+		[]*localCommitSelectionRange{selection("x", "x"), selection("c", "d"), selection("b", "b")})
+	assert.True(t, found)
+	assert.Equal(t, 2, idx)
+	assert.Equal(t, 1, selectedIdx)
+	assert.Equal(t, 1, rangeStartIdx)
+
+	_, _, _, found = findFirstLocalCommitSelectionRange(commits,
+		[]*localCommitSelectionRange{selection("x", "x"), selection("c", "y")})
+	assert.False(t, found)
+}
+
 func TestFindNewConflictedCommit(t *testing.T) {
 	testCases := []struct {
 		name            string

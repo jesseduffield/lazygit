@@ -19,10 +19,11 @@ type commitListContext interface {
 
 // pendingCommitSelection holds a selection that a list of commits is to get
 // once the commits that it selects arrive, unless the user moves the selection
-// before. It must only be used on the UI thread.
+// before. It may hold several selections; the list gets the one whose commits
+// come first in it. It must only be used on the UI thread.
 type pendingCommitSelection struct {
 	// nil if there is no such selection
-	selection *localCommitSelectionRange
+	selections []*localCommitSelectionRange
 	// The line that was selected when the selection was asked for
 	selectedIdx int
 	// Set if the user asked for the selection, as opposed to a refresh
@@ -30,10 +31,11 @@ type pendingCommitSelection struct {
 	jump *commitJump
 }
 
-// set gives the list of context the selection once the commits that it
-// selects arrive. jump is nil if the user didn't ask for the selection.
+// set gives the list of context the one of selections whose commits come first
+// in it, once its commits arrive. jump is nil if the user didn't ask for the
+// selection.
 func (self *pendingCommitSelection) set(
-	context commitListContext, selection *localCommitSelectionRange, jump *commitJump,
+	context commitListContext, selections []*localCommitSelectionRange, jump *commitJump,
 ) {
 	if self.jump != jump {
 		self.drop()
@@ -42,16 +44,16 @@ func (self *pendingCommitSelection) set(
 	// within them; do it now, so that it doesn't look like the user moved it
 	context.ClampSelection()
 	*self = pendingCommitSelection{
-		selection:   selection,
+		selections:  selections,
 		selectedIdx: context.GetSelectedLineIdx(),
 		jump:        jump,
 	}
 }
 
-// take returns the selection that set asked for and its jump, unless the user
-// moved on since, and forgets them
-func (self *pendingCommitSelection) take(context commitListContext) (*localCommitSelectionRange, *commitJump) {
-	if self.selection == nil {
+// take returns the selections that set asked for and their jump, unless the
+// user moved on since, and forgets them
+func (self *pendingCommitSelection) take(context commitListContext) ([]*localCommitSelectionRange, *commitJump) {
+	if self.selections == nil {
 		return nil, nil
 	}
 	if self.userMovedOn(context) {
@@ -60,7 +62,7 @@ func (self *pendingCommitSelection) take(context commitListContext) (*localCommi
 	}
 	pending := *self
 	self.clear()
-	return pending.selection, pending.jump
+	return pending.selections, pending.jump
 }
 
 func (self *pendingCommitSelection) clear() {
@@ -85,14 +87,18 @@ func (self *pendingCommitSelection) userMovedOn(context commitListContext) bool 
 		(self.jump != nil && !self.jump.isWanted())
 }
 
-// selectArrived selects the commits that set asked for in the list of
-// context, whose commits are commits, if they are there now that newCommits
-// arrived. hasMoreToLoad says whether more commits are still to come. It
-// returns whether it selected the commits.
+// selectArrived selects the commits of one of the selections that set asked
+// for in the list of context, whose commits are commits, if they are there now
+// that newCommits arrived. hasMoreToLoad says whether more commits are still to
+// come. It returns whether it selected the commits.
+//
+// The commits arrive in the order of the list. So once the commits of one of
+// the selections are there, those of the others that aren't there yet come
+// after them in the list.
 func (self *pendingCommitSelection) selectArrived(
 	context commitListContext, commits []*models.Commit, newCommits []*models.Commit, hasMoreToLoad bool,
 ) bool {
-	if self.selection == nil {
+	if self.selections == nil {
 		return false
 	}
 
@@ -102,13 +108,15 @@ func (self *pendingCommitSelection) selectArrived(
 	}
 
 	if !slices.ContainsFunc(newCommits, func(commit *models.Commit) bool {
-		return commit.Hash() == self.selection.selectedHash || commit.Hash() == self.selection.rangeStartHash
+		return slices.ContainsFunc(self.selections, func(selection *localCommitSelectionRange) bool {
+			return commit.Hash() == selection.selectedHash || commit.Hash() == selection.rangeStartHash
+		})
 	}) {
 		self.giveUpUnless(hasMoreToLoad)
 		return false
 	}
 
-	selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, self.selection)
+	idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commits, self.selections)
 	if !found {
 		// The other end of the range is yet to come
 		self.giveUpUnless(hasMoreToLoad)
@@ -117,9 +125,9 @@ func (self *pendingCommitSelection) selectArrived(
 
 	pending := *self
 	self.clear()
-	context.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, pending.selection.mode)
+	context.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, pending.selections[idx].mode)
 	if pending.jump != nil {
-		pending.jump.onSelected()
+		pending.jump.onSelected(idx)
 	}
 	return true
 }

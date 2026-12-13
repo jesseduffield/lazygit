@@ -135,10 +135,9 @@ func findOriginOfLine(
 func (self *LineOriginHelper) ShowOriginInCommitList(
 	list types.Context, origin git_commands.LineOrigin, from context.JumpHistoryEntry,
 ) {
-	to := self.placeOfOrigin(origin)
-	self.commitJumpHelper.JumpTo(list, to, self.waitingForOriginMessage(origin),
+	self.commitJumpHelper.JumpTo(list, []context.JumpHistoryEntry{self.placeOfOrigin(origin)}, self.waitingForOriginMessage(origin),
 		func() { self.c.ErrorToast(self.originNotInListMessage(origin)) },
-		func() { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
+		func(to context.JumpHistoryEntry) { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
 }
 
 // ShowOriginOfFileLine shows where the given line of the file at path came
@@ -169,10 +168,9 @@ func (self *LineOriginHelper) ShowOriginOfFileLine(path string, line int) error 
 	// the status bar says what is going on
 	waiting := self.commitJumpHelper.waitIn(commits, "")
 	return self.findOriginOfLineFor(waiting, git_commands.DiffOfUnstagedChanges(), fileLine, func(origin git_commands.LineOrigin) {
-		to := self.placeOfOrigin(origin)
-		self.commitJumpHelper.JumpTo(commits, to, self.waitingForOriginMessage(origin),
+		self.commitJumpHelper.JumpTo(commits, []context.JumpHistoryEntry{self.placeOfOrigin(origin)}, self.waitingForOriginMessage(origin),
 			func() { reportError(self.originNotInListMessage(origin)) },
-			func() {
+			func(to context.JumpHistoryEntry) {
 				// The jump waited for the commits, if it had to, so the head commit
 				// is there now
 				head := ""
