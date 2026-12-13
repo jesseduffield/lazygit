@@ -38,11 +38,16 @@ func (self *assertionHelper) assertWithRetries(test func() (bool, string)) {
 func (self *assertionHelper) assertEventually(test func() (bool, string)) {
 	deadline := self.now().Add(eventuallyTimeout)
 	for {
+		// An attempt can take a long time, for example if it reads a view and
+		// then waits until lazygit is idle while lazygit stays busy. What it read
+		// can be out of date when it returns. So fail only if an attempt that
+		// started after the deadline fails.
+		pastDeadline := self.now().After(deadline)
 		ok, message := test()
 		if ok {
 			return
 		}
-		if self.now().After(deadline) {
+		if pastDeadline {
 			self.fail(message)
 			return
 		}

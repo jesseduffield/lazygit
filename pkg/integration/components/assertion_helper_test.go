@@ -34,10 +34,7 @@ func TestAssertEventuallySucceedsIfTheConditionHoldsAfterASlowAttempt(t *testing
 		return true, ""
 	})
 
-	/* EXPECTED:
 	assert.Equal(t, "", gui.failureMessage)
-	ACTUAL: */
-	assert.Equal(t, "the condition didn't hold yet", gui.failureMessage)
 }
 
 func TestAssertEventuallyFailsWithTheMessageOfAnAttemptThatStartedAfterTheDeadline(t *testing.T) {
@@ -53,8 +50,5 @@ func TestAssertEventuallyFailsWithTheMessageOfAnAttemptThatStartedAfterTheDeadli
 		return false, fmt.Sprintf("attempt %d failed", attempts)
 	})
 
-	/* EXPECTED:
 	assert.Equal(t, "attempt 2 failed", gui.failureMessage)
-	ACTUAL: */
-	assert.Equal(t, "attempt 1 failed", gui.failureMessage)
 }
