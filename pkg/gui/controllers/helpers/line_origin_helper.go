@@ -105,8 +105,9 @@ func (self *LineOriginHelper) findOriginsOfLinesFor(
 // findOriginsOfLines blames the given lines on the old side of diff, and
 // returns their origins in the order of lines. A deletion knows its number
 // there. A context line may have another number there; if the diff changes it
-// after all, it stands for the line that it replaces, and if the diff adds it,
-// it has no origin. A file may have had another path there. The lines come
+// after all, it stands for one or all of the lines that its change replaces
+// (see patch.Patch.OldLinesOfLine), and if the diff adds it, it has no origin.
+// A file may have had another path there. The lines come
 // file by file, as in a diff, and are lines of files in the repo at
 // worktreePath.
 func findOriginsOfLines(
@@ -154,8 +155,8 @@ func findOriginsOfLinesInFile(
 	for _, line := range lines {
 		if line.Type == types.DiffLineDeleted {
 			oldLines = append(oldLines, line.OldLine)
-		} else if oldLine, ok := changes.OldLineNumber(line.NewLine); ok {
-			oldLines = append(oldLines, oldLine)
+		} else {
+			oldLines = append(oldLines, changes.OldLinesOfLine(line.NewLine)...)
 		}
 	}
 	if len(oldLines) == 0 {
@@ -191,7 +192,9 @@ func (self *LineOriginHelper) ShowOriginInCommitList(
 // from, as the --blame option asks. The line is a line of the file in the
 // working tree, but changes that aren't staged don't count: it is blamed as a
 // line of the unstaged changes, on their side of the index. So a line that they
-// change stands for the line of the index that it replaces.
+// change stands for the line of the index that it replaces, or for all lines
+// that its change replaces if none of them is similar enough to it (see
+// patch.Patch.OldLinesOfLine).
 //
 // The jump is recorded as one from the files panel, together with the head
 // commit, which the commits panel selects when lazygit starts. Going back there

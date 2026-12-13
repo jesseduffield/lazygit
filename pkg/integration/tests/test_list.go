@@ -67,6 +67,8 @@ var tests = []*components.IntegrationTest{
 	blame_from_command_line.BlameLineOfCommitFarDown,
 	blame_from_command_line.BlameLineOfFileWithoutChanges,
 	blame_from_command_line.BlameLinePastTheEnd,
+	blame_from_command_line.BlameLineThatReplacesASimilarLine,
+	blame_from_command_line.BlameLineThatReplacesSeveralLines,
 	blame_from_command_line.BlameModifiedLine,
 	blame_from_command_line.Request,
 	blame_from_command_line.RequestForFileInBareRepo,
