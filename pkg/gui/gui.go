@@ -188,6 +188,7 @@ type Gui struct {
 	helpers *helpers.Helpers
 
 	previousLanguageConfig string
+	hasSetTerminalTitle    bool
 
 	integrationTest integrationTypes.IntegrationTest
 
@@ -1326,33 +1327,25 @@ func (gui *Gui) loadNewRepo() error {
 		}
 	}
 
-	gui.updateTerminalTitle()
-
 	return nil
 }
 
 func (gui *Gui) updateTerminalTitle() {
 	titleFormat := gui.c.UserConfig().Gui.TerminalTitle
 	if titleFormat == "" {
+		if gui.hasSetTerminalTitle {
+			gui.g.SetTitle("")
+			gui.hasSetTerminalTitle = false
+		}
 		return
 	}
 
-	// gui.git may not be set yet during initial startup
-	if gui.git == nil || gui.git.RepoPaths == nil {
-		return
-	}
-
-	repoName := gui.git.RepoPaths.RepoName()
 	title := utils.ResolvePlaceholderString(titleFormat, map[string]string{
-		"repoName": repoName,
+		"repoName": gui.git.RepoPaths.RepoName(),
 	})
 
-	// Sanitize title by removing control characters that could break terminal behavior
-	title = utils.SanitizeTerminalTitle(title)
-
-	if gocui.Screen != nil {
-		gocui.Screen.SetTitle(title)
-	}
+	gui.g.SetTitle(title)
+	gui.hasSetTerminalTitle = true
 }
 
 func (gui *Gui) showIntroPopupMessage() {
