@@ -124,3 +124,61 @@ func TestGetEditTemplate(t *testing.T) {
 		})
 	}
 }
+
+func TestNvimRemotePresetForShell(t *testing.T) {
+	type templates struct {
+		edit            string
+		editAtLine      string
+		openDirInEditor string
+	}
+
+	posix := templates{
+		edit:            `[ -z "$NVIM" ] && (nvim -- {{filename}}) || (nvim --server "$NVIM" --remote-send "q" && nvim --server "$NVIM" --remote-tab {{filename}})`,
+		editAtLine:      `[ -z "$NVIM" ] && (nvim +{{line}} -- {{filename}}) || (nvim --server "$NVIM" --remote-send "q" &&  nvim --server "$NVIM" --remote-tab {{filename}} && nvim --server "$NVIM" --remote-send ":{{line}}<CR>")`,
+		openDirInEditor: `[ -z "$NVIM" ] && (nvim -- {{dir}}) || (nvim --server "$NVIM" --remote-send "q" && nvim --server "$NVIM" --remote-tab {{dir}})`,
+	}
+	fish := templates{
+		edit:            `begin; if test -z "$NVIM"; nvim -- {{filename}}; else; nvim --server "$NVIM" --remote-send "q"; nvim --server "$NVIM" --remote-tab {{filename}}; end; end`,
+		editAtLine:      `begin; if test -z "$NVIM"; nvim +{{line}} -- {{filename}}; else; nvim --server "$NVIM" --remote-send "q"; nvim --server "$NVIM" --remote-tab {{filename}}; nvim --server "$NVIM" --remote-send ":{{line}}<CR>"; end; end`,
+		openDirInEditor: `begin; if test -z "$NVIM"; nvim -- {{dir}}; else; nvim --server "$NVIM" --remote-send "q"; nvim --server "$NVIM" --remote-tab {{dir}}; end; end`,
+	}
+	nushell := templates{
+		edit:            `if ($env.NVIM? | is-empty) { nvim -- {{filename}} } else { nvim --server $env.NVIM --remote-send "q"; nvim --server $env.NVIM --remote-tab {{filename}} }`,
+		editAtLine:      `if ($env.NVIM? | is-empty) { nvim +{{line}} -- {{filename}} } else { nvim --server $env.NVIM --remote-send "q"; nvim --server $env.NVIM --remote-tab {{filename}}; nvim --server $env.NVIM --remote-send ":{{line}}<CR>" }`,
+		openDirInEditor: `if ($env.NVIM? | is-empty) { nvim -- {{dir}} } else { nvim --server $env.NVIM --remote-send "q"; nvim --server $env.NVIM --remote-tab {{dir}} }`,
+	}
+	cmd := templates{
+		edit:            `if not defined NVIM (nvim -- {{filename}}) else (nvim --server "%NVIM%" --remote-send "q" && nvim --server "%NVIM%" --remote-tab {{filename}})`,
+		editAtLine:      `if not defined NVIM (nvim +{{line}} -- {{filename}}) else (nvim --server "%NVIM%" --remote-send "q" && nvim --server "%NVIM%" --remote-tab {{filename}} && nvim --server "%NVIM%" --remote-send ":{{line}}<CR>")`,
+		openDirInEditor: `if not defined NVIM (nvim -- {{dir}}) else (nvim --server "%NVIM%" --remote-send "q" && nvim --server "%NVIM%" --remote-tab {{dir}})`,
+	}
+
+	scenarios := []struct {
+		name      string
+		shell     string
+		nuVersion string
+		expected  templates
+	}{
+		{name: "bash", shell: "/bin/bash", expected: posix},
+		{name: "fish", shell: "/usr/bin/fish", expected: fish},
+		{name: "nushell", shell: "/usr/bin/nu", expected: nushell},
+		{name: "zsh started from nushell", shell: "/bin/zsh", nuVersion: "0.117.0", expected: posix},
+		{name: "cmd", shell: "cmd", expected: cmd},
+	}
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			t.Setenv("NU_VERSION", s.nuVersion)
+			osConfig := &OSConfig{EditPreset: "nvim-remote"}
+			guessDefaultEditor := func() string { return "" }
+
+			template, _ := GetEditTemplate(s.shell, osConfig, guessDefaultEditor)
+			assert.Equal(t, s.expected.edit, template)
+
+			template, _ = GetEditAtLineTemplate(s.shell, osConfig, guessDefaultEditor)
+			assert.Equal(t, s.expected.editAtLine, template)
+
+			template, _ = GetOpenDirInEditorTemplate(s.shell, osConfig, guessDefaultEditor)
+			assert.Equal(t, s.expected.openDirInEditor, template)
+		})
+	}
+}

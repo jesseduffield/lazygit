@@ -8,16 +8,16 @@ import (
 	standardErrors "errors"
 	"runtime"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/gdamore/tcell/v3"
 	"github.com/go-errors/errors"
 	"github.com/jesseduffield/generics/set"
 	"github.com/petermattis/goid"
 	"github.com/rivo/uniseg"
 	"github.com/samber/lo"
+	"github.com/sasha-s/go-deadlock"
+	"github.com/stefanhaller/tcell/v3"
 )
 
 // OutputMode represents an output mode, which determines how colors
@@ -110,8 +110,18 @@ type ViewMouseBindingOpts struct {
 	IsDoubleClick bool // true if this is a double click
 }
 
+// MouseEvent is a mouse event as Gui.InterceptMouse gets to see it.
+type MouseEvent struct {
+	// The position on the screen
+	X, Y int
+	Key  KeyName
+	Mod  Modifier
+	// When the terminal reported the event
+	When time.Time
+}
+
 type GuiMutexes struct {
-	ViewsMutex sync.Mutex
+	ViewsMutex deadlock.Mutex
 }
 
 type replayedEvents struct {
@@ -119,6 +129,7 @@ type replayedEvents struct {
 	Resizes     chan *TcellResizeEventWrapper
 	MouseEvents chan *TcellMouseEventWrapper
 	FocusEvents chan *TcellFocusEventWrapper
+	PasteEvents chan *TcellPasteEventWrapper
 }
 
 type RecordingConfig struct {
@@ -187,7 +198,13 @@ type Gui struct {
 	// If Mouse is true then mouse events will be enabled.
 	Mouse bool
 
-	IsPasting bool
+	// Whether a paste is in progress, between the terminal's events for its
+	// start and end
+	isPasting bool
+
+	// The text pasted so far into pasteView, a view with an OnPaste handler
+	pasteBuffer strings.Builder
+	pasteView   *View
 
 	// If InputEsc is true, when ESC sequence is in the buffer and it doesn't
 	// match any known sequence, ESC means KeyEsc.
@@ -210,7 +227,7 @@ type Gui struct {
 	ShouldHandleMouseEvent func(view *View, key KeyName) bool
 
 	screen         tcell.Screen
-	suspendedMutex sync.Mutex
+	suspendedMutex deadlock.Mutex
 	suspended      bool
 
 	taskManager *TaskManager
@@ -224,6 +241,17 @@ type Gui struct {
 	lastHoverView        *View
 	mouseCapture         *View
 	mouseGestureCanceled bool
+	wheelGate            wheelGate
+
+	// OnMouseMove, if set, is called whenever the mouse moves while no button
+	// is held, wherever the pointer is.
+	OnMouseMove func(x, y int)
+
+	// InterceptMouse, if set, sees mouse button events before the views do.
+	// If it returns true for a press, it owns the gesture: all events up to
+	// and including the release go to it, and the views never see them.
+	InterceptMouse   func(ev MouseEvent) bool
+	mouseIntercepted bool
 
 	// uiThreadID is the goroutine id of the main event loop, recorded when
 	// MainLoop starts. IsUIThread compares against it. Written once, read from
@@ -242,15 +270,20 @@ type Gui struct {
 	colorSchemeHandler func(DetectedColorScheme) error
 
 	// blockInputCount, when greater than zero, withholds keyboard input from
-	// the handlers: key events are buffered into bufferedKeyEvents and replayed
-	// once the count drops back to zero, while mouse clicks and hover are
-	// dropped outright. It's a counter so blocking can nest. replayPending says
-	// that the replay is queued but hasn't run yet, and input is withheld until
-	// it has. All three fields are only touched on the UI thread. See
-	// BeginBlockingEvents.
-	blockInputCount   int
-	bufferedKeyEvents []GocuiEvent
-	replayPending     bool
+	// the handlers: key and paste events are buffered into bufferedInputEvents
+	// and replayed once the count drops back to zero, while mouse clicks and
+	// hover are dropped outright. It's a counter so blocking can nest.
+	// replayPending says that the replay is queued but hasn't run yet, and
+	// input is withheld until it has. All three fields are only touched on the
+	// UI thread. See BeginBlockingEvents.
+	blockInputCount     int
+	bufferedInputEvents []GocuiEvent
+	replayPending       bool
+
+	// When the user last pressed a key, clicked or scrolled with the mouse, or
+	// pasted (Unix nanoseconds), or 0 if they haven't done any of this yet;
+	// see LastInputTime
+	lastInputTime atomic.Int64
 }
 
 type NewGuiOpts struct {
@@ -305,6 +338,7 @@ func NewGui(opts NewGuiOpts) (*Gui, error) {
 			Resizes:     make(chan *TcellResizeEventWrapper),
 			MouseEvents: make(chan *TcellMouseEventWrapper),
 			FocusEvents: make(chan *TcellFocusEventWrapper),
+			PasteEvents: make(chan *TcellPasteEventWrapper),
 		}
 	}
 
@@ -366,10 +400,14 @@ func (g *Gui) NewBackgroundTask() *TaskImpl {
 // processed it; the test driver relies on this when it waits for the program
 // to go idle after submitting an event. (If the task were only created once
 // the main loop picks the event up, there would be a window in which the event
-// is still in flight but nothing counts as busy.)
-func (g *Gui) ReplayKeyEvent(ev *TcellKeyEventWrapper) {
-	ev.task = g.NewTask()
+// is still in flight but nothing counts as busy.) It returns the task, so that
+// the test driver can also wait until just this event has been processed (see
+// WaitUntilDone).
+func (g *Gui) ReplayKeyEvent(ev *TcellKeyEventWrapper) *TaskImpl {
+	task := g.NewTask()
+	ev.task = task
 	g.replayedEvents.Keys <- ev
+	return task
 }
 
 // ReplayMouseEvent is like ReplayKeyEvent, but for mouse events.
@@ -382,6 +420,13 @@ func (g *Gui) ReplayMouseEvent(ev *TcellMouseEventWrapper) {
 func (g *Gui) ReplayFocusEvent(ev *TcellFocusEventWrapper) {
 	ev.task = g.NewTask()
 	g.replayedEvents.FocusEvents <- ev
+}
+
+// ReplayPasteEvent is like ReplayKeyEvent, but for the events that mark the
+// start and the end of a paste.
+func (g *Gui) ReplayPasteEvent(ev *TcellPasteEventWrapper) {
+	ev.task = g.NewTask()
+	g.replayedEvents.PasteEvents <- ev
 }
 
 // Busy reports whether any foreground work is in flight, ignoring the event
@@ -397,6 +442,12 @@ func (g *Gui) Busy() bool {
 // processing before taking the next step in the test.
 func (g *Gui) WaitUntilIdle() {
 	g.taskManager.WaitUntilIdle()
+}
+
+// WaitUntilDone blocks until the given task is done, even if other tasks are
+// still busy, such as the workers that the task started.
+func (g *Gui) WaitUntilDone(task *TaskImpl) {
+	g.taskManager.WaitUntilDone(task)
 }
 
 // Close finalizes the library. It should be called after a successful
@@ -749,6 +800,13 @@ func (g *Gui) Terminal() (string, string) {
 	return g.screen.Terminal()
 }
 
+// SetPointerShape asks the terminal to show the mouse pointer in the given
+// shape, using a name from the CSS cursor property (e.g. "ew-resize"); ""
+// restores the default pointer. Terminals that don't support this ignore it.
+func (g *Gui) SetPointerShape(shape string) {
+	g.screen.SetPointerShape(shape)
+}
+
 // SetColorSchemeChangeHandler sets a function to call on the UI thread whenever
 // the terminal's colors change after startup.
 func (g *Gui) SetColorSchemeChangeHandler(handler func(DetectedColorScheme) error) {
@@ -818,7 +876,7 @@ type userEvent struct {
 // single wake. A token left over after a drain (because the drain happened to
 // empty the slice after the ring) just causes one harmless empty wake.
 type userEventQueue struct {
-	mutex    sync.Mutex
+	mutex    deadlock.Mutex
 	events   []userEvent
 	doorbell chan struct{}
 
@@ -929,9 +987,10 @@ func (g *Gui) IsUIThread() bool {
 // BeginBlockingEvents starts withholding keyboard input from the handlers, so a
 // long-running operation can't be disrupted by keys the user presses while it
 // runs. Keys are buffered and replayed once EndBlockingEvents balances this
-// call; mouse clicks and hover are dropped for the duration. Scrolling,
-// resizing, focus changes and all rendering keep working throughout. It's a
-// counter, so blocking nests; every call must be paired with EndBlockingEvents.
+// call, together with the start and end of a paste around them; mouse clicks
+// and hover are dropped for the duration. Scrolling, resizing, focus changes
+// and all rendering keep working throughout. It's a counter, so blocking nests;
+// every call must be paired with EndBlockingEvents.
 //
 // Must be called on the UI thread. Callers arrange this by beginning the block
 // synchronously from the keybinding handler, before dispatching the operation
@@ -963,18 +1022,18 @@ func (g *Gui) EndBlockingEvents() {
 	// before the replay gets its turn would otherwise be handled ahead of the keys
 	// buffered before it.
 	g.replayPending = true
-	g.Update(func(*Gui) error { return g.replayBufferedKeys() })
+	g.Update(func(*Gui) error { return g.replayBufferedInput() })
 }
 
-// replayBufferedKeys dispatches the keys withheld while input was blocked, and
+// replayBufferedInput dispatches the keys withheld while input was blocked, and
 // lets input through again. One of their handlers may block input afresh, and
 // then the keys after it are withheld in their turn, to be replayed when that
 // block ends.
-func (g *Gui) replayBufferedKeys() error {
+func (g *Gui) replayBufferedInput() error {
 	g.replayPending = false
 
-	buffered := g.bufferedKeyEvents
-	g.bufferedKeyEvents = nil
+	buffered := g.bufferedInputEvents
+	g.bufferedInputEvents = nil
 	for i := range buffered {
 		if err := g.handleEvent(&buffered[i]); err != nil {
 			return err
@@ -1250,10 +1309,16 @@ func (g *Gui) processRemainingEvents() (bool, error) {
 // handleEvent handles an event, based on its type (key-press, error,
 // etc.)
 func (g *Gui) handleEvent(ev *GocuiEvent) error {
-	if g.withholdingInput() && eventWithheldWhileBlocking(ev) {
-		if ev.Type == eventKey {
-			// Buffer keys so they replay against fresh state on unblock.
-			g.bufferedKeyEvents = append(g.bufferedKeyEvents, *ev)
+	if isUserInput(ev) {
+		g.lastInputTime.Store(time.Now().UnixNano())
+	}
+
+	if g.WithholdingInput() && eventWithheldWhileBlocking(ev) {
+		if ev.Type == eventKey || ev.Type == eventPaste {
+			// Buffer keys so they replay against fresh state on unblock. Buffer
+			// the start and end of a paste with them, so that pasted keys are
+			// still handled as pasted when they replay.
+			g.bufferedInputEvents = append(g.bufferedInputEvents, *ev)
 		}
 		// Mouse clicks and hover fall through to here without being buffered:
 		// replaying them once the operation has changed the layout underneath
@@ -1272,28 +1337,49 @@ func (g *Gui) handleEvent(ev *GocuiEvent) error {
 	case eventFocus:
 		return g.onFocus(ev)
 	case eventPaste:
-		g.IsPasting = ev.Start
+		g.isPasting = ev.Start
+		if !ev.Start {
+			return g.deliverPaste()
+		}
 		return nil
 	default:
 		return nil
 	}
 }
 
-// withholdingInput reports whether events are being kept from the handlers. They
+// isUserInput reports whether the event is something that the user did on
+// purpose. Moving the mouse without pressing a button doesn't count.
+func isUserInput(ev *GocuiEvent) bool {
+	return ev.Type == eventKey || ev.Type == eventMouse || ev.Type == eventPaste
+}
+
+// LastInputTime returns when the user last pressed a key, clicked or scrolled
+// with the mouse, or pasted, or the zero time if they haven't done any of this
+// since lazygit started. Moving the mouse doesn't count. It can be called from
+// any goroutine.
+func (g *Gui) LastInputTime() time.Time {
+	nanos := g.lastInputTime.Load()
+	if nanos == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, nanos)
+}
+
+// WithholdingInput reports whether events are being kept from the handlers. They
 // are while a block is in force, and on until the keys it buffered have been
-// replayed.
-func (g *Gui) withholdingInput() bool {
+// replayed. Must be called on the UI thread.
+func (g *Gui) WithholdingInput() bool {
 	return g.blockInputCount > 0 || g.replayPending
 }
 
 // eventWithheldWhileBlocking reports whether an event must not reach the
-// handlers while input is blocked (see BeginBlockingEvents). Key events are
-// withheld (buffered for replay); mouse clicks and hover are withheld (dropped).
-// Everything else — mouse scrolling, resize, focus, paste, errors — flows
+// handlers while input is blocked (see BeginBlockingEvents). Key and paste
+// events are withheld (buffered for replay); mouse clicks and hover are withheld
+// (dropped). Everything else — mouse scrolling, resize, focus, errors — flows
 // through as usual.
 func eventWithheldWhileBlocking(ev *GocuiEvent) bool {
 	switch ev.Type {
-	case eventKey:
+	case eventKey, eventPaste:
 		return true
 	case eventMouse:
 		return !IsMouseScrollKey(ev.Key.KeyName())
@@ -1481,13 +1567,6 @@ func (g *Gui) drawTitle(v *View, fgColor, bgColor Attribute) {
 
 	tabs := v.Tabs
 	prefix := v.TitlePrefix
-	if prefix != "" {
-		if len(v.FrameRunes) > 0 {
-			prefix += string(v.FrameRunes[0])
-		} else {
-			prefix += "─"
-		}
-	}
 	separator := " - "
 	charIndex := 0
 	currentTabStart := -1
@@ -1511,9 +1590,14 @@ func (g *Gui) drawTitle(v *View, fgColor, bgColor Attribute) {
 	str := strings.Join(tabs, separator)
 
 	x := v.x0 + 2
-	for _, ch := range prefix {
-		g.SetRune(x, v.y0, ch, fgColor, bgColor)
-		x += uniseg.StringWidth(string(ch))
+	if prefix != "" {
+		for _, ch := range prefix {
+			g.SetRune(x, v.y0, ch, fgColor, bgColor)
+			x += uniseg.StringWidth(string(ch))
+		}
+		separator, separatorColor := v.titlePrefixSeparator(fgColor)
+		g.SetRune(x, v.y0, separator, separatorColor, bgColor)
+		x += uniseg.StringWidth(string(separator))
 	}
 	for i, ch := range str {
 		if x < 0 {
@@ -1562,7 +1646,7 @@ func (g *Gui) drawSubtitle(v *View, fgColor, bgColor Attribute) {
 
 // drawListFooter draws the footer of a list view, showing something like '1 of 10'
 func (g *Gui) drawListFooter(v *View, fgColor, bgColor Attribute) {
-	if len(v.buf.lines) == 0 {
+	if v.LinesHeight() == 0 {
 		return
 	}
 
@@ -1734,6 +1818,9 @@ func (g *Gui) draw(v *View) {
 
 		g.drawFrameEdges(v, frameColor, bgColor)
 		g.drawFrameCorners(v, frameColor, bgColor)
+		if v.EdgeHighlight != nil {
+			g.drawEdgeHighlight(v, bgColor)
+		}
 		if v.Title != "" || len(v.Tabs) > 0 {
 			g.drawTitle(v, fgColor, bgColor)
 		}
@@ -1746,14 +1833,38 @@ func (g *Gui) draw(v *View) {
 	}
 }
 
+func (g *Gui) collectPastedKey(v *View, key Key) {
+	if g.pasteView == nil {
+		g.pasteView = v
+	}
+
+	switch {
+	case key.IsPrintable():
+		g.pasteBuffer.WriteString(key.Str())
+	case key.Equals(NewKeyName(KeyEnter)):
+		g.pasteBuffer.WriteString("\n")
+	case key.Equals(NewKeyName(KeyTab)):
+		g.pasteBuffer.WriteString("\t")
+	}
+}
+
+func (g *Gui) deliverPaste() error {
+	v, text := g.pasteView, g.pasteBuffer.String()
+	g.pasteView = nil
+	g.pasteBuffer.Reset()
+
+	if v == nil || text == "" {
+		return nil
+	}
+	return v.OnPaste(text)
+}
+
 // onKey manages key-press events. A keybinding handler is called when
 // a key-press or mouse event satisfies a configured keybinding. Furthermore,
 // currentView's internal buffer is modified if currentView.Editable is true.
 func (g *Gui) onKey(ev *GocuiEvent) error {
 	switch ev.Type {
 	case eventKey:
-
-		// newlines. I actually don't quite understand why, because from reading
 		// When pasting text in Ghostty, it sends us '\r' (which is delivered as
 		// ctrl-j by tcell) instead of '\n' for newlines. I actually don't quite
 		// understand why, because from reading Ghostty's source code (e.g.
@@ -1762,8 +1873,15 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 		// in bracketed paste mode. Whatever I'm missing here, converting '\r'
 		// back to '\n' fixes pasting multi-line text from Ghostty, and doesn't
 		// seem harmful for other terminal emulators.
-		if g.IsPasting && ev.Key.Equals(NewKeyStrMod("j", ModCtrl)) {
+		if g.isPasting && ev.Key.Equals(NewKeyStrMod("j", ModCtrl)) {
 			ev.Key = NewKeyName(KeyEnter)
+		}
+
+		if g.isPasting {
+			if g.currentView != nil && g.currentView.OnPaste != nil {
+				g.collectPastedKey(g.currentView, ev.Key)
+			}
+			return nil
 		}
 
 		err := g.execKeybindings(g.currentView, ev)
@@ -1772,155 +1890,25 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 		}
 
 	case eventMouse:
-		mx, my := ev.MouseX, ev.MouseY
 		if g.mouseGestureCanceled {
 			if ev.Key.KeyName() == MouseRelease {
 				g.mouseGestureCanceled = false
 			}
 			return nil
 		}
-		// While the mouse is captured, all mouse events go to the view that
-		// was under the pointer when the button was pressed, even if the
-		// pointer has since left it; this is what lets drag gestures keep
-		// acting on the view they started in.
-		v := g.mouseCapture
-		if v == nil {
-			var err error
-			v, err = g.VisibleViewByPosition(mx, my)
-			if err != nil {
-				break
-			}
+		if g.interceptMouseEvent(ev) {
+			return nil
 		}
-		if ev.Key.KeyName() == MouseRelease {
-			g.releaseMouseCapture()
+		if axis, isWheel := wheelAxisOfKey(ev.Key.KeyName()); isWheel {
+			return g.wheelGate.pass(g, ev, axis)
 		}
-
-		// newCx and newCy are relative to the view port, i.e. to the visible area of the view
-		newCx := mx - v.x0 - 1
-		newCy := my - v.y0 - 1
-		// newX and newY are relative to the view's content, independent of its scroll position
-		newX := v.contentX(newCx)
-		newY := newCy + v.oy
-		// if view is editable don't go further than the furthest character for that line
-		if v.Editable {
-			if newY < 0 {
-				newY = 0
-				newCy = -v.oy
-			} else if newY >= len(v.buf.lines) {
-				newY = len(v.buf.lines) - 1
-				newCy = newY - v.oy
-			}
-
-			visibleLineWidth := 0
-			for _, c := range v.buf.lines[newY].cells {
-				visibleLineWidth += c.width
-			}
-			if visibleLineWidth < newX {
-				newX = visibleLineWidth
-				newCx = visibleLineWidth - v.ox
-			}
-		}
-
-		if ev.Key.KeyName() == MouseLeft && (ev.Key.Mod()&ModMotion) == 0 && !v.Editable && g.openHyperlink != nil {
-			if link := v.hyperlinkAt(newX, newY); link != "" {
-				return g.openHyperlink(link, v.name)
-			}
-		}
-
-		var mouseOpts ViewMouseBindingOpts
-		if IsMouseKey(ev.Key) {
-			mouseOpts = ViewMouseBindingOpts{
-				X: newX, Y: newY, Key: ev.Key.KeyName(),
-				IsDoubleClick: g.isDoubleClick(newX, newY, ev.Key.KeyName(), v, ev.When),
-			}
-
-			// Dispatch bindings that opt into firing while a popup panel is focused
-			// before the gate below gets a chance to reject the click.
-			matched, err := g.execMouseKeybindings(v, ev, mouseOpts, true)
-			if err != nil {
-				return err
-			}
-			if matched {
-				g.recordClickInfo(newX, newY, ev.Key.KeyName(), v, ev.When)
-				return nil
-			}
-		}
-
-		if g.ShouldHandleMouseEvent != nil {
-			if !g.ShouldHandleMouseEvent(v, ev.Key.KeyName()) {
-				// Give clients a chance to reject clicks, for example clicks in inactive views
-				// when a modal panel is open.
-				break
-			}
-		}
-		// Bindings match modifiers exactly, so a gesture with a keyboard modifier held
-		// is a gesture of its own, and the bindings that act on a plain click pass it
-		// by. It therefore has to leave the view as it found it: the cursor stays where
-		// the selection is (a list view draws its selection at the cursor), and no
-		// mouse capture begins for a drag that no binding will extend. ModMotion comes
-		// from the mouse rather than the keyboard, and every drag carries it, so it is
-		// masked out here.
-		gestureIsModified := ev.Key.Mod()&^ModMotion != ModNone
-
-		if ev.Key.KeyName() == MouseLeft && ev.Key.Mod() == ModNone {
-			g.captureMouse(v)
-		}
-
-		if !IsMouseScrollKey(ev.Key.KeyName()) && ev.Key.KeyName() != MouseRelease &&
-			!gestureIsModified {
-			cursorX, cursorY := newCx, newCy
-			// A captured drag can report positions outside the view; keep the
-			// view cursor inside its bounds in that case. Handlers still get
-			// the unclamped position through the binding opts.
-			if g.mouseCapture != nil {
-				cursorX = max(0, min(cursorX, v.InnerWidth()-1))
-				cursorY = max(0, min(cursorY, v.InnerHeight()-1))
-			}
-			v.SetCursor(cursorX, cursorY)
-			if v.Editable {
-				v.TextArea.SetCursor2D(newX, newY)
-
-				// SetCursor2D might have adjusted the text area's cursor to the
-				// left to move left from a soft line break, so we need to
-				// update the view's cursor to match the text area's cursor.
-				cX, _ := v.TextArea.GetCursorXY()
-				v.SetCursorX(cX)
-			}
-		}
-
-		// Only an actual click may activate tabs; a captured drag that
-		// crosses the tab row must not switch tabs.
-		if ev.Key.KeyName() == MouseLeft && ev.Key.Mod()&ModMotion == 0 && v.Frame && my == v.y0 {
-			if len(v.Tabs) > 0 {
-				tabIndex := v.GetClickedTabIndex(mx - v.x0)
-
-				if tabIndex >= 0 {
-					for _, binding := range g.tabClickBindings {
-						if binding.viewName == v.Name() {
-							return binding.handler(tabIndex)
-						}
-					}
-				}
-			}
-		}
-
-		if IsMouseKey(ev.Key) {
-			g.recordClickInfo(newX, newY, ev.Key.KeyName(), v, ev.When)
-			matched, err := g.execMouseKeybindings(v, ev, mouseOpts, false)
-			if err != nil {
-				return err
-			}
-			if matched {
-				return nil
-			}
-		}
-
-		if err := g.execKeybindings(v, ev); err != nil {
-			return err
-		}
+		return g.dispatchMouseEvent(ev)
 
 	case eventMouseMove:
 		mx, my := ev.MouseX, ev.MouseY
+		if g.OnMouseMove != nil {
+			g.OnMouseMove(mx, my)
+		}
 		v, err := g.VisibleViewByPosition(mx, my)
 		if err != nil {
 			break
@@ -1933,6 +1921,178 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 		v.onMouseMove(mx, my)
 
 	default:
+	}
+
+	return nil
+}
+
+// interceptMouseEvent gives InterceptMouse a chance to handle a mouse event,
+// and returns true if the views must not see it.
+func (g *Gui) interceptMouseEvent(ev *GocuiEvent) bool {
+	intercepted := g.mouseIntercepted
+	if !intercepted && (g.InterceptMouse == nil || g.mouseCapture != nil) {
+		return false
+	}
+
+	handled := g.InterceptMouse(MouseEvent{
+		X:    ev.MouseX,
+		Y:    ev.MouseY,
+		Key:  ev.Key.KeyName(),
+		Mod:  ev.Key.Mod(),
+		When: ev.When,
+	})
+	isPress := ev.Key.Mod()&ModMotion == 0 &&
+		(ev.Key.KeyName() == MouseLeft || ev.Key.KeyName() == MouseRight || ev.Key.KeyName() == MouseMiddle)
+	if ev.Key.KeyName() == MouseRelease {
+		g.mouseIntercepted = false
+	} else if handled && isPress {
+		g.mouseIntercepted = true
+	}
+	return handled || intercepted
+}
+
+// dispatchMouseEvent delivers a mouse event to the view that has captured the mouse,
+// or else to the view under the pointer, and runs the bindings that match the event.
+func (g *Gui) dispatchMouseEvent(ev *GocuiEvent) error {
+	mx, my := ev.MouseX, ev.MouseY
+	// While the mouse is captured, all mouse events go to the view that
+	// was under the pointer when the button was pressed, even if the
+	// pointer has since left it; this is what lets drag gestures keep
+	// acting on the view they started in.
+	v := g.mouseCapture
+	if v == nil {
+		var err error
+		v, err = g.VisibleViewByPosition(mx, my)
+		if err != nil {
+			return nil
+		}
+	}
+	if ev.Key.KeyName() == MouseRelease {
+		g.releaseMouseCapture()
+	}
+
+	// newCx and newCy are relative to the view port, i.e. to the visible area of the view
+	newCx := mx - v.x0 - 1
+	newCy := my - v.y0 - 1
+	// newX and newY are relative to the view's content, independent of its scroll position
+	newX := v.contentX(newCx)
+	newY := newCy + v.oy
+	// if view is editable don't go further than the furthest character for that line
+	if v.Editable {
+		if newY < 0 {
+			newY = 0
+			newCy = -v.oy
+		} else if newY >= len(v.buf.lines) {
+			newY = len(v.buf.lines) - 1
+			newCy = newY - v.oy
+		}
+
+		visibleLineWidth := 0
+		for _, c := range v.buf.lines[newY].cells {
+			visibleLineWidth += c.width
+		}
+		if visibleLineWidth < newX {
+			newX = visibleLineWidth
+			newCx = visibleLineWidth - v.ox
+		}
+	}
+
+	if ev.Key.KeyName() == MouseLeft && (ev.Key.Mod()&ModMotion) == 0 && !v.Editable && g.openHyperlink != nil {
+		if link := v.hyperlinkAt(newX, newY); link != "" {
+			return g.openHyperlink(link, v.name)
+		}
+	}
+
+	var mouseOpts ViewMouseBindingOpts
+	if IsMouseKey(ev.Key) {
+		mouseOpts = ViewMouseBindingOpts{
+			X: newX, Y: newY, Key: ev.Key.KeyName(),
+			IsDoubleClick: g.isDoubleClick(newX, newY, ev.Key.KeyName(), v, ev.When),
+		}
+
+		// Dispatch bindings that opt into firing while a popup panel is focused
+		// before the gate below gets a chance to reject the click.
+		matched, err := g.execMouseKeybindings(v, ev, mouseOpts, true)
+		if err != nil {
+			return err
+		}
+		if matched {
+			g.recordClickInfo(newX, newY, ev.Key.KeyName(), v, ev.When)
+			return nil
+		}
+	}
+
+	if g.ShouldHandleMouseEvent != nil {
+		if !g.ShouldHandleMouseEvent(v, ev.Key.KeyName()) {
+			// Give clients a chance to reject clicks, for example clicks in inactive views
+			// when a modal panel is open.
+			return nil
+		}
+	}
+	// Bindings match modifiers exactly, so a gesture with a keyboard modifier held
+	// is a gesture of its own, and the bindings that act on a plain click pass it
+	// by. It therefore has to leave the view as it found it: the cursor stays where
+	// the selection is (a list view draws its selection at the cursor), and no
+	// mouse capture begins for a drag that no binding will extend. ModMotion comes
+	// from the mouse rather than the keyboard, and every drag carries it, so it is
+	// masked out here.
+	gestureIsModified := ev.Key.Mod()&^ModMotion != ModNone
+
+	if ev.Key.KeyName() == MouseLeft && ev.Key.Mod() == ModNone {
+		g.captureMouse(v)
+	}
+
+	if !IsMouseScrollKey(ev.Key.KeyName()) && ev.Key.KeyName() != MouseRelease &&
+		!gestureIsModified {
+		cursorX, cursorY := newCx, newCy
+		// A captured drag can report positions outside the view; keep the
+		// view cursor inside its bounds in that case. Handlers still get
+		// the unclamped position through the binding opts.
+		if g.mouseCapture != nil {
+			cursorX = max(0, min(cursorX, v.InnerWidth()-1))
+			cursorY = max(0, min(cursorY, v.InnerHeight()-1))
+		}
+		v.SetCursor(cursorX, cursorY)
+		if v.Editable {
+			v.TextArea.SetCursor2D(newX, newY)
+
+			// SetCursor2D might have adjusted the text area's cursor to the
+			// left to move left from a soft line break, so we need to
+			// update the view's cursor to match the text area's cursor.
+			cX, _ := v.TextArea.GetCursorXY()
+			v.SetCursorX(cX)
+		}
+	}
+
+	// Only an actual click may activate tabs; a captured drag that
+	// crosses the tab row must not switch tabs.
+	if ev.Key.KeyName() == MouseLeft && ev.Key.Mod()&ModMotion == 0 && v.Frame && my == v.y0 {
+		if len(v.Tabs) > 0 {
+			tabIndex := v.GetClickedTabIndex(mx - v.x0)
+
+			if tabIndex >= 0 {
+				for _, binding := range g.tabClickBindings {
+					if binding.viewName == v.Name() {
+						return binding.handler(tabIndex)
+					}
+				}
+			}
+		}
+	}
+
+	if IsMouseKey(ev.Key) {
+		g.recordClickInfo(newX, newY, ev.Key.KeyName(), v, ev.When)
+		matched, err := g.execMouseKeybindings(v, ev, mouseOpts, false)
+		if err != nil {
+			return err
+		}
+		if matched {
+			return nil
+		}
+	}
+
+	if err := g.execKeybindings(v, ev); err != nil {
+		return err
 	}
 
 	return nil
@@ -2038,10 +2198,6 @@ func IsMouseScrollKey(keyName KeyName) bool {
 func (g *Gui) execKeybindings(v *View, ev *GocuiEvent) error {
 	var globalKb *keybinding
 	var matchingParentViewKb *keybinding
-
-	if g.IsPasting && v != nil && !v.Editable {
-		return nil
-	}
 
 	// if we're searching, and we've hit n/N/Esc, we ignore the default keybinding
 	if v != nil && v.IsSearching() {

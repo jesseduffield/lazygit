@@ -30,7 +30,13 @@ func RunCLI(testNames []string, slow bool, sandbox bool, waitForDebugger bool, r
 		inputDelay = SLOW_INPUT_DELAY
 	}
 
-	err := components.RunTests(components.RunTestArgs{
+	tempDir, err := os.MkdirTemp("", "lazygit-integration-")
+	if err != nil {
+		log.Fatal(err.Error())
+	}
+	defer os.RemoveAll(tempDir)
+
+	err = components.RunTests(components.RunTestArgs{
 		Tests:           getTestsToRun(testNames),
 		Logf:            log.Printf,
 		RunCmd:          runCmdInTerminal,
@@ -41,6 +47,7 @@ func RunCLI(testNames []string, slow bool, sandbox bool, waitForDebugger bool, r
 		CodeCoverageDir: "",
 		InputDelay:      inputDelay,
 		MaxAttempts:     1,
+		TempDir:         tempDir,
 	})
 	if err != nil {
 		log.Print(err.Error())

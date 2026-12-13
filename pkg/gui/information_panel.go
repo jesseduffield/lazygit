@@ -1,10 +1,7 @@
 package gui
 
 import (
-	"fmt"
-
-	"github.com/jesseduffield/lazygit/pkg/constants"
-	"github.com/jesseduffield/lazygit/pkg/gui/style"
+	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
@@ -13,13 +10,23 @@ func (gui *Gui) informationStr() string {
 		return activeMode.InfoLabel()
 	}
 
-	if gui.g.Mouse {
-		donate := style.FgMagenta.Sprint(style.PrintHyperlink(gui.c.Tr.Donate, constants.Links.Donate))
-		askQuestion := style.FgYellow.Sprint(style.PrintHyperlink(gui.c.Tr.AskQuestion, constants.Links.Discussions))
-		return fmt.Sprintf("%s %s %s", donate, askQuestion, gui.Config.GetVersion())
+	version := displayVersion(gui.Config.GetVersion())
+	if note := gui.helpers.Update.Note(); note != "" {
+		version = note + " " + version
 	}
 
-	return gui.Config.GetVersion()
+	return version
+}
+
+// displayVersion formats a release version as "v1.2.3", the way the update
+// note and the docs links in the status panel show versions, no matter how the
+// build set it. Other version strings, e.g. those of dev builds, stay as they
+// are.
+func displayVersion(versionStr string) string {
+	if version, err := types.ParseVersionNumber(versionStr); err == nil {
+		return version.String()
+	}
+	return versionStr
 }
 
 func (gui *Gui) handleInfoClick() error {

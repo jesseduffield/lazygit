@@ -1,6 +1,6 @@
 package tasks
 
-import "sync"
+import "github.com/sasha-s/go-deadlock"
 
 // readRequestQueue is an unbounded, order-preserving FIFO of the read requests a
 // view's running command task serves (see LinesToRead), with a reader that comes
@@ -29,7 +29,7 @@ import "sync"
 // most one token, and the task takes everything the token stands for on a single
 // wake. A token left over after the queue empties causes one harmless empty wake.
 type readRequestQueue struct {
-	mutex    sync.Mutex
+	mutex    deadlock.Mutex
 	requests []LinesToRead
 	doorbell chan struct{}
 

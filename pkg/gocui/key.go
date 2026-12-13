@@ -4,7 +4,7 @@
 
 package gocui
 
-import "github.com/gdamore/tcell/v3"
+import "github.com/stefanhaller/tcell/v3"
 
 type Key struct {
 	keyName KeyName

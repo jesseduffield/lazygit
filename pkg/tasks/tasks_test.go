@@ -13,6 +13,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/sasha-s/go-deadlock"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -131,15 +132,9 @@ func TestNewCmdTask(t *testing.T) {
 		return ExecCmd{Cmd: cmd}, reader
 	}
 
-	fn := manager.NewCmdTask(start, func() string { return "prefix\n" }, LinesToRead{Total: 20, InitialRefreshAfter: -1}, onDone)
-	wg := sync.WaitGroup{}
-	wg.Go(func() {
-		time.Sleep(100 * time.Millisecond)
-		close(stop)
-	})
+	linesToRead := LinesToRead{Total: 20, InitialRefreshAfter: -1, Then: func() { close(stop) }}
+	fn := manager.NewCmdTask(start, func() string { return "prefix\n" }, linesToRead, onDone)
 	_ = fn(TaskOpts{Stop: stop, InitialContentLoaded: func() { task.Done() }})
-
-	wg.Wait()
 
 	callCountExpectations := []struct {
 		expected int
@@ -825,15 +820,10 @@ func TestNewCmdTaskRefresh(t *testing.T) {
 			return ExecCmd{Cmd: cmd}, &reader
 		}
 
-		fn := manager.NewCmdTask(start, nil, s.linesToRead, func() {})
-		wg := sync.WaitGroup{}
-		wg.Go(func() {
-			time.Sleep(100 * time.Millisecond)
-			close(stop)
-		})
+		linesToRead := s.linesToRead
+		linesToRead.Then = func() { close(stop) }
+		fn := manager.NewCmdTask(start, nil, linesToRead, func() {})
 		_ = fn(TaskOpts{Stop: stop, InitialContentLoaded: func() { task.Done() }})
-
-		wg.Wait()
 
 		if !reflect.DeepEqual(lineCountsOnRefresh, s.expectedLineCountsOnRefresh) {
 			t.Errorf("%s: expected line counts on refresh: %v, got %v",
@@ -876,7 +866,7 @@ func TestReadToEndWaitingWhenARerenderReplacesTheTask(t *testing.T) {
 		_ = manager.NewTask(manager.NewCmdTask(start, nil, linesToRead, nil), "cmd")
 	}
 
-	var mutex sync.Mutex
+	var mutex deadlock.Mutex
 	linesWrittenWhenAnswered := []int{}
 	var answered sync.WaitGroup
 	readToEnd := func() {
@@ -1062,7 +1052,7 @@ func TestReservedTaskDoesntReplaceATaskAskedForLater(t *testing.T) {
 		func(f func()) error { f(); return nil },
 	)
 
-	var mutex sync.Mutex
+	var mutex deadlock.Mutex
 	var tasksRun []string
 	task := func(name string) func(TaskOpts) error {
 		return func(TaskOpts) error {

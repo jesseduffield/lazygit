@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/jesseduffield/lazygit/pkg/theme"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 type SearchTrait struct {
@@ -35,10 +36,21 @@ func (self *SearchTrait) ClearSearchString() {
 // used for type switch
 func (self *SearchTrait) IsSearchableContext() {}
 
-func (self *SearchTrait) RenderSearchStatus(index int, total int) {
+func (self *SearchTrait) RenderSearchStatus(index int, total int, moreToLoad bool) {
 	keybindingConfig := self.c.UserConfig().Keybinding
 
-	if total == 0 {
+	if total == 0 && moreToLoad {
+		self.c.SetViewContent(
+			self.c.Views().Search,
+			utils.ResolvePlaceholderString(
+				self.c.Tr.NoMatchesYetFor,
+				map[string]string{
+					"searchString":   self.searchString,
+					"exitSearchMode": theme.OptionsFgColor.Sprintf(self.c.Tr.ExitSearchMode, keybindingConfig.Universal.Return),
+				},
+			),
+		)
+	} else if total == 0 {
 		self.c.SetViewContent(
 			self.c.Views().Search,
 			fmt.Sprintf(

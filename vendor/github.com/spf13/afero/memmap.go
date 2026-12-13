@@ -54,13 +54,15 @@ func (m *MemMapFs) getData() map[string]*mem.FileData {
 func (*MemMapFs) Name() string { return "MemMapFS" }
 
 func (m *MemMapFs) Create(name string) (File, error) {
+	openName := fileName(name)
 	name = normalizePath(name)
 	m.mu.Lock()
 	file := mem.CreateFile(name)
+	mem.SetMode(file, 0o666)
 	m.getData()[name] = file
 	m.registerWithParent(file, 0)
 	m.mu.Unlock()
-	return mem.NewFileHandle(file), nil
+	return newFileHandle(file, openName, false), nil
 }
 
 func (m *MemMapFs) unRegisterWithParent(fileName string) error {
@@ -114,7 +116,11 @@ func (m *MemMapFs) registerWithParent(f *mem.FileData, perm os.FileMode) {
 	parent := m.findParent(f)
 	if parent == nil {
 		pdir := filepath.Dir(filepath.Clean(f.Name()))
-		err := m.lockfreeMkdir(pdir, perm)
+		mkdirPerm := perm
+		if mkdirPerm == 0 {
+			mkdirPerm = 0o755
+		}
+		err := m.lockfreeMkdir(pdir, mkdirPerm)
 		if err != nil {
 			// log.Println("Mkdir error:", err)
 			return
@@ -187,8 +193,25 @@ func (m *MemMapFs) MkdirAll(path string, perm os.FileMode) error {
 	return nil
 }
 
+// fileName returns the name reported by File.Name for a file opened as name.
+// Relative names are kept relative, even if they're stored rooted.
+func fileName(name string) string {
+	name = filepath.Clean(name)
+	if name == "." || name == ".." {
+		return FilePathSeparator
+	}
+	return name
+}
+
+func newFileHandle(data *mem.FileData, name string, readOnly bool) *mem.File {
+	return mem.NewFileHandleWithOptions(data, mem.FileHandleOptions{Name: name, ReadOnly: readOnly})
+}
+
 // Handle some relative paths
 func normalizePath(path string) string {
+	if path == "" {
+		return ""
+	}
 	path = filepath.Clean(path)
 
 	switch path {
@@ -196,15 +219,23 @@ func normalizePath(path string) string {
 		return FilePathSeparator
 	case "..":
 		return FilePathSeparator
-	default:
-		return path
 	}
+
+	// If path isn't rooted make it rooted
+	if !strings.HasPrefix(path, FilePathSeparator) {
+		path = FilePathSeparator + path
+	}
+	return path
 }
 
 func (m *MemMapFs) Open(name string) (File, error) {
 	f, err := m.open(name)
 	if f != nil {
-		return mem.NewReadOnlyFileHandle(f), err
+		// Check read permission (owner bits).
+		if mem.GetFileInfo(f).Mode().Perm()&0o444 == 0 {
+			return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrPermission}
+		}
+		return newFileHandle(f, fileName(name), true), err
 	}
 	return nil, err
 }
@@ -212,7 +243,11 @@ func (m *MemMapFs) Open(name string) (File, error) {
 func (m *MemMapFs) openWrite(name string) (File, error) {
 	f, err := m.open(name)
 	if f != nil {
-		return mem.NewFileHandle(f), err
+		// Check write permission (owner bits).
+		if mem.GetFileInfo(f).Mode().Perm()&0o222 == 0 {
+			return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrPermission}
+		}
+		return newFileHandle(f, fileName(name), false), err
 	}
 	return nil, err
 }
@@ -254,7 +289,7 @@ func (m *MemMapFs) OpenFile(name string, flag int, perm os.FileMode) (File, erro
 		return nil, err
 	}
 	if flag == os.O_RDONLY {
-		file = mem.NewReadOnlyFileHandle(file.(*mem.File).Data())
+		file = newFileHandle(file.(*mem.File).Data(), file.Name(), true)
 	}
 	if flag&os.O_APPEND > 0 {
 		_, err = file.Seek(0, io.SeekEnd)
@@ -382,16 +417,17 @@ func (m *MemMapFs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
 }
 
 func (m *MemMapFs) Stat(name string) (os.FileInfo, error) {
-	f, err := m.Open(name)
+	f, err := m.open(name)
 	if err != nil {
 		return nil, err
 	}
-	fi := mem.GetFileInfo(f.(*mem.File).Data())
+	fi := mem.GetFileInfo(f)
 	return fi, nil
 }
 
 func (m *MemMapFs) Chmod(name string, mode os.FileMode) error {
 	mode &= chmodBits
+	name = normalizePath(name)
 
 	m.mu.RLock()
 	f, ok := m.getData()[name]

@@ -86,6 +86,12 @@ func (self *DiffHelper) GetUpdateTaskForRenderingCommitsDiff(commit *models.Comm
 		return types.NewMainViewDiffTaskWithPrefix(cmdObj.GetCmd(), types.StaticPrefix(prefix), mode)
 	}
 
+	if ranges, paths := commit.LineRanges(), commit.FilterPaths(); ranges != nil && len(paths) > 0 {
+		// The last of the paths is the one that the file has in the commit
+		cmdObj := self.c.Git().Commit.ShowLinesCmdObj(commit.Hash(), paths[len(paths)-1], ranges, mode)
+		return types.NewMainViewDiffTask(cmdObj.GetCmd(), mode)
+	}
+
 	cmdObj := self.c.Git().Commit.ShowCmdObj(commit.Hash(), self.FilterPathsForCommit(commit), mode)
 	return types.NewMainViewDiffTask(cmdObj.GetCmd(), mode)
 }
@@ -106,8 +112,8 @@ func (self *DiffHelper) PlainDiffBetweenRefs(from string, to string, paths []str
 func (self *DiffHelper) FilterPathsForCommit(commit *models.Commit) []string {
 	filterPath := self.c.Modes().Filtering.GetPath()
 	if filterPath != "" {
-		if len(commit.FilterPaths) > 0 {
-			return commit.FilterPaths
+		if len(commit.FilterPaths()) > 0 {
+			return commit.FilterPaths()
 		}
 		return []string{filterPath}
 	}

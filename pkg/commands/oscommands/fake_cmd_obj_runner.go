@@ -4,11 +4,11 @@ import (
 	"bufio"
 	"fmt"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/go-errors/errors"
 	"github.com/samber/lo"
+	"github.com/sasha-s/go-deadlock"
 	"golang.org/x/exp/slices"
 )
 
@@ -22,7 +22,7 @@ type FakeCmdObjRunner struct {
 
 	invokedCmdIndexes []int
 
-	mutex sync.Mutex
+	mutex deadlock.Mutex
 }
 
 type CmdObjMatcher struct {

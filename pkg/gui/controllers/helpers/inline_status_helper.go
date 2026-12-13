@@ -66,7 +66,12 @@ func (self *InlineStatusHelper) WithInlineStatus(opts InlineStatusOpts, f func(g
 	context := self.c.ContextForKey(opts.ContextKey).(types.IListContext)
 	view := context.GetView()
 	visible := view.Visible && self.windowHelper.TopViewInWindow(context.GetWindowName(), false) == view
+	// In both cases, the item operation is set before the worker starts. This
+	// way, a key that is handled right after this one already sees it; checks
+	// such as the one that refuses to check out another branch while the
+	// current one is being pulled rely on this.
 	if visible && context.IsItemVisible(opts.Item) {
+		self.start(opts)
 		self.c.OnWorker(func(task gocui.Task) error {
 			// An inline status is just a waiting status rendered on the item
 			// rather than in the bottom line, so it gets the same treatment:
@@ -76,17 +81,16 @@ func (self *InlineStatusHelper) WithInlineStatus(opts InlineStatusOpts, f func(g
 			self.c.PauseBackgroundRefreshes(true)
 			defer self.c.PauseBackgroundRefreshes(false)
 
-			self.start(opts)
 			defer self.stop(opts)
 
 			return f(inlineStatusHelperTask{task, self, opts})
 		})
 	} else {
 		message := presentation.ItemOperationToString(opts.Operation, self.c.Tr)
+		// We still need to set the item operation, because it might be used
+		// for other (non-presentation) purposes
+		self.c.State().SetItemOperation(opts.Item, opts.Operation)
 		_ = self.c.WithWaitingStatus(message, func(t gocui.Task) error {
-			// We still need to set the item operation, because it might be used
-			// for other (non-presentation) purposes
-			self.c.State().SetItemOperation(opts.Item, opts.Operation)
 			defer self.c.State().ClearItemOperation(opts.Item)
 
 			return f(t)
@@ -97,10 +101,13 @@ func (self *InlineStatusHelper) WithInlineStatus(opts InlineStatusOpts, f func(g
 // Runs f on a worker with all the given items shown as being in the given
 // operation while it runs
 func WithInlineStatusOnItems[T types.HasUrn](c *HelperCommon, items []T, operation types.ItemOperation, contextKey types.ContextKey, f func(gocui.Task) error) error {
+	// Set before the worker starts, like the one of items[0] (see
+	// WithInlineStatus)
+	for _, item := range items[1:] {
+		c.State().SetItemOperation(item, operation)
+	}
+
 	return c.WithInlineStatus(items[0], operation, contextKey, func(task gocui.Task) error {
-		for _, item := range items[1:] {
-			c.State().SetItemOperation(item, operation)
-		}
 		defer func() {
 			for _, item := range items[1:] {
 				c.State().ClearItemOperation(item)

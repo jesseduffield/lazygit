@@ -5,27 +5,30 @@
 package gocui
 
 import (
+	"bytes"
+	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
-	"github.com/gdamore/tcell/v3"
-	"github.com/gdamore/tcell/v3/color"
 	"github.com/rivo/uniseg"
 	"github.com/samber/lo"
+	"github.com/stefanhaller/tcell/v3"
+	"github.com/stefanhaller/tcell/v3/color"
 	"github.com/stretchr/testify/assert"
 )
 
 // WithSimulationScreen swaps the package-level Screen for a tcell
-// terminfo-backed mock terminal so tests can call view.draw() and
-// inspect rendered cells via Screen.Get(). The previous Screen is
-// restored on test cleanup.
-func WithSimulationScreen(t *testing.T, width, height int) {
-	t.Helper()
+// terminfo-backed mock terminal so tests and benchmarks can call
+// view.draw() and inspect rendered cells via Screen.Get(). The previous
+// Screen is restored on test cleanup.
+func WithSimulationScreen(tb testing.TB, width, height int) {
+	tb.Helper()
 	saved := Screen
 	if err := (&Gui{}).tcellInitSimulation(width, height); err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
-	t.Cleanup(func() {
+	tb.Cleanup(func() {
 		Screen.Fini()
 		Screen = saved
 	})
@@ -122,6 +125,74 @@ func TestOverwriteLinesAfterContentEndingInANewline(t *testing.T) {
 	v.OverwriteLines(0, "x")
 
 	assert.Equal(t, []string{"x", "b"}, v.BufferLines())
+}
+
+// A list that renders only the items on screen writes them with
+// OverwriteLinesAndClearEverythingElse. The view has a line for every item, and the
+// lines of the items that weren't written are empty.
+func TestListThatRendersOnlyTheItemsOnScreen(t *testing.T) {
+	WithSimulationScreen(t, 14, 6)
+
+	v := NewView("name", 0, 0, 11, 4, OutputNormal) // InnerHeight 3
+	visibleRows := func() []string {
+		v.draw(true)
+		return []string{screenRow(1, 1, 3), screenRow(2, 1, 3), screenRow(3, 1, 3)}
+	}
+
+	v.SetOrigin(0, 4)
+	v.OverwriteLinesAndClearEverythingElse(10, 4, "e\nf\ng")
+
+	assert.Equal(t, 10, v.LinesHeight())
+	assert.Equal(t, 10, v.ViewLinesHeight())
+	assert.Equal(t, []string{"", "", "", "", "e", "f", "g", "", "", ""}, v.BufferLines())
+	assert.Equal(t, []string{"", "", "", "", "e", "f", "g", "", "", ""}, v.ViewBufferLines())
+	assert.Equal(t, "\n\n\n\ne\nf\ng\n\n\n", v.Buffer())
+	assert.Equal(t, []string{"e  ", "f  ", "g  "}, visibleRows())
+
+	v.SetCursor(0, 1)
+	assert.Equal(t, "f", v.SelectedLine())
+	bufferLine, ok := v.BufferLineForViewLine(8)
+	assert.Equal(t, 8, bufferLine)
+	assert.True(t, ok)
+	viewLine, ok := v.ViewLineForBufferLine(8)
+	assert.Equal(t, 8, viewLine)
+	assert.True(t, ok)
+
+	// Scrolled down by one line, the list renders the items that are on screen now
+	v.SetOrigin(0, 5)
+	v.OverwriteLines(5, "f\ng\nh")
+	assert.Equal(t, 10, v.ViewLinesHeight())
+	assert.Equal(t, []string{"f  ", "g  ", "h  "}, visibleRows())
+	// The view keeps only the lines that the list rendered last
+	assert.Equal(t, []string{"", "", "", "", "", "f", "g", "h", "", ""}, v.BufferLines())
+	assert.Len(t, v.buf.lines, 3)
+
+	// The list got shorter
+	v.SetOrigin(0, 0)
+	v.OverwriteLinesAndClearEverythingElse(2, 0, "a\nb")
+	assert.Equal(t, []string{"a", "b"}, v.BufferLines())
+	assert.Equal(t, 2, v.ViewLinesHeight())
+	assert.Equal(t, []string{"a  ", "b  ", "   "}, visibleRows())
+
+	// Content that is set as a whole replaces the list
+	v.SetContent("x\ny\nz\nw")
+	assert.Equal(t, []string{"x", "y", "z", "w"}, v.BufferLines())
+	assert.Equal(t, 4, v.ViewLinesHeight())
+}
+
+// A list that renders only the items on screen searches its model. The match in an item
+// on screen is where the view shows it, but the match in an item off screen has no
+// position in its line.
+func TestSearchingAListThatRendersOnlyTheItemsOnScreen(t *testing.T) {
+	v := NewView("name", 0, 0, 11, 4, OutputNormal) // InnerHeight 3
+
+	v.SetOrigin(0, 4)
+	v.OverwriteLinesAndClearEverythingElse(10, 4, "e\nxfx\ng")
+	v.UpdateSearchResults("f", []SearchPosition{{XStart: 0, XEnd: 1, Y: 5}, {XStart: 0, XEnd: 1, Y: 8}})
+
+	assert.Equal(t,
+		[]SearchPosition{{XStart: 1, XEnd: 2, Y: 5}, {XStart: -1, XEnd: -1, Y: 8}},
+		v.searcher.searchPositions)
 }
 
 // diffLineTexts returns the Text of each of the given contents.
@@ -236,19 +307,19 @@ func TestAutoRenderingHyperlinks(t *testing.T) {
 
 	v.writeString("htt")
 	// No hyperlinks are generated for incomplete URLs
-	assert.Equal(t, "", v.buf.lines[0].cells[0].hyperlink)
+	assert.Equal(t, "", v.buf.lines[0].cells[0].hyperlink())
 	// Writing more characters to the same line makes the link complete (even
 	// though we didn't see a newline yet)
 	v.writeString("ps://example.com")
-	assert.Equal(t, "https://example.com", v.buf.lines[0].cells[0].hyperlink)
+	assert.Equal(t, "https://example.com", v.buf.lines[0].cells[0].hyperlink())
 
 	v.Clear()
 	// Valid but incomplete URL
 	v.writeString("https://exa")
-	assert.Equal(t, "https://exa", v.buf.lines[0].cells[0].hyperlink)
+	assert.Equal(t, "https://exa", v.buf.lines[0].cells[0].hyperlink())
 	// Writing more characters to the same fixes the link
 	v.writeString("mple.com")
-	assert.Equal(t, "https://example.com", v.buf.lines[0].cells[0].hyperlink)
+	assert.Equal(t, "https://example.com", v.buf.lines[0].cells[0].hyperlink())
 }
 
 // osc1717 wraps an OSC 1717 payload in the sequence a diff renderer emits it in:
@@ -1084,6 +1155,18 @@ func TestMulticolorWrappedFillUsesLastCellOfEachSegment(t *testing.T) {
 	}
 }
 
+func TestEraseInLineInCopiedContent(t *testing.T) {
+	from := NewView("from", 0, 0, 10, 10, OutputTrue)
+	from.SetContent("hello")
+	v := NewView("name", 0, 0, 10, 10, OutputTrue)
+	v.CopyContent(from)
+
+	v.SetWritePos(2, 0)
+	_, _ = v.Write([]byte("\x1b[K"))
+
+	assert.Equal(t, []string{"he"}, v.BufferLines())
+}
+
 func TestApplySelTextColor(t *testing.T) {
 	scenarios := []struct {
 		name         string
@@ -1327,6 +1410,16 @@ func TestSearchMatchBesideTheInclusionGutter(t *testing.T) {
 	assert.Equal(t,
 		".....##...",
 		highlightedColumns(1))
+
+	// Scrolled sideways, a match that begins in the columns scrolled off to the left
+	// is highlighted where it shows, and not in the gutter.
+	v.UpdateSearchResults("12", nil)
+	v.SetOriginX(2)
+	v.draw(true)
+	// The row reads "✓ 23456789", so the "2" of the match is at view column 2.
+	assert.Equal(t,
+		"..#.......",
+		highlightedColumns(1))
 }
 
 // A hyperlink beside the inclusion gutter is underlined while the mouse is over it.
@@ -1337,7 +1430,7 @@ func TestHoveredHyperlinkBesideTheInclusionGutter(t *testing.T) {
 	v.InclusionGutterMarker = "✓"
 	v.UnderlineHyperLinksOnlyOnHover = true
 
-	v.writeString("ab\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\cd\n")
+	v.writeString("ab\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\cdefg\n")
 	v.SetInclusionGutter(true, []bool{true})
 
 	// The row reads "✓ ablinkcd". Point at the "l" of "link", at view column 4,
@@ -1355,6 +1448,16 @@ func TestHoveredHyperlinkBesideTheInclusionGutter(t *testing.T) {
 	}
 	assert.Equal(t,
 		"....____..",
+		underlinedColumns(1))
+
+	// Scrolled sideways, a hyperlink that begins in the columns scrolled off to the
+	// left is underlined where it shows, and not in the gutter. The row reads
+	// "✓ inkcdefg"; point at the "k" of "link", at view column 4 again.
+	v.SetOriginX(3)
+	v.onMouseMove(5, 1)
+	v.draw(true)
+	assert.Equal(t,
+		"..___.....",
 		underlinedColumns(1))
 }
 
@@ -1519,4 +1622,76 @@ func TestShowingTheInclusionGutterKeepsThePlaceInTheContent(t *testing.T) {
 	v.SetInclusionGutter(true, []bool{false, false, true, false})
 	assert.Equal(t, 6, v.ViewLinesHeight())
 	assert.Equal(t, "three", v.SelectedLine())
+}
+
+func TestStartsWithPrintableASCIICluster(t *testing.T) {
+	// Wherever the shortcut applies, uniseg must agree with it: the character is a
+	// cluster of its own, and one column wide.
+	agreesWithUniseg := func(p []byte) {
+		if !startsWithPrintableASCIICluster(p) {
+			return
+		}
+		cluster, _, width, _ := uniseg.FirstGraphemeCluster(p, -1)
+		assert.Equal(t, p[:1], cluster, "%q", p)
+		assert.Equal(t, 1, width, "%q", p)
+	}
+	for first := range byte(utf8.RuneSelf) {
+		agreesWithUniseg([]byte{first})
+		for second := range byte(utf8.RuneSelf) {
+			agreesWithUniseg([]byte{first, second})
+		}
+	}
+
+	assert.True(t, startsWithPrintableASCIICluster([]byte("ab")))
+	assert.False(t, startsWithPrintableASCIICluster([]byte("e\u0301")))
+	assert.False(t, startsWithPrintableASCIICluster([]byte("\t")))
+	assert.False(t, startsWithPrintableASCIICluster([]byte("\r\n")))
+	assert.False(t, startsWithPrintableASCIICluster([]byte("\x1b[")))
+}
+
+// filesPanelContent returns n lines shaped like the lines of the files panel, with
+// colors and file icons.
+func filesPanelContent(n int) string {
+	var sb strings.Builder
+	for i := range n {
+		fmt.Fprintf(&sb, "    ??\x1b[39m \x1b[0m\x1b[38;2;255;202;41m\U000f031e\x1b[0m\x1b[39m \x1b[0m\x1b[39msome_module_file_%06d.js\x1b[0m\n", i)
+	}
+	return sb.String()
+}
+
+// diffContent returns n lines shaped like the output of `git diff --color`.
+func diffContent(n int) string {
+	var sb strings.Builder
+	for i := range n {
+		switch i % 4 {
+		case 0:
+			fmt.Fprintf(&sb, "\x1b[32m+\tif err := doSomething(ctx, %d); err != nil {\x1b[m\n", i)
+		case 1:
+			fmt.Fprintf(&sb, "\x1b[31m-\t\treturn fmt.Errorf(\"failed to do something: %%w\", err)\x1b[m\n")
+		default:
+			fmt.Fprintf(&sb, " \t// an unchanged context line with a bit of text, number %d\n", i)
+		}
+	}
+	return sb.String()
+}
+
+func BenchmarkSetContentFilesPanel(b *testing.B) {
+	content := filesPanelContent(100_000)
+	b.ReportAllocs()
+	for b.Loop() {
+		v := NewView("name", 0, 0, 100, 40, OutputTrue)
+		v.SetContent(content)
+	}
+}
+
+// A diff arrives in the main view a line at a time.
+func BenchmarkWriteDiffLineByLine(b *testing.B) {
+	lines := bytes.SplitAfter([]byte(diffContent(100_000)), []byte("\n"))
+	b.ReportAllocs()
+	for b.Loop() {
+		v := NewView("name", 0, 0, 100, 40, OutputTrue)
+		for _, line := range lines {
+			_, _ = v.Write(line)
+		}
+	}
 }

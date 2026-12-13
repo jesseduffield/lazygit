@@ -499,6 +499,19 @@ type branchToForward struct {
 	reset bool
 }
 
+// Whether, according to the given worktrees, the branch is still checked out
+// in the worktree that f was set up with, or still not checked out at all.
+// f.worktree comes from the model. The model can be out of date, and the user
+// can check out a branch outside of lazygit at any time.
+func (f *branchToForward) checkoutUnchanged(worktrees []*models.Worktree) bool {
+	worktree, _ := git_commands.WorktreeForBranch(f.branch, worktrees)
+	if worktree == nil || f.worktree == nil {
+		return worktree == nil && f.worktree == nil
+	}
+
+	return worktree.Path == f.worktree.Path
+}
+
 // Updates the given branches to their upstream branches, fetching those first.
 // A branch that is behind its upstream is moved forward to it; one that has
 // diverged from it is reset to it, as long as it has no commits of its own. If
@@ -516,6 +529,18 @@ func (self *BranchesHelper) FastForwardBranches(branches []*models.Branch) error
 // run on the UI thread. Returns the rest, which is to be run on a worker; this
 // lets other operations include the fast-forward in their own task.
 func (self *BranchesHelper) PrepareFastForward(branches []*models.Branch) (func(gocui.Task) error, error) {
+	// The model doesn't show a branch that is being checked out as checked out
+	// yet. It would be moved like a branch that isn't, which would leave the
+	// files of the worktree at the old commit.
+	for _, branch := range branches {
+		if self.c.State().GetItemOperation(branch) == types.ItemOperationCheckingOut {
+			return nil, errors.New(utils.ResolvePlaceholderString(
+				self.c.Tr.FwdBranchBeingCheckedOut,
+				map[string]string{"branchName": branch.Name},
+			))
+		}
+	}
+
 	toForward := lo.Map(branches, func(branch *models.Branch, _ int) *branchToForward {
 		worktree, _ := self.worktreeForBranch(branch)
 		return &branchToForward{branch: branch, worktree: worktree}
@@ -547,6 +572,19 @@ func (self *BranchesHelper) PrepareFastForward(branches []*models.Branch) (func(
 
 		if err := self.fetchUpstreamBranches(task, branches); err != nil {
 			return err
+		}
+
+		worktrees, err := self.c.Git().Loaders.Worktrees.GetWorktrees()
+		if err != nil {
+			return err
+		}
+		for _, f := range toForward {
+			if !f.checkoutUnchanged(worktrees) {
+				return errors.New(utils.ResolvePlaceholderString(
+					self.c.Tr.FwdCheckoutChangedDuringFetch,
+					map[string]string{"branchName": f.branch.Name},
+				))
+			}
 		}
 
 		// Look at all the branches before moving any of them, so that one we
@@ -713,6 +751,12 @@ func (self *BranchesHelper) AutoForwardBranches(background bool) {
 			continue
 		}
 
+		// A branch that is being checked out isn't shown as checked out yet
+		// (see PrepareFastForward)
+		if self.c.State().GetItemOperation(branch) == types.ItemOperationCheckingOut {
+			continue
+		}
+
 		// Changing the files of the current worktree without being asked to
 		// would be surprising. A worktree that is mid-rebase or mid-bisect has
 		// its HEAD detached from the branch, so the branch can't be moved
@@ -734,9 +778,19 @@ func (self *BranchesHelper) AutoForwardBranches(background bool) {
 	git := self.c.Git()
 	onWorker := lo.Ternary(background, self.c.OnWorkerBackground, self.c.OnWorker)
 	onWorker(func(gocui.Task) error {
-		// Only change the files of another worktree while the user has no
-		// changes of their own there
+		worktrees, err := git.Loaders.Worktrees.GetWorktrees()
+		if err != nil {
+			self.c.Log.Errorf("Failed to load worktrees: %v", err)
+			return nil
+		}
+
 		toForward := lo.Filter(toForward, func(f *branchToForward, _ int) bool {
+			if !f.checkoutUnchanged(worktrees) {
+				return false
+			}
+
+			// Only change the files of another worktree while the user has no
+			// changes of their own there
 			if f.worktree == nil {
 				return true
 			}
@@ -753,7 +807,7 @@ func (self *BranchesHelper) AutoForwardBranches(background bool) {
 		}
 
 		self.c.LogAction(self.c.Tr.Actions.AutoForwardBranches)
-		err := self.forwardBranches(git, toForward)
+		err = self.forwardBranches(git, toForward)
 
 		self.c.RefreshFromWorker(types.RefreshOptions{Scope: []types.RefreshableView{types.BRANCHES}, Background: background})
 

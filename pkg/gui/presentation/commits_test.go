@@ -644,6 +644,7 @@ func TestGetCommitListDisplayStrings(t *testing.T) {
 					s.showGraph,
 					graph.BoxDrawingSymbols,
 					s.bisectInfo,
+					NewCommitListCache(),
 				)
 
 				renderedLines, _ := utils.RenderDisplayStrings(result, nil)
@@ -666,8 +667,9 @@ func TestGraphColorsFollowTheAuthorColors(t *testing.T) {
 		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "authorcolors1", AuthorName: "Jane Doe", Parents: []string{"authorcolors2"}}),
 		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "authorcolors2", AuthorName: "Jane Doe"}),
 	}
+	listCache := NewCommitListCache()
 	renderGraph := func() string {
-		return strings.Join(graph.RenderAux(loadPipesets(commits), commits, nil, graph.BoxDrawingSymbols), "\n")
+		return strings.Join(graph.RenderAux(listCache.graph.pipeSets(commits, 0, len(commits)), commits, nil, graph.BoxDrawingSymbols), "\n")
 	}
 
 	authors.SetCustomAuthors(map[string]string{"Jane Doe": "red"})
@@ -675,4 +677,46 @@ func TestGraphColorsFollowTheAuthorColors(t *testing.T) {
 
 	authors.SetCustomAuthors(map[string]string{"Jane Doe": "blue"})
 	assert.Contains(t, renderGraph(), style.FgBlue.Sprint("○"))
+}
+
+func TestCommitListCacheColumnWidths(t *testing.T) {
+	hashPool := &utils.StringPool{}
+	newCommit := func(hash string) *models.Commit {
+		return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hash})
+	}
+	bisectInfo := git_commands.NewNullBisectInfo()
+	allCommits := []*models.Commit{newCommit("abc"), newCommit("abcd"), newCommit("abcdefgh")}
+
+	cache := NewCommitListCache()
+	assert.Equal(t, 4, cache.widths.get(allCommits[:2], 8, bisectInfo).hash)
+
+	// More commits appended to the same list
+	assert.Equal(t, 8, cache.widths.get(allCommits, 8, bisectInfo).hash)
+
+	// A different list
+	otherCommits := []*models.Commit{newCommit("ab")}
+	assert.Equal(t, 2, cache.widths.get(otherCommits, 8, bisectInfo).hash)
+
+	// A different hash length
+	assert.Equal(t, 1, cache.widths.get(otherCommits, 1, bisectInfo).hash)
+}
+
+func TestCommitListCacheCommitsMergedIntoLocalMainBranch(t *testing.T) {
+	hashPool := &utils.StringPool{}
+	commits := []*models.Commit{
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a", Parents: []string{"b"}, Status: models.StatusUnpushed}),
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "b", Parents: []string{"c"}, Status: models.StatusPushed}),
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "c", Status: models.StatusMerged}),
+	}
+	mainBranches := []string{"master"}
+
+	cache := NewCommitListCache()
+	branches := []*models.Branch{{Name: "master", CommitHash: "c"}}
+	assert.Equal(t, []string{}, cache.merged.get(commits, branches, mainBranches).ToSlice())
+
+	// The local master branch moved, so the branches are a new list
+	branches = []*models.Branch{{Name: "master", CommitHash: "b"}}
+	assert.Equal(t, []string{"b"}, cache.merged.get(commits, branches, mainBranches).ToSlice())
+
+	assert.Equal(t, []string{}, cache.merged.get(commits, branches, []string{"main"}).ToSlice())
 }

@@ -167,9 +167,10 @@ func (gui *Gui) postRefreshUpdate(c types.Context, opts types.OnFocusOpts) {
 			return
 		}
 
-		currentCtx := gui.State.ContextMgr.Current()
-		if currentCtx.GetKey() == context.NORMAL_MAIN_CONTEXT_KEY || currentCtx.GetKey() == context.NORMAL_SECONDARY_CONTEXT_KEY {
-			sidePanelContext := gui.State.ContextMgr.NextInStack(currentCtx)
+		// The focus may be in the main view of c, or in a popup over it
+		staticCtx := gui.State.ContextMgr.CurrentStatic()
+		if staticCtx.GetKey() == context.NORMAL_MAIN_CONTEXT_KEY || staticCtx.GetKey() == context.NORMAL_SECONDARY_CONTEXT_KEY {
+			sidePanelContext := gui.State.ContextMgr.NextInStack(staticCtx)
 			if sidePanelContext != nil && sidePanelContext.GetKey() == c.GetKey() {
 				sidePanelContext.HandleRenderToMain()
 			}

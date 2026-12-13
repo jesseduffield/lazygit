@@ -1,6 +1,10 @@
 package gocui
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/sasha-s/go-deadlock"
+)
 
 // Tracks whether the program is busy (i.e. either something is happening on
 // the main goroutine or a worker goroutine). Used by integration tests
@@ -10,10 +14,12 @@ type TaskManager struct {
 	// auto-incrementing id for new tasks
 	nextId int
 
-	mutex sync.Mutex
+	mutex deadlock.Mutex
 	// signalled whenever the program transitions from busy to idle; used by
 	// WaitUntilIdle
 	idleCond *sync.Cond
+	// signalled whenever a task is done; used by WaitUntilDone
+	doneCond *sync.Cond
 }
 
 func newTaskManager() *TaskManager {
@@ -21,6 +27,7 @@ func newTaskManager() *TaskManager {
 		tasks: make(map[int]Task),
 	}
 	self.idleCond = sync.NewCond(&self.mutex)
+	self.doneCond = sync.NewCond(&self.mutex)
 
 	return self
 }
@@ -72,6 +79,20 @@ func (self *TaskManager) WaitUntilIdle() {
 	}
 }
 
+// WaitUntilDone blocks until the given task is done, even if other tasks are
+// still busy, such as the workers that the task started.
+func (self *TaskManager) WaitUntilDone(task *TaskImpl) {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	for {
+		if _, ok := self.tasks[task.id]; !ok {
+			return
+		}
+		self.doneCond.Wait()
+	}
+}
+
 // caller must hold self.mutex
 func (self *TaskManager) hasBusyTask() bool {
 	for _, task := range self.tasks {
@@ -101,5 +122,6 @@ func (self *TaskManager) withMutex(f func()) {
 func (self *TaskManager) delete(taskId int) {
 	self.withMutex(func() {
 		delete(self.tasks, taskId)
+		self.doneCond.Broadcast()
 	})
 }

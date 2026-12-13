@@ -31,6 +31,16 @@ func (self *ViewDriver) getSelectedLineIdx() int {
 	return view.SelectedLineIdx()
 }
 
+// readOnUIThread runs f on the UI thread, so that f can read view state that the
+// UI thread writes. OnUIThreadAndWait returns as soon as f has run, but the main
+// loop then goes on to lay out and draw the views. readOnUIThread therefore waits
+// until lazygit is idle again, so that what the test reads next doesn't race with
+// the drawing.
+func (self *ViewDriver) readOnUIThread(f func()) {
+	self.t.gui.OnUIThreadAndWait(f)
+	self.t.gui.WaitUntilIdle()
+}
+
 // asserts that the view has the expected title
 func (self *ViewDriver) Title(expected *TextMatcher) *ViewDriver {
 	self.t.assertWithRetries(func() (bool, string) {
@@ -437,6 +447,22 @@ func (self *ViewDriver) Content(matcher *TextMatcher) *ViewDriver {
 	return self
 }
 
+// ContentEventually is like Content, but waits for up to two seconds for the
+// content to match. It reads the view on the UI thread and doesn't wait until
+// lazygit is idle, so a test can use it while lazygit is busy with a git
+// command that the test holds.
+func (self *ViewDriver) ContentEventually(matcher *TextMatcher) *ViewDriver {
+	self.t.assertEventually(func() (bool, string) {
+		var content string
+		self.t.gui.OnUIThreadAndWait(func() {
+			content = self.getView().Buffer()
+		})
+		return matcher.context(fmt.Sprintf("%s: Unexpected content.", self.context)).test(content)
+	})
+
+	return self
+}
+
 // MarkedLines asserts which lines of the view are marked as being in the custom patch
 // being built. The marks are drawn over the content rather than being part of it, so
 // they are read from the view rather than matched against what Content returns.
@@ -548,7 +574,7 @@ func (self *ViewDriver) SelectedLineIdx(expected int) *ViewDriver {
 func (self *ViewDriver) SelectedLineIdxAtLeast(expected int) *ViewDriver {
 	self.t.assertEventually(func() (bool, string) {
 		var actual int
-		self.t.gui.OnUIThreadAndWait(func() {
+		self.readOnUIThread(func() {
 			actual = self.getView().SelectedLineIdx()
 		})
 		return actual >= expected, fmt.Sprintf("%s: Expected selected line index to be at least %d, got %d", self.context, expected, actual)
@@ -594,7 +620,7 @@ func (self *ViewDriver) SelectedLineIsVisible() *ViewDriver {
 func (self *ViewDriver) OriginYAtLeast(expected int) *ViewDriver {
 	self.t.assertEventually(func() (bool, string) {
 		var actual int
-		self.t.gui.OnUIThreadAndWait(func() {
+		self.readOnUIThread(func() {
 			actual = self.getView().OriginY()
 		})
 		return actual >= expected, fmt.Sprintf("%s: Expected origin Y to be at least %d, got %d", self.context, expected, actual)
@@ -792,6 +818,13 @@ func (self *ViewDriver) MouseMove(x, y int) *ViewDriver {
 	return self
 }
 
+// moves the mouse to the given position with no button held down
+func (self *ViewDriver) Hover(x, y int) *ViewDriver {
+	offsetX, offsetY, _ := self.viewGeometry()
+	self.t.hover(offsetX+1+x, offsetY+1+y)
+	return self
+}
+
 func (self *ViewDriver) MouseMoveToBottom(x int) *ViewDriver {
 	offsetX, offsetY, innerHeight := self.viewGeometry()
 	self.t.mouseMove(offsetX+1+x, offsetY+innerHeight)
@@ -804,6 +837,23 @@ func (self *ViewDriver) MouseMoveToBottom(x int) *ViewDriver {
 func (self *ViewDriver) ScrollWheelDown() *ViewDriver {
 	offsetX, offsetY, _ := self.viewGeometry()
 	self.t.scrollWheelDown(offsetX+1, offsetY+1)
+	return self
+}
+
+// scrolls the view left by one event of the horizontal mouse wheel, i.e. by twice
+// gui.scrollHeight columns.
+func (self *ViewDriver) ScrollWheelLeft() *ViewDriver {
+	offsetX, offsetY, _ := self.viewGeometry()
+	self.t.scrollWheelLeft(offsetX+1, offsetY+1)
+	return self
+}
+
+// scrolls the view right by one event of the horizontal mouse wheel, i.e. by twice
+// gui.scrollHeight columns, but no further than to where the end of the widest line
+// is at the right edge.
+func (self *ViewDriver) ScrollWheelRight() *ViewDriver {
+	offsetX, offsetY, _ := self.viewGeometry()
+	self.t.scrollWheelRight(offsetX+1, offsetY+1)
 	return self
 }
 
@@ -974,6 +1024,19 @@ func (self *ViewDriver) getLineCount() int {
 
 	view := self.getView()
 	return len(view.BufferLines())
+}
+
+// asserts on the width of the view, including its frame
+func (self *ViewDriver) HasWidth(expected int) *ViewDriver {
+	self.t.assertWithRetries(func() (bool, string) {
+		var actual int
+		self.readOnUIThread(func() {
+			actual = self.getView().Width()
+		})
+		return actual == expected, fmt.Sprintf("%s: Expected width %d, got %d", self.context, expected, actual)
+	})
+
+	return self
 }
 
 func (self *ViewDriver) IsVisible() *ViewDriver {

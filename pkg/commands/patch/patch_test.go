@@ -952,3 +952,235 @@ func TestAdjustLineNumber(t *testing.T) {
 		})
 	}
 }
+
+func TestOldLineNumber(t *testing.T) {
+	scenarios := []struct {
+		name       string
+		hunks      string
+		newLine    int
+		expected   int
+		expectedOk bool
+	}{
+		{
+			name:       "no hunks",
+			hunks:      "",
+			newLine:    7,
+			expected:   7,
+			expectedOk: true,
+		},
+		{
+			name:       "line before the only hunk",
+			hunks:      "@@ -10,2 +10,5 @@",
+			newLine:    9,
+			expected:   9,
+			expectedOk: true,
+		},
+		{
+			name:       "line after a modification that adds lines",
+			hunks:      "@@ -10,2 +10,5 @@",
+			newLine:    15,
+			expected:   12,
+			expectedOk: true,
+		},
+		{
+			name:       "line after a modification of a single line",
+			hunks:      "@@ -3 +3 @@ func main() {",
+			newLine:    4,
+			expected:   4,
+			expectedOk: true,
+		},
+		{
+			name:       "line right after an insertion",
+			hunks:      "@@ -5,0 +6,2 @@",
+			newLine:    8,
+			expected:   6,
+			expectedOk: true,
+		},
+		{
+			name:       "line right before an insertion",
+			hunks:      "@@ -5,0 +6,2 @@",
+			newLine:    5,
+			expected:   5,
+			expectedOk: true,
+		},
+		{
+			name:       "line right after a deletion",
+			hunks:      "@@ -6,2 +5,0 @@",
+			newLine:    6,
+			expected:   8,
+			expectedOk: true,
+		},
+		{
+			name:       "line right before a deletion",
+			hunks:      "@@ -6,2 +5,0 @@",
+			newLine:    5,
+			expected:   5,
+			expectedOk: true,
+		},
+		{
+			name:       "insertion at the start of the file",
+			hunks:      "@@ -0,0 +1,3 @@",
+			newLine:    4,
+			expected:   1,
+			expectedOk: true,
+		},
+		{
+			name:       "line between hunks",
+			hunks:      "@@ -2,0 +3,4 @@\n@@ -20,3 +24 @@",
+			newLine:    10,
+			expected:   6,
+			expectedOk: true,
+		},
+		{
+			name:       "modified line",
+			hunks:      "@@ -2,0 +3,4 @@\n@@ -20 +24 @@",
+			newLine:    24,
+			expected:   20,
+			expectedOk: true,
+		},
+		{
+			name:       "line of a change that replaces fewer lines",
+			hunks:      "@@ -10,2 +10,5 @@",
+			newLine:    13,
+			expected:   11,
+			expectedOk: true,
+		},
+		{
+			name:       "added line",
+			hunks:      "@@ -2,0 +3,4 @@",
+			newLine:    4,
+			expectedOk: false,
+		},
+		{
+			name:       "line after several hunks",
+			hunks:      "@@ -2,0 +3,4 @@\n@@ -20,3 +24 @@",
+			newLine:    30,
+			expected:   28,
+			expectedOk: true,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			oldLine, ok := Parse(s.hunks).OldLineNumber(s.newLine)
+			assert.Equal(t, s.expectedOk, ok)
+			if s.expectedOk {
+				assert.Equal(t, s.expected, oldLine)
+			}
+		})
+	}
+}
+
+func TestOldLineRange(t *testing.T) {
+	// Adds new lines 4-5 after old line 3, replaces old lines 10-14 with new
+	// lines 12-13, and old lines 20-21 with new lines 19-22
+	const hunks = "@@ -3,0 +4,2 @@\n@@ -10,5 +12,2 @@\n@@ -20,2 +19,4 @@"
+
+	scenarios := []struct {
+		name          string
+		hunks         string
+		newStart      int
+		newEnd        int
+		expectedStart int
+		expectedEnd   int
+		expectedOk    bool
+	}{
+		{
+			name:          "no hunks",
+			hunks:         "",
+			newStart:      5,
+			newEnd:        7,
+			expectedStart: 5,
+			expectedEnd:   7,
+			expectedOk:    true,
+		},
+		{
+			name:          "unchanged lines",
+			hunks:         hunks,
+			newStart:      6,
+			newEnd:        11,
+			expectedStart: 4,
+			expectedEnd:   9,
+			expectedOk:    true,
+		},
+		{
+			name:          "range that starts with added lines",
+			hunks:         hunks,
+			newStart:      4,
+			newEnd:        8,
+			expectedStart: 4,
+			expectedEnd:   6,
+			expectedOk:    true,
+		},
+		{
+			name:          "range that ends with added lines",
+			hunks:         hunks,
+			newStart:      1,
+			newEnd:        5,
+			expectedStart: 1,
+			expectedEnd:   3,
+			expectedOk:    true,
+		},
+		{
+			name:       "only added lines",
+			hunks:      hunks,
+			newStart:   4,
+			newEnd:     5,
+			expectedOk: false,
+		},
+		{
+			name:          "range that ends with a change that replaces more lines",
+			hunks:         hunks,
+			newStart:      6,
+			newEnd:        13,
+			expectedStart: 4,
+			expectedEnd:   14,
+			expectedOk:    true,
+		},
+		{
+			name:          "range that ends in the middle of a change",
+			hunks:         hunks,
+			newStart:      6,
+			newEnd:        12,
+			expectedStart: 4,
+			expectedEnd:   10,
+			expectedOk:    true,
+		},
+		{
+			name:          "range that starts in the middle of a change",
+			hunks:         hunks,
+			newStart:      13,
+			newEnd:        16,
+			expectedStart: 11,
+			expectedEnd:   17,
+			expectedOk:    true,
+		},
+		{
+			name:          "range that ends with a change that replaces fewer lines",
+			hunks:         hunks,
+			newStart:      15,
+			newEnd:        22,
+			expectedStart: 16,
+			expectedEnd:   21,
+			expectedOk:    true,
+		},
+		{
+			name:       "new file",
+			hunks:      "@@ -0,0 +1,3 @@",
+			newStart:   1,
+			newEnd:     3,
+			expectedOk: false,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			oldStart, oldEnd, ok := Parse(s.hunks).OldLineRange(s.newStart, s.newEnd)
+			assert.Equal(t, s.expectedOk, ok)
+			if s.expectedOk {
+				assert.Equal(t, s.expectedStart, oldStart)
+				assert.Equal(t, s.expectedEnd, oldEnd)
+			}
+		})
+	}
+}

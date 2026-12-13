@@ -85,16 +85,16 @@ func (self *guiCommon) ContextForKey(key types.ContextKey) types.Context {
 	return self.gui.State.ContextMgr.ContextForKey(key)
 }
 
-func (self *guiCommon) GetAppState() *config.AppState {
-	return self.gui.Config.GetAppState()
+func (self *guiCommon) ReadAppState() *config.AppState {
+	appState, err := self.gui.Config.ReadAppState()
+	if err != nil {
+		self.gui.Log.Errorf("error when reading app state: %v", err)
+	}
+	return appState
 }
 
-func (self *guiCommon) SaveAppState() error {
-	return self.gui.Config.SaveAppState()
-}
-
-func (self *guiCommon) SaveAppStateAndLogError() {
-	if err := self.gui.Config.SaveAppState(); err != nil {
+func (self *guiCommon) UpdateAppState(update func(state *config.AppState)) {
+	if err := self.gui.Config.UpdateAppState(update); err != nil {
 		self.gui.Log.Errorf("error when saving app state: %v", err)
 	}
 }
@@ -225,6 +225,21 @@ func (self *guiCommon) RunningIntegrationTest() bool {
 
 func (self *guiCommon) InDemo() bool {
 	return self.gui.integrationTest != nil && self.gui.integrationTest.IsDemo()
+}
+
+func (self *guiCommon) WithWaitingStatus(message string, f func(gocui.Task) error) error {
+	self.gui.helpers.AppStatus.WithWaitingStatus(message, f)
+	return nil
+}
+
+func (self *guiCommon) WithBackgroundWaitingStatus(message string, f func() error) error {
+	self.gui.helpers.AppStatus.WithBackgroundWaitingStatus(message, f)
+	return nil
+}
+
+func (self *guiCommon) WithWaitingStatusBlockingInput(opts types.WaitingStatusOpts, f func(gocui.Task) error) error {
+	self.gui.helpers.AppStatus.WithWaitingStatusBlockingInput(opts, f)
+	return nil
 }
 
 func (self *guiCommon) WithInlineStatus(item types.HasUrn, operation types.ItemOperation, contextKey types.ContextKey, f func(gocui.Task) error) error {

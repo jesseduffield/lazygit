@@ -125,12 +125,8 @@ func viewCommitFiles(
 		Scope: []types.RefreshableView{types.COMMIT_FILES},
 		Then: func() error {
 			if filterPath := c.Modes().Filtering.GetPath(); filterPath != "" {
-				path, err := filepath.Rel(c.Git().RepoPaths.RepoPath(), filterPath)
-				if err != nil {
-					path = filterPath
-				}
 				commitFilesContext.CommitFileTreeViewModel.SelectPath(
-					filepath.ToSlash(path), c.UserConfig().Gui.ShowRootItemInFileTree)
+					filepath.ToSlash(filterPath), c.UserConfig().Gui.ShowRootItemInFileTree)
 			}
 			c.Context().Push(commitFilesContext, types.OnFocusOpts{})
 			return nil

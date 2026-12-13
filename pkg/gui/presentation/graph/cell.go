@@ -2,15 +2,17 @@ package graph
 
 import (
 	"io"
-	"sync"
 
 	"github.com/gookit/color"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
+	"github.com/sasha-s/go-deadlock"
 )
 
 const (
-	MergeSymbol  = '◎'
-	CommitSymbol = '○'
+	MergeSymbol     = '◎'
+	CommitSymbol    = '○'
+	DownArrowSymbol = '↓'
+	UpArrowSymbol   = '↑'
 )
 
 // The characters that the commit graph is drawn with
@@ -27,6 +29,10 @@ const (
 	CONNECTION cellType = iota
 	COMMIT
 	MERGE
+	// The end of a line that was cut
+	DOWN_ARROW
+	// The start of a line that was cut, where it comes back
+	UP_ARROW
 )
 
 // How a line that touches the top or bottom edge of a cell runs within it
@@ -93,6 +99,10 @@ func (cell *Cell) boxDrawingChars() (string, string) {
 		return string(CommitSymbol), second
 	case MERGE:
 		return string(MergeSymbol), second
+	case DOWN_ARROW:
+		return string(DownArrowSymbol), second
+	case UP_ARROW:
+		return string(UpArrowSymbol), second
 	default:
 		return first, second
 	}
@@ -105,7 +115,7 @@ type rgbCacheKey struct {
 
 var (
 	rgbCache      = make(map[rgbCacheKey]string)
-	rgbCacheMutex sync.RWMutex
+	rgbCacheMutex deadlock.RWMutex
 )
 
 func cachedSprint(style style.TextStyle, str string) string {
@@ -180,9 +190,8 @@ func (cell *Cell) setStyle(style *style.TextStyle) *Cell {
 	return cell
 }
 
-func (cell *Cell) setType(cellType cellType) *Cell {
+func (cell *Cell) setType(cellType cellType) {
 	cell.cellType = cellType
-	return cell
 }
 
 func getBoxDrawingChars(up, down, left, right bool) (string, string) {

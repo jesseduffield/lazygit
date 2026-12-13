@@ -473,7 +473,15 @@ func (self *FilesController) GetFocusedMainViewDiffSource() types.FocusedMainVie
 }
 
 func (self *FilesController) GetOnDoubleClick() func() error {
-	return self.enter
+	return self.withItemGraceful(func(node *filetree.FileNode) error {
+		nodes := []*filetree.FileNode{node}
+		if disabledReason := self.canStageSelection(nodes); disabledReason != nil {
+			self.c.ErrorToast(self.c.Tr.DisabledMenuItemPrefix + disabledReason.Text)
+			return nil
+		}
+
+		return self.press(nodes)
+	})
 }
 
 // if we are dealing with a status for which there is no key in this map,
@@ -1459,10 +1467,8 @@ func (self *FilesController) openMergeConflictMenu(nodes []*filetree.FileNode) e
 }
 
 func (self *FilesController) canOpenMergeConflictMenu(nodes []*filetree.FileNode) *types.DisabledReason {
-	normalizedNodes := flattenSelectedNodesToFiles(nodes)
-
-	hasFileNodesWithConflicts := lo.SomeBy(normalizedNodes, func(node *filetree.FileNode) bool {
-		return node.File != nil && node.File.HasInlineMergeConflicts
+	hasFileNodesWithConflicts := lo.SomeBy(nodes, func(node *filetree.FileNode) bool {
+		return node.SomeFile(func(file *models.File) bool { return file.HasInlineMergeConflicts })
 	})
 
 	if !hasFileNodesWithConflicts {

@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,11 +29,13 @@ type AppConfig struct {
 	name                   string `long:"name" env:"NAME" default:"lazygit"`
 	buildSource            string `long:"build-source" env:"BUILD_SOURCE" default:""`
 	userConfig             *UserConfig
+	baseConfigFiles        []*ConfigFile
 	globalUserConfigFiles  []*ConfigFile
 	userConfigFiles        []*ConfigFile
+	overrideConfigFiles    []*ConfigFile
 	userConfigDir          string
 	tempDir                string
-	appState               *AppState
+	appStatePath           string
 	githubPullRequestCache *githubPullRequestCache
 }
 
@@ -46,13 +49,14 @@ type AppConfigurer interface {
 
 	GetUserConfig() *UserConfig
 	GetUserConfigPaths() []string
+	GetIgnoredUserConfigPaths() []string
 	GetUserConfigDir() string
 	ReloadUserConfigForRepo(repoConfigFiles []*ConfigFile) error
 	ReloadChangedUserConfigFiles() (error, bool)
 	GetTempDir() string
 
-	GetAppState() *AppState
-	SaveAppState() error
+	ReadAppState() (*AppState, error)
+	UpdateAppState(update func(state *AppState)) error
 	GetCachedGithubPullRequests(repoPath string) ([]CachedPullRequest, error)
 	SaveCachedGithubPullRequests(repoPath string, pullRequests []CachedPullRequest) error
 }
@@ -66,10 +70,16 @@ const (
 )
 
 type ConfigFile struct {
-	Path    string
-	Policy  ConfigFilePolicy
+	Path   string
+	Policy ConfigFilePolicy
+
+	// If set, it is called each time the file is about to be loaded (but not if
+	// it doesn't exist), and the file is not loaded if it returns true.
+	ShouldIgnore func(path string) bool
+
 	modDate time.Time
 	exists  bool
+	ignored bool
 }
 
 // NewAppConfig makes a new app config
@@ -87,48 +97,54 @@ func NewAppConfig(
 		return nil, err
 	}
 
-	var configFiles []*ConfigFile
-	customConfigFiles := os.Getenv("LG_CONFIG_FILE")
-	if customConfigFiles != "" {
-		// Load user defined config files
-		userConfigPaths := strings.Split(customConfigFiles, ",")
-		configFiles = lo.Map(userConfigPaths, func(path string, _ int) *ConfigFile {
-			return &ConfigFile{Path: path, Policy: ConfigFilePolicyErrorIfMissing}
-		})
-	} else {
+	// Load user defined config files
+	configFiles := configFilesFromEnv("LG_CONFIG_FILE")
+	if len(configFiles) == 0 {
 		// Load default config files
 		path := filepath.Join(configDir, ConfigFilename)
 		configFile := &ConfigFile{Path: path, Policy: ConfigFilePolicyCreateIfMissing}
 		configFiles = []*ConfigFile{configFile}
 	}
 
-	userConfig, err := loadUserConfigWithDefaults(configFiles, false)
-	if err != nil {
-		return nil, err
-	}
-
-	appState, err := loadAppState()
-	if err != nil {
-		return nil, err
-	}
-	githubPullRequestCache := loadGithubPullRequestCache()
-
 	appConfig := &AppConfig{
-		name:                   name,
-		version:                version,
-		buildDate:              date,
-		debug:                  debuggingFlag,
-		buildSource:            buildSource,
-		userConfig:             userConfig,
-		globalUserConfigFiles:  configFiles,
-		userConfigFiles:        configFiles,
-		userConfigDir:          configDir,
-		tempDir:                tempDir,
-		appState:               appState,
-		githubPullRequestCache: githubPullRequestCache,
+		name:                  name,
+		version:               version,
+		buildDate:             date,
+		debug:                 debuggingFlag,
+		buildSource:           buildSource,
+		baseConfigFiles:       configFilesFromEnv("LG_BASE_CONFIG_FILE"),
+		globalUserConfigFiles: configFiles,
+		userConfigFiles:       configFiles,
+		overrideConfigFiles:   configFilesFromEnv("LG_OVERRIDE_CONFIG_FILE"),
+		userConfigDir:         configDir,
+		tempDir:               tempDir,
 	}
+
+	appConfig.userConfig, err = loadUserConfigWithDefaults(appConfig.configFilesToLoad(configFiles), false)
+	if err != nil {
+		return nil, err
+	}
+
+	appConfig.appStatePath, err = appStateFilePath()
+	if err != nil {
+		return nil, err
+	}
+	appConfig.githubPullRequestCache = loadGithubPullRequestCache()
 
 	return appConfig, nil
+}
+
+// The config files in the comma separated list of paths in the given
+// environment variable
+func configFilesFromEnv(name string) []*ConfigFile {
+	value := os.Getenv(name)
+	if value == "" {
+		return nil
+	}
+
+	return lo.Map(strings.Split(value, ","), func(path string, _ int) *ConfigFile {
+		return &ConfigFile{Path: path, Policy: ConfigFilePolicyErrorIfMissing}
+	})
 }
 
 func ConfigDir() string {
@@ -179,6 +195,7 @@ func loadUserConfig(configFiles []*ConfigFile, base *UserConfig, isGuiInitialize
 
 			case ConfigFilePolicySkipIfMissing:
 				configFile.exists = false
+				configFile.ignored = false
 				continue
 
 			case ConfigFilePolicyCreateIfMissing:
@@ -199,6 +216,11 @@ func loadUserConfig(configFiles []*ConfigFile, base *UserConfig, isGuiInitialize
 				}
 				configFile.modDate = statInfo.ModTime()
 			}
+		}
+
+		configFile.ignored = configFile.ShouldIgnore != nil && configFile.ShouldIgnore(path)
+		if configFile.ignored {
+			continue
 		}
 
 		content, err := os.ReadFile(path)
@@ -378,6 +400,16 @@ func computeMigratedConfig(path string, content []byte, changes *ChangesSet) ([]
 	}
 
 	err = migratePagersToDiffRenderers(&rootNode, changes)
+	if err != nil {
+		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
+	}
+
+	err = migrateSkipHookPrefix(&rootNode, changes)
+	if err != nil {
+		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
+	}
+
+	err = migrateDefaultLogOrder(&rootNode, changes)
 	if err != nil {
 		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
 	}
@@ -648,6 +680,60 @@ func migratePagersToDiffRenderers(rootNode *yaml.Node, changes *ChangesSet) erro
 	})
 }
 
+// git.skipHookPrefixes replaced git.skipHookPrefix, a single string. Turn the
+// string into a list with one entry; an empty string meant no prefix, so it
+// becomes an empty list. If the file has git.skipHookPrefixes already, leave
+// both alone.
+func migrateSkipHookPrefix(rootNode *yaml.Node, changes *ChangesSet) error {
+	return yaml_utils.TransformNode(rootNode, []string{"git"}, func(gitNode *yaml.Node) error {
+		keyNode, valueNode := yaml_utils.LookupKey(gitNode, "skipHookPrefix")
+		if keyNode == nil || valueNode.Kind != yaml.ScalarNode || valueNode.Tag != "!!str" {
+			return nil
+		}
+
+		if newKeyNode, _ := yaml_utils.LookupKey(gitNode, "skipHookPrefixes"); newKeyNode != nil {
+			return nil
+		}
+
+		keyNode.Value = "skipHookPrefixes"
+		var content []*yaml.Node
+		if valueNode.Value != "" {
+			content = []*yaml.Node{{
+				Kind:  yaml.ScalarNode,
+				Tag:   "!!str",
+				Style: valueNode.Style,
+				Value: valueNode.Value,
+			}}
+		}
+		valueNode.Kind = yaml.SequenceNode
+		valueNode.Tag = "!!seq"
+		valueNode.Style = 0
+		valueNode.Value = ""
+		valueNode.Content = content
+		// yaml writes the line comment of a list in the wrong place, so attach
+		// it to the key
+		keyNode.LineComment, valueNode.LineComment = valueNode.LineComment, ""
+		changes.Add("Converted 'git.skipHookPrefix' to 'git.skipHookPrefixes'")
+
+		return nil
+	})
+}
+
+// git.log.order used to accept 'default', for git's own order of the log.
+// Remove it, so that the default of git.log.order applies.
+func migrateDefaultLogOrder(rootNode *yaml.Node, changes *ChangesSet) error {
+	return yaml_utils.TransformNode(rootNode, []string{"git", "log"}, func(logNode *yaml.Node) error {
+		_, orderNode := yaml_utils.LookupKey(logNode, "order")
+		if orderNode == nil || orderNode.Value != "default" {
+			return nil
+		}
+
+		yaml_utils.RemoveKey(logNode, "order")
+		changes.Add("Removed obsolete 'git.log.order: default'")
+		return nil
+	})
+}
+
 // The deprecated gui.branchColors matched its keys against the part of a branch
 // name before the first slash. Turn each key into a pattern that matches the
 // same branches. If the file has a non-empty gui.branchColorPatterns,
@@ -721,11 +807,6 @@ func (c *AppConfig) GetUserConfig() *UserConfig {
 	return c.userConfig
 }
 
-// GetAppState returns the app state
-func (c *AppConfig) GetAppState() *AppState {
-	return c.appState
-}
-
 func (c *AppConfig) GetCachedGithubPullRequests(repoPath string) ([]CachedPullRequest, error) {
 	if c.githubPullRequestCache == nil {
 		return nil, nil
@@ -740,9 +821,29 @@ func (c *AppConfig) SaveCachedGithubPullRequests(repoPath string, pullRequests [
 	return c.githubPullRequestCache.save(repoPath, pullRequests)
 }
 
+// Returns the base config files, the given user config files and the override
+// config files, in the order in which they are loaded. Editor integrations
+// provide the base and override config files. The base config files hold
+// defaults that suit the editor, so the user's config files can override them.
+// The override config files hold settings that the integration needs, so they
+// override all other config files, including the repo-specific ones.
+func (c *AppConfig) configFilesToLoad(userConfigFiles []*ConfigFile) []*ConfigFile {
+	return slices.Concat(c.baseConfigFiles, userConfigFiles, c.overrideConfigFiles)
+}
+
+// The paths of the user's own config files. These don't include the base and
+// override config files, because editor integrations generate those.
 func (c *AppConfig) GetUserConfigPaths() []string {
 	return lo.FilterMap(c.userConfigFiles, func(f *ConfigFile, _ int) (string, bool) {
-		return f.Path, f.exists
+		return f.Path, f.exists && !f.ignored
+	})
+}
+
+// The paths of the config files that exist, but weren't loaded because their
+// ShouldIgnore function returned true.
+func (c *AppConfig) GetIgnoredUserConfigPaths() []string {
+	return lo.FilterMap(c.userConfigFiles, func(f *ConfigFile, _ int) (string, bool) {
+		return f.Path, f.ignored
 	})
 }
 
@@ -752,7 +853,7 @@ func (c *AppConfig) GetUserConfigDir() string {
 
 func (c *AppConfig) ReloadUserConfigForRepo(repoConfigFiles []*ConfigFile) error {
 	configFiles := append(c.globalUserConfigFiles, repoConfigFiles...)
-	userConfig, err := loadUserConfigWithDefaults(configFiles, true)
+	userConfig, err := loadUserConfigWithDefaults(c.configFilesToLoad(configFiles), true)
 	if err != nil {
 		return err
 	}
@@ -773,11 +874,12 @@ func (c *AppConfig) ReloadChangedUserConfigFiles() (error, bool) {
 		return exists != f.exists || (exists && info.ModTime() != f.modDate)
 	}
 
-	if lo.NoneBy(c.userConfigFiles, fileHasChanged) {
+	configFiles := c.configFilesToLoad(c.userConfigFiles)
+	if lo.NoneBy(configFiles, fileHasChanged) {
 		return nil, false
 	}
 
-	userConfig, err := loadUserConfigWithDefaults(c.userConfigFiles, true)
+	userConfig, err := loadUserConfigWithDefaults(configFiles, true)
 	if err != nil {
 		return err, false
 	}
@@ -826,59 +928,6 @@ func stateFilePath(filename string) (string, error) {
 	return xdg.StateFile(filepath.Join("lazygit", filename))
 }
 
-// SaveAppState marshalls the AppState struct and writes it to the disk
-func (c *AppConfig) SaveAppState() error {
-	marshalledAppState, err := yaml.Marshal(c.appState)
-	if err != nil {
-		return err
-	}
-
-	filepath, err := stateFilePath(stateFileName)
-	if err != nil {
-		return err
-	}
-
-	err = os.WriteFile(filepath, marshalledAppState, 0o644)
-	if err != nil && os.IsPermission(err) {
-		// apparently when people have read-only permissions they prefer us to fail silently
-		return nil
-	}
-
-	return err
-}
-
-var stateFileName = "state.yml"
-
-// loadAppState loads recorded AppState from file
-func loadAppState() (*AppState, error) {
-	appState := getDefaultAppState()
-
-	filepath, err := stateFilePath(stateFileName)
-	if err != nil {
-		if os.IsPermission(err) {
-			// apparently when people have read-only permissions they prefer us to fail silently
-			return appState, nil
-		}
-		return nil, err
-	}
-
-	appStateBytes, err := os.ReadFile(filepath)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, err
-	}
-
-	if len(appStateBytes) == 0 {
-		return appState, nil
-	}
-
-	err = yaml.Unmarshal(appStateBytes, appState)
-	if err != nil {
-		return nil, err
-	}
-
-	return appState, nil
-}
-
 // SaveGlobalUserConfig saves the UserConfig back to disk. This is only used in
 // integration tests, so we are a bit sloppy with error handling.
 func (c *AppConfig) SaveGlobalUserConfig() {
@@ -895,25 +944,6 @@ func (c *AppConfig) SaveGlobalUserConfig() {
 	if err != nil {
 		log.Fatalf("error saving user config: %v", err)
 	}
-}
-
-// AppState stores data between runs of the app like when the last update check
-// was performed and which other repos have been checked out
-type AppState struct {
-	LastUpdateCheck     int64
-	RecentRepos         []string
-	StartupPopupVersion int
-	LastVersion         string // this is the last version the user was using, for the purpose of showing release notes
-
-	// these are for shell commands typed in directly, not for custom commands in the lazygit config.
-	// For backwards compatibility we keep the old name in yaml files.
-	ShellCommandsHistory []string `yaml:"customcommandshistory"`
-
-	HideCommandLog bool
-}
-
-func getDefaultAppState() *AppState {
-	return &AppState{}
 }
 
 func LogPath() (string, error) {

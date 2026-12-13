@@ -9,6 +9,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
+	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
@@ -52,6 +53,9 @@ func NewCommitDiffActions(
 // The patch's own diff is handed out whole: it is only ever as big as the patch, and it
 // names its files under the trees the patch was materialized into rather than under the
 // paths asked for.
+//
+// A renamed file is asked for under both of its paths, so that its diff comes out as
+// the rename that the main view shows.
 func (self *CommitDiffActions) PlainDiff(pane types.DiffPaneContext, paths []string) string {
 	if self.showsCustomPatch(pane) {
 		return self.customPatchDiff()
@@ -61,7 +65,9 @@ func (self *CommitDiffActions) PlainDiff(pane types.DiffPaneContext, paths []str
 	if target == nil {
 		return ""
 	}
-	return self.c.Helpers().Diff.PlainDiffBetweenRefs(target.from, target.to, paths)
+	// An error leaves the renames unknown, which costs only the lines of renamed files
+	files, _ := self.filesInDiff()
+	return self.c.Helpers().Diff.PlainDiffBetweenRefs(target.from, target.to, withPreviousPaths(paths, files.previousPath))
 }
 
 // customPatchDiff is the diff the custom patch is previewed as, as git writes it — the
@@ -498,4 +504,74 @@ func (self *CommitDiffActions) indexOfTargetCommit(target *commitDiffTarget) int
 // the lower one.
 func (self *CommitDiffActions) showsCustomPatch(pane types.DiffPaneContext) bool {
 	return pane.GetKey() == self.c.Contexts().NormalSecondary.GetKey()
+}
+
+var _ lineOriginSource = &CommitDiffActions{}
+
+// lineOriginDiff returns the diff that the panel shows, if there is a list of commits
+// that shows where its lines came from.
+func (self *CommitDiffActions) lineOriginDiff(types.DiffPaneContext) (git_commands.DiffSides, bool) {
+	if self.lineOriginList() == nil {
+		return git_commands.DiffSides{}, false
+	}
+
+	target := self.target()
+	if target == nil {
+		return git_commands.DiffSides{}, false
+	}
+	return git_commands.DiffBetweenRevisions(target.from, target.to), true
+}
+
+// showLineOrigin selects the commit of origin in the list that lineOriginList returns,
+// and the line of origin in the commit's diff. From the commit files panel, it goes
+// back to the list, where the commits around the one that last changed the line and its
+// message are on screen.
+func (self *CommitDiffActions) showLineOrigin(
+	_ types.DiffPaneContext, line types.DiffLineInfo, origin git_commands.LineOrigin,
+) {
+	list := self.lineOriginList()
+	self.c.Helpers().LineOrigin.ShowOriginInCommitList(list, origin, self.jumpStart(list, line))
+}
+
+// jumpStart returns the place in the jump history of list that a jump from line
+// starts at: the commits whose diff the panel shows, and line. For the commit files
+// panel, these are the commits whose files it shows; selecting them in list shows the
+// line in their diff.
+func (self *CommitDiffActions) jumpStart(list types.Context, line types.DiffLineInfo) context.JumpHistoryEntry {
+	if self.panel.GetKey() != context.COMMIT_FILES_CONTEXT_KEY {
+		return self.c.Helpers().CommitJump.PlaceOfSelection(list, line)
+	}
+
+	commitFiles := self.c.Contexts().CommitFiles
+	if refRange := commitFiles.GetRefRange(); refRange != nil {
+		return context.JumpHistoryEntry{
+			SelectedHash: refRange.To.RefName(), RangeStartHash: refRange.From.RefName(), Line: line,
+		}
+	}
+	hash := commitFiles.GetRef().RefName()
+	return context.JumpHistoryEntry{SelectedHash: hash, RangeStartHash: hash, Line: line}
+}
+
+// lineOriginList returns the list of commits that shows the commits which last
+// changed the lines of the diff, or nil if there is none. A line of the diff that is
+// deleted or left alone was last changed by an older commit, which is in the same list
+// as the commits of the diff. A stash entry or a reflog entry is in no list that has
+// the commits before it.
+//
+// For the commit files panel, it is the list whose commit the panel shows the files of.
+func (self *CommitDiffActions) lineOriginList() types.Context {
+	panel := self.panel
+	if panel.GetKey() == context.COMMIT_FILES_CONTEXT_KEY {
+		panel = self.c.Contexts().CommitFiles.GetParentContext()
+		if panel == nil {
+			return nil
+		}
+	}
+
+	switch panel.GetKey() {
+	case context.LOCAL_COMMITS_CONTEXT_KEY, context.SUB_COMMITS_CONTEXT_KEY:
+		return panel
+	default:
+		return nil
+	}
 }

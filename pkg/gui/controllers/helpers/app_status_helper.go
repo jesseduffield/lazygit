@@ -58,18 +58,19 @@ func (self appStatusHelperTask) Continue() {
 	self.waitingStatusHandle.Show()
 }
 
-// WithWaitingStatus wraps a function and shows a waiting status while the function is still executing
 func (self *AppStatusHelper) WithWaitingStatus(message string, f func(gocui.Task) error) {
 	self.c.OnWorker(func(task gocui.Task) error {
-		return self.WithWaitingStatusImpl(message, f, task)
+		return self.WithWaitingStatusImpl(message, false, f, task)
 	})
 }
 
 // WithWaitingStatusImpl is WithWaitingStatus for callers that already run on a
 // goroutine of their own (e.g. the auto-fetch poller) rather than wanting the
 // work dispatched to a worker. task is used to hide the status while the task
-// is paused; it may be nil for callers whose f ignores its task.
-func (self *AppStatusHelper) WithWaitingStatusImpl(message string, f func(gocui.Task) error, task gocui.Task) error {
+// is paused; it may be nil for callers whose f ignores its task. lowPriority is
+// for work that lazygit does on its own; see
+// StatusManager.WithLowPriorityWaitingStatus.
+func (self *AppStatusHelper) WithWaitingStatusImpl(message string, lowPriority bool, f func(gocui.Task) error, task gocui.Task) error {
 	// A waiting status means lazygit is driving a git operation itself (often
 	// one that internally runs a rebase and continues it). Pause the background
 	// routines for its duration so they don't refresh from an intermediate
@@ -77,30 +78,40 @@ func (self *AppStatusHelper) WithWaitingStatusImpl(message string, f func(gocui.
 	self.c.PauseBackgroundRefreshes(true)
 	defer self.c.PauseBackgroundRefreshes(false)
 
-	return self.statusMgr().WithWaitingStatus(message, self.renderAppStatus, func(waitingStatusHandle *status.WaitingStatusHandle) error {
+	withWaitingStatus := self.statusMgr().WithWaitingStatus
+	if lowPriority {
+		withWaitingStatus = self.statusMgr().WithLowPriorityWaitingStatus
+	}
+	return withWaitingStatus(message, self.renderAppStatus, func(waitingStatusHandle *status.WaitingStatusHandle) error {
 		return f(appStatusHelperTask{task, waitingStatusHandle})
 	})
 }
 
-// WithWaitingStatusBlockingInput is like WithWaitingStatus, but it also blocks
-// keyboard input for the whole duration of the operation: keys the user presses
-// while it runs are buffered and replayed against the post-operation state (see
-// gocui.BeginBlockingEvents). Use it for operations whose following keypress
-// depends on the state they produce, e.g. ones that manipulate an in-progress
-// rebase or otherwise rewrite commits, where a racing keypress would target the
-// wrong commit or todo.
-//
-// Must be called on the UI thread: the block is begun synchronously here, before
-// the operation is dispatched to a worker, so no keypress can slip through in
-// between.
+// ShowWaitingStatus shows a waiting status until the function that it returns
+// is called. It is for waiting for something across several calls on the UI
+// thread, as opposed to waiting for a function to finish its work.
+func (self *AppStatusHelper) ShowWaitingStatus(message string) func() {
+	return self.statusMgr().ShowWaitingStatus(message, self.renderAppStatus).Hide
+}
+
+func (self *AppStatusHelper) WithBackgroundWaitingStatus(message string, f func() error) {
+	self.c.OnWorkerBackground(func(gocui.Task) error {
+		return self.statusMgr().WithWaitingStatus(message, self.renderAppStatus, func(*status.WaitingStatusHandle) error {
+			return f()
+		})
+	})
+}
+
 func (self *AppStatusHelper) WithWaitingStatusBlockingInput(opts types.WaitingStatusOpts, f func(gocui.Task) error) {
+	// Begin the block synchronously, before the operation is dispatched to a
+	// worker, so no keypress can slip through in between.
 	self.c.GocuiGui().BeginBlockingEvents()
 	if opts.HideWorkingTreeState {
 		self.modeHelper.SetSuppressWorkingTreeStateMode(true)
 	}
 	self.c.OnWorker(func(task gocui.Task) error {
 		defer self.endBlockingInput(opts.HideWorkingTreeState)
-		return self.WithWaitingStatusImpl(opts.Message, f, task)
+		return self.WithWaitingStatusImpl(opts.Message, false, f, task)
 	})
 }
 

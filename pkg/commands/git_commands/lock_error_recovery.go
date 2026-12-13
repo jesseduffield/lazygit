@@ -120,12 +120,14 @@ func rebaseState(gitDir string) string {
 	var state strings.Builder
 	for _, dir := range []string{"rebase-merge", "rebase-apply"} {
 		if dirExists(filepath.Join(gitDir, dir)) {
-			state.WriteString(dir + "\n")
+			state.WriteString(dir)
+			state.WriteString("\n")
 		}
 	}
 	for _, file := range []string{"rebase-merge/done", "rebase-merge/git-rebase-todo", "rebase-apply/next"} {
 		if content, err := os.ReadFile(filepath.Join(gitDir, file)); err == nil {
-			state.WriteString(file + "\n")
+			state.WriteString(file)
+			state.WriteString("\n")
 			state.Write(content)
 		}
 	}

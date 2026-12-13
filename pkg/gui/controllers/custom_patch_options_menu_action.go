@@ -194,6 +194,7 @@ func (self *CustomPatchOptionsMenuAction) pullPatchIntoNewCommit(beforeOriginalC
 			SummaryTitle:     self.c.Tr.CommitSummaryTitle,
 			DescriptionTitle: self.c.Tr.CommitDescriptionTitle,
 			PreserveMessage:  false,
+			SkipHooks:        self.c.Git().Commit.ShouldSkipHooks,
 			OnConfirm: func(summary string, description string) error {
 				commits := self.c.Model().Commits
 				self.c.Helpers().Commits.CloseCommitMessagePanel()

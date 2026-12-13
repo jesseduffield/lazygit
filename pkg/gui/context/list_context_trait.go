@@ -29,6 +29,9 @@ type ListContextTrait struct {
 	// result index.
 	inOnSearchSelect bool
 
+	// Whether RenderAfterLayout asked for a render that hasn't happened yet
+	renderAfterLayoutPending bool
+
 	// If set, this renders the "x of y" footer instead of the default, which puts
 	// it on the bottom border of the list's own view. A list that is part of a
 	// composite panel can use this to put it somewhere else; see MenuContext.
@@ -143,6 +146,22 @@ func (self *ListContextTrait) HandleRender() {
 		self.GetViewTrait().SetContent(content)
 	}
 	self.setFooter()
+}
+
+// RenderAfterLayout renders the context after the next layout. If it is asked
+// for several times before then, as when a flick of the mouse wheel sends
+// hundreds of scroll events at once, it still renders only once.
+func (self *ListContextTrait) RenderAfterLayout() {
+	if self.renderAfterLayoutPending {
+		return
+	}
+
+	self.renderAfterLayoutPending = true
+	self.c.AfterLayout(func() error {
+		self.renderAfterLayoutPending = false
+		self.HandleRender()
+		return nil
+	})
 }
 
 func (self *ListContextTrait) OnSearchSelect(selectedLineIdx int) {

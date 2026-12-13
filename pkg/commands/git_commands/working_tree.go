@@ -12,6 +12,7 @@ import (
 	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -327,8 +328,8 @@ func (self *WorkingTreeCommands) removeEmptyDirs(removedFilePaths []string, sele
 
 func isUnderSelectedDir(path string, selectedDirs []string) bool {
 	isSubdir := func(parent, child string) bool {
-		rel, err := filepath.Rel(parent, child)
-		return err == nil && !strings.HasPrefix(rel, "..")
+		_, ok := utils.RelPathInside(parent, child)
+		return ok
 	}
 
 	return lo.SomeBy(selectedDirs, func(selectedDir string) bool {
@@ -408,6 +409,11 @@ func (self *WorkingTreeCommands) WorktreeFileDiffCmdObj(node models.IFile, mode 
 		Arg(fmt.Sprintf("--color=%s", mode.colorArg(self.diffRendererConfigManager))).
 		ArgIf(cached, "--cached").
 		ArgIf(noIndex, "--no-index").
+		// With diff.mnemonicPrefix, git puts 1/ and 2/ in front of the paths of a
+		// --no-index diff, for its first and second argument. Not every diff
+		// renderer strips these, and it then names the file 2/<path>. So use the
+		// prefixes that git uses for the file once it is added with --intent-to-add.
+		ArgIf(noIndex && self.config.GetDiffMnemonicPrefix(), "--src-prefix=i/", "--dst-prefix=w/").
 		Arg("--").
 		ArgIf(noIndex, "/dev/null").
 		Arg(paths...).
