@@ -1636,7 +1636,7 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenPullRequestAtSelectedLine:        "Open pull request at selected line",
 		OpenPullRequestAtSelectedLineTooltip: "Open the branch's pull request in your browser, at the line the selection is on, so that you can comment on it there. Only pull requests on GitHub are found.",
 		ShowOriginOfLine:                     "Show origin of line",
-		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines. If several lines are selected, it selects the commit that changed one of them most recently.",
+		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines, and for an added line that replaces lines: it stands for the most similar of the lines that it replaces, or for all of them if none is similar enough. If several lines are selected, it selects the commit that changed one of them most recently.",
 		ShowCommitMessage:                    "Show commit message",
 		ShowCommitMessageTooltip:             "Show the whole message of the commit in a popup over the diff, without scrolling the diff or changing its selection. While the popup is open, move the mouse over a commit in a list of commits to show that commit's message instead.",
 		CommitMessageOverlayTitle:            "Commit message",

@@ -131,10 +131,11 @@ func (self *DiffLineHelper) ChangeLinesInBufferRange(view *gocui.View, first int
 		func(info types.DiffLineInfo, _ int) bool { return info.IsChange() })
 }
 
-// LinesWithOldSideInBufferRange returns the lines that are on the old side of the
-// diff, among the diff lines shown by the rows in the inclusive buffer-line range: its
-// deleted lines and its context lines. They are in display order (see
-// DiffLinesInBufferRange).
+// LinesWithOldSideInBufferRange returns the lines that stand for lines on the old side
+// of the diff, among the diff lines shown by the rows in the inclusive buffer-line
+// range: its deleted lines and its context lines, which are there too, and its added
+// lines whose change block (see ChangeBlockBounds) deletes lines, which they replace.
+// They are in display order (see DiffLinesInBufferRange).
 func (self *DiffLineHelper) LinesWithOldSideInBufferRange(view *gocui.View, first int, last int) []types.DiffLineInfo {
 	identities := self.resolveDiffLineIdentities(diffLineContents(view))
 	return self.inRepoTerms(view, linesWithOldSide(identities, first, last))
@@ -143,15 +144,41 @@ func (self *DiffLineHelper) LinesWithOldSideInBufferRange(view *gocui.View, firs
 // linesWithOldSide is LinesWithOldSideInBufferRange for the identities of the
 // diff lines that each row shows.
 func linesWithOldSide(identities [][]types.DiffLineInfo, first int, last int) []types.DiffLineInfo {
+	isChange := func(bufferLine int) bool {
+		return len(identities[bufferLine]) > 0 && identities[bufferLine][0].IsChange()
+	}
+
 	lines := []types.DiffLineInfo{}
-	for bufferLine := max(first, 0); bufferLine <= min(last, len(identities)-1); bufferLine++ {
+	first = max(first, 0)
+	// Whether the change block of the row deletes lines
+	blockDeletesLines := false
+	for bufferLine := first; bufferLine <= min(last, len(identities)-1); bufferLine++ {
+		if isChange(bufferLine) && (bufferLine == first || !isChange(bufferLine-1)) {
+			blockDeletesLines = changeBlockDeletesLines(identities, bufferLine, isChange)
+		}
 		for _, info := range identities[bufferLine] {
-			if info.Type == types.DiffLineDeleted || info.Type == types.DiffLineContext {
+			if info.Type == types.DiffLineDeleted || info.Type == types.DiffLineContext ||
+				info.Type == types.DiffLineAdded && blockDeletesLines {
 				lines = append(lines, info)
 			}
 		}
 	}
 	return lines
+}
+
+// changeBlockDeletesLines reports whether the change block that the given row
+// belongs to has a deleted line
+func changeBlockDeletesLines(identities [][]types.DiffLineInfo, bufferLine int, isChange func(int) bool) bool {
+	start, end := bufferLine, bufferLine
+	for start > 0 && isChange(start-1) {
+		start--
+	}
+	for end < len(identities)-1 && isChange(end+1) {
+		end++
+	}
+	return lo.SomeBy(identities[start:end+1], func(row []types.DiffLineInfo) bool {
+		return lo.SomeBy(row, func(info types.DiffLineInfo) bool { return info.Type == types.DiffLineDeleted })
+	})
 }
 
 // changeLines resolves view's rendered diff to one flag per buffer line: whether

@@ -29,13 +29,14 @@ func NewLineOriginHelper(c *HelperCommon, commitJumpHelper *CommitJumpHelper) *L
 	}
 }
 
-// FindOriginsOfLines finds the commits that last changed the given deleted or
-// context lines of diff, by blaming the lines on the old side of the diff. The
-// lines come file by file, as in a diff. It does this on a worker, with a
-// waiting status, and calls show on the UI thread with an origin for each of
-// the commits that it found: the origin of the first of the lines that the
-// commit changed last. If no commit changed any of the lines, it calls
-// reportError with a message that says so. It must be called on the UI thread.
+// FindOriginsOfLines finds the commits that last changed the given lines of
+// diff, by blaming the lines on the old side of the diff. The lines are deleted
+// lines, context lines, or added lines that replace lines. They come file by
+// file, as in a diff. It does this on a worker, with a waiting status, and
+// calls show on the UI thread with an origin for each of the commits that it
+// found: the origin of the first of the lines that the commit changed last. If
+// no commit changed any of the lines, it calls reportError with a message that
+// says so. It must be called on the UI thread.
 func (self *LineOriginHelper) FindOriginsOfLines(
 	diff git_commands.DiffSides,
 	lines []types.DiffLineInfo,
@@ -104,12 +105,12 @@ func (self *LineOriginHelper) findOriginsOfLinesFor(
 
 // findOriginsOfLines blames the given lines on the old side of diff, and
 // returns their origins in the order of lines. A deletion knows its number
-// there. A context line may have another number there; if the diff changes it
-// after all, it stands for one or all of the lines that its change replaces
-// (see patch.Patch.OldLinesOfLine), and if the diff adds it, it has no origin.
-// A file may have had another path there. The lines come
-// file by file, as in a diff, and are lines of files in the repo at
-// worktreePath.
+// there. A context line may have another number there. An added line stands for
+// one or all of the lines that its change replaces (see
+// patch.Patch.OldLinesOfLine), and so does a context line that the diff changes
+// after all. A line that the diff adds without replacing any has no origin. A
+// file may have had another path there. The lines come file by file, as in a
+// diff, and are lines of files in the repo at worktreePath.
 func findOriginsOfLines(
 	git *commands.GitCommand,
 	diff git_commands.DiffSides,

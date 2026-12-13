@@ -145,13 +145,29 @@ func TestLinesWithOldSide(t *testing.T) {
 	deleted2 := types.DiffLineInfo{Type: types.DiffLineDeleted, NewLine: 2, OldLine: 2}
 	added2 := types.DiffLineInfo{Type: types.DiffLineAdded, NewLine: 2}
 	context3 := types.DiffLineInfo{Type: types.DiffLineContext, NewLine: 3}
-	// A hunk header, a context line, a deletion and its addition side by side
-	// on one row, a context line, and a row without identity
+	deleted4 := types.DiffLineInfo{Type: types.DiffLineDeleted, NewLine: 4, OldLine: 4}
+	added4 := types.DiffLineInfo{Type: types.DiffLineAdded, NewLine: 4}
+	added5 := types.DiffLineInfo{Type: types.DiffLineAdded, NewLine: 5}
+	context6 := types.DiffLineInfo{Type: types.DiffLineContext, NewLine: 6}
+	added7 := types.DiffLineInfo{Type: types.DiffLineAdded, NewLine: 7}
+	context8 := types.DiffLineInfo{Type: types.DiffLineContext, NewLine: 8}
 	identities := [][]types.DiffLineInfo{
+		// 0: a hunk header, and a context line
 		{header},
 		{context1},
+		// 2: a modification shown side by side on one row, and a context line
 		{deleted2, added2},
 		{context3},
+		// 4: a change block that replaces a line with two lines, and a context
+		// line
+		{deleted4},
+		{added4},
+		{added5},
+		{context6},
+		// 8: a line that is only added, a context line, and a row without
+		// identity
+		{added7},
+		{context8},
 		nil,
 	}
 
@@ -162,9 +178,11 @@ func TestLinesWithOldSide(t *testing.T) {
 		expected []types.DiffLineInfo
 	}{
 		{"a header", 0, 0, []types.DiffLineInfo{}},
-		{"all rows", 0, 4, []types.DiffLineInfo{context1, deleted2, context3}},
-		{"the row of a modification", 2, 2, []types.DiffLineInfo{deleted2}},
-		{"a range past the end", 3, 10, []types.DiffLineInfo{context3}},
+		{"all rows", 0, 10, []types.DiffLineInfo{context1, deleted2, added2, context3, deleted4, added4, added5, context6, context8}},
+		{"the row of a modification", 2, 2, []types.DiffLineInfo{deleted2, added2}},
+		{"an added line whose deleted line is above the range", 6, 6, []types.DiffLineInfo{added5}},
+		{"a line that is only added", 8, 8, []types.DiffLineInfo{}},
+		{"a range past the end", 9, 20, []types.DiffLineInfo{context8}},
 	}
 
 	for _, s := range scenarios {

@@ -636,6 +636,7 @@ var tests = []*components.IntegrationTest{
 	main_view.ShowAllOfAHunkWhenNavigatingToIt,
 	main_view.ShowAnotherLongDiffAfterScrollingFarDown,
 	main_view.ShowCommitMessageOnlyWhereItApplies,
+	main_view.ShowOriginOfAddedLine,
 	main_view.ShowOriginOfLine,
 	main_view.ShowOriginOfLineInCommitFiles,
 	main_view.ShowOriginOfLineInFilesPanel,

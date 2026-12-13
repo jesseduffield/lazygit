@@ -15,9 +15,9 @@ var ShowOriginOfLineOnlyWhereItApplies = NewIntegrationTest(NewIntegrationTestAr
 	SetupRepo: func(shell *Shell) {
 		shell.CreateFileAndAdd("file.txt", "one\ntwo\nthree\n")
 		shell.Commit("first commit")
-		shell.UpdateFileAndAdd("file.txt", "one\nTWO\nthree\n")
+		shell.UpdateFileAndAdd("file.txt", "one\nTWO\nthree\nfour\n")
 		shell.Commit("second commit")
-		shell.UpdateFile("file.txt", "one\nTWO\nTHREE\n")
+		shell.UpdateFile("file.txt", "one\nTWO\nTHREE\nfour\n")
 		shell.Stash("stash entry")
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
@@ -26,9 +26,10 @@ var ShowOriginOfLineOnlyWhereItApplies = NewIntegrationTest(NewIntegrationTestAr
 			SelectedLine(Contains("second commit")).
 			Press(keys.Universal.FocusMainView)
 
+		// The line replaces none
 		t.Views().Main().
 			IsFocused().
-			NavigateToLine(Contains("+TWO")).
+			NavigateToLine(Contains("+four")).
 			Press(keys.Main.ShowOriginOfLine)
 
 		t.ExpectToast(Equals("Disabled: This line was added in the diff shown here"))

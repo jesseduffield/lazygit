@@ -1184,9 +1184,10 @@ func (self *MainViewController) openPullRequestAtSelectedLine() error {
 }
 
 // showOriginOfLine selects the commit that last changed the selected line, and the line
-// in that commit's diff. Of several selected lines, such as a hunk, it takes the commit
-// that changed one of them most recently: the one that comes first in the list of
-// commits.
+// in that commit's diff. An added line stands for the lines that its change replaces
+// (see patch.Patch.OldLinesOfLine). Of several selected lines, such as a hunk, it takes
+// the commit that changed one of them most recently: the one that comes first in the
+// list of commits.
 //
 // Finding the commit can take a while, during which the user may go elsewhere. The
 // commit is only shown if they are still looking at the same diff when it is found.
@@ -1263,8 +1264,9 @@ func (self *MainViewController) selectedFileLines() []types.DiffLineInfo {
 }
 
 // selectedLinesWithOrigin returns the identities of the lines that the selection covers
-// and that a commit before the diff may have changed last: the lines that are on the
-// old side of the diff too (see DiffLineHelper.LinesWithOldSideInBufferRange).
+// and that stand for lines that a commit before the diff may have changed last: the
+// lines that stand for lines on the old side of the diff (see
+// DiffLineHelper.LinesWithOldSideInBufferRange).
 func (self *MainViewController) selectedLinesWithOrigin() []types.DiffLineInfo {
 	view := self.context.GetView()
 	first, last, ok := view.SelectedBufferLineRange()
