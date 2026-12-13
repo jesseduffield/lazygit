@@ -114,11 +114,12 @@ func findOriginOfLine(
 
 	oldLine := line.OldLine
 	if line.Type == types.DiffLineContext {
-		var ok bool
-		oldLine, ok, err = git.Diff.OldLineOfLine(diff, oldPath, path, line.NewLine, ignoreWhitespace)
+		changes, err := git.Diff.ChangedLines(diff, oldPath, path, ignoreWhitespace)
 		if err != nil {
 			return git_commands.LineOrigin{}, err
 		}
+		var ok bool
+		oldLine, ok = changes.OldLineNumber(line.NewLine)
 		if !ok {
 			// No commit has the line
 			return git_commands.LineOrigin{}, nil
