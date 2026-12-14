@@ -76,3 +76,20 @@ func TestMostSimilarLine(t *testing.T) {
 		})
 	}
 }
+
+func TestSimilarEnough(t *testing.T) {
+	similarity, ok := SimilarEnough("\tabcd", "abxd")
+	assert.True(t, ok)
+	assert.InDelta(t, 0.75, similarity, 1e-9)
+
+	_, ok = SimilarEnough("abcd", "wxyz")
+	assert.False(t, ok)
+
+	// Too different in length to be compared
+	_, ok = SimilarEnough("ab", "abcdefgh")
+	assert.False(t, ok)
+
+	similarity, ok = SimilarEnough("", "")
+	assert.True(t, ok)
+	assert.InDelta(t, 1, similarity, 1e-9)
+}

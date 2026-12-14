@@ -532,6 +532,8 @@ var tests = []*components.IntegrationTest{
 	main_view.EnterFocusesFileDiff,
 	main_view.EscapeDismissesSelection,
 	main_view.FileNavigationScrollsToTheTop,
+	main_view.FindMatchingDiffLine,
+	main_view.FindMatchingDiffLineOnlyWhereItApplies,
 	main_view.FocusFollowsAPaneEmptiedFromOutside,
 	main_view.FocusFollowsIntoAPaneTakingOver,
 	main_view.FocusFollowsStagedSide,

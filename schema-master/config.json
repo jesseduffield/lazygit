@@ -2561,6 +2561,20 @@
             }
           ],
           "default": "\u003center\u003e"
+        },
+        "findMatchingDiffLine": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "M"
         }
       },
       "additionalProperties": false,

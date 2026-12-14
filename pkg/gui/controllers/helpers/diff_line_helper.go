@@ -15,10 +15,14 @@ type DiffLineHelper struct {
 	// before it has been asked about any (see diffRendererEmitsMetadata).
 	rendererEmitsMetadata *bool
 	rendererSignature     string
+
+	// The last search for matching lines in each diff pane (see
+	// FindMatchingDiffLine)
+	matchingLineSearches map[types.ContextKey]*matchingLineSearch
 }
 
 func NewDiffLineHelper(c *HelperCommon) *DiffLineHelper {
-	return &DiffLineHelper{c: c}
+	return &DiffLineHelper{c: c, matchingLineSearches: map[types.ContextKey]*matchingLineSearch{}}
 }
 
 // GetDiffLineInfo recovers the identity — file, kind, and old/new line number —

@@ -1,6 +1,9 @@
 package patch
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // MinSimilarity is how similar two lines have to be for one of them to count as
 // a changed version of the other (see Similarity)
@@ -22,6 +25,28 @@ func mostSimilarLine(line string, candidates []string) (int, bool) {
 		}
 	}
 	return bestIdx, bestSimilarity >= MinSimilarity
+}
+
+// SimilarEnough returns how similar two lines are (see Similarity), and whether
+// they are at least MinSimilarity similar. If they aren't, it returns 0, since
+// lines whose lengths differ too much can't be, and it doesn't compare them.
+func SimilarEnough(a string, b string) (float64, bool) {
+	lengthA, lengthB := similarityLength(a), similarityLength(b)
+	// Two lines have at most as many characters in common as the shorter one has
+	if lengthA+lengthB > 0 && 2*float64(min(lengthA, lengthB))/float64(lengthA+lengthB) < MinSimilarity {
+		return 0, false
+	}
+	similarity := Similarity(a, b)
+	if similarity < MinSimilarity {
+		return 0, false
+	}
+	return similarity, true
+}
+
+// similarityLength returns the number of characters of line that Similarity
+// compares
+func similarityLength(line string) int {
+	return min(utf8.RuneCountInString(strings.TrimSpace(line)), maxSimilarityLength)
 }
 
 // Similarity returns how similar two lines are, from 0 for lines that have no
