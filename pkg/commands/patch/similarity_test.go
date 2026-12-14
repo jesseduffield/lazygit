@@ -24,8 +24,8 @@ func TestSimilarity(t *testing.T) {
 
 	for _, s := range scenarios {
 		t.Run(s.a+" | "+s.b, func(t *testing.T) {
-			assert.InDelta(t, s.expected, similarity(s.a, s.b), 1e-9)
-			assert.InDelta(t, s.expected, similarity(s.b, s.a), 1e-9)
+			assert.InDelta(t, s.expected, Similarity(s.a, s.b), 1e-9)
+			assert.InDelta(t, s.expected, Similarity(s.b, s.a), 1e-9)
 		})
 	}
 }
