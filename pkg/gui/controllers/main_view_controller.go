@@ -544,7 +544,7 @@ func (self *MainViewController) textOfSelection() string {
 		return ""
 	}
 	aboveDiff, fromDiff := self.c.Helpers().DiffLine.PlainDiffOfSelection(view, first, last,
-		func(paths []string) string { return source.PlainDiff(self.context, paths) })
+		func(paths []string) string { return source.PlainDiffLoader(self.context, paths)() })
 	if aboveDiff == "" {
 		// Only text that is all diff has a +/- column to lose: a line of a commit message
 		// may begin with a '-' without being a deletion of anything.

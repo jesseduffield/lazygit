@@ -299,8 +299,12 @@ type DiffPaneContext interface {
 // of a commit's diff can be had without fetching the whole thing. pane says which of
 // the two main panes is asking, since a panel can show a different diff in each — the
 // files panel shows the unstaged changes in one and the staged ones in the other.
+//
+// PlainDiffLoader must be called on the UI thread, since what the panel shows decides
+// which diff it is. It returns a function that gets the diff, which runs git, and may
+// be called on any goroutine.
 type FocusedMainViewDiffSource interface {
-	PlainDiff(pane DiffPaneContext, paths []string) string
+	PlainDiffLoader(pane DiffPaneContext, paths []string) func() string
 }
 
 // FocusedMainViewActions describes what a side panel does when the user acts on a
