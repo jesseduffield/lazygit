@@ -1257,3 +1257,15 @@ func TestOldLineRange(t *testing.T) {
 		})
 	}
 }
+
+func TestChangesLine(t *testing.T) {
+	// Adds new lines 3-6 after old line 2, and replaces old line 20 with new
+	// line 24
+	p := Parse("@@ -2,0 +3,4 @@\n@@ -20 +24 @@")
+	assert.False(t, p.ChangesLine(2))
+	assert.True(t, p.ChangesLine(3))
+	assert.True(t, p.ChangesLine(6))
+	assert.False(t, p.ChangesLine(7))
+	assert.True(t, p.ChangesLine(24))
+	assert.False(t, p.ChangesLine(25))
+}

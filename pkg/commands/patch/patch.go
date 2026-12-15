@@ -387,3 +387,10 @@ func (self *Patch) OldLineRange(newStart int, newEnd int) (oldStart int, oldEnd 
 
 	return oldStart, oldEnd, oldStart <= oldEnd
 }
+
+// ChangesLine reports whether the patch adds the line of the new file with the
+// given number, as opposed to leaving it unchanged. Like OldLineNumber, it only
+// works for a patch without context lines, which must come from Parse.
+func (self *Patch) ChangesLine(newLineNumber int) bool {
+	return lo.SomeBy(self.hunks, func(hunk *Hunk) bool { return hunk.changesNewLine(newLineNumber) })
+}
