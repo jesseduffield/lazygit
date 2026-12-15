@@ -135,10 +135,13 @@ func (self *CommitJumpHelper) JumpTo(
 
 // selectionOfPlace returns the selection of the commits of place
 func selectionOfPlace(place context.JumpHistoryEntry) *localCommitSelectionRange {
+	isSingleCommit := place.SelectedHash == place.RangeStartHash && place.SelectedIsTODO == place.RangeStartIsTODO
 	return &localCommitSelectionRange{
-		selectedHash:   place.SelectedHash,
-		rangeStartHash: place.RangeStartHash,
-		mode:           lo.Ternary(place.SelectedHash == place.RangeStartHash, traits.RangeSelectModeNone, traits.RangeSelectModeNonSticky),
+		selectedHash:     place.SelectedHash,
+		selectedIsTODO:   place.SelectedIsTODO,
+		rangeStartHash:   place.RangeStartHash,
+		rangeStartIsTODO: place.RangeStartIsTODO,
+		mode:             lo.Ternary(isSingleCommit, traits.RangeSelectModeNone, traits.RangeSelectModeNonSticky),
 	}
 }
 
@@ -154,6 +157,7 @@ func (self *CommitJumpHelper) PlaceOfSelection(list types.Context, line types.Di
 	place := context.JumpHistoryEntry{Line: line}
 	if selection := captureLocalCommitSelectionRange(commitList.panel.commits(), selectedIdx, rangeStartIdx, mode); selection != nil {
 		place.SelectedHash, place.RangeStartHash = selection.selectedHash, selection.rangeStartHash
+		place.SelectedIsTODO, place.RangeStartIsTODO = selection.selectedIsTODO, selection.rangeStartIsTODO
 	}
 	return place
 }

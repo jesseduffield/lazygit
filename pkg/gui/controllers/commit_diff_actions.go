@@ -567,8 +567,13 @@ func (self *CommitDiffActions) jumpStart(list types.Context, line types.DiffLine
 			SelectedHash: refRange.To.RefName(), RangeStartHash: refRange.From.RefName(), Line: line,
 		}
 	}
-	hash := commitFiles.GetRef().RefName()
-	return context.JumpHistoryEntry{SelectedHash: hash, RangeStartHash: hash, Line: line}
+	ref := commitFiles.GetRef()
+	hash := ref.RefName()
+	commit, isCommit := ref.(*models.Commit)
+	isTODO := isCommit && commit.IsTODO()
+	return context.JumpHistoryEntry{
+		SelectedHash: hash, RangeStartHash: hash, SelectedIsTODO: isTODO, RangeStartIsTODO: isTODO, Line: line,
+	}
 }
 
 // lineOriginList returns the list of commits that shows the commits which last

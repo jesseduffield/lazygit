@@ -51,10 +51,7 @@ var JumpBackToARevertEntry = NewIntegrationTest(NewIntegrationTestArgs{
 			Press(keys.Universal.JumpBack)
 
 		t.Views().Commits().
-			/* EXPECTED:
 			SelectedLine(Contains("<-- CONFLICT --- raise timeout to 20"))
-			ACTUAL: */
-			SelectedLine(Contains("○ raise timeout to 20"))
 
 		t.Views().Main().
 			IsFocused().
@@ -92,10 +89,7 @@ var JumpBackToARevertEntry = NewIntegrationTest(NewIntegrationTestArgs{
 			Press(keys.Universal.JumpBack)
 
 		t.Views().Commits().
-			/* EXPECTED:
 			SelectedLine(Contains("<-- CONFLICT --- raise timeout to 20"))
-			ACTUAL: */
-			SelectedLine(Contains("○ raise timeout to 20"))
 
 		t.Views().Main().
 			IsFocused().
