@@ -491,6 +491,7 @@ var tests = []*components.IntegrationTest{
 	jump_history.JumpBackAfterJumpingFromAnotherCommit,
 	jump_history.JumpBackAndForward,
 	jump_history.JumpBackToARangeAndFromCommitFiles,
+	jump_history.JumpBackToARevertEntry,
 	jump_history.JumpBackToARewrittenCommit,
 	jump_history.JumpBackToTheFilesPanel,
 	jump_history.JumpForwardFromTheFilesPanel,
