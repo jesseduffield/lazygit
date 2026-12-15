@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
@@ -23,8 +24,20 @@ func GetRepoListDisplayStrings(repos []*models.Repo, currentPath string) [][]str
 			style.FgGreen.Sprint(current),
 			theme.DefaultTextColor.Sprint(repo.Name),
 			branch,
+			style.FgYellow.Sprint(repoUpstreamStatus(repo)),
 		}
 	})
+}
+
+func repoUpstreamStatus(repo *models.Repo) string {
+	result := ""
+	if repo.Behind > 0 {
+		result += fmt.Sprintf("↓%d", repo.Behind)
+	}
+	if repo.Ahead > 0 {
+		result += fmt.Sprintf("↑%d", repo.Ahead)
+	}
+	return result
 }
 
 // IsCurrentRepo reports whether repo is the repo at currentPath. currentPath

@@ -168,6 +168,18 @@ func (self *ListController) HandleNextPage() error {
 	return self.handlePageChange(self.context.GetViewTrait().PageDelta())
 }
 
+func (self *ListController) HandleHalfPageUp() error {
+	return self.handleLineChange(-self.halfPageDelta())
+}
+
+func (self *ListController) HandleHalfPageDown() error {
+	return self.handleLineChange(self.halfPageDelta())
+}
+
+func (self *ListController) halfPageDelta() int {
+	return max(1, self.context.GetViewTrait().PageDelta()/2)
+}
+
 func (self *ListController) handlePageChange(delta int) error {
 	list := self.context.GetList()
 	view := self.context.GetViewTrait()

@@ -48,6 +48,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` v `` | Alternar selección de rango |  |
 | `` <shift+down> `` | Seleccionar rango abajo |  |
 | `` <shift+up> `` | Seleccionar rango arriba |  |
+| `` <ctrl+u> `` | Half page up |  |
+| `` <ctrl+d> `` | Half page down |  |
 | `` / `` | Buscar por texto en la vista actual |  |
 | `` H `` | Desplazar a la izquierda |  |
 | `` L `` | Desplazar a la derecha |  |
@@ -365,6 +367,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` <space> `` | Cambiar | Switch to the selected repository. |
 | `` e `` | Editar archivo de config | Abrir archivo en el editor externo. |
 | `` u `` | Buscar actualización |  |
+| `` f `` | Fetch all repositories | Fetch every listed repository. Each row then shows how many commits its branch is behind (↓) and ahead of (↑) its upstream. |
+| `` <ctrl+b> `` | Show only repositories behind upstream | Toggle between all repositories and only those whose branch is behind its upstream. Fetch all repositories first to see new commits. |
 | `` / `` | Filtrar por texto en la vista actual |  |
 
 ## Resumen del commit

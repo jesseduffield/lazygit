@@ -11,6 +11,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/common"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -119,32 +120,91 @@ type osGuiCommon struct {
 
 func (self osGuiCommon) OS() *oscommands.OSCommand { return self.os }
 
-func TestWithDirtyState(t *testing.T) {
+func TestParseRepoStatus(t *testing.T) {
+	scenarios := []struct {
+		name           string
+		output         string
+		expectedDirty  bool
+		expectedAhead  int
+		expectedBehind int
+	}{
+		{
+			name:   "clean, no upstream",
+			output: "# branch.oid abc\n# branch.head main\n",
+		},
+		{
+			name:          "untracked file",
+			output:        "# branch.oid abc\n# branch.head main\n? new.txt\n",
+			expectedDirty: true,
+		},
+		{
+			name:           "ahead and behind",
+			output:         "# branch.oid abc\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +2 -3\n",
+			expectedAhead:  2,
+			expectedBehind: 3,
+		},
+		{
+			name:           "changed file and behind",
+			output:         "# branch.ab +0 -1\n1 .M N... 100644 100644 100644 abc abc file.txt\n",
+			expectedDirty:  true,
+			expectedBehind: 1,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			dirty, ahead, behind := parseRepoStatus(s.output)
+			assert.Equal(t, s.expectedDirty, dirty)
+			assert.Equal(t, s.expectedAhead, ahead)
+			assert.Equal(t, s.expectedBehind, behind)
+		})
+	}
+}
+
+func TestWithStatus(t *testing.T) {
 	root := t.TempDir()
 	run := func(dir string, args ...string) {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
+		// GIT_DIR from `git rebase --exec` in a linked worktree would make git
+		// use the lazygit repo instead of dir
+		cmd.Env = lo.Reject(os.Environ(), func(v string, _ int) bool {
+			return strings.HasPrefix(v, "GIT_DIR=") || strings.HasPrefix(v, "GIT_WORK_TREE=")
+		})
 		out, err := cmd.CombinedOutput()
 		assert.NoError(t, err, string(out))
 	}
 	clean := filepath.Join(root, "clean")
 	dirty := filepath.Join(root, "dirty")
-	for _, dir := range []string{clean, dirty} {
+	behind := filepath.Join(root, "behind")
+	for _, dir := range []string{clean, dirty, behind} {
 		assert.NoError(t, os.Mkdir(dir, 0o755))
-		run(dir, "init", "-q")
+		run(dir, "init", "-q", "-b", "main")
 	}
 	assert.NoError(t, os.WriteFile(filepath.Join(dirty, "new.txt"), []byte("x"), 0o644))
 
-	input := []*models.Repo{{Path: clean, Name: "clean"}, {Path: dirty, Name: "dirty"}}
+	commit := []string{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c"}
+	run(behind, commit...)
+	run(behind, "branch", "up")
+	run(behind, "checkout", "-q", "up")
+	run(behind, commit...)
+	run(behind, commit...)
+	run(behind, "checkout", "-q", "main")
+	run(behind, "branch", "-q", "--set-upstream-to=up")
 
-	result := newDirtyTestHelper().WithDirtyState(input, func() bool { return false })
+	input := []*models.Repo{{Path: clean, Name: "clean"}, {Path: dirty, Name: "dirty"}, {Path: behind, Name: "behind"}}
 
-	assert.Len(t, result, 2)
+	result := newDirtyTestHelper().WithStatus(input, func() bool { return false })
+
+	assert.Len(t, result, 3)
 	assert.False(t, result[0].Dirty)
 	assert.True(t, result[1].Dirty)
 	assert.Equal(t, "dirty", result[1].Name)
 	assert.False(t, input[1].Dirty)
 	assert.NotSame(t, input[1], result[1])
+	assert.False(t, result[2].Dirty)
+	assert.Equal(t, 2, result[2].Behind)
+	assert.Equal(t, 0, result[2].Ahead)
 }
 
 func newDirtyTestHelper() *ReposHelper {
@@ -154,22 +214,22 @@ func newDirtyTestHelper() *ReposHelper {
 	}}
 }
 
-func TestWithDirtyStateNotARepo(t *testing.T) {
+func TestWithStatusNotARepo(t *testing.T) {
 	dir := t.TempDir()
-	result := newDirtyTestHelper().WithDirtyState(
+	result := newDirtyTestHelper().WithStatus(
 		[]*models.Repo{{Path: dir, Name: "plain"}}, func() bool { return false })
 	assert.Len(t, result, 1)
 	assert.False(t, result[0].Dirty)
 }
 
-func TestWithDirtyStateStaleSkipsChecks(t *testing.T) {
+func TestWithStatusStaleSkipsChecks(t *testing.T) {
 	root := t.TempDir()
 	cmd := exec.Command("git", "init", "-q")
 	cmd.Dir = root
 	assert.NoError(t, cmd.Run())
 	assert.NoError(t, os.WriteFile(filepath.Join(root, "new.txt"), []byte("x"), 0o644))
 
-	result := newDirtyTestHelper().WithDirtyState(
+	result := newDirtyTestHelper().WithStatus(
 		[]*models.Repo{{Path: root}}, func() bool { return true })
 	assert.False(t, result[0].Dirty)
 }

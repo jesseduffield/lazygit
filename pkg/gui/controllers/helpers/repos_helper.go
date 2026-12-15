@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -145,9 +146,10 @@ func (self *ReposHelper) LoadRepoBranches(root string) []*models.Repo {
 	})
 }
 
-// WithDirtyState returns copies of repos with Dirty set. It leaves repos as is.
-// Once stale returns true, the remaining repos are copied without a check.
-func (self *ReposHelper) WithDirtyState(repos []*models.Repo, stale func() bool) []*models.Repo {
+// WithStatus returns copies of repos with the dirty state and the commits
+// ahead of and behind the upstream set. It leaves repos as is. Once stale
+// returns true, the remaining repos are copied without a check.
+func (self *ReposHelper) WithStatus(repos []*models.Repo, stale func() bool) []*models.Repo {
 	result := make([]*models.Repo, len(repos))
 	var group errgroup.Group
 	group.SetLimit(8)
@@ -155,7 +157,7 @@ func (self *ReposHelper) WithDirtyState(repos []*models.Repo, stale func() bool)
 		group.Go(utils.SafeFuncWithError(func() error {
 			updated := *repo
 			if !stale() {
-				updated.Dirty = self.isDirty(repo.Path)
+				updated.Dirty, updated.Ahead, updated.Behind = self.loadStatus(repo.Path)
 			}
 			result[i] = &updated
 			return nil
@@ -165,14 +167,14 @@ func (self *ReposHelper) WithDirtyState(repos []*models.Repo, stale func() bool)
 	return result
 }
 
-// LoadRepo reads the branch and the dirty state of the repo at path.
+// LoadRepo reads the branch and the status of the repo at path.
 func (self *ReposHelper) LoadRepo(path string) *models.Repo {
 	repo := &models.Repo{Path: path, Branch: self.getCurrentBranch(path)}
-	return self.WithDirtyState([]*models.Repo{repo}, func() bool { return false })[0]
+	return self.WithStatus([]*models.Repo{repo}, func() bool { return false })[0]
 }
 
 // withRepoRowUpdated returns a copy of repos in which the row of the repo at
-// loaded.Path has the branch and dirty state of loaded.
+// loaded.Path has the branch and status of loaded.
 func withRepoRowUpdated(repos []*models.Repo, loaded *models.Repo) []*models.Repo {
 	return lo.Map(repos, func(repo *models.Repo, _ int) *models.Repo {
 		if !presentation.IsCurrentRepo(repo, loaded.Path) {
@@ -181,20 +183,44 @@ func withRepoRowUpdated(repos []*models.Repo, loaded *models.Repo) []*models.Rep
 		updated := *repo
 		updated.Branch = loaded.Branch
 		updated.Dirty = loaded.Dirty
+		updated.Ahead = loaded.Ahead
+		updated.Behind = loaded.Behind
 		return &updated
 	})
 }
 
-// isDirty sets GIT_OPTIONAL_LOCKS=0 because the OS command builder does not,
-// and status would otherwise take index.lock in a repo the user may be using.
-func (self *ReposHelper) isDirty(repoPath string) bool {
+// loadStatus sets GIT_OPTIONAL_LOCKS=0 because the OS command builder does
+// not, and status would otherwise take index.lock in a repo the user may be
+// using.
+func (self *ReposHelper) loadStatus(repoPath string) (dirty bool, ahead int, behind int) {
 	cmdObj := self.c.OS().Cmd.New(git_commands.NewGitCmd("status").
 		Dir(repoPath).
-		Arg("--porcelain", "--untracked-files=normal").
+		Arg("--porcelain=v2", "--branch", "--untracked-files=normal").
 		ToArgv()).DontLog().
 		AddEnvVars(git_commands.OptionalLocksEnvVar + "=0")
 	stdout, _, err := git_commands.ForOtherRepo(cmdObj).RunWithOutputs()
-	return err == nil && strings.TrimSpace(stdout) != ""
+	if err != nil {
+		return false, 0, 0
+	}
+	return parseRepoStatus(stdout)
+}
+
+// parseRepoStatus reads the output of `git status --porcelain=v2 --branch`.
+// Header lines start with "#", every other line is a changed or untracked file.
+func parseRepoStatus(output string) (dirty bool, ahead int, behind int) {
+	for line := range strings.SplitSeq(output, "\n") {
+		if line == "" {
+			continue
+		}
+		if !strings.HasPrefix(line, "#") {
+			dirty = true
+			continue
+		}
+		if counts, ok := strings.CutPrefix(line, "# branch.ab "); ok {
+			_, _ = fmt.Sscanf(counts, "+%d -%d", &ahead, &behind)
+		}
+	}
+	return dirty, ahead, behind
 }
 
 func (self *ReposHelper) getCurrentBranch(path string) string {

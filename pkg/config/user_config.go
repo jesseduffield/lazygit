@@ -544,6 +544,7 @@ type KeybindingConfig struct {
 	CommitFiles    KeybindingCommitFilesConfig    `yaml:"commitFiles"`
 	Main           KeybindingMainConfig           `yaml:"main"`
 	Submodules     KeybindingSubmodulesConfig     `yaml:"submodules"`
+	Repos          KeybindingReposConfig          `yaml:"repos"`
 	CommitMessage  KeybindingCommitMessageConfig  `yaml:"commitMessage"`
 }
 
@@ -736,6 +737,13 @@ type KeybindingSubmodulesConfig struct {
 	Init     Keybinding `yaml:"init"`
 	Update   Keybinding `yaml:"update"`
 	BulkMenu Keybinding `yaml:"bulkMenu"`
+}
+
+type KeybindingReposConfig struct {
+	HalfPageUp       Keybinding `yaml:"halfPageUp"`
+	HalfPageDown     Keybinding `yaml:"halfPageDown"`
+	FetchAll         Keybinding `yaml:"fetchAll"`
+	ToggleOnlyBehind Keybinding `yaml:"toggleOnlyBehind"`
 }
 
 type KeybindingCommitMessageConfig struct {
@@ -1224,6 +1232,12 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				Init:     defaultKeybinding("i"),
 				Update:   defaultKeybinding("u"),
 				BulkMenu: defaultKeybinding("b"),
+			},
+			Repos: KeybindingReposConfig{
+				HalfPageUp:       defaultKeybinding("<ctrl+u>"),
+				HalfPageDown:     defaultKeybinding("<ctrl+d>"),
+				FetchAll:         defaultKeybinding("f"),
+				ToggleOnlyBehind: defaultKeybinding("<ctrl+b>"),
 			},
 			CommitMessage: KeybindingCommitMessageConfig{
 				CommitMenu: defaultKeybinding("<ctrl+o>"),
