@@ -102,6 +102,33 @@ func (self *StatusCommands) SquashMergeMessage() string {
 // replaces that message with its own.
 const squashMergeHeadFile = "LAZYGIT_SQUASH_MERGE_HEAD"
 
+// SquashMergeHead returns the commit that a squash merge in progress merges,
+// or "" if there is no squash merge in progress, or if the commit isn't known.
+// Unlike a merge, a squash merge doesn't write MERGE_HEAD, but the message
+// that it writes to SQUASH_MSG lists the commits that it merges like git log
+// does: the merged commit first. When lazygit starts a squash merge, it
+// replaces that message with its own, and records the merged commit in a file
+// of its own (see squashMergeHeadFile). If SQUASH_MSG has the list, it goes
+// first: the file can only disagree with it if it is left over from an
+// earlier squash merge that ended while lazygit wasn't running.
+func (self *StatusCommands) SquashMergeHead() string {
+	if isInSquashMerge, _ := self.IsInSquashMerge(); !isInSquashMerge {
+		return ""
+	}
+
+	for line := range strings.SplitSeq(self.SquashMergeMessage(), "\n") {
+		if hash, ok := strings.CutPrefix(line, "commit "); ok {
+			return strings.TrimSpace(hash)
+		}
+	}
+
+	content, err := os.ReadFile(filepath.Join(self.repoPaths.WorktreeGitDirPath(), squashMergeHeadFile))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(content))
+}
+
 // RemoveStaleSquashMergeHead deletes the file in which lazygit records the
 // commit that a squash merge merges (see squashMergeHeadFile), if no squash
 // merge is in progress any more

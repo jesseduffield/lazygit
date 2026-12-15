@@ -57,8 +57,8 @@ type conflictSide struct {
 	// The list of commits that has the commits that changed the lines; nil
 	// for their side of a merge, which is in a list of its own
 	list types.Context
-	// For their side of a merge, the commit that it merges into HEAD, whose
-	// commits the sub-commits panel shows; "" otherwise
+	// For their side of a merge or a squash merge, the commit that it merges
+	// into HEAD, whose commits the sub-commits panel shows; "" otherwise
 	mergedHash string
 	// For their side of a rebase, cherry-pick or revert, the entry of the
 	// commit that it stopped at; nil otherwise
@@ -100,6 +100,9 @@ func (self *ConflictOriginHelper) sideOfHunk(selection mergeconflicts.Selection)
 	default:
 		// A merge todo of a rebase merges too, so this goes first
 		if mergedHash := self.c.Git().Status.MergeHead(); mergedHash != "" {
+			return &conflictSide{stage: 3, mergedHash: mergedHash}, nil
+		}
+		if mergedHash := self.c.Git().Status.SquashMergeHead(); mergedHash != "" {
 			return &conflictSide{stage: 3, mergedHash: mergedHash}, nil
 		}
 		if entry := self.conflictEntry(); entry != nil {

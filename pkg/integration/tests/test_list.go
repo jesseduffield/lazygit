@@ -281,6 +281,8 @@ var tests = []*components.IntegrationTest{
 	conflicts.ShowOriginOfTheirHunkInMergeOfTag,
 	conflicts.ShowOriginOfTheirHunkInRebase,
 	conflicts.ShowOriginOfTheirHunkInRevert,
+	conflicts.ShowOriginOfTheirHunkInSquashMerge,
+	conflicts.ShowOriginOfTheirHunkInSquashMergeStartedInLazygit,
 	conflicts.SpaceOnNonTextualConflict,
 	conflicts.UndoChooseHunk,
 	custom_commands.AccessCommitProperties,

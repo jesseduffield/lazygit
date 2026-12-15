@@ -260,6 +260,67 @@ func TestStatusMergeHead(t *testing.T) {
 	}
 }
 
+func TestStatusSquashMergeHead(t *testing.T) {
+	const squashMsgWithCommits = "Squashed commit of the following:\n\ncommit aaaa\nAuthor: A <a@example.com>\nDate:   now\n\n    second\n\ncommit bbbb\nAuthor: A <a@example.com>\nDate:   then\n\n    first\n"
+
+	scenarios := []struct {
+		testName        string
+		squashMsg       *string // nil means: no SQUASH_MSG file
+		squashMergeHead *string // nil means: no file of lazygit's own
+		expected        string
+	}{
+		{
+			testName:  "no squash merge in progress",
+			squashMsg: nil,
+			expected:  "",
+		},
+		{
+			testName:  "squash merge of several commits",
+			squashMsg: lo.ToPtr(squashMsgWithCommits),
+			expected:  "aaaa",
+		},
+		{
+			testName:  "message without commits",
+			squashMsg: lo.ToPtr("Some message\n"),
+			expected:  "",
+		},
+		{
+			testName:        "squash merge started in lazygit",
+			squashMsg:       lo.ToPtr("Squash merge feature into master\n"),
+			squashMergeHead: lo.ToPtr("cccc\n"),
+			expected:        "cccc",
+		},
+		{
+			testName:        "squash merge started elsewhere, with a file left over from an earlier one",
+			squashMsg:       lo.ToPtr(squashMsgWithCommits),
+			squashMergeHead: lo.ToPtr("cccc\n"),
+			expected:        "aaaa",
+		},
+		{
+			testName:        "file left over from a squash merge that has ended",
+			squashMsg:       nil,
+			squashMergeHead: lo.ToPtr("cccc\n"),
+			expected:        "",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.testName, func(t *testing.T) {
+			repoDir := t.TempDir()
+			assert.NoError(t, os.MkdirAll(filepath.Join(repoDir, ".git"), 0o755))
+			if s.squashMsg != nil {
+				assert.NoError(t, os.WriteFile(filepath.Join(repoDir, ".git", "SQUASH_MSG"), []byte(*s.squashMsg), 0o644))
+			}
+			if s.squashMergeHead != nil {
+				assert.NoError(t, os.WriteFile(filepath.Join(repoDir, ".git", "LAZYGIT_SQUASH_MERGE_HEAD"), []byte(*s.squashMergeHead), 0o644))
+			}
+			instance := buildStatusCommands(commonDeps{repoPaths: MockRepoPaths(repoDir)})
+
+			assert.Equal(t, s.expected, instance.SquashMergeHead())
+		})
+	}
+}
+
 func TestStatusRemoveStaleSquashMergeHead(t *testing.T) {
 	repoDir := t.TempDir()
 	gitDir := filepath.Join(repoDir, ".git")
