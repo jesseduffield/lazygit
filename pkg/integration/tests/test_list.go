@@ -274,6 +274,8 @@ var tests = []*components.IntegrationTest{
 	conflicts.ResolveNoAutoStage,
 	conflicts.ResolveNonTextualConflicts,
 	conflicts.ResolveWithoutTrailingLf,
+	conflicts.ShowOriginOfEmptyHunkInCherryPick,
+	conflicts.ShowOriginOfEmptyHunkInRevert,
 	conflicts.ShowOriginOfHunkNotAvailable,
 	conflicts.ShowOriginOfOurHunk,
 	conflicts.ShowOriginOfTheirHunkInCherryPick,

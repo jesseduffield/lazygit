@@ -345,6 +345,7 @@ type TranslationSet struct {
 	ShowOriginOfHunkTooltip               string
 	NotAvailableForConflictBase           string
 	UnknownOriginOfConflictSide           string
+	DeletedLinesOfConflictNotFound        string
 	FindMatchingDiffLine                  string
 	FindMatchingDiffLineTooltip           string
 	FindingMatchingDiffLineStatus         string
@@ -1653,6 +1654,7 @@ func EnglishTranslationSet() *TranslationSet {
 		ShowOriginOfHunkTooltip:              "Select the commit that last changed the lines of the selected hunk, and select the lines in the diff of that commit. If different commits last changed the lines, select the one that changed them most recently.",
 		NotAvailableForConflictBase:          "Not available for the base of a conflict",
 		UnknownOriginOfConflictSide:          "Lazygit can't tell where the lines of this side of the conflict came from",
+		DeletedLinesOfConflictNotFound:       "Couldn't find the lines that this side of the conflict deleted",
 		FindMatchingDiffLine:                 "Find matching diff line",
 		FindMatchingDiffLineTooltip:          "Select the line on the other side of the diff that is most similar to the selected line: for an added line, a deleted line, and for a deleted line, an added line. This finds the line that an added line replaces when the diff doesn't show the two next to each other, for example because the line was moved. Press the key again to go to the next match, and after the last one, back to the line where you started.",
 		FindingMatchingDiffLineStatus:        "Finding matching diff line",

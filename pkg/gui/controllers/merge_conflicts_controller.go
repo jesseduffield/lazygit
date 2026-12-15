@@ -3,6 +3,7 @@ package controllers
 import (
 	"os"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/mergeconflicts"
@@ -196,7 +197,9 @@ func (self *MergeConflictsController) showOriginOfHunk() error {
 	if state.NoConflicts() {
 		return nil
 	}
-	return self.c.Helpers().ConflictOrigin.ShowOriginOfHunk(state.GetPath(), state.SelectedPlace(), state.SelectedLines())
+	first, last, _ := state.SelectedConflictLines()
+	return self.c.Helpers().ConflictOrigin.ShowOriginOfHunk(state.GetPath(), state.SelectedPlace(), state.SelectedLines(),
+		models.LineRange{Start: first, End: last})
 }
 
 func (self *MergeConflictsController) showOriginOfHunkDisabledReason() *types.DisabledReason {

@@ -155,6 +155,10 @@ func TestSelectedLines(t *testing.T) {
 	assert.Equal(t, []int{12}, state.SelectedLines())
 	state.SelectNextConflictHunk()
 	assert.Equal(t, []int{}, state.SelectedLines())
+	first, last, ok := state.SelectedConflictLines()
+	assert.True(t, ok)
+	assert.Equal(t, 9, first)
+	assert.Equal(t, 14, last)
 }
 
 func TestSelectPlace(t *testing.T) {

@@ -241,6 +241,17 @@ func (s *State) SelectedLines() []int {
 	return lo.RangeFrom(start+2, end-start-1)
 }
 
+// SelectedConflictLines returns the numbers (one-based) of the first and the
+// last line of the selected conflict, which are its start and end markers. ok
+// is false if there is no conflict.
+func (s *State) SelectedConflictLines() (first int, last int, ok bool) {
+	conflict := s.currentConflict()
+	if conflict == nil {
+		return 0, 0, false
+	}
+	return conflict.start + 1, conflict.end + 1, true
+}
+
 // Place identifies a hunk of a conflict, so that it can be selected again
 // later, even if other conflicts of the file were resolved in the meantime: the
 // conflict by its text, from its start marker to its end marker, and by its
