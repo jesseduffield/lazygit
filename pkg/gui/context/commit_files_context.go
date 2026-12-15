@@ -105,18 +105,18 @@ func (self *CommitFilesContext) RefForAdjustingLineNumberInDiff() string {
 	return self.GetRef().RefName()
 }
 
-func (self *CommitFilesContext) GetFromAndToForDiff() (string, string) {
-	return FromAndToForDiff(self.GetRef(), self.GetRefRange())
+func (self *CommitFilesContext) GetFromToAndReverseForDiff() (string, string, bool) {
+	return FromToAndReverseForDiff(self.GetRef(), self.GetRefRange())
 }
 
-// FromAndToForDiff gives the two ends to diff for a ref, or for a range of them: a
-// range runs from the parent of its first ref to its last, a single ref from its own
-// parent to itself.
-func FromAndToForDiff(ref models.Ref, refRange *types.RefRange) (string, string) {
+// FromToAndReverseForDiff gives the two ends to diff for a ref, or for a range of them,
+// and whether to diff them the other way round: a range runs from the parent of its
+// first ref to its last, a single ref from its own parent to itself.
+func FromToAndReverseForDiff(ref models.Ref, refRange *types.RefRange) (string, string, bool) {
 	if refRange != nil {
-		return refRange.From.ParentRefName(), refRange.To.RefName()
+		return refRange.From.ParentRefName(), refRange.To.RefName(), false
 	}
-	return ref.ParentRefName(), ref.RefName()
+	return ref.ParentRefName(), ref.RefName(), false
 }
 
 // GetCommit returns the commit whose files the panel shows, or nil if the panel

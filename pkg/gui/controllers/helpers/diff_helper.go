@@ -210,7 +210,7 @@ func (self *DiffHelper) IgnoringWhitespaceSubTitle() string {
 
 func (self *DiffHelper) OpenDiffToolForRef(selectedRef models.Ref) error {
 	to := selectedRef.RefName()
-	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff("")
+	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff("", false)
 	_, err := self.c.RunSubprocess(self.c.Git().Diff.OpenDiffToolCmdObj(
 		git_commands.DiffToolCmdOptions{
 			Filepath:    ".",
