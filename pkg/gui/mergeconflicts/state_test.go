@@ -120,3 +120,78 @@ baz
 		})
 	}
 }
+
+const twoConflicts = `one
+<<<<<<< HEAD
+ours 1
+=======
+theirs 1a
+theirs 1b
+>>>>>>> branch
+two
+<<<<<<< HEAD
+ours 2
+||||||| base
+base 2
+=======
+>>>>>>> branch
+three
+`
+
+func TestSelectedLines(t *testing.T) {
+	state := NewState()
+	assert.Nil(t, state.SelectedLines())
+
+	state.SetContent(twoConflicts, "file.txt", 0)
+	assert.Equal(t, []int{3}, state.SelectedLines())
+	state.SelectNextConflictHunk()
+	assert.Equal(t, []int{5, 6}, state.SelectedLines())
+
+	state.SelectNextConflict()
+	state.SelectPrevConflictHunk()
+	state.SelectPrevConflictHunk()
+	assert.Equal(t, []int{10}, state.SelectedLines())
+	state.SelectNextConflictHunk()
+	assert.Equal(t, []int{12}, state.SelectedLines())
+	state.SelectNextConflictHunk()
+	assert.Equal(t, []int{}, state.SelectedLines())
+}
+
+func TestSelectPlace(t *testing.T) {
+	state := NewState()
+	state.SetContent(twoConflicts, "file.txt", 0)
+	state.SelectNextConflict()
+	state.SelectNextConflictHunk()
+	state.SelectNextConflictHunk()
+	place := state.SelectedPlace()
+	assert.Equal(t, Place{
+		ConflictText:  "<<<<<<< HEAD\nours 2\n||||||| base\nbase 2\n=======\n>>>>>>> branch",
+		ConflictIndex: 1,
+		Selection:     BOTTOM,
+	}, place)
+
+	// Resolving the first conflict moves the second one up
+	state.PushContent("one\nours 1\ntwo\n<<<<<<< HEAD\nours 2\n||||||| base\nbase 2\n=======\n>>>>>>> branch\nthree\n")
+	state.SelectPrevConflictHunk()
+	assert.True(t, state.SelectPlace(place))
+	assert.Equal(t, BOTTOM, state.Selection())
+	assert.Equal(t, []int{}, state.SelectedLines())
+
+	state.PushContent("one\nours 1\ntwo\nours 2\nthree\n")
+	assert.False(t, state.SelectPlace(place))
+}
+
+func TestSelectPlaceOfConflictWithTheSameTextAsAnother(t *testing.T) {
+	conflict := "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> branch\n"
+	state := NewState()
+	state.SetContent(conflict+"one\n"+conflict+"two\n"+conflict, "file.txt", 0)
+	state.SelectNextConflict()
+	state.SelectNextConflictHunk()
+	place := state.SelectedPlace()
+
+	state.SelectNextConflict()
+	state.SelectPrevConflictHunk()
+	assert.True(t, state.SelectPlace(place))
+	assert.Equal(t, place, state.SelectedPlace())
+	assert.Equal(t, []int{10}, state.SelectedLines())
+}

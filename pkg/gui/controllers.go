@@ -98,8 +98,10 @@ func (gui *Gui) resetHelpersAndControllers() {
 		func() *status.StatusManager { return gui.statusManager },
 		modeHelper,
 	)
-	commitJumpHelper := helpers.NewCommitJumpHelper(helperCommon, refreshHelper, diffLineHelper, appStatusHelper)
+	commitJumpHelper := helpers.NewCommitJumpHelper(helperCommon, refreshHelper, diffLineHelper, appStatusHelper,
+		mergeConflictsHelper)
 	lineOriginHelper := helpers.NewLineOriginHelper(helperCommon, commitJumpHelper)
+	conflictOriginHelper := helpers.NewConflictOriginHelper(helperCommon, lineOriginHelper, commitJumpHelper)
 	requestsHelper := helpers.NewRequestsHelper(
 		helperCommon, lineOriginHelper, reposHelper, diffHelper, modeHelper, windowHelper)
 
@@ -127,6 +129,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 		DiffLine:        diffLineHelper,
 		CommitJump:      commitJumpHelper,
 		LineOrigin:      lineOriginHelper,
+		ConflictOrigin:  conflictOriginHelper,
 		Requests:        requestsHelper,
 		Repos:           reposHelper,
 		RecordDirectory: recordDirectoryHelper,
@@ -294,6 +297,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 		gui.State.Contexts.LocalCommits,
 		gui.State.Contexts.SubCommits,
 		gui.State.Contexts.Files,
+		gui.State.Contexts.MergeConflicts,
 		gui.State.Contexts.Normal,
 		gui.State.Contexts.NormalSecondary,
 	} {

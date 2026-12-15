@@ -18,9 +18,10 @@ import (
 type CommitJumpHelper struct {
 	c *HelperCommon
 
-	refreshHelper   *RefreshHelper
-	diffLineHelper  *DiffLineHelper
-	appStatusHelper *AppStatusHelper
+	refreshHelper        *RefreshHelper
+	diffLineHelper       *DiffLineHelper
+	appStatusHelper      *AppStatusHelper
+	mergeConflictsHelper *MergeConflictsHelper
 
 	// The jump that waits in the diff pane of its list, if there is one
 	waiting *waitingJump
@@ -31,12 +32,14 @@ func NewCommitJumpHelper(
 	refreshHelper *RefreshHelper,
 	diffLineHelper *DiffLineHelper,
 	appStatusHelper *AppStatusHelper,
+	mergeConflictsHelper *MergeConflictsHelper,
 ) *CommitJumpHelper {
 	return &CommitJumpHelper{
-		c:               c,
-		refreshHelper:   refreshHelper,
-		diffLineHelper:  diffLineHelper,
-		appStatusHelper: appStatusHelper,
+		c:                    c,
+		refreshHelper:        refreshHelper,
+		diffLineHelper:       diffLineHelper,
+		appStatusHelper:      appStatusHelper,
+		mergeConflictsHelper: mergeConflictsHelper,
 	}
 }
 
@@ -188,8 +191,8 @@ func (self *CommitJumpHelper) GoForwardInJumpHistory(list types.Context) {
 // goToPlaceOfJumpHistory selects the commits of place in list, and its line.
 // For a jump from the files panel, the line is in the diff of the files panel,
 // so that's where the focus goes; the commits are those that were selected in
-// list then, which is likely the head commit. It must be called on the UI
-// thread.
+// list then, which is likely the head commit. The same goes for a jump from a
+// hunk in the merge conflicts view. It must be called on the UI thread.
 func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place context.JumpHistoryEntry) {
 	if place.Diff == context.JumpDiffOfCommits {
 		waitMessage := utils.ResolvePlaceholderString(self.c.Tr.WaitingForCommitToLoad,
@@ -203,15 +206,40 @@ func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place c
 		return
 	}
 
+	show := func() { self.showLineInFilesPanel(place) }
+	if place.Diff == context.JumpDiffOfMergeConflict {
+		show = func() { self.showMergeConflict(place) }
+	}
 	startedIn := self.c.Context().Current()
 	self.selectCommitsWhenLoaded(list, []*localCommitSelectionRange{selectionOfPlace(place)}, &commitJump{
 		isWanted: func() bool {
 			return self.c.Context().Current() == startedIn
 		},
-		onSelected: func(int) { self.showLineInFilesPanel(place) },
+		onSelected: func(int) { show() },
 		// The commits don't matter much; the line does
-		onMissing: func() { self.showLineInFilesPanel(place) },
+		onMissing: show,
 	})
+}
+
+// showMergeConflict focuses the merge conflicts view of the file of place,
+// with the hunk of place selected, and the file selected in the files panel. If
+// the file has no conflicts any more, it focuses the files panel. If the file
+// doesn't have the conflict of the hunk any more, the view selects its first
+// conflict. It must be called on the UI thread.
+func (self *CommitJumpHelper) showMergeConflict(place context.JumpHistoryEntry) {
+	file := self.selectFileInFilesPanel(place.Line.Path)
+	self.c.Context().Push(self.c.Contexts().Files, types.OnFocusOpts{})
+	if file == nil || !file.HasInlineMergeConflicts {
+		return
+	}
+
+	if err := self.mergeConflictsHelper.SwitchToMerge(file); err != nil {
+		self.c.ErrorToast(err.Error())
+		return
+	}
+	if self.c.Context().IsCurrent(self.c.Contexts().MergeConflicts) {
+		self.mergeConflictsHelper.SelectPlace(place.Conflict)
+	}
 }
 
 // showLineInFilesPanel focuses the diff of the files panel, with the file of

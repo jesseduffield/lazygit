@@ -341,6 +341,10 @@ type TranslationSet struct {
 	OpenPullRequestAtSelectedLineTooltip  string
 	ShowOriginOfLine                      string
 	ShowOriginOfLineTooltip               string
+	ShowOriginOfHunk                      string
+	ShowOriginOfHunkTooltip               string
+	NotAvailableForConflictBase           string
+	UnknownOriginOfConflictSide           string
 	FindMatchingDiffLine                  string
 	FindMatchingDiffLineTooltip           string
 	FindingMatchingDiffLineStatus         string
@@ -1645,6 +1649,10 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenPullRequestAtSelectedLineTooltip: "Open the branch's pull request in your browser, at the line the selection is on, so that you can comment on it there. Only pull requests on GitHub are found.",
 		ShowOriginOfLine:                     "Show origin of line",
 		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines, and for an added line that replaces lines: it stands for the most similar of the lines that it replaces, or for all of them if none is similar enough. If several lines are selected, it selects the commit that changed one of them most recently.",
+		ShowOriginOfHunk:                     "Show origin of hunk",
+		ShowOriginOfHunkTooltip:              "Select the commit that last changed the lines of the selected hunk, and select the lines in the diff of that commit. If different commits last changed the lines, select the one that changed them most recently.",
+		NotAvailableForConflictBase:          "Not available for the base of a conflict",
+		UnknownOriginOfConflictSide:          "Lazygit can't tell where the lines of this side of the conflict came from",
 		FindMatchingDiffLine:                 "Find matching diff line",
 		FindMatchingDiffLineTooltip:          "Select the line on the other side of the diff that is most similar to the selected line: for an added line, a deleted line, and for a deleted line, an added line. This finds the line that an added line replaces when the diff doesn't show the two next to each other, for example because the line was moved. Press the key again to go to the next match, and after the last one, back to the line where you started.",
 		FindingMatchingDiffLineStatus:        "Finding matching diff line",

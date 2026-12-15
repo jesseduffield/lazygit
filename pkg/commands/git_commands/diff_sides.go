@@ -134,3 +134,23 @@ func (self *DiffCommands) ChangedLines(
 	}
 	return patch.Parse(output), nil
 }
+
+// ChangedLinesOfConflictSide is ChangedLines for the diff from a version of a
+// file with conflicts in the given stage of the index to the file in the
+// working tree, which has the conflicts. Stages 1, 2 and 3 are the base and
+// the two sides of the conflicts. The diff maps the lines of the working tree
+// that came from that version to their numbers in it. path is the path of the
+// file in the working tree.
+func (self *DiffCommands) ChangedLinesOfConflictSide(stage int, path string) (*patch.Patch, error) {
+	cmdArgs := NewGitCmd("diff").
+		Arg("--no-ext-diff", "--no-color", "--unified=0").
+		Arg(fmt.Sprintf("-%d", stage)).
+		Arg("--", path).
+		ToArgv()
+
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+	return patch.Parse(output), nil
+}

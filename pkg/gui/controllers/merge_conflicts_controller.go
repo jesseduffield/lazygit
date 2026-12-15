@@ -78,6 +78,13 @@ func (self *MergeConflictsController) GetKeybindings(opts types.KeybindingsOpts)
 			DisplayOnScreen: true,
 		},
 		{
+			Keys:              opts.GetKeys(opts.Config.Main.ShowOriginOfLine),
+			Handler:           self.withLock(self.showOriginOfHunk),
+			GetDisabledReason: self.showOriginOfHunkDisabledReason,
+			Description:       self.c.Tr.ShowOriginOfHunk,
+			Tooltip:           self.c.Tr.ShowOriginOfHunkTooltip,
+		},
+		{
 			Keys:        opts.GetKeys(opts.Config.Universal.OpenFile),
 			Handler:     self.HandleOpenFile,
 			Description: self.c.Tr.OpenFile,
@@ -180,6 +187,23 @@ func (self *MergeConflictsController) Escape() error {
 func (self *MergeConflictsController) HandleEditFile() error {
 	lineNumber := self.context().GetState().GetSelectedLine()
 	return self.c.Helpers().Files.EditFileAtLine(self.context().GetState().GetPath(), lineNumber)
+}
+
+// showOriginOfHunk selects the commit that last changed the lines of the
+// selected hunk, and the lines in its diff
+func (self *MergeConflictsController) showOriginOfHunk() error {
+	state := self.context().GetState()
+	if state.NoConflicts() {
+		return nil
+	}
+	return self.c.Helpers().ConflictOrigin.ShowOriginOfHunk(state.GetPath(), state.SelectedPlace(), state.SelectedLines())
+}
+
+func (self *MergeConflictsController) showOriginOfHunkDisabledReason() *types.DisabledReason {
+	self.context().GetMutex().Lock()
+	defer self.context().GetMutex().Unlock()
+
+	return self.c.Helpers().ConflictOrigin.ShowOriginOfHunkDisabledReason(self.context().GetState().Selection())
 }
 
 func (self *MergeConflictsController) HandleOpenFile() error {
