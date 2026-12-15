@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
@@ -24,15 +25,27 @@ type ConflictOriginHelper struct {
 
 	lineOriginHelper *LineOriginHelper
 	commitJumpHelper *CommitJumpHelper
+	subCommitsHelper *SubCommitsHelper
+
+	// The list of commits that the last jump went to
+	lastJumpList types.Context
+	// The ref that the sub-commits panel was opened for to show the commits
+	// that a merge merges, and the commit that the merge merges
+	mergedRef  models.Ref
+	mergedHash string
 }
 
 func NewConflictOriginHelper(
-	c *HelperCommon, lineOriginHelper *LineOriginHelper, commitJumpHelper *CommitJumpHelper,
+	c *HelperCommon,
+	lineOriginHelper *LineOriginHelper,
+	commitJumpHelper *CommitJumpHelper,
+	subCommitsHelper *SubCommitsHelper,
 ) *ConflictOriginHelper {
 	return &ConflictOriginHelper{
 		c:                c,
 		lineOriginHelper: lineOriginHelper,
 		commitJumpHelper: commitJumpHelper,
+		subCommitsHelper: subCommitsHelper,
 	}
 }
 
@@ -41,8 +54,12 @@ func NewConflictOriginHelper(
 type conflictSide struct {
 	// The stage of the index that has the version of the file on this side
 	stage int
-	// The list of commits that has the commits that changed the lines
+	// The list of commits that has the commits that changed the lines; nil
+	// for their side of a merge, which is in a list of its own
 	list types.Context
+	// For their side of a merge, the commit that it merges into HEAD, whose
+	// commits the sub-commits panel shows; "" otherwise
+	mergedHash string
 	// For their side of a rebase, cherry-pick or revert, the entry of the
 	// commit that it stopped at; nil otherwise
 	entry *conflictEntry
@@ -81,6 +98,10 @@ func (self *ConflictOriginHelper) sideOfHunk(selection mergeconflicts.Selection)
 	case mergeconflicts.MIDDLE:
 		return nil, &types.DisabledReason{Text: self.c.Tr.NotAvailableForConflictBase}
 	default:
+		// A merge todo of a rebase merges too, so this goes first
+		if mergedHash := self.c.Git().Status.MergeHead(); mergedHash != "" {
+			return &conflictSide{stage: 3, mergedHash: mergedHash}, nil
+		}
 		if entry := self.conflictEntry(); entry != nil {
 			return &conflictSide{stage: 3, list: self.c.Contexts().LocalCommits, entry: entry}, nil
 		}
@@ -124,7 +145,9 @@ func (self *ConflictOriginHelper) ShowOriginOfHunkDisabledReason(selection merge
 // a conflict, and the lines in the diff of that commit. The hunk is the one at
 // place in the file at path, which is relative to the repo, and lines are the
 // numbers of its lines in the file. Of the commits that changed them, it goes
-// to the one that comes first in the list of commits of the hunk's side.
+// to the one that comes first in the list of commits of the hunk's side. For
+// their side of a merge, this is the sub-commits panel, which it opens for the
+// commit that the merge merges.
 //
 // It records the jump in the jump history of that list, so that going back
 // selects the hunk in the merge conflicts view again.
@@ -147,6 +170,10 @@ func (self *ConflictOriginHelper) ShowOriginOfHunk(path string, place mergeconfl
 
 	return self.c.WithWaitingStatus(self.c.Tr.FindingOriginOfLineStatus, func(gocui.Task) error {
 		origins, err := findOriginsOfLinesOfSide(git, side, path, lines, ignoreWhitespace)
+		var mergedRefNames []string
+		if err == nil && side.mergedHash != "" {
+			mergedRefNames, err = git.Branch.RefsPointingAt(side.mergedHash)
+		}
 
 		_ = self.c.GocuiGui().OnUIThreadAndWait(func() {
 			if err != nil || self.c.State().GetRepoGeneration() != generation || !self.showsHunk(path, place) {
@@ -158,7 +185,11 @@ func (self *ConflictOriginHelper) ShowOriginOfHunk(path string, place mergeconfl
 				return
 			}
 
-			from := self.commitJumpHelper.PlaceOfSelection(side.list,
+			list := side.list
+			if list == nil {
+				list = self.showCommitsOfMergedCommit(side.mergedHash, mergedRefNames)
+			}
+			from := self.commitJumpHelper.PlaceOfSelection(list,
 				types.DiffLineInfo{Path: filepath.Join(git.RepoPaths.WorktreePath(), path)})
 			from.Diff = context.JumpDiffOfMergeConflict
 			from.Conflict = place
@@ -167,12 +198,88 @@ func (self *ConflictOriginHelper) ShowOriginOfHunk(path string, place mergeconfl
 				to.SelectedIsTODO, to.RangeStartIsTODO = origin.isTODO, origin.isTODO
 				return to
 			})
-			self.lineOriginHelper.showPlacesInCommitList(side.list, places,
+			self.lastJumpList = list
+			self.lineOriginHelper.showPlacesInCommitList(list, places,
 				lo.Map(committed, func(origin hunkLineOrigin, _ int) git_commands.LineOrigin { return origin.LineOrigin }),
 				from)
 		})
 		return err
 	})
+}
+
+// JumpHistoryList returns the list of commits whose jump history the merge
+// conflicts view goes back and forward through: the list that the last jump
+// from there went to. This is the sub-commits panel after a jump from their
+// side of a merge, and the commits panel otherwise. It must be called on the UI
+// thread.
+func (self *ConflictOriginHelper) JumpHistoryList() types.Context {
+	if self.lastJumpList == nil {
+		return self.c.Contexts().LocalCommits
+	}
+	return self.lastJumpList
+}
+
+// showCommitsOfMergedCommit opens the sub-commits panel for the commit with
+// the given hash, which a merge merges into HEAD, and returns the panel. The
+// panel shows the commits of the first of refNames, the names of the refs that
+// point at the commit, or of the commit itself if there are none. It is in the
+// window of the branches panel, which it goes back to; that panel selects the
+// branch if it is a local branch. If the panel shows the commits of the commit
+// already, it leaves it as it is, with its jump history. It must be called on
+// the UI thread.
+func (self *ConflictOriginHelper) showCommitsOfMergedCommit(hash string, refNames []string) types.Context {
+	subCommits := self.c.Contexts().SubCommits
+	if self.mergedHash == hash && self.mergedRef != nil && subCommits.GetRef() == self.mergedRef {
+		return subCommits
+	}
+
+	ref := self.refOfCommit(hash, refNames)
+	branches := self.c.Contexts().Branches
+	if branch, ok := ref.(*models.Branch); ok {
+		if idx := lo.IndexOf(self.c.Model().Branches, branch); idx >= 0 {
+			branches.SetSelection(idx)
+		}
+	}
+	if err := self.subCommitsHelper.ViewSubCommits(ViewSubCommitsOpts{
+		Ref:             ref,
+		TitleRef:        ref.ShortRefName(),
+		Context:         branches,
+		ShowBranchHeads: branches.ShowBranchHeadsInSubCommits(),
+	}); err != nil {
+		self.c.ErrorToast(err.Error())
+	}
+	self.mergedRef, self.mergedHash = ref, hash
+	return subCommits
+}
+
+// refOfCommit returns the ref whose commits show those of the commit with the
+// given hash: the first of refNames, the full names of the refs that point at
+// the commit, or the commit itself if there are none. It must be called on the
+// UI thread.
+func (self *ConflictOriginHelper) refOfCommit(hash string, refNames []string) models.Ref {
+	for _, refName := range refNames {
+		if name, ok := strings.CutPrefix(refName, "refs/heads/"); ok {
+			if branch, found := lo.Find(self.c.Model().Branches, func(branch *models.Branch) bool {
+				return branch.Name == name
+			}); found {
+				return branch
+			}
+			return &models.Branch{Name: name}
+		}
+		if name, ok := strings.CutPrefix(refName, "refs/remotes/"); ok {
+			remoteName, branchName, _ := strings.Cut(name, "/")
+			// The HEAD of a remote points at one of its branches, which is
+			// in the list too
+			if branchName == "HEAD" {
+				continue
+			}
+			return &models.RemoteBranch{RemoteName: remoteName, Name: branchName}
+		}
+		if name, ok := strings.CutPrefix(refName, "refs/tags/"); ok {
+			return &models.Tag{Name: name}
+		}
+	}
+	return models.NewCommit(self.c.Model().HashPool, models.NewCommitOpts{Hash: hash})
 }
 
 // originsOfCommitsOfHunk is originsOfCommits for the origins of the lines of a
@@ -216,7 +323,13 @@ func findOriginsOfLinesOfSide(
 		return findOriginsOfLinesOfEntry(git, side.entry, path, stageLines, ignoreWhitespace)
 	}
 
-	origins, err := git.Blame.OriginsOfLinesInStage(side.stage, path, stageLines, ignoreWhitespace)
+	var origins []git_commands.LineOrigin
+	if side.mergedHash != "" {
+		// The version on their side is that of the merged commit
+		origins, err = git.Blame.OriginsOfLines(side.mergedHash, path, stageLines, ignoreWhitespace)
+	} else {
+		origins, err = git.Blame.OriginsOfLinesInStage(side.stage, path, stageLines, ignoreWhitespace)
+	}
 	if err != nil {
 		return nil, err
 	}

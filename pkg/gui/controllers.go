@@ -102,7 +102,8 @@ func (gui *Gui) resetHelpersAndControllers() {
 		mergeConflictsHelper)
 	lineOriginHelper := helpers.NewLineOriginHelper(helperCommon, commitJumpHelper)
 	subCommitsHelper := helpers.NewSubCommitsHelper(helperCommon, refreshHelper)
-	conflictOriginHelper := helpers.NewConflictOriginHelper(helperCommon, lineOriginHelper, commitJumpHelper)
+	conflictOriginHelper := helpers.NewConflictOriginHelper(helperCommon, lineOriginHelper, commitJumpHelper,
+		subCommitsHelper)
 	requestsHelper := helpers.NewRequestsHelper(
 		helperCommon, lineOriginHelper, reposHelper, diffHelper, modeHelper, windowHelper)
 

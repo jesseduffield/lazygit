@@ -64,6 +64,18 @@ func (self *StatusCommands) IsInMergeState() (bool, error) {
 	return self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "MERGE_HEAD"))
 }
 
+// MergeHead returns the commit that a merge in progress merges into HEAD, or
+// "" if there is no merge in progress. git writes several commits for a merge
+// of several branches at once; it returns the first of them.
+func (self *StatusCommands) MergeHead() string {
+	content, err := os.ReadFile(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "MERGE_HEAD"))
+	if err != nil {
+		return ""
+	}
+	hash, _, _ := strings.Cut(strings.TrimSpace(string(content)), "\n")
+	return hash
+}
+
 // IsInSquashMerge tells whether "git merge --squash" has staged changes that
 // haven't been committed yet. "git merge --squash" writes SQUASH_MSG, a message
 // for committing them, but no MERGE_HEAD. "git commit" uses the message and

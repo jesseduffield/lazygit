@@ -7,8 +7,8 @@ import (
 
 // JumpHistoryController lets the user go back and forward through the jumps to
 // the origins of lines that a list of commits made. It is attached to the
-// lists, to the files panel and the merge conflicts view, whose jumps the
-// commits panel records, and to the main view, for the diff of one of them.
+// lists, to the files panel and the merge conflicts view, whose jumps the lists
+// record, and to the main view, for the diff of one of them.
 type JumpHistoryController struct {
 	baseController
 	c *ControllerCommon
@@ -81,13 +81,14 @@ func (self *JumpHistoryController) Context() types.Context {
 }
 
 // list returns the list of commits whose jump history the keys go through, or
-// nil if there is none. The files panel and the merge conflicts view go
-// through the history of the commits panel, which records their jumps. The
-// main view goes through the history of the panel whose diff it shows.
+// nil if there is none. The files panel goes through the history of the
+// commits panel, which records its jumps. The merge conflicts view goes
+// through the history of the list that its last jump went to. The main view
+// goes through the history of the panel whose diff it shows.
 func (self *JumpHistoryController) list() types.Context {
 	panel := self.context
 	if panel.GetKey() == context.MERGE_CONFLICTS_CONTEXT_KEY {
-		return self.c.Contexts().LocalCommits
+		return self.c.Helpers().ConflictOrigin.JumpHistoryList()
 	}
 	if panel.GetKind() == types.MAIN_CONTEXT {
 		// NextInStack panics for a context that isn't in the stack

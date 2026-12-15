@@ -428,3 +428,16 @@ func TestBranchHasLocalOnlyCommits(t *testing.T) {
 		})
 	}
 }
+
+func TestBranchRefsPointingAt(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{
+			"for-each-ref", "--points-at=abc123", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags",
+		}, "refs/heads/feature\nrefs/remotes/origin/feature\nrefs/tags/v1.0\n", nil)
+	instance := buildBranchCommands(commonDeps{runner: runner})
+
+	refs, err := instance.RefsPointingAt("abc123")
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"refs/heads/feature", "refs/remotes/origin/feature", "refs/tags/v1.0"}, refs)
+	runner.CheckForMissingCalls()
+}

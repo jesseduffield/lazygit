@@ -223,6 +223,43 @@ func TestRebaseStoppedBeforeCommittingPick(t *testing.T) {
 	}
 }
 
+func TestStatusMergeHead(t *testing.T) {
+	scenarios := []struct {
+		testName  string
+		mergeHead *string // nil means: no MERGE_HEAD file
+		expected  string
+	}{
+		{
+			testName:  "no merge in progress",
+			mergeHead: nil,
+			expected:  "",
+		},
+		{
+			testName:  "merge of one branch",
+			mergeHead: lo.ToPtr("aaaa\n"),
+			expected:  "aaaa",
+		},
+		{
+			testName:  "merge of several branches",
+			mergeHead: lo.ToPtr("aaaa\nbbbb\n"),
+			expected:  "aaaa",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.testName, func(t *testing.T) {
+			repoDir := t.TempDir()
+			assert.NoError(t, os.MkdirAll(filepath.Join(repoDir, ".git"), 0o755))
+			if s.mergeHead != nil {
+				assert.NoError(t, os.WriteFile(filepath.Join(repoDir, ".git", "MERGE_HEAD"), []byte(*s.mergeHead), 0o644))
+			}
+			instance := buildStatusCommands(commonDeps{repoPaths: MockRepoPaths(repoDir)})
+
+			assert.Equal(t, s.expected, instance.MergeHead())
+		})
+	}
+}
+
 func TestStatusWorkingTreeStateOfRebaseApplyDir(t *testing.T) {
 	scenarios := []struct {
 		testName                string

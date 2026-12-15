@@ -277,6 +277,8 @@ var tests = []*components.IntegrationTest{
 	conflicts.ShowOriginOfHunkNotAvailable,
 	conflicts.ShowOriginOfOurHunk,
 	conflicts.ShowOriginOfTheirHunkInCherryPick,
+	conflicts.ShowOriginOfTheirHunkInMerge,
+	conflicts.ShowOriginOfTheirHunkInMergeOfTag,
 	conflicts.ShowOriginOfTheirHunkInRebase,
 	conflicts.ShowOriginOfTheirHunkInRevert,
 	conflicts.SpaceOnNonTextualConflict,

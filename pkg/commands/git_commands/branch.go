@@ -313,6 +313,21 @@ func (self *BranchCommands) FastForwardMerge(refName string, worktreeGitDir stri
 	return self.cmd.New(cmdArgs).Run()
 }
 
+// RefsPointingAt returns the full names of the local branches, remote
+// branches and tags that point at the commit with the given hash, in that
+// order
+func (self *BranchCommands) RefsPointingAt(hash string) ([]string, error) {
+	cmdArgs := NewGitCmd("for-each-ref").
+		Arg("--points-at="+hash, "--format=%(refname)").
+		Arg("refs/heads", "refs/remotes", "refs/tags").
+		ToArgv()
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+	return lo.WithoutEmpty(strings.Split(output, "\n")), nil
+}
+
 // Returns whether the first ref is an ancestor of the second one, which also
 // means that the second one can be fast-forward merged into the first one
 func (self *BranchCommands) IsAncestor(ancestorRefName string, refName string) bool {
