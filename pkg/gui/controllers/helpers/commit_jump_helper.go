@@ -3,6 +3,7 @@ package helpers
 import (
 	"time"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/context/traits"
 	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
@@ -220,17 +221,10 @@ func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place c
 // must be called on the UI thread.
 func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntry) {
 	files := self.c.Contexts().Files
-	path := repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), place.Line.Path)
-	file := files.FileTreeViewModel.GetFile(path)
+	file := self.selectFileInFilesPanel(place.Line.Path)
 	if file == nil {
 		self.c.Context().Push(files, types.OnFocusOpts{})
 		return
-	}
-
-	internalPath := filetree.InternalTreePathForFilePath(path, self.c.UserConfig().Gui.ShowRootItemInFileTree)
-	files.FileTreeViewModel.ExpandToPath(internalPath)
-	if idx, found := files.FileTreeViewModel.GetIndexForPath(internalPath); found {
-		files.FileTreeViewModel.SetSelection(idx)
 	}
 
 	staged := place.Diff == context.JumpDiffOfStagedChanges
@@ -249,6 +243,25 @@ func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntr
 	self.c.Context().Push(pane, types.OnFocusOpts{})
 	self.diffLineHelper.RevealDiffLineOnNextRender(pane, place.Line)
 	files.HandleRenderToMain()
+}
+
+// selectFileInFilesPanel selects the file at absolutePath in the files panel,
+// and returns it. It returns nil if the panel doesn't have the file. It must be
+// called on the UI thread.
+func (self *CommitJumpHelper) selectFileInFilesPanel(absolutePath string) *models.File {
+	files := self.c.Contexts().Files
+	path := repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), absolutePath)
+	file := files.FileTreeViewModel.GetFile(path)
+	if file == nil {
+		return nil
+	}
+
+	internalPath := filetree.InternalTreePathForFilePath(path, self.c.UserConfig().Gui.ShowRootItemInFileTree)
+	files.FileTreeViewModel.ExpandToPath(internalPath)
+	if idx, found := files.FileTreeViewModel.GetIndexForPath(internalPath); found {
+		files.FileTreeViewModel.SetSelection(idx)
+	}
+	return file
 }
 
 // selectCommitsWhenLoaded selects the commits of the one of selections whose
