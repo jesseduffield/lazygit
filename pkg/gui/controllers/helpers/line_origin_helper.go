@@ -184,7 +184,16 @@ func originsOfCommits(origins []git_commands.LineOrigin) []git_commands.LineOrig
 func (self *LineOriginHelper) ShowOriginInCommitList(
 	list types.Context, origins []git_commands.LineOrigin, from context.JumpHistoryEntry,
 ) {
-	self.commitJumpHelper.JumpTo(list, self.placesOfOrigins(origins), self.waitingForOriginsMessage(origins),
+	self.showPlacesInCommitList(list, self.placesOfOrigins(origins), origins, from)
+}
+
+// showPlacesInCommitList is ShowOriginInCommitList for origins whose places
+// aren't the ones that placesOfOrigins returns: places[i] is the place of
+// origins[i] in list.
+func (self *LineOriginHelper) showPlacesInCommitList(
+	list types.Context, places []context.JumpHistoryEntry, origins []git_commands.LineOrigin, from context.JumpHistoryEntry,
+) {
+	self.commitJumpHelper.JumpTo(list, places, self.waitingForOriginsMessage(origins),
 		func() { self.c.ErrorToast(self.originsNotInListMessage(origins)) },
 		func(to context.JumpHistoryEntry) { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
 }
