@@ -490,6 +490,8 @@ type IStateAccessor interface {
 	NextRepoListLoadSeq() int64
 	IsLatestRepoListLoad(seq int64) bool
 	GetMultiRepoRoot() string
+	GetShowOnlyReposBehind() bool
+	SetShowOnlyReposBehind(bool)
 	GetRetainOriginalDir() bool
 	SetRetainOriginalDir(bool)
 	GetItemOperation(item HasUrn) ItemOperation

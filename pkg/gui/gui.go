@@ -157,6 +157,10 @@ type Gui struct {
 	// The directory that multi-repo mode lists repos from. Empty when the mode is off.
 	multiRepoRoot string
 
+	// When true, the repos list shows only the repos that are behind their
+	// upstream. It lives here for the same reason as repoList.
+	showOnlyReposBehind bool
+
 	PopupHandler types.IPopupHandler
 
 	// Bumped every time we switch to a different repository (in resetState).
@@ -257,6 +261,14 @@ func (self *StateAccessor) GetMultiRepoRoot() string {
 
 func (self *StateAccessor) SetRepoList(repos []*models.Repo) {
 	self.gui.repoList = repos
+}
+
+func (self *StateAccessor) GetShowOnlyReposBehind() bool {
+	return self.gui.showOnlyReposBehind
+}
+
+func (self *StateAccessor) SetShowOnlyReposBehind(value bool) {
+	self.gui.showOnlyReposBehind = value
 }
 
 func (self *StateAccessor) GetRetainOriginalDir() bool {

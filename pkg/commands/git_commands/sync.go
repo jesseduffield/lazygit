@@ -87,6 +87,17 @@ func (self *SyncCommands) FetchBackgroundCmdObj() *oscommands.CmdObj {
 	return cmdObj
 }
 
+// FetchOtherRepoCmdObj fetches in the repo at path, which isn't the current
+// repo. It fails instead of asking for credentials, because many fetches run
+// at the same time.
+func (self *SyncCommands) FetchOtherRepoCmdObj(path string) *oscommands.CmdObj {
+	cmdArgs := self.fetchCommandBuilder(self.UserConfig().Git.FetchAll).Dir(path).ToArgv()
+
+	cmdObj := self.cmd.New(cmdArgs)
+	cmdObj.DontLog().FailOnCredentialRequest()
+	return ForOtherRepo(cmdObj)
+}
+
 func (self *SyncCommands) FetchBackground() error {
 	return self.FetchBackgroundCmdObj().Run()
 }

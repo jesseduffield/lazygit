@@ -9,6 +9,10 @@ type Repo struct {
 	Branch string
 	// True if the working tree has changes
 	Dirty bool
+	// Commits that the branch has and its upstream does not, and the reverse.
+	// Both are 0 if the branch has no upstream.
+	Ahead  int
+	Behind int
 }
 
 func (r *Repo) ID() string {

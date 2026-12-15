@@ -682,6 +682,8 @@ var tests = []*components.IntegrationTest{
 	misc.StartInGitDir,
 	misc.WriteFocusStateFile,
 	multi_repo.EmptyDirFallback,
+	multi_repo.FetchAllShowsBehind,
+	multi_repo.HalfPageNavigation,
 	multi_repo.NewBranchUpdatesRow,
 	multi_repo.SkipBrokenRepos,
 	multi_repo.StartInParent,

@@ -2161,6 +2161,9 @@
         "submodules": {
           "$ref": "#/$defs/KeybindingSubmodulesConfig"
         },
+        "repos": {
+          "$ref": "#/$defs/KeybindingReposConfig"
+        },
         "commitMessage": {
           "$ref": "#/$defs/KeybindingCommitMessageConfig"
         }
@@ -2560,6 +2563,68 @@
             }
           ],
           "default": "\u003center\u003e"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "KeybindingReposConfig": {
+      "properties": {
+        "halfPageUp": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003cctrl+u\u003e"
+        },
+        "halfPageDown": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003cctrl+d\u003e"
+        },
+        "fetchAll": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "f"
+        },
+        "toggleOnlyBehind": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003cctrl+b\u003e"
         }
       },
       "additionalProperties": false,

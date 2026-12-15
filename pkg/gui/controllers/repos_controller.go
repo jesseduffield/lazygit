@@ -1,17 +1,24 @@
 package controllers
 
 import (
+	"errors"
+	"strings"
+
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/samber/lo"
+	"golang.org/x/sync/errgroup"
 )
 
 type ReposController struct {
 	baseController
 	*ListControllerTrait[*models.Repo]
-	c *ControllerCommon
+	c              *ControllerCommon
+	listController *ListController
 }
 
 var _ types.IController = &ReposController{}
@@ -25,7 +32,8 @@ func NewReposController(c *ControllerCommon) *ReposController {
 			c.Contexts().Repos.GetSelected,
 			c.Contexts().Repos.GetSelectedItems,
 		),
-		c: c,
+		c:              c,
+		listController: NewListControllerFactory(c).Create(c.Contexts().Repos),
 	}
 }
 
@@ -56,7 +64,76 @@ func (self *ReposController) GetKeybindings(opts types.KeybindingsOpts) []*types
 			Handler:     self.c.Helpers().Update.CheckForUpdateInForeground,
 			Description: self.c.Tr.CheckForUpdate,
 		},
+		{
+			Keys:            opts.GetKeys(opts.Config.Repos.FetchAll),
+			Handler:         self.fetchAll,
+			Description:     self.c.Tr.FetchAllRepos,
+			Tooltip:         self.c.Tr.FetchAllReposTooltip,
+			DisplayOnScreen: true,
+		},
+		{
+			Keys:        opts.GetKeys(opts.Config.Repos.ToggleOnlyBehind),
+			Handler:     self.toggleOnlyBehind,
+			Description: self.c.Tr.ToggleOnlyReposBehind,
+			Tooltip:     self.c.Tr.ToggleOnlyReposBehindTooltip,
+		},
+		{
+			Tag:         "navigation",
+			Keys:        opts.GetKeys(opts.Config.Repos.HalfPageUp),
+			Handler:     self.listController.HandleHalfPageUp,
+			Description: self.c.Tr.HalfPageUp,
+		},
+		{
+			Tag:         "navigation",
+			Keys:        opts.GetKeys(opts.Config.Repos.HalfPageDown),
+			Handler:     self.listController.HandleHalfPageDown,
+			Description: self.c.Tr.HalfPageDown,
+		},
 	}
+}
+
+// fetchAll doesn't count as lazygit being busy, so that the user can switch
+// repos while it fetches many of them.
+func (self *ReposController) fetchAll() error {
+	repos := self.c.State().GetRepoList()
+	// A repo switch replaces Git() on the UI thread
+	syncCommands := self.c.Git().Sync
+	return self.c.WithBackgroundWaitingStatus(self.c.Tr.FetchingStatus, func() error {
+		failed := make([]bool, len(repos))
+		var group errgroup.Group
+		group.SetLimit(8)
+		for i, repo := range repos {
+			group.Go(utils.SafeFuncWithError(func() error {
+				failed[i] = syncCommands.FetchOtherRepoCmdObj(repo.Path).Run() != nil
+				return nil
+			}))
+		}
+		_ = group.Wait()
+
+		self.c.RefreshFromWorker(types.RefreshOptions{
+			Scope:               []types.RefreshableView{types.REPOS},
+			DontBlockRepoSwitch: true,
+		})
+
+		failedNames := lo.FilterMap(repos, func(repo *models.Repo, i int) (string, bool) {
+			return repo.Name, failed[i]
+		})
+		if len(failedNames) > 0 {
+			return errors.New(utils.ResolvePlaceholderString(self.c.Tr.FetchAllReposFailed,
+				map[string]string{"repos": strings.Join(failedNames, ", ")}))
+		}
+		return nil
+	})
+}
+
+func (self *ReposController) toggleOnlyBehind() error {
+	showOnlyBehind := !self.c.State().GetShowOnlyReposBehind()
+	self.c.State().SetShowOnlyReposBehind(showOnlyBehind)
+	self.context().GetView().Subtitle = lo.Ternary(showOnlyBehind, self.c.Tr.OnlyReposBehindSubtitle, "")
+	self.c.Helpers().Search.ReApplyFilter(self.context())
+	self.context().SetSelection(0)
+	self.c.PostRefreshUpdate(self.context())
+	return nil
 }
 
 func (self *ReposController) GetOnRenderToMain() func() {

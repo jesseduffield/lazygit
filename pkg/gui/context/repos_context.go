@@ -4,6 +4,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/samber/lo"
 )
 
 type ReposContext struct {
@@ -15,7 +16,13 @@ var _ types.IListContext = (*ReposContext)(nil)
 
 func NewReposContext(c *ContextCommon) *ReposContext {
 	viewModel := NewFilteredListViewModel(
-		func() []*models.Repo { return c.State().GetRepoList() },
+		func() []*models.Repo {
+			repos := c.State().GetRepoList()
+			if c.State().GetShowOnlyReposBehind() {
+				return lo.Filter(repos, func(repo *models.Repo, _ int) bool { return repo.Behind > 0 })
+			}
+			return repos
+		},
 		func(repo *models.Repo) []string {
 			return []string{repo.Name, repo.Branch}
 		},

@@ -14,6 +14,9 @@ func TestGetRepoListDisplayStrings(t *testing.T) {
 	repos := []*models.Repo{
 		{Path: "/w/alpha", Name: "alpha", Branch: "feature"},
 		{Path: "/w/beta", Name: "beta", Branch: "master", Dirty: true},
+		{Path: "/w/gamma", Name: "gamma", Branch: "main", Behind: 3},
+		{Path: "/w/delta", Name: "delta", Branch: "main", Ahead: 1, Behind: 2},
+		{Path: "/w/eps", Name: "eps", Branch: "main", Ahead: 4},
 	}
 
 	rows := GetRepoListDisplayStrings(repos, "/w/alpha")
@@ -22,8 +25,11 @@ func TestGetRepoListDisplayStrings(t *testing.T) {
 		return lo.Map(row, func(cell string, _ int) string { return utils.Decolorise(cell) })
 	})
 	assert.Equal(t, [][]string{
-		{"  *", "alpha", "feature"},
-		{"", "beta", "master*"},
+		{"  *", "alpha", "feature", ""},
+		{"", "beta", "master*", ""},
+		{"", "gamma", "main", "↓3"},
+		{"", "delta", "main", "↓2↑1"},
+		{"", "eps", "main", "↑4"},
 	}, decolorised)
 }
 

@@ -1027,6 +1027,14 @@ type TranslationSet struct {
 	SwitchToWorktree                         string
 	SwitchToWorktreeTooltip                  string
 	SwitchToRepoTooltip                      string
+	HalfPageUp                               string
+	HalfPageDown                             string
+	FetchAllRepos                            string
+	FetchAllReposTooltip                     string
+	FetchAllReposFailed                      string
+	ToggleOnlyReposBehind                    string
+	ToggleOnlyReposBehindTooltip             string
+	OnlyReposBehindSubtitle                  string
 	AlreadyCheckedOutByWorktree              string
 	BranchCheckedOutByWorktree               string
 	SomeBranchesCheckedOutByWorktreeError    string
@@ -2328,6 +2336,14 @@ func EnglishTranslationSet() *TranslationSet {
 		SwitchToWorktree:                         "Switch to worktree",
 		SwitchToWorktreeTooltip:                  "Switch to the selected worktree.",
 		SwitchToRepoTooltip:                      "Switch to the selected repository.",
+		HalfPageUp:                               "Half page up",
+		HalfPageDown:                             "Half page down",
+		FetchAllRepos:                            "Fetch all repositories",
+		FetchAllReposTooltip:                     "Fetch every listed repository. Each row then shows how many commits its branch is behind (↓) and ahead of (↑) its upstream.",
+		FetchAllReposFailed:                      "Fetch failed in: {{.repos}}",
+		ToggleOnlyReposBehind:                    "Show only repositories behind upstream",
+		ToggleOnlyReposBehindTooltip:             "Toggle between all repositories and only those whose branch is behind its upstream. Fetch all repositories first to see new commits.",
+		OnlyReposBehindSubtitle:                  "Behind upstream",
 		AlreadyCheckedOutByWorktree:              "This branch is checked out by worktree {{.worktreeName}}. Do you want to switch to that worktree?",
 		BranchCheckedOutByWorktree:               "Branch {{.branchName}} is checked out by worktree {{.worktreeName}}",
 		SomeBranchesCheckedOutByWorktreeError:    "Some of the selected branches are checked out by other worktrees. Select them one by one to delete them.",

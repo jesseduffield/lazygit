@@ -750,7 +750,7 @@ func (self *RefreshHelper) refreshRepos() {
 
 	self.c.OnWorkerBackground(func(gocui.Task) error {
 		stale := func() bool { return !self.c.State().IsLatestRepoListLoad(seq) }
-		withDirty := self.reposHelper.WithDirtyState(repos, stale)
+		withDirty := self.reposHelper.WithStatus(repos, stale)
 		if stale() {
 			return nil
 		}

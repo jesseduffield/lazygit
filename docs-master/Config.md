@@ -885,6 +885,11 @@ keybinding:
     init: i
     update: u
     bulkMenu: b
+  repos:
+    halfPageUp: <ctrl+u>
+    halfPageDown: <ctrl+d>
+    fetchAll: f
+    toggleOnlyBehind: <ctrl+b>
   commitMessage:
     commitMenu: <ctrl+o>
 ```
