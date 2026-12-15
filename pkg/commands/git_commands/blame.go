@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
@@ -61,35 +62,50 @@ func (self LineOrigin) IsCommitted() bool {
 // version of path at rev, and returns them in the order of lines. If rev is
 // "", it blames the version of path in the index.
 func (self *BlameCommands) OriginsOfLines(rev string, path string, lines []int, ignoreWhitespace bool) ([]LineOrigin, error) {
+	if rev == "" {
+		return self.OriginsOfLinesInStage(0, path, lines, ignoreWhitespace)
+	}
+
+	cmdArgs := blameLinesCmdArgs(lines, ignoreWhitespace).Arg(rev, "--", path)
+	return originsOfLines(self.cmd.New(cmdArgs.ToArgv()).DontLog(), path, lines)
+}
+
+// OriginsOfLinesInStage is OriginsOfLines for the version of path in the given
+// stage of the index. Stage 0 is the index of a file without conflicts; stages
+// 1, 2 and 3 are the base and the two sides of a file with conflicts.
+func (self *BlameCommands) OriginsOfLinesInStage(stage int, path string, lines []int, ignoreWhitespace bool) ([]LineOrigin, error) {
+	// git blame can't read the index, but it can blame contents that it is
+	// given as if they were the version of the file in the working tree
+	contents, err := self.cmd.New(
+		NewGitCmd("show").
+			Arg(fmt.Sprintf(":%d:%s", stage, path)).
+			ToArgv()).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+
+	cmdArgs := blameLinesCmdArgs(lines, ignoreWhitespace).Arg("--contents", "-", "--", path)
+	cmdObj := self.cmd.New(cmdArgs.ToArgv()).DontLog()
+	cmdObj.SetStdin(contents)
+	return originsOfLines(cmdObj, path, lines)
+}
+
+// blameLinesCmdArgs returns the start of a git blame command that blames lines
+// and outputs their origins for parseLineOrigins
+func blameLinesCmdArgs(lines []int, ignoreWhitespace bool) *GitCommandBuilder {
 	cmdArgs := NewGitCmd("blame").
 		Arg("--line-porcelain").
 		ArgIf(ignoreWhitespace, "-w")
 	for _, lineRange := range lineRangesOf(lines) {
 		cmdArgs.Arg(fmt.Sprintf("-L%d,%d", lineRange.Start, lineRange.End))
 	}
+	return cmdArgs
+}
 
-	contents := ""
-	if rev == "" {
-		// git blame can't read the index, but it can blame contents that it is
-		// given as if they were the version of the file in the working tree
-		indexContents, err := self.cmd.New(
-			NewGitCmd("show").
-				Arg(":" + path).
-				ToArgv()).DontLog().RunWithOutput()
-		if err != nil {
-			return nil, err
-		}
-		contents = indexContents
-		cmdArgs.Arg("--contents", "-")
-	} else {
-		cmdArgs.Arg(rev)
-	}
-	cmdArgs.Arg("--", path)
-
-	cmdObj := self.cmd.New(cmdArgs.ToArgv()).DontLog()
-	if rev == "" {
-		cmdObj.SetStdin(contents)
-	}
+// originsOfLines runs cmdObj, a git blame of the given lines of path that
+// blameLinesCmdArgs started, and returns the origins of the lines in their
+// order
+func originsOfLines(cmdObj *oscommands.CmdObj, path string, lines []int) ([]LineOrigin, error) {
 	output, err := cmdObj.RunWithOutput()
 	if err != nil {
 		return nil, err

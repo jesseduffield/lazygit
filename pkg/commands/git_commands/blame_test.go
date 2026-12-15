@@ -86,7 +86,7 @@ func TestOriginsOfLinesFailsForALineThatGitDidntBlame(t *testing.T) {
 func TestOriginsOfLinesInIndex(t *testing.T) {
 	stdin := ""
 	runner := oscommands.NewFakeRunner(t).
-		ExpectGitArgs([]string{"show", ":file.txt"}, "first\nsecond\n", nil).
+		ExpectGitArgs([]string{"show", ":0:file.txt"}, "first\nsecond\n", nil).
 		ExpectFunc("blames the contents of the index", func(cmdObj *oscommands.CmdObj) bool {
 			if !slices.Equal(cmdObj.GetCmd().Args[1:],
 				[]string{"blame", "--line-porcelain", "-L2,2", "--contents", "-", "--", "file.txt"}) {
