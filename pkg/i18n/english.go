@@ -1651,7 +1651,7 @@ func EnglishTranslationSet() *TranslationSet {
 		ShowOriginOfLine:                     "Show origin of line",
 		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines, and for an added line that replaces lines: it stands for the most similar of the lines that it replaces, or for all of them if none is similar enough. If several lines are selected, it selects the commit that changed one of them most recently.",
 		ShowOriginOfHunk:                     "Show origin of hunk",
-		ShowOriginOfHunkTooltip:              "Select the commit that last changed the lines of the selected hunk, and select the lines in the diff of that commit. If different commits last changed the lines, select the one that changed them most recently.",
+		ShowOriginOfHunkTooltip:              "Select the commit that last changed the lines of the selected hunk, and select the lines in the diff of that commit. If different commits last changed the lines, select the one that changed them most recently. For a hunk without lines, select the commit that deleted the lines that the other side of the conflict changes.",
 		NotAvailableForConflictBase:          "Not available for the base of a conflict",
 		UnknownOriginOfConflictSide:          "Lazygit can't tell where the lines of this side of the conflict came from",
 		DeletedLinesOfConflictNotFound:       "Couldn't find the lines that this side of the conflict deleted",

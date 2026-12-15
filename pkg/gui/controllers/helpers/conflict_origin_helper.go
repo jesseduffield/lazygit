@@ -63,6 +63,15 @@ type conflictSide struct {
 	// For their side of a rebase, cherry-pick or revert, the entry of the
 	// commit that it stopped at; nil otherwise
 	entry *conflictEntry
+
+	// For the other sides, what a hunk without lines needs to find the
+	// commits that deleted its lines: the commit whose history has the lines
+	// of the side, and the base of the conflicts, which is the commit that
+	// has the version of the file in stage 1 of the index, or, if base is "",
+	// the merge base of HEAD and mergeBaseWith
+	tip           string
+	base          string
+	mergeBaseWith string
 }
 
 // conflictEntry is the entry in the commits panel of the commit that a rebase,
@@ -93,27 +102,45 @@ type hunkLineOrigin struct {
 
 // sideOfHunk returns the side of the conflicts that a hunk of the given kind
 // is on, or the reason why lazygit can't show where the lines of the hunk came
-// from. It must be called on the UI thread.
-func (self *ConflictOriginHelper) sideOfHunk(selection mergeconflicts.Selection) (*conflictSide, *types.DisabledReason) {
-	switch selection {
-	case mergeconflicts.TOP:
-		// Our side is HEAD, with the commits panel showing its history
-		return &conflictSide{stage: 2, list: self.c.Contexts().LocalCommits}, nil
-	case mergeconflicts.MIDDLE:
+// from. isEmpty says whether the hunk has no lines. It must be called on the UI
+// thread.
+func (self *ConflictOriginHelper) sideOfHunk(
+	selection mergeconflicts.Selection, isEmpty bool,
+) (*conflictSide, *types.DisabledReason) {
+	if selection == mergeconflicts.MIDDLE {
 		return nil, &types.DisabledReason{Text: self.c.Tr.NotAvailableForConflictBase}
-	default:
-		// A merge todo of a rebase merges too, so this goes first
-		if mergedHash := self.c.Git().Status.MergeHead(); mergedHash != "" {
-			return &conflictSide{stage: 3, mergedHash: mergedHash}, nil
-		}
-		if mergedHash := self.c.Git().Status.SquashMergeHead(); mergedHash != "" {
-			return &conflictSide{stage: 3, mergedHash: mergedHash}, nil
-		}
-		if entry := self.conflictEntry(); entry != nil {
-			return &conflictSide{stage: 3, list: self.c.Contexts().LocalCommits, entry: entry}, nil
-		}
-		return nil, &types.DisabledReason{Text: self.c.Tr.UnknownOriginOfConflictSide}
 	}
+
+	// A merge todo of a rebase merges too, so this goes first
+	mergedHash := self.c.Git().Status.MergeHead()
+	if mergedHash == "" {
+		mergedHash = self.c.Git().Status.SquashMergeHead()
+	}
+	var entry *conflictEntry
+	if mergedHash == "" {
+		entry = self.conflictEntry()
+	}
+
+	if selection == mergeconflicts.TOP {
+		// Our side is HEAD, with the commits panel showing its history
+		side := &conflictSide{stage: 2, list: self.c.Contexts().LocalCommits, tip: "HEAD", mergeBaseWith: mergedHash}
+		if entry != nil {
+			// The change of the entry goes from the base to their side
+			side.base = entry.from
+		}
+		if isEmpty && mergedHash == "" && entry == nil {
+			return nil, &types.DisabledReason{Text: self.c.Tr.UnknownOriginOfConflictSide}
+		}
+		return side, nil
+	}
+
+	if mergedHash != "" {
+		return &conflictSide{stage: 3, mergedHash: mergedHash, tip: mergedHash, mergeBaseWith: mergedHash}, nil
+	}
+	if entry != nil {
+		return &conflictSide{stage: 3, list: self.c.Contexts().LocalCommits, entry: entry}, nil
+	}
+	return nil, &types.DisabledReason{Text: self.c.Tr.UnknownOriginOfConflictSide}
 }
 
 // conflictEntry returns the entry in the commits panel of the commit that a
@@ -141,10 +168,12 @@ func (self *ConflictOriginHelper) conflictEntry() *conflictEntry {
 }
 
 // ShowOriginOfHunkDisabledReason returns why ShowOriginOfHunk can't show where
-// the lines of a hunk of the given kind came from, or nil if it can. It must be
-// called on the UI thread.
-func (self *ConflictOriginHelper) ShowOriginOfHunkDisabledReason(selection mergeconflicts.Selection) *types.DisabledReason {
-	_, disabledReason := self.sideOfHunk(selection)
+// the lines of a hunk of the given kind came from, or nil if it can. isEmpty
+// says whether the hunk has no lines. It must be called on the UI thread.
+func (self *ConflictOriginHelper) ShowOriginOfHunkDisabledReason(
+	selection mergeconflicts.Selection, isEmpty bool,
+) *types.DisabledReason {
+	_, disabledReason := self.sideOfHunk(selection, isEmpty)
 	return disabledReason
 }
 
@@ -170,12 +199,9 @@ func (self *ConflictOriginHelper) ShowOriginOfHunkDisabledReason(selection merge
 func (self *ConflictOriginHelper) ShowOriginOfHunk(
 	path string, place mergeconflicts.Place, lines []int, conflictLines models.LineRange,
 ) error {
-	side, disabledReason := self.sideOfHunk(place.Selection)
+	side, disabledReason := self.sideOfHunk(place.Selection, len(lines) == 0)
 	if disabledReason != nil {
 		return errors.New(disabledReason.Text)
-	}
-	if len(lines) == 0 && side.entry == nil {
-		return nil
 	}
 
 	git := self.c.Git()
@@ -366,6 +392,12 @@ func findOriginsOfLinesOfSide(
 // other side of a conflict of the file at path changes, on the given side. On
 // that side, the conflict has no lines. conflictLines are the lines of the
 // conflict in the file. It returns the origins of the deleted lines.
+//
+// For their side of a rebase, cherry-pick or revert, the change of the
+// conflict entry deleted them. Otherwise, they are the lines of the base of the
+// conflicts that the version of the file on the side doesn't have; a reverse
+// blame finds the commits that deleted them on the way from the base to the
+// side.
 func findOriginsOfDeletedLines(
 	git *commands.GitCommand, side *conflictSide, path string, conflictLines models.LineRange, ignoreWhitespace bool,
 ) ([]hunkLineOrigin, error) {
@@ -378,6 +410,14 @@ func findOriginsOfDeletedLines(
 	_, lineBefore, ok := changes.OldLineRange(conflictLines.Start, conflictLines.End)
 	if ok {
 		return nil, nil
+	}
+
+	if side.entry == nil {
+		baseChanges, err := git.Diff.ChangedLinesBetweenStages(path, 1, side.stage)
+		if err != nil {
+			return nil, err
+		}
+		return findOriginsOfLinesDeletedOnSide(git, side, path, baseChanges.LinesDeletedAfter(lineBefore), ignoreWhitespace)
 	}
 
 	diff := git_commands.DiffBetweenRevisions(side.entry.from, side.entry.to)
@@ -396,6 +436,91 @@ func findOriginsOfDeletedLines(
 			isDeletion: true,
 		}
 	}), nil
+}
+
+// findOriginsOfLinesDeletedOnSide finds the commits that deleted the given
+// lines of the base of the conflicts of the file at path on the way to the
+// given side, which doesn't have them. It returns their origins in the order
+// of lines, leaving out the lines that it finds no such commit for.
+func findOriginsOfLinesDeletedOnSide(
+	git *commands.GitCommand, side *conflictSide, path string, baseLines []int, ignoreWhitespace bool,
+) ([]hunkLineOrigin, error) {
+	if len(baseLines) == 0 {
+		return nil, nil
+	}
+
+	base := side.base
+	if base == "" {
+		bases, err := git.Branch.MergeBases("HEAD", side.mergeBaseWith)
+		if err != nil {
+			return nil, err
+		}
+		// With several merge bases, the base of the conflicts is a merge of
+		// them, which no commit has
+		if len(bases) != 1 {
+			return nil, nil
+		}
+		base = bases[0]
+	}
+
+	// The reverse blame has to start at an ancestor of the side. In a rebase
+	// or cherry-pick, the base is the parent of the commit being picked, which
+	// usually isn't. The lines that our side deleted were in the merge base of
+	// the two too, unless the commits being rebased added them.
+	start, startPath, startLines := base, path, baseLines
+	if !git.Branch.IsAncestor(base, side.tip) {
+		bases, err := git.Branch.MergeBases(base, side.tip)
+		if err != nil {
+			return nil, err
+		}
+		if len(bases) != 1 {
+			return nil, nil
+		}
+		start = bases[0]
+		diff := git_commands.DiffBetweenRevisions(start, base)
+		startPath, err = git.Diff.OldPathOf(diff, path)
+		if err != nil {
+			return nil, err
+		}
+		changes, err := git.Diff.ChangedLines(diff, startPath, path, false)
+		if err != nil {
+			return nil, err
+		}
+		startLines = lo.FilterMap(baseLines, func(line int, _ int) (int, bool) {
+			if changes.ChangesLine(line) {
+				return 0, false
+			}
+			return changes.OldLineNumber(line)
+		})
+		if len(startLines) == 0 {
+			return nil, nil
+		}
+	}
+
+	deletions, err := git.Blame.DeletionsOfLines(start, side.tip, startPath, startLines, ignoreWhitespace)
+	if err != nil {
+		return nil, err
+	}
+	subjects := map[string]string{}
+	origins := []hunkLineOrigin{}
+	for _, deletion := range deletions {
+		if deletion.Hash == "" {
+			continue
+		}
+		subject, found := subjects[deletion.Hash]
+		if !found {
+			subject, err = git.Commit.GetCommitSubject(deletion.Hash)
+			if err != nil {
+				return nil, err
+			}
+			subjects[deletion.Hash] = subject
+		}
+		origins = append(origins, hunkLineOrigin{
+			LineOrigin: git_commands.LineOrigin{Hash: deletion.Hash, Path: deletion.Path, Line: deletion.OldLine, Subject: subject},
+			isDeletion: true,
+		})
+	}
+	return origins, nil
 }
 
 // findOriginsOfLinesOfEntry finds the commits that last changed the given lines

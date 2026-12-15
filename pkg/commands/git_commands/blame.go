@@ -90,6 +90,92 @@ func (self *BlameCommands) OriginsOfLinesInStage(stage int, path string, lines [
 	return originsOfLines(cmdObj, path, lines)
 }
 
+// LineDeletion is the commit that deleted a line, and where the line was
+// before that commit
+type LineDeletion struct {
+	// The commit that deleted the line, and the path of the file in that
+	// commit
+	Hash string
+	Path string
+	// The number of the line in the version of the file before the commit
+	OldLine int
+}
+
+// DeletionsOfLines finds the commits that deleted the given lines of the
+// version of path in start, on the way from start to end, and returns them in
+// the order of lines. start must be an ancestor of end. A line that end still
+// has has no deletion; its LineDeletion is empty.
+func (self *BlameCommands) DeletionsOfLines(
+	start string, end string, path string, lines []int, ignoreWhitespace bool,
+) ([]LineDeletion, error) {
+	// A reverse blame finds the last commit that had each line. It names the
+	// child of that commit that doesn't have the line as the previous one.
+	cmdArgs := blameLinesCmdArgs(lines, ignoreWhitespace).Arg("--reverse", start+".."+end, "--", path)
+	output, err := self.cmd.New(cmdArgs.ToArgv()).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+
+	records, err := blameRecords(output)
+	if err != nil {
+		return nil, err
+	}
+	deletionsByLine := map[int]LineDeletion{}
+	for _, record := range records {
+		blamedLine, deletion, err := parseLineDeletion(record)
+		if err != nil {
+			return nil, err
+		}
+		deletionsByLine[blamedLine] = deletion
+	}
+
+	deletions := make([]LineDeletion, 0, len(lines))
+	for _, line := range lines {
+		deletion, ok := deletionsByLine[line]
+		if !ok {
+			return nil, fmt.Errorf("git blame didn't blame line %d of %s", line, path)
+		}
+		deletions = append(deletions, deletion)
+	}
+	return deletions, nil
+}
+
+// parseLineDeletion parses the record that git blame --reverse --line-porcelain
+// outputs for a line, and returns the line's number in the version that was
+// blamed, and its deletion. The record is like the one that parseLineOrigin
+// parses, for the last commit that had the line. If a child of that commit
+// doesn't have the line, a header names that child, and the file's path in it:
+//
+//	previous 5c3dbbc3c81e2ea7b4ba2fdd47de96d09eb2f56d pkg/commands/git_commands/blame.go
+func parseLineDeletion(record []string) (int, LineDeletion, error) {
+	fields := strings.Fields(record[0])
+	if len(fields) < 3 {
+		return 0, LineDeletion{}, fmt.Errorf("unexpected output of git blame: %q", record[0])
+	}
+	line, err := strconv.Atoi(fields[1])
+	if err != nil {
+		return 0, LineDeletion{}, fmt.Errorf("unexpected output of git blame: %q", record[0])
+	}
+	blamedLine, err := strconv.Atoi(fields[2])
+	if err != nil {
+		return 0, LineDeletion{}, fmt.Errorf("unexpected output of git blame: %q", record[0])
+	}
+
+	for _, header := range record[1:] {
+		previous, ok := strings.CutPrefix(header, "previous ")
+		if !ok {
+			continue
+		}
+		hash, quotedPath, _ := strings.Cut(previous, " ")
+		path, err := utils.UnquoteGitPath(quotedPath)
+		if err != nil {
+			return 0, LineDeletion{}, err
+		}
+		return blamedLine, LineDeletion{Hash: hash, Path: path, OldLine: line}, nil
+	}
+	return blamedLine, LineDeletion{}, nil
+}
+
 // blameLinesCmdArgs returns the start of a git blame command that blames lines
 // and outputs their origins for parseLineOrigins
 func blameLinesCmdArgs(lines []int, ignoreWhitespace bool) *GitCommandBuilder {

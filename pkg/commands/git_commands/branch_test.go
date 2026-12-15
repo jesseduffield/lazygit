@@ -441,3 +441,14 @@ func TestBranchRefsPointingAt(t *testing.T) {
 	assert.Equal(t, []string{"refs/heads/feature", "refs/remotes/origin/feature", "refs/tags/v1.0"}, refs)
 	runner.CheckForMissingCalls()
 }
+
+func TestBranchMergeBases(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{"merge-base", "--all", "HEAD", "abc123"}, "aaaa\nbbbb\n", nil)
+	instance := buildBranchCommands(commonDeps{runner: runner})
+
+	bases, err := instance.MergeBases("HEAD", "abc123")
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"aaaa", "bbbb"}, bases)
+	runner.CheckForMissingCalls()
+}

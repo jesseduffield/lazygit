@@ -154,3 +154,28 @@ func TestParseLineOrigins(t *testing.T) {
 		})
 	}
 }
+
+func TestDeletionsOfLines(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{
+			"blame", "--line-porcelain", "-L3,4", "--reverse", "base..tip", "--", "file.txt",
+		}, `aaaa 5 3 1
+author Stefan Haller
+summary Unrelated change
+previous bbbb renamed.txt
+filename file.txt
+	deleted line
+cccc 9 4 1
+author Stefan Haller
+summary Tip
+boundary
+filename file.txt
+	line that tip has
+`, nil)
+	instance := NewBlameCommands(buildGitCommon(commonDeps{runner: runner}))
+
+	deletions, err := instance.DeletionsOfLines("base", "tip", "file.txt", []int{4, 3}, false)
+	assert.NoError(t, err)
+	assert.Equal(t, []LineDeletion{{}, {Hash: "bbbb", Path: "renamed.txt", OldLine: 5}}, deletions)
+	runner.CheckForMissingCalls()
+}

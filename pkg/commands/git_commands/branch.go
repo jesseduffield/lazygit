@@ -325,6 +325,19 @@ func (self *BranchCommands) FastForwardMerge(refName string, worktreeGitDir stri
 	return self.cmd.New(cmdArgs).Run()
 }
 
+// MergeBases returns the best common ancestors of the two commits, of which
+// there can be several
+func (self *BranchCommands) MergeBases(commit1 string, commit2 string) ([]string, error) {
+	cmdArgs := NewGitCmd("merge-base").
+		Arg("--all", commit1, commit2).
+		ToArgv()
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+	return lo.WithoutEmpty(strings.Split(output, "\n")), nil
+}
+
 // RefsPointingAt returns the full names of the local branches, remote
 // branches and tags that point at the commit with the given hash, in that
 // order

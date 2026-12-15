@@ -127,3 +127,17 @@ func TestChangedLinesOfConflictSide(t *testing.T) {
 
 	runner.CheckForMissingCalls()
 }
+
+func TestChangedLinesBetweenStages(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{
+			"diff", "--no-ext-diff", "--no-color", "--unified=0", ":1:file.txt", ":3:file.txt",
+		}, "diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n@@ -3,3 +2,0 @@\n-a\n-b\n-c\n", nil)
+	instance := NewDiffCommands(buildGitCommon(commonDeps{runner: runner}))
+
+	changes, err := instance.ChangedLinesBetweenStages("file.txt", 1, 3)
+	assert.NoError(t, err)
+	assert.Equal(t, []int{3, 4, 5}, changes.LinesDeletedAfter(2))
+
+	runner.CheckForMissingCalls()
+}

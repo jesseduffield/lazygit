@@ -206,7 +206,8 @@ func (self *MergeConflictsController) showOriginOfHunkDisabledReason() *types.Di
 	self.context().GetMutex().Lock()
 	defer self.context().GetMutex().Unlock()
 
-	return self.c.Helpers().ConflictOrigin.ShowOriginOfHunkDisabledReason(self.context().GetState().Selection())
+	state := self.context().GetState()
+	return self.c.Helpers().ConflictOrigin.ShowOriginOfHunkDisabledReason(state.Selection(), len(state.SelectedLines()) == 0)
 }
 
 func (self *MergeConflictsController) HandleOpenFile() error {
