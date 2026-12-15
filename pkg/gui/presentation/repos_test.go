@@ -25,11 +25,11 @@ func TestGetRepoListDisplayStrings(t *testing.T) {
 		return lo.Map(row, func(cell string, _ int) string { return utils.Decolorise(cell) })
 	})
 	assert.Equal(t, [][]string{
-		{"  *", "alpha", "feature", ""},
-		{"", "beta", "master*", ""},
-		{"", "gamma", "main", "↓3"},
-		{"", "delta", "main", "↓2↑1"},
-		{"", "eps", "main", "↑4"},
+		{"  *", "", "alpha", "feature"},
+		{"", "", "beta", "master*"},
+		{"", "↓3", "gamma", "main"},
+		{"", "↓2↑1", "delta", "main"},
+		{"", "↑4", "eps", "main"},
 	}, decolorised)
 }
 

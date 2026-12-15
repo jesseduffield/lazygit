@@ -27,14 +27,14 @@ var FetchAllShowsBehind = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Repos().
 			IsFocused().
 			Lines(
-				Contains("  * alpha"),
+				Contains("  *").Contains("alpha"),
 				Contains("beta").Contains("master*").DoesNotContain("↓"),
 				Contains("org/gamma"),
 			).
 			Press(keys.Repos.FetchAll).
 			Lines(
-				Contains("  * alpha"),
-				Contains("beta").Contains("master*").Contains("↓1"),
+				Contains("  *").Contains("alpha"),
+				MatchesRegexp(`↓1\s+beta\s+master\*`),
 				Contains("org/gamma"),
 			).
 			Press(keys.Repos.ToggleOnlyBehind).
@@ -45,7 +45,7 @@ var FetchAllShowsBehind = NewIntegrationTest(NewIntegrationTestArgs{
 			Press(keys.Repos.ToggleOnlyBehind).
 			Subtitle(Equals("")).
 			Lines(
-				Contains("  * alpha").IsSelected(),
+				Contains("  *").Contains("alpha").IsSelected(),
 				Contains("beta"),
 				Contains("org/gamma"),
 			)

@@ -22,7 +22,7 @@ var NewBranchUpdatesRow = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Repos().
 			Lines(
-				Contains("  * alpha").Contains("topic"),
+				Contains("  *").Contains("alpha").Contains("topic"),
 				Contains("beta").Contains("master*"),
 				Contains("org/gamma").Contains("master"),
 			)

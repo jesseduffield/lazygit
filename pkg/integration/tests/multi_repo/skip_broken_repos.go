@@ -20,7 +20,7 @@ var SkipBrokenRepos = NewIntegrationTest(NewIntegrationTestArgs{
 			Lines(
 				DoesNotContain("  *").Contains("aaa-broken"),
 				DoesNotContain("  *").Contains("aab-stale"),
-				Contains("  * alpha").Contains("feature"),
+				Contains("  *").Contains("alpha").Contains("feature"),
 				DoesNotContain("  *").Contains("beta"),
 				DoesNotContain("  *").Contains("org/gamma"),
 			)

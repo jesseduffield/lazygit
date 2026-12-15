@@ -19,7 +19,7 @@ var StartInSymlinkedParent = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Repos().
 			IsFocused().
 			Lines(
-				Contains("  * alpha").Contains("feature").IsSelected(),
+				Contains("  *").Contains("alpha").Contains("feature").IsSelected(),
 				DoesNotContain("  *").Contains("beta"),
 				DoesNotContain("  *").Contains("org/gamma"),
 			)

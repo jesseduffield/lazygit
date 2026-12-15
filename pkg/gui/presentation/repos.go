@@ -20,11 +20,13 @@ func GetRepoListDisplayStrings(repos []*models.Repo, currentPath string) [][]str
 		if repo.Dirty {
 			branch += style.FgYellow.Sprint("*")
 		}
+		// The arrows come before the name, because a long name pushes the
+		// columns after it out of a narrow panel
 		return []string{
 			style.FgGreen.Sprint(current),
+			style.FgYellow.Sprint(repoUpstreamStatus(repo)),
 			theme.DefaultTextColor.Sprint(repo.Name),
 			branch,
-			style.FgYellow.Sprint(repoUpstreamStatus(repo)),
 		}
 	})
 }

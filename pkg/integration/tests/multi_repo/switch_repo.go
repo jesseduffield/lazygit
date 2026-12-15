@@ -20,7 +20,7 @@ var SwitchRepo = NewIntegrationTest(NewIntegrationTestArgs{
 			IsFocused().
 			Lines(
 				DoesNotContain("  *").Contains("alpha"),
-				Contains("  * beta").IsSelected(),
+				Contains("  *").Contains("beta").IsSelected(),
 				DoesNotContain("  *").Contains("org/gamma"),
 			)
 

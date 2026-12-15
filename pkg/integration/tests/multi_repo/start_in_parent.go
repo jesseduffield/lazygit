@@ -14,7 +14,7 @@ var StartInParent = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Repos().
 			IsFocused().
 			Lines(
-				Contains("  * alpha").Contains("feature").IsSelected(),
+				Contains("  *").Contains("alpha").Contains("feature").IsSelected(),
 				Contains("beta").Contains("master*"),
 				Contains("org/gamma").Contains("master"),
 			)
