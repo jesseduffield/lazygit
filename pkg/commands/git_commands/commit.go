@@ -335,15 +335,18 @@ func (self *CommitCommands) AmendHeadCmdObj(skipHooks bool) *oscommands.CmdObj {
 	return self.cmd.New(cmdArgs)
 }
 
-func (self *CommitCommands) ShowCmdObj(hash string, filterPaths []string, mode DiffMode) *oscommands.CmdObj {
+// ShowCmdObj shows a commit and its diff, or with reverse, its diff the other way
+// round
+func (self *CommitCommands) ShowCmdObj(hash string, reverse bool, filterPaths []string, mode DiffMode) *oscommands.CmdObj {
 	cmdArgs := NewGitCmd("show").
 		ParseableDiffPrefixes().
 		AddCommonDiffArgs(self.diffRendererConfigManager, self.UserConfig(), mode).
 		Arg("--submodule").
-		Arg("--color=" + mode.colorArg(self.diffRendererConfigManager)).
+		Arg("--color="+mode.colorArg(self.diffRendererConfigManager)).
 		Arg("--stat").
 		Arg("--decorate").
 		Arg("-p").
+		ArgIf(reverse, "-R").
 		Arg(hash).
 		Arg("--").
 		Arg(filterPaths...).

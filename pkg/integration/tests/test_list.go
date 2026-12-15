@@ -224,6 +224,7 @@ var tests = []*components.IntegrationTest{
 	commit.PasteIntoCommitDescription,
 	commit.PasteMultiLineCommitMessage,
 	commit.PasteMultiLineCommitMessageWithHardLineBreaks,
+	commit.PendingRevertsShowReversedDiff,
 	commit.PreserveCommitMessage,
 	commit.PreserveCommitMessageWhitespace,
 	commit.ResetAuthor,

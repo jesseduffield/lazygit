@@ -37,16 +37,16 @@ var JumpBackToARevertEntry = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Main().
 			IsFocused().
-			NavigateToLine(Contains("-timeout = 10")).
+			NavigateToLine(Contains("+timeout = 10")).
 			Press(keys.Main.ShowOriginOfLine)
 
 		t.Views().Commits().
-			SelectedLine(Contains("○ add timeout"))
+			SelectedLine(Contains("○ raise timeout to 20"))
 
 		t.Views().Main().
 			IsFocused().
 			SelectedLines(
-				Contains("+timeout = 10"),
+				Contains("+timeout = 20"),
 			).
 			Press(keys.Universal.JumpBack)
 
@@ -56,7 +56,7 @@ var JumpBackToARevertEntry = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Main().
 			IsFocused().
 			SelectedLines(
-				Contains("-timeout = 10"),
+				Contains("+timeout = 10"),
 			).
 			PressEscape()
 
@@ -75,16 +75,16 @@ var JumpBackToARevertEntry = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Main().
 			IsFocused().
-			NavigateToLine(Contains("-timeout = 10")).
+			NavigateToLine(Contains("+timeout = 10")).
 			Press(keys.Main.ShowOriginOfLine)
 
 		t.Views().Commits().
-			SelectedLine(Contains("○ add timeout"))
+			SelectedLine(Contains("○ raise timeout to 20"))
 
 		t.Views().Main().
 			IsFocused().
 			SelectedLines(
-				Contains("+timeout = 10"),
+				Contains("+timeout = 20"),
 			).
 			Press(keys.Universal.JumpBack)
 
@@ -94,7 +94,7 @@ var JumpBackToARevertEntry = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Main().
 			IsFocused().
 			SelectedLines(
-				Contains("-timeout = 10"),
+				Contains("+timeout = 10"),
 			)
 	},
 })

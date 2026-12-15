@@ -584,6 +584,11 @@ func (self *LocalCommitsContext) RefForAdjustingLineNumberInDiff() string {
 	if commits == nil {
 		return ""
 	}
+	// The diff of a pending revert shows the files as the revert leaves them,
+	// which is as they were before its commit
+	if commits[0].IsPendingRevert() {
+		return commits[0].ParentRefName()
+	}
 	return commits[0].Hash()
 }
 

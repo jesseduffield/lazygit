@@ -540,6 +540,9 @@ func (self *CommitDiffActions) lineOriginDiff(types.DiffPaneContext) (git_comman
 	if target == nil {
 		return git_commands.DiffSides{}, false
 	}
+	if target.reverse {
+		return git_commands.DiffBetweenRevisions(target.to, target.from), true
+	}
 	return git_commands.DiffBetweenRevisions(target.from, target.to), true
 }
 
