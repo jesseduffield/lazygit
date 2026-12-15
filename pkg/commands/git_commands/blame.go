@@ -144,27 +144,41 @@ func lineRangesOf(lines []int) []models.LineRange {
 
 // parseLineOrigins parses the output of git blame --line-porcelain, and returns
 // the origins of the lines that it blamed by their numbers in the version that
-// was blamed. The output has a record for each line (see parseLineOrigin),
-// which ends with the line itself, prefixed by a tab.
+// was blamed. The output has a record for each line (see parseLineOrigin).
 func parseLineOrigins(output string) (map[int]LineOrigin, error) {
+	records, err := blameRecords(output)
+	if err != nil {
+		return nil, err
+	}
 	origins := map[int]LineOrigin{}
+	for _, record := range records {
+		blamedLine, origin, err := parseLineOrigin(record)
+		if err != nil {
+			return nil, err
+		}
+		origins[blamedLine] = origin
+	}
+	return origins, nil
+}
+
+// blameRecords splits the output of git blame --line-porcelain into the records
+// of the lines that it blamed. Each record ends with the line itself, prefixed
+// by a tab.
+func blameRecords(output string) ([][]string, error) {
+	records := [][]string{}
 	record := []string{}
 	for line := range strings.SplitSeq(strings.TrimSuffix(output, "\n"), "\n") {
 		record = append(record, line)
 		if !strings.HasPrefix(line, "\t") {
 			continue
 		}
-		blamedLine, origin, err := parseLineOrigin(record)
-		if err != nil {
-			return nil, err
-		}
-		origins[blamedLine] = origin
-		record = record[:0]
+		records = append(records, record)
+		record = []string{}
 	}
 	if len(record) > 0 {
 		return nil, fmt.Errorf("unexpected output of git blame: %q", output)
 	}
-	return origins, nil
+	return records, nil
 }
 
 // parseLineOrigin parses the record that git blame --line-porcelain outputs
