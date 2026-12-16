@@ -8,29 +8,10 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/tasks"
-	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 func (gui *Gui) desiredPtySize(view *gocui.View) (cols, rows uint16) {
 	return uint16(gui.renderWidth(view)), uint16(view.InnerHeight())
-}
-
-func (gui *Gui) onResize() error {
-	gui.Mutexes.PtyMutex.Lock()
-	defer gui.Mutexes.PtyMutex.Unlock()
-
-	for viewName, p := range gui.viewPtmxMap {
-		// TODO: handle resizing properly: we need to actually clear the main view
-		// and re-read the output from our pty. Or we could just re-run the original
-		// command from scratch
-		view, _ := gui.g.View(viewName)
-		cols, rows := gui.desiredPtySize(view)
-		if err := p.Resize(cols, rows); err != nil {
-			return utils.WrapError(err)
-		}
-	}
-
-	return nil
 }
 
 // ptyCmd adapts an oscommands.StartedPty result into the tasks.Cmd shape.
@@ -82,15 +63,10 @@ func (gui *Gui) ptyRender(spec renderSpec) (startRender, onCloseRender) {
 		}
 		p = sp.Pty
 
-		gui.Mutexes.PtyMutex.Lock()
-		gui.viewPtmxMap[view.Name()] = p
-		gui.Mutexes.PtyMutex.Unlock()
-
 		return ptyCmd{cmd: cmd, process: sp.Process, wait: sp.Wait}, p
 	}
 
 	onClose := func() {
-		gui.Mutexes.PtyMutex.Lock()
 		if p != nil {
 			p.Close()
 		}
@@ -98,8 +74,6 @@ func (gui *Gui) ptyRender(spec renderSpec) (startRender, onCloseRender) {
 			fallbackPipe.Close()
 			fallbackPipe = nil
 		}
-		delete(gui.viewPtmxMap, view.Name())
-		gui.Mutexes.PtyMutex.Unlock()
 	}
 
 	return start, onClose
