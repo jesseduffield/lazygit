@@ -254,5 +254,5 @@ fi
 
 echo "Demo recorded to $OUTPUT"
 echo
-echo "Embed it with:"
-echo "<video src=\"$URL\" controls></video>"
+echo "Embed it by putting this URL on a line of its own:"
+echo "$URL"
