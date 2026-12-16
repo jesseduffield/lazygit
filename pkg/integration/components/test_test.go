@@ -106,6 +106,9 @@ func (self *fakeGuiDriver) FocusIn() {
 func (self *fakeGuiDriver) FocusOut() {
 }
 
+func (self *fakeGuiDriver) ResizeTerminal(width, height int) {
+}
+
 func (self *fakeGuiDriver) UpdateAppStateFile(update func(*config.AppState)) {
 }
 
