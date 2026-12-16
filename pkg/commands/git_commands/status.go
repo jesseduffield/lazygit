@@ -95,6 +95,23 @@ func (self *StatusCommands) SquashMergeMessage() string {
 	return strings.TrimSpace(string(content))
 }
 
+// squashMergeHeadFile is the file in the git dir of the worktree in which
+// lazygit records the commit that a squash merge merges, if lazygit started
+// the squash merge. Unlike a merge, a squash merge doesn't write MERGE_HEAD.
+// The message that git writes to SQUASH_MSG names the commit, but lazygit
+// replaces that message with its own.
+const squashMergeHeadFile = "LAZYGIT_SQUASH_MERGE_HEAD"
+
+// RemoveStaleSquashMergeHead deletes the file in which lazygit records the
+// commit that a squash merge merges (see squashMergeHeadFile), if no squash
+// merge is in progress any more
+func (self *StatusCommands) RemoveStaleSquashMergeHead() {
+	if isInSquashMerge, err := self.IsInSquashMerge(); err != nil || isInSquashMerge {
+		return
+	}
+	_ = os.Remove(filepath.Join(self.repoPaths.WorktreeGitDirPath(), squashMergeHeadFile))
+}
+
 func (self *StatusCommands) IsInCherryPick() (bool, error) {
 	hasCherryPickHead, err := self.hasCherryPickHead()
 	if err != nil || hasCherryPickHead {

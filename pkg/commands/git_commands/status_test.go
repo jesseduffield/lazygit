@@ -260,6 +260,28 @@ func TestStatusMergeHead(t *testing.T) {
 	}
 }
 
+func TestStatusRemoveStaleSquashMergeHead(t *testing.T) {
+	repoDir := t.TempDir()
+	gitDir := filepath.Join(repoDir, ".git")
+	assert.NoError(t, os.MkdirAll(gitDir, 0o755))
+	squashMergeHeadPath := filepath.Join(gitDir, "LAZYGIT_SQUASH_MERGE_HEAD")
+	assert.NoError(t, os.WriteFile(filepath.Join(gitDir, "SQUASH_MSG"), []byte("message\n"), 0o644))
+	assert.NoError(t, os.WriteFile(squashMergeHeadPath, []byte("cccc\n"), 0o644))
+	instance := buildStatusCommands(commonDeps{repoPaths: MockRepoPaths(repoDir)})
+
+	// The squash merge is still in progress
+	instance.RemoveStaleSquashMergeHead()
+	assert.FileExists(t, squashMergeHeadPath)
+
+	assert.NoError(t, os.Remove(filepath.Join(gitDir, "SQUASH_MSG")))
+	instance.RemoveStaleSquashMergeHead()
+	assert.NoFileExists(t, squashMergeHeadPath)
+
+	// Nothing to remove
+	instance.RemoveStaleSquashMergeHead()
+	assert.NoFileExists(t, squashMergeHeadPath)
+}
+
 func TestStatusWorkingTreeStateOfRebaseApplyDir(t *testing.T) {
 	scenarios := []struct {
 		testName                string

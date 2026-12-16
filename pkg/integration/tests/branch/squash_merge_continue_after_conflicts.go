@@ -39,6 +39,8 @@ var SquashMergeContinueAfterConflicts = NewIntegrationTest(NewIntegrationTestArg
 
 		t.Views().Status().Content(Equals("(merging) repo → first-change-branch"))
 
+		t.FileSystem().PathPresent(".git/LAZYGIT_SQUASH_MERGE_HEAD")
+
 		t.Views().Files().
 			IsFocused().
 			Lines(
@@ -66,5 +68,6 @@ var SquashMergeContinueAfterConflicts = NewIntegrationTest(NewIntegrationTestArg
 			)
 
 		t.FileSystem().PathNotPresent(".git/SQUASH_MSG")
+		t.FileSystem().PathNotPresent(".git/LAZYGIT_SQUASH_MERGE_HEAD")
 	},
 })
