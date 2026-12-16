@@ -131,7 +131,8 @@ func (self *DiffHelper) ExitDiffMode() error {
 // rendering depends on has changed, such as the diff renderer.
 func (self *DiffHelper) RenderToMainAgain() {
 	currentSide := self.c.Context().CurrentSide()
-	currentKey := self.c.Context().Current().GetKey()
+	// The focus may be in the main view of the side panel, or in a popup over it
+	currentKey := self.c.Context().CurrentStatic().GetKey()
 	if currentSide.GetKey() == currentKey ||
 		currentKey == context.NORMAL_MAIN_CONTEXT_KEY ||
 		currentKey == context.NORMAL_SECONDARY_CONTEXT_KEY {
