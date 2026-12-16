@@ -89,6 +89,11 @@ func (self *SidePanelResizeHelper) IsActive() bool {
 	return self.boundary != nil && (self.hovering || self.dragging)
 }
 
+// IsDragging returns true while the user drags the boundary.
+func (self *SidePanelResizeHelper) IsDragging() bool {
+	return self.dragging
+}
+
 // Layout finds the boundary after the views have been laid out. While the mouse
 // hovers over it or drags it, it highlights the boundary and shows a resize
 // pointer.

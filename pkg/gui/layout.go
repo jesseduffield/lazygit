@@ -240,6 +240,8 @@ outer:
 		}
 	}
 
+	gui.renderMainViewsForNewWidth()
+
 	return nil
 }
 

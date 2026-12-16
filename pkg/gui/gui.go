@@ -93,6 +93,11 @@ type Gui struct {
 	// holds a mapping of the main section's view names to the writers that link the
 	// files named in the diffstat of what is rendered into them
 	diffStatLinkWriterMap map[string]*helpers.DiffStatLinkWriter
+	// holds a mapping of view names to the widths that the views had when the
+	// command output in them was rendered
+	widthsAtRender map[string]int
+	// decides when to render the main views again after their width has changed
+	mainViewWidthWatcher *mainViewWidthWatcher
 	// holds a mapping of view names to ptmx's. This is for rendering command outputs
 	// from within a pty. The point of keeping track of them is so that if we re-size
 	// the window, we can tell the pty it needs to resize accordingly.
@@ -869,6 +874,7 @@ func NewGui(
 		statusManager:         status.NewStatusManager(),
 		viewBufferManagerMap:  map[string]*tasks.ViewBufferManager{},
 		diffStatLinkWriterMap: map[string]*helpers.DiffStatLinkWriter{},
+		widthsAtRender:        map[string]int{},
 		viewPtmxMap:           map[string]oscommands.Pty{},
 		showRecentRepos:       showRecentRepos,
 		RepoPathStack:         &utils.Stack[types.RepoLocation]{},
@@ -886,6 +892,8 @@ func NewGui(
 
 		itemOperations: make(map[string]types.ItemOperation),
 	}
+
+	gui.mainViewWidthWatcher = newMainViewWidthWatcher(time.Now, gui.startWidthSettleTimer)
 
 	gui.PopupHandler = popup.NewPopupHandler(
 		cmn,

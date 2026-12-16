@@ -864,6 +864,7 @@ var tests = []*components.IntegrationTest{
 	ui.ReorderSidePanels,
 	ui.ResizeSidePanelsByDragging,
 	ui.ResizeSidePanelsRendersMainViewAgain,
+	ui.ResizeTerminalRendersMainViewAgain,
 	ui.SidePanelSizeFromOtherInstance,
 	ui.SubCommitsScrollPositionIsReset,
 	ui.SuggestionsSelectionFollowsTheFocus,
