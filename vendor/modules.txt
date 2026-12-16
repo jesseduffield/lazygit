@@ -210,8 +210,8 @@ gopkg.in/ozeidan/fuzzy-patricia.v3/patricia
 # gopkg.in/yaml.v3 v3.0.1
 ## explicit
 gopkg.in/yaml.v3
-# mvdan.cc/gofumpt v0.11.0
-## explicit; go 1.25.0
+# mvdan.cc/gofumpt v0.12.0
+## explicit; go 1.26.0
 mvdan.cc/gofumpt
 mvdan.cc/gofumpt/format
 mvdan.cc/gofumpt/internal/govendor/diff
