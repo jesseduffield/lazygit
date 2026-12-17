@@ -28,10 +28,7 @@ var KeepShowingAllBranchesLogAfterFocusingMainView = NewIntegrationTest(NewInteg
 		t.Views().Status().
 			IsFocused()
 		t.Views().Main().
-			/* EXPECTED:
 			Content(Contains("first commit"))
-			ACTUAL: */
-			Content(Contains("Copyright"))
 
 		t.Views().Files().
 			Focus()

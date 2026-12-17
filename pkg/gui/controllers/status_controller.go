@@ -15,6 +15,11 @@ import (
 type StatusController struct {
 	baseController
 	c *ControllerCommon
+
+	// Whether the user has switched the main view to the log of all branches.
+	// Until the focus moves to another side panel, the main view shows the log
+	// whenever it is rendered, rather than what gui.statusPanelView says.
+	showsAllBranchesLog bool
 }
 
 var _ types.IController = &StatusController{}
@@ -77,6 +82,11 @@ func (self *StatusController) GetMouseKeybindings(opts types.KeybindingsOpts) []
 
 func (self *StatusController) GetOnRenderToMain() func() {
 	return func() {
+		if self.showsAllBranchesLog {
+			self.showAllBranchLogs()
+			return
+		}
+
 		switch self.c.UserConfig().Gui.StatusPanelView {
 		case "dashboard":
 			self.showDashboard()
@@ -84,6 +94,16 @@ func (self *StatusController) GetOnRenderToMain() func() {
 			self.showAllBranchLogs()
 		default:
 			self.showDashboard()
+		}
+	}
+}
+
+func (self *StatusController) GetOnFocusLost() func(types.OnFocusLostOpts) {
+	return func(opts types.OnFocusLostOpts) {
+		// The focus may also move into the main view or into a popup, and come
+		// back from there
+		if newContext := self.c.ContextForKey(opts.NewContextKey); newContext != nil && newContext.GetKind() == types.SIDE_CONTEXT {
+			self.showsAllBranchesLog = false
 		}
 	}
 }
@@ -170,6 +190,7 @@ func (self *StatusController) switchToOrRotateAllBranchesLogs() {
 	if self.c.Views().Main.Title != self.c.Tr.StatusTitle {
 		self.c.Git().Branch.RotateAllBranchesLogIdx()
 	}
+	self.showsAllBranchesLog = true
 	self.showAllBranchLogs()
 }
 
@@ -182,6 +203,7 @@ func (self *StatusController) switchToOrRotateAllBranchesLogsBackward() {
 	if self.c.Views().Main.Title != self.c.Tr.StatusTitle {
 		self.c.Git().Branch.RotateAllBranchesLogIdxBackward()
 	}
+	self.showsAllBranchesLog = true
 	self.showAllBranchLogs()
 }
 

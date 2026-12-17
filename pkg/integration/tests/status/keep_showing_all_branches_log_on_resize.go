@@ -35,9 +35,6 @@ var KeepShowingAllBranchesLogOnResize = NewIntegrationTest(NewIntegrationTestArg
 		t.ResizeTerminal(150, 30)
 
 		t.Views().Main().
-			/* EXPECTED:
 			Content(Contains("width 98: ").Contains("first commit"))
-			ACTUAL: */
-			Content(Contains("Copyright"))
 	},
 })
