@@ -779,6 +779,8 @@ var tests = []*components.IntegrationTest{
 	status.ClickRepoNameToOpenReposMenu,
 	status.ClickToFocus,
 	status.ClickWorkingTreeStateToOpenRebaseOptionsMenu,
+	status.CycleLogsDisabledWithOnlyOneLog,
+	status.CycleLogsWithDiffRendererKeys,
 	status.KeepShowingAllBranchesLogAfterFocusingMainView,
 	status.KeepShowingAllBranchesLogOnResize,
 	status.LogCmd,

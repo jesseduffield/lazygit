@@ -511,6 +511,7 @@ type IRepoStateAccessor interface {
 	GetSearchState() *SearchState
 	SetMainPanes(MainPanes)
 	GetMainPanes() MainPanes
+	GetMainViewLogs() *MainViewLogs
 	GetMergeOrRebaseStartedInLazygit() bool
 	SetMergeOrRebaseStartedInLazygit(bool)
 	GetCommitGraphOffered() bool

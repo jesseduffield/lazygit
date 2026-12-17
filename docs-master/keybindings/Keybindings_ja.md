@@ -204,8 +204,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` e `` | 設定ファイルを編集 | 外部エディタでファイルを開きます。 |
 | `` u `` | 更新を確認 |  |
 | `` <enter> `` | 最近のリポジトリをチェックアウト |  |
-| `` a `` | ブランチログの表示モードを順に切り替え |  |
-| `` A `` | Show/cycle all branch logs (reverse) |  |
+| `` a, \| `` | ブランチログの表示モードを順に切り替え |  |
+| `` A, \ `` | Show/cycle all branch logs (reverse) |  |
 | `` 0 `` | メインビューにフォーカス |  |
 
 ## セカンダリ

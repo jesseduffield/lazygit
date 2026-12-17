@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,12 +57,18 @@ func (self *StatusController) GetKeybindings(opts types.KeybindingsOpts) []*type
 			DisplayOnScreen: true,
 		},
 		{
-			Keys:        opts.GetKeys(opts.Config.Status.AllBranchesLogGraph),
+			Keys: slices.Concat(
+				opts.GetKeys(opts.Config.Status.AllBranchesLogGraph),
+				opts.GetKeys(opts.Config.Universal.CycleDiffRenderers),
+			),
 			Handler:     func() error { self.switchToOrRotateAllBranchesLogs(); return nil },
 			Description: self.c.Tr.AllBranchesLogGraph,
 		},
 		{
-			Keys:        opts.GetKeys(opts.Config.Status.AllBranchesLogGraphReverse),
+			Keys: slices.Concat(
+				opts.GetKeys(opts.Config.Status.AllBranchesLogGraphReverse),
+				opts.GetKeys(opts.Config.Universal.CycleDiffRenderersReverse),
+			),
 			Handler:     func() error { self.switchToOrRotateAllBranchesLogsBackward(); return nil },
 			Description: self.c.Tr.AllBranchesLogGraphReverse,
 		},
@@ -178,6 +185,13 @@ func (self *StatusController) showAllBranchLogs() {
 		Main: &types.ViewUpdateOpts{
 			Title: title,
 			Task:  task,
+			Logs: &types.MainViewLogs{
+				Count: n,
+				Cycle: func(delta int) {
+					self.c.Git().Branch.CycleAllBranchesLogs(delta)
+					self.showAllBranchLogs()
+				},
+			},
 		},
 	})
 }

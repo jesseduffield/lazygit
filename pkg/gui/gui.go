@@ -268,6 +268,9 @@ type GuiRepoState struct {
 	Modes *types.Modes
 
 	MainPanes types.MainPanes
+	// The logs that the user can cycle through, if the main view shows one of
+	// them
+	MainViewLogs *types.MainViewLogs
 
 	SearchState *types.SearchState
 	// Lets us not load everything at once. Written and read from refresh
@@ -375,6 +378,10 @@ func (self *GuiRepoState) SetMainPanes(value types.MainPanes) {
 
 func (self *GuiRepoState) GetMainPanes() types.MainPanes {
 	return self.MainPanes
+}
+
+func (self *GuiRepoState) GetMainViewLogs() *types.MainViewLogs {
+	return self.MainViewLogs
 }
 
 func (gui *Gui) onSwitchToNewRepo(startArgs appTypes.StartArgs, contextKey types.ContextKey) error {

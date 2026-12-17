@@ -147,6 +147,11 @@ func (gui *Gui) refreshMainViews(opts types.RefreshMainOpts) {
 	}
 
 	gui.setMainPanes(panes)
+
+	gui.State.MainViewLogs = nil
+	if opts.Main != nil {
+		gui.State.MainViewLogs = opts.Main.Logs
+	}
 }
 
 // handOverMainSection carries the content of the main section from the pane that has
