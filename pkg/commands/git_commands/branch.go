@@ -8,6 +8,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/mgutz/str"
 	"github.com/samber/lo"
@@ -15,7 +16,28 @@ import (
 
 type BranchCommands struct {
 	*GitCommon
-	allBranchesLogIndex int // keeps track of the current all branches log
+	allBranchesLog logPicker
+}
+
+// logPicker keeps track of the log that the user has picked from a list of logs
+// in the config, by cycling through them
+type logPicker struct {
+	index int
+}
+
+// picked returns the log that the user has picked from logs, and its index
+func (self *logPicker) picked(logs []config.BranchLogConfig) (config.BranchLogConfig, int) {
+	if self.index >= len(logs) {
+		self.index = 0
+	}
+
+	return logs[self.index], self.index
+}
+
+// cycle picks the next log of logs, or the previous one if delta is -1
+func (self *logPicker) cycle(logs []config.BranchLogConfig, delta int) {
+	n := len(logs)
+	self.index = (self.index + delta + n) % n
 }
 
 func NewBranchCommands(gitCommon *GitCommon) *BranchCommands {
@@ -364,33 +386,22 @@ func (self *BranchCommands) IsAncestor(ancestorRefName string, refName string) b
 	return err == nil
 }
 
-func (self *BranchCommands) AllBranchesLogCmdObj() *oscommands.CmdObj {
+// AllBranchesLog returns the log of git.allBranchesLogs that the user has
+// picked, its index, and the number of logs
+func (self *BranchCommands) AllBranchesLog() (config.BranchLogConfig, int, int) {
 	logs := self.UserConfig().Git.AllBranchesLogs
+	log, index := self.allBranchesLog.picked(logs)
+	return log, index, len(logs)
+}
 
-	if self.allBranchesLogIndex >= len(logs) {
-		self.allBranchesLogIndex = 0
-	}
+// CycleAllBranchesLogs picks the next log of git.allBranchesLogs, or the
+// previous one if delta is -1
+func (self *BranchCommands) CycleAllBranchesLogs(delta int) {
+	self.allBranchesLog.cycle(self.UserConfig().Git.AllBranchesLogs, delta)
+}
 
-	log := logs[self.allBranchesLogIndex]
+func (self *BranchCommands) AllBranchesLogCmdObj(log config.BranchLogConfig) *oscommands.CmdObj {
 	return self.cmd.New(str.ToArgv(log.CustomLogCommand)).DontLog()
-}
-
-func (self *BranchCommands) RotateAllBranchesLogIdx() {
-	n := len(self.UserConfig().Git.AllBranchesLogs)
-	i := self.allBranchesLogIndex
-	self.allBranchesLogIndex = (i + 1) % n
-}
-
-func (self *BranchCommands) RotateAllBranchesLogIdxBackward() {
-	n := len(self.UserConfig().Git.AllBranchesLogs)
-	i := self.allBranchesLogIndex
-	self.allBranchesLogIndex = (i - 1 + n) % n
-}
-
-func (self *BranchCommands) GetAllBranchesLogIdxAndCount() (int, int) {
-	n := len(self.UserConfig().Git.AllBranchesLogs)
-	i := self.allBranchesLogIndex
-	return i, n
 }
 
 func (self *BranchCommands) IsBranchMerged(branch *models.Branch, mainBranches *MainBranches) (bool, error) {
