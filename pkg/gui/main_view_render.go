@@ -57,30 +57,9 @@ func (gui *Gui) newRenderTask(view *gocui.View, cmd *exec.Cmd, prefix types.Pref
 	// it before anything else can touch the command's arguments.
 	cmdStr := strings.Join(cmd.Args, " ")
 
-	manager := gui.getManager(view)
-	// The task takes its place among the view's tasks now, although it is only
-	// created after the layout (see the matching call in newCmdTask).
-	reservation := manager.ReserveTask()
-
-	// Mark the view as loading synchronously now, before the layout pass: the
-	// actual task is created in afterLayout (below), which runs after layout, so
-	// without this the next layout pass would clamp the scroll position to the
-	// not-yet-loaded content.
-	manager.StartLoading()
-	// Hold the scrollbar at its current height while the re-render loads, so the
-	// thumb doesn't shrink and snap back when the first partial paint swaps in
-	// (see the matching call in newCmdTask).
-	view.FreezeScrollbarHeight()
-
-	// Run the render after layout so that it gets the correct size
-	gui.afterLayout(func() error {
-		if manager.IsSuperseded(reservation) {
-			return nil
-		}
-
-		// The layout may have changed the size of the view, so only now is the
-		// width to render at known, and with it the renderer command.
-		width := gui.renderWidth(view)
+	// The width to render at is only known after the layout, and with it the
+	// renderer command.
+	gui.renderAfterLayout(view, func(reservation tasks.TaskReservation, width int) error {
 		diffRendererConfigManager := gui.stateAccessor.GetDiffRendererConfigManager()
 		values := config.DiffRendererValues{
 			Width:           width,
