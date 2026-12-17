@@ -13,6 +13,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/karimkhaleel/jsonschema"
 	"github.com/samber/lo"
+	"gopkg.in/yaml.v3"
 )
 
 func GetSchemaDir() string {
@@ -303,9 +304,30 @@ func setDefaultVals(rootSchema, schema *jsonschema.Schema, defaults any) {
 		if isStruct(value) {
 			setDefaultVals(rootSchema, subSchema, value)
 		} else if !isZeroValue(value) {
-			subSchema.Default = value
+			subSchema.Default = withYamlKeys(value)
 		}
 	}
+}
+
+// withYamlKeys returns a default value as the config file has it: the structs
+// in a list or map become maps with the yaml names of their fields as keys.
+// Other values keep their types, whose MarshalYAML methods say how Config.md
+// shows them.
+func withYamlKeys(value any) any {
+	t := reflect.TypeOf(value)
+	if (t.Kind() != reflect.Slice && t.Kind() != reflect.Map) || t.Elem().Kind() != reflect.Struct {
+		return value
+	}
+
+	data, err := yaml.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	var result any
+	if err := yaml.Unmarshal(data, &result); err != nil {
+		panic(err)
+	}
+	return result
 }
 
 func isZeroValue(v any) bool {
