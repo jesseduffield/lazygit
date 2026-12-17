@@ -779,6 +779,8 @@ var tests = []*components.IntegrationTest{
 	status.ClickRepoNameToOpenReposMenu,
 	status.ClickToFocus,
 	status.ClickWorkingTreeStateToOpenRebaseOptionsMenu,
+	status.KeepShowingAllBranchesLogAfterFocusingMainView,
+	status.KeepShowingAllBranchesLogOnResize,
 	status.LogCmd,
 	status.LogCmdStatusPanelAllBranchesLog,
 	submodule.Add,
