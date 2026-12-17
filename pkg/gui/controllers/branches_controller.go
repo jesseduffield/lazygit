@@ -206,13 +206,13 @@ func (self *BranchesController) GetOnRenderToMain() func() {
 			} else {
 				cmdObj := self.c.Git().Branch.GetGraphCmdObj(branch.FullRefName())
 
-				rendererTask := types.NewRunDiffRendererTask(cmdObj.GetCmd())
-				task = rendererTask
+				logTask := types.NewRunCommandTask(cmdObj.GetCmd())
+				task = logTask
 
 				pr, ok := self.c.Helpers().Host.PullRequestForBranch(branch.Name)
 				if ok && presentation.ShouldShowPrForBranch(pr, branch.Name, self.c.UserConfig()) {
 					header := presentation.FormatPullRequestHeader(pr, self.c.Tr)
-					rendererTask.Prefix = types.PrefixForWidth(func(width int) string {
+					logTask.Prefix = types.PrefixForWidth(func(width int) string {
 						return header + strings.Repeat("─", width) + "\n"
 					})
 				}
