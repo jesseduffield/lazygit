@@ -9,13 +9,13 @@ var LogCmdStatusPanelAllBranchesLog = NewIntegrationTest(NewIntegrationTestArgs{
 	Description:  "Cycle between two different log commands in the Status view when it has status panel AllBranchesLog",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
-	SetupConfig: func(config *config.AppConfig) {
-		config.GetUserConfig().Git.AllBranchesLogCmds = []string{
-			`echo "view1"`,
-			`echo "view2"`,
-			`echo "view3"`,
+	SetupConfig: func(cfg *config.AppConfig) {
+		cfg.GetUserConfig().Git.AllBranchesLogs = []config.BranchLogConfig{
+			{CustomLogCommand: `echo "view1"`},
+			{CustomLogCommand: `echo "view2"`},
+			{CustomLogCommand: `echo "view3"`},
 		}
-		config.GetUserConfig().Gui.StatusPanelView = "allBranchesLog"
+		cfg.GetUserConfig().Gui.StatusPanelView = "allBranchesLog"
 	},
 	SetupRepo: func(shell *Shell) {},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {

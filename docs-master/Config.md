@@ -499,10 +499,13 @@ git:
   # Command used when displaying the current branch git log in the main window
   branchLogCmd: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
 
-  # Commands used to display git log of all branches in the main window, they will
-  # be cycled in order of appearance (array of strings)
-  allBranchesLogCmds:
-    - git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium
+  # The logs of all branches that the status panel shows in the main window; they
+  # are cycled in order of appearance. Each entry has the following format:
+  #
+  #   # The command that prints the log.
+  #   customLogCommand: ""
+  allBranchesLogs:
+    - customLogCommand: git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium
 
   # If true, git diffs are rendered with the `--ignore-all-space` flag, which
   # ignores whitespace changes. Can be toggled from within Lazygit with

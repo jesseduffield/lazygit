@@ -3,6 +3,16 @@
   "$id": "https://github.com/jesseduffield/lazygit/pkg/config/user-config",
   "$ref": "#/$defs/UserConfig",
   "$defs": {
+    "BranchLogConfig": {
+      "properties": {
+        "customLogCommand": {
+          "type": "string",
+          "description": "The command that prints the log."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "ColorPatterns": {
       "additionalProperties": {
         "type": "string"
@@ -445,14 +455,16 @@
           "description": "Command used when displaying the current branch git log in the main window",
           "default": "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --"
         },
-        "allBranchesLogCmds": {
+        "allBranchesLogs": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/BranchLogConfig"
           },
           "type": "array",
-          "description": "Commands used to display git log of all branches in the main window, they will be cycled in order of appearance (array of strings)",
+          "description": "The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. Each entry has the following format:\n\n  # The command that prints the log.\n  customLogCommand: \"\"",
           "default": [
-            "git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"
+            {
+              "customLogCommand": "git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"
+            }
           ]
         },
         "ignoreWhitespaceInDiffView": {

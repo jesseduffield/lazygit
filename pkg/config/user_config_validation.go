@@ -57,6 +57,9 @@ func (config *UserConfig) Validate() error {
 	if err := validateDiffRenderers(config.Git.DiffRenderers); err != nil {
 		return err
 	}
+	if err := validateBranchLogs("git.allBranchesLogs", config.Git.AllBranchesLogs); err != nil {
+		return err
+	}
 	if err := validateSkipHookPrefixes(config.Git.SkipHookPrefixes); err != nil {
 		return err
 	}
@@ -117,6 +120,18 @@ func validateSpinner(spinner SpinnerConfig) error {
 		return utils.StringWidth(frame) != firstWidth
 	}) {
 		return errors.New("All gui.spinner.frames entries must have the same width.")
+	}
+	return nil
+}
+
+func validateBranchLogs(name string, logs []BranchLogConfig) error {
+	if len(logs) == 0 {
+		return fmt.Errorf("%s: there must be at least one log.", name)
+	}
+	for _, log := range logs {
+		if log.CustomLogCommand == "" {
+			return fmt.Errorf("%s: 'customLogCommand' must be specified.", name)
+		}
 	}
 	return nil
 }

@@ -15,7 +15,7 @@ import (
 
 type BranchCommands struct {
 	*GitCommon
-	allBranchesLogCmdIndex int // keeps track of current all branches log command
+	allBranchesLogIndex int // keeps track of the current all branches log
 }
 
 func NewBranchCommands(gitCommon *GitCommon) *BranchCommands {
@@ -364,37 +364,32 @@ func (self *BranchCommands) IsAncestor(ancestorRefName string, refName string) b
 	return err == nil
 }
 
-// Only choose between non-empty, non-identical commands
-func (self *BranchCommands) allBranchesLogCandidates() []string {
-	return lo.Uniq(lo.WithoutEmpty(self.UserConfig().Git.AllBranchesLogCmds))
-}
-
 func (self *BranchCommands) AllBranchesLogCmdObj() *oscommands.CmdObj {
-	candidates := self.allBranchesLogCandidates()
+	logs := self.UserConfig().Git.AllBranchesLogs
 
-	if self.allBranchesLogCmdIndex >= len(candidates) {
-		self.allBranchesLogCmdIndex = 0
+	if self.allBranchesLogIndex >= len(logs) {
+		self.allBranchesLogIndex = 0
 	}
 
-	i := self.allBranchesLogCmdIndex
-	return self.cmd.New(str.ToArgv(candidates[i])).DontLog()
+	log := logs[self.allBranchesLogIndex]
+	return self.cmd.New(str.ToArgv(log.CustomLogCommand)).DontLog()
 }
 
 func (self *BranchCommands) RotateAllBranchesLogIdx() {
-	n := len(self.allBranchesLogCandidates())
-	i := self.allBranchesLogCmdIndex
-	self.allBranchesLogCmdIndex = (i + 1) % n
+	n := len(self.UserConfig().Git.AllBranchesLogs)
+	i := self.allBranchesLogIndex
+	self.allBranchesLogIndex = (i + 1) % n
 }
 
 func (self *BranchCommands) RotateAllBranchesLogIdxBackward() {
-	n := len(self.allBranchesLogCandidates())
-	i := self.allBranchesLogCmdIndex
-	self.allBranchesLogCmdIndex = (i - 1 + n) % n
+	n := len(self.UserConfig().Git.AllBranchesLogs)
+	i := self.allBranchesLogIndex
+	self.allBranchesLogIndex = (i - 1 + n) % n
 }
 
 func (self *BranchCommands) GetAllBranchesLogIdxAndCount() (int, int) {
-	n := len(self.allBranchesLogCandidates())
-	i := self.allBranchesLogCmdIndex
+	n := len(self.UserConfig().Git.AllBranchesLogs)
+	i := self.allBranchesLogIndex
 	return i, n
 }
 
