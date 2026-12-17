@@ -85,6 +85,7 @@ var tests = []*components.IntegrationTest{
 	branch.CheckoutByName,
 	branch.CheckoutPreviousBranch,
 	branch.CreateTag,
+	branch.CycleLogs,
 	branch.Delete,
 	branch.DeleteMultiple,
 	branch.DeleteRemoteBranchWhenTagWithSameNameExists,

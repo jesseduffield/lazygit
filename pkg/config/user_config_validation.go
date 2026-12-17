@@ -57,6 +57,9 @@ func (config *UserConfig) Validate() error {
 	if err := validateDiffRenderers(config.Git.DiffRenderers); err != nil {
 		return err
 	}
+	if err := validateBranchLogs("git.branchLogs", config.Git.BranchLogs); err != nil {
+		return err
+	}
 	if err := validateBranchLogs("git.allBranchesLogs", config.Git.AllBranchesLogs); err != nil {
 		return err
 	}

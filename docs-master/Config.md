@@ -496,14 +496,19 @@ git:
   # of these things.
   autoStageResolvedConflicts: true
 
-  # Command used when displaying the current branch git log in the main window
-  branchLogCmd: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
+  # The logs that the main window shows for the branch, remote branch or tag that
+  # is selected in its panel. With more than one, `|` and `\` cycle through them.
+  # Each entry has the following format:
+  #
+  #   # The command that prints the log. In git.branchLogs, '{{branchName}}'
+  #   # stands for the selected branch, remote branch or tag.
+  #   customLogCommand: ""
+  branchLogs:
+    - customLogCommand: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
 
   # The logs of all branches that the status panel shows in the main window; they
-  # are cycled in order of appearance. Each entry has the following format:
-  #
-  #   # The command that prints the log.
-  #   customLogCommand: ""
+  # are cycled in order of appearance. The entries have the same format as those
+  # of branchLogs.
   allBranchesLogs:
     - customLogCommand: git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium
 
@@ -1338,12 +1343,15 @@ You can override the `git log` command that's used to render the log of the sele
 
 ```
 git:
-  branchLogCmd: "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium --oneline {{branchName}} --"
+  branchLogs:
+    - customLogCommand: "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium --oneline {{branchName}} --"
 ```
 
 Result:
 
 ![](https://i.imgur.com/Nibq35B.png)
+
+If you add more than one entry to `branchLogs`, you can cycle through them with `|` and `\` in the main view. The same goes for `allBranchesLogs`, the logs of all branches that the status panel shows; there you can also cycle with `a` and `A`.
 
 ## Launching not in a repository behaviour
 

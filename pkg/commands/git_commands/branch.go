@@ -16,6 +16,7 @@ import (
 
 type BranchCommands struct {
 	*GitCommon
+	branchLog      logPicker
 	allBranchesLog logPicker
 }
 
@@ -188,13 +189,26 @@ func (self *BranchCommands) Checkout(branch string, options CheckoutOptions) err
 		Run()
 }
 
-func (self *BranchCommands) GetGraphCmdObj(branchName string) *oscommands.CmdObj {
-	branchLogCmdTemplate := self.UserConfig().Git.BranchLogCmd
+// BranchLog returns the log of git.branchLogs that the user has picked, its
+// index, and the number of logs
+func (self *BranchCommands) BranchLog() (config.BranchLogConfig, int, int) {
+	logs := self.UserConfig().Git.BranchLogs
+	log, index := self.branchLog.picked(logs)
+	return log, index, len(logs)
+}
+
+// CycleBranchLogs picks the next log of git.branchLogs, or the previous one if
+// delta is -1
+func (self *BranchCommands) CycleBranchLogs(delta int) {
+	self.branchLog.cycle(self.UserConfig().Git.BranchLogs, delta)
+}
+
+func (self *BranchCommands) BranchLogCmdObj(log config.BranchLogConfig, branchName string) *oscommands.CmdObj {
 	templateValues := map[string]string{
 		"branchName": self.cmd.Quote(branchName),
 	}
 
-	resolvedTemplate := utils.ResolvePlaceholderString(branchLogCmdTemplate, templateValues)
+	resolvedTemplate := utils.ResolvePlaceholderString(log.CustomLogCommand, templateValues)
 
 	return self.cmd.New(str.ToArgv(resolvedTemplate)).DontLog()
 }
