@@ -24,7 +24,7 @@ type TranslationSet struct {
 	MergingTitle                          string
 	NormalTitle                           string
 	LogTitle                              string
-	LogXOfYTitle                          string
+	TitleWithLogIndex                     string
 	CommitSummary                         string
 	CredentialsUsername                   string
 	CredentialsPassword                   string
@@ -1344,7 +1344,7 @@ func EnglishTranslationSet() *TranslationSet {
 		MergingTitle:                         "Main panel (merging)",
 		NormalTitle:                          "Main panel (normal)",
 		LogTitle:                             "Log",
-		LogXOfYTitle:                         "Log (%d of %d)",
+		TitleWithLogIndex:                    "{{.title}} ({{.current}} of {{.total}})",
 		CommitSummary:                        "Commit summary",
 		CredentialsUsername:                  "Username",
 		CredentialsPassword:                  "Password",

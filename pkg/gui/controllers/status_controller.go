@@ -176,14 +176,10 @@ func (self *StatusController) showAllBranchLogs() {
 	cmdObj := self.c.Git().Branch.AllBranchesLogCmdObj(log)
 	task := types.NewRunCommandTask(cmdObj.GetCmd())
 
-	title := self.c.Tr.LogTitle
-	if n > 1 {
-		title = fmt.Sprintf(self.c.Tr.LogXOfYTitle, i+1, n)
-	}
 	self.c.RenderToMainViews(types.RefreshMainOpts{
 		Pair: self.c.MainViewPairs().Normal,
 		Main: &types.ViewUpdateOpts{
-			Title: title,
+			Title: presentation.LogTitle(self.c.Tr, self.c.Tr.LogTitle, i, n),
 			Task:  task,
 			Logs: &types.MainViewLogs{
 				Count: n,
