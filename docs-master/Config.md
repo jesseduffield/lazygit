@@ -506,6 +506,10 @@ git:
   #   # The command that prints the log. In git.branchLogs, '{{branchName}}'
   #   # stands for the selected branch, remote branch or tag.
   #   customLogCommand: ""
+  #
+  #   # Whether long lines of the log wrap. Turn this off for a log with a
+  #   # graph, because a line that wraps breaks up the graph.
+  #   wrapLines: true
   branchLogs:
     - customLogCommand: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
 

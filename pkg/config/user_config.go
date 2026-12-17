@@ -350,6 +350,10 @@ type GitConfig struct {
 	//   # The command that prints the log. In git.branchLogs, '{{branchName}}'
 	//   # stands for the selected branch, remote branch or tag.
 	//   customLogCommand: ""
+	//
+	//   # Whether long lines of the log wrap. Turn this off for a log with a
+	//   # graph, because a line that wraps breaks up the graph.
+	//   wrapLines: true
 	BranchLogs []BranchLogConfig `yaml:"branchLogs"`
 	// The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. The entries have the same format as those of branchLogs.
 	AllBranchesLogs []BranchLogConfig `yaml:"allBranchesLogs"`
@@ -422,6 +426,13 @@ type BranchLogConfig struct {
 	Name string `yaml:"name,omitempty"`
 	// The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag.
 	CustomLogCommand string `yaml:"customLogCommand,omitempty"`
+	// Whether long lines of the log wrap. Turn this off for a log with a graph, because a line that wraps breaks up the graph. Default: true
+	// [dev] Pointer to bool so that we can distinguish unset (nil) from false.
+	WrapLines *bool `yaml:"wrapLines,omitempty"`
+}
+
+func (self *BranchLogConfig) WrapsLines() bool {
+	return self.WrapLines == nil || *self.WrapLines
 }
 
 type CommitConfig struct {

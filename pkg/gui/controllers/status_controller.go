@@ -179,8 +179,9 @@ func (self *StatusController) showAllBranchLogs() {
 	self.c.RenderToMainViews(types.RefreshMainOpts{
 		Pair: self.c.MainViewPairs().Normal,
 		Main: &types.ViewUpdateOpts{
-			Title: presentation.LogTitle(self.c.Tr, self.c.Tr.LogTitle, log.Name, i, n),
-			Task:  task,
+			Title:    presentation.LogTitle(self.c.Tr, self.c.Tr.LogTitle, log.Name, i, n),
+			Task:     task,
+			DontWrap: !log.WrapsLines(),
 			Logs: &types.MainViewLogs{
 				Count: n,
 				Cycle: func(delta int) {

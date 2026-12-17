@@ -42,6 +42,10 @@ type ViewUpdateOpts struct {
 	// The logs that the user can cycle through, if Task renders one of them
 	Logs *MainViewLogs
 
+	// Set this if the lines of the content mustn't wrap, such as those of a
+	// log with a graph
+	DontWrap bool
+
 	// NothingToActOn marks a pane that is being shown only because the layout is
 	// configured to always split the diff: its side of the file holds nothing, so it
 	// is not a pane to leave the focus in.
