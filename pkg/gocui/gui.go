@@ -429,6 +429,25 @@ func (g *Gui) ReplayPasteEvent(ev *TcellPasteEventWrapper) {
 	g.replayedEvents.PasteEvents <- ev
 }
 
+// ReplayResize is like ReplayKeyEvent, but resizes the terminal. It is for
+// headless mode, whose simulated terminal resizes itself when asked to.
+func (g *Gui) ReplayResize(width, height int) {
+	// The simulated terminal reports its new size in-band, as many real ones
+	// do. tcell reports the size as it reads it, but gives its screen the new
+	// size only when it shows the screen next, and then reports it again. So
+	// there are two resize events, and only the second one is laid out to the
+	// new size. tcell's own events aren't delivered in tests, so replay both.
+	g.screen.SetSize(width, height)
+	g.replayedEvents.Resizes <- &TcellResizeEventWrapper{Width: width, Height: height, task: g.NewTask()}
+	for {
+		if w, h := g.screen.Size(); w == width && h == height {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	g.replayedEvents.Resizes <- &TcellResizeEventWrapper{Width: width, Height: height, task: g.NewTask()}
+}
+
 // Busy reports whether any foreground work is in flight, ignoring the event
 // currently being processed on the main goroutine (see currentTask). Background
 // routines (auto-fetch etc.) don't count. It's used to decide whether it's safe

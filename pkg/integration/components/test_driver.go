@@ -176,6 +176,14 @@ func (self *TestDriver) FocusOut() {
 	self.Wait(self.inputDelay)
 }
 
+// ResizeTerminal simulates resizing the terminal window. Only a headless
+// test can do this, so the test must have a Width and a Height.
+func (self *TestDriver) ResizeTerminal(width, height int) {
+	self.SetCaption(fmt.Sprintf("Resizing terminal to %dx%d", width, height))
+	self.gui.ResizeTerminal(width, height)
+	self.Wait(self.inputDelay)
+}
+
 // Change state.yml the way another lazygit instance would, e.g. to test that
 // lazygit picks up the change when its window regains focus
 func (self *TestDriver) UpdateAppStateFile(update func(*config.AppState)) {

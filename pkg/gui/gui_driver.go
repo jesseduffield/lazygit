@@ -175,6 +175,12 @@ func (self *GuiDriver) FocusOut() {
 	self.waitTillIdle()
 }
 
+func (self *GuiDriver) ResizeTerminal(width, height int) {
+	self.gui.g.ReplayResize(width, height)
+
+	self.waitTillIdle()
+}
+
 func (self *GuiDriver) UpdateAppStateFile(update func(*config.AppState)) {
 	if err := self.gui.Config.UpdateAppState(update); err != nil {
 		self.Fail(fmt.Sprintf("Failed to update state.yml: %v", err))

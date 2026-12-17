@@ -108,6 +108,7 @@ func (gui *Gui) newStringTaskWithoutScroll(view *gocui.View, str string) error {
 	// Whatever the view was going to be put back to belonged to a re-render of its
 	// content; this is a message instead, so there is nothing to put back.
 	manager.DropRestoreForNextTask()
+	delete(gui.widthsAtRender, view.Name())
 
 	f := func(tasks.TaskOpts) error {
 		return gui.g.OnUIThreadAndWaitBackground(func() {
@@ -129,6 +130,7 @@ func (gui *Gui) newStringTaskWithScroll(view *gocui.View, str string, originX in
 	// Whatever the view was going to be put back to belonged to a re-render of its
 	// content; this is a message instead, so there is nothing to put back.
 	manager.DropRestoreForNextTask()
+	delete(gui.widthsAtRender, view.Name())
 
 	f := func(tasks.TaskOpts) error {
 		return gui.g.OnUIThreadAndWaitBackground(func() {
@@ -151,6 +153,7 @@ func (gui *Gui) newStringTaskWithKey(view *gocui.View, str string, key string) e
 	// Whatever the view was going to be put back to belonged to a re-render of its
 	// content; this is a message instead, so there is nothing to put back.
 	manager.DropRestoreForNextTask()
+	delete(gui.widthsAtRender, view.Name())
 
 	f := func(tasks.TaskOpts) error {
 		return gui.g.OnUIThreadAndWaitBackground(func() {

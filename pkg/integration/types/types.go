@@ -60,6 +60,8 @@ type GuiDriver interface {
 	FocusIn()
 	// Simulate the terminal window losing focus
 	FocusOut()
+	// Simulate resizing the terminal window. Only a headless test can do this.
+	ResizeTerminal(width, height int)
 	// Change state.yml the way another lazygit instance would, without
 	// changing what the running instance has read from it
 	UpdateAppStateFile(func(*config.AppState))
