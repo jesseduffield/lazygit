@@ -25,6 +25,9 @@ func (gui *Gui) runTaskForView(view *gocui.View, task types.UpdateTask) error {
 
 	case *types.RunDiffRendererTask:
 		return gui.newRenderTask(view, v.Cmd, v.Prefix)
+
+	case *types.RenderCommitLogTask:
+		return gui.newCommitLogTask(view, v)
 	}
 
 	return nil

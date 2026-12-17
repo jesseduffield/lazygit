@@ -20,7 +20,9 @@ import (
 // of running the command (see runRender) needs to know about it.
 type renderSpec struct {
 	view *gocui.View
-	cmd  *exec.Cmd
+	// nil for a log of commits that lazygit lays out itself (see
+	// commitLogRender)
+	cmd *exec.Cmd
 	// The width the renderer lays its rendering out to, and the width the view
 	// counts its own wrapping against. Read after the layout pass, which
 	// settles it.
@@ -137,7 +139,9 @@ type runRender func(spec renderSpec) (startRender, onCloseRender)
 // reservation holds among the view's tasks. key names what is rendered, so that
 // a re-render of the same content can be told from a render of other content.
 func (gui *Gui) newTaskForRender(reservation tasks.TaskReservation, spec renderSpec, prefix types.Prefix, key string, run runRender) error {
-	setColumnsEnvVar(spec.cmd, spec.width)
+	if spec.cmd != nil {
+		setColumnsEnvVar(spec.cmd, spec.width)
+	}
 	gui.widthsAtRender[spec.view.Name()] = spec.view.InnerWidth()
 
 	start, onClose := run(spec)

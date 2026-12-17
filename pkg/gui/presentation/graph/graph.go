@@ -41,6 +41,13 @@ const (
 // The number of rows below a row whose commits decide what the row looks like
 const lookahead = cutLineLength - arrowLength
 
+// FinalRowCount returns how many rows of the graph of numCommits commits look
+// the same however many commits are appended to them: those that have all the
+// commits below them that decide what they look like
+func FinalRowCount(numCommits int) int {
+	return max(0, numCommits-lookahead)
+}
+
 // The lines that were cut and are still to come back, by the commit they lead
 // to
 type cutLines map[*string][]cutLine

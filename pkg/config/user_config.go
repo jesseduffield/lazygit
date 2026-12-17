@@ -348,11 +348,14 @@ type GitConfig struct {
 	//   name: ""
 	//
 	//   # The command that prints the log. In git.branchLogs, '{{branchName}}'
-	//   # stands for the selected branch, remote branch or tag.
+	//   # stands for the selected branch, remote branch or tag. Without a
+	//   # command, lazygit shows the log itself, with the commit graph of the
+	//   # commits panel.
 	//   customLogCommand: ""
 	//
 	//   # Whether long lines of the log wrap. Turn this off for a log with a
-	//   # graph, because a line that wraps breaks up the graph.
+	//   # graph, because a line that wraps breaks up the graph. Only for a
+	//   # customLogCommand; the lines of lazygit's own log never wrap.
 	//   wrapLines: true
 	BranchLogs []BranchLogConfig `yaml:"branchLogs"`
 	// The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. The entries have the same format as those of branchLogs.
@@ -424,14 +427,18 @@ type DiffRendererConfig struct {
 type BranchLogConfig struct {
 	// A name for the log, shown in the title of the main view.
 	Name string `yaml:"name,omitempty"`
-	// The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag.
+	// The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag. Without a command, lazygit shows the log itself, with the commit graph of the commits panel.
 	CustomLogCommand string `yaml:"customLogCommand,omitempty"`
-	// Whether long lines of the log wrap. Turn this off for a log with a graph, because a line that wraps breaks up the graph. Default: true
+	// Whether long lines of the log wrap. Turn this off for a log with a graph, because a line that wraps breaks up the graph. Only for a customLogCommand; the lines of lazygit's own log never wrap. Default: true
 	// [dev] Pointer to bool so that we can distinguish unset (nil) from false.
 	WrapLines *bool `yaml:"wrapLines,omitempty"`
 }
 
 func (self *BranchLogConfig) WrapsLines() bool {
+	if self.CustomLogCommand == "" {
+		return false
+	}
+
 	return self.WrapLines == nil || *self.WrapLines
 }
 

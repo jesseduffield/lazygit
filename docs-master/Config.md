@@ -504,11 +504,14 @@ git:
   #   name: ""
   #
   #   # The command that prints the log. In git.branchLogs, '{{branchName}}'
-  #   # stands for the selected branch, remote branch or tag.
+  #   # stands for the selected branch, remote branch or tag. Without a
+  #   # command, lazygit shows the log itself, with the commit graph of the
+  #   # commits panel.
   #   customLogCommand: ""
   #
   #   # Whether long lines of the log wrap. Turn this off for a log with a
-  #   # graph, because a line that wraps breaks up the graph.
+  #   # graph, because a line that wraps breaks up the graph. Only for a
+  #   # customLogCommand; the lines of lazygit's own log never wrap.
   #   wrapLines: true
   branchLogs:
     - customLogCommand: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
@@ -1358,7 +1361,18 @@ Result:
 
 ![](https://i.imgur.com/Nibq35B.png)
 
-If you add more than one entry to `branchLogs`, you can cycle through them with `|` and `\` in the main view. The same goes for `allBranchesLogs`, the logs of all branches that the status panel shows; there you can also cycle with `a` and `A`.
+If you add more than one entry to `branchLogs`, you can cycle through them with `|` and `\` in the main view. An entry without a `customLogCommand` stands for lazygit's own log, with the commit graph and the columns of the commits panel:
+
+```
+git:
+  branchLogs:
+    - name: graph
+    - name: messages
+      customLogCommand: "git log --graph --color=always --decorate --date=relative --pretty=medium {{branchName}} --"
+      wrapLines: false
+```
+
+The same goes for `allBranchesLogs`, the logs of all branches that the status panel shows; there you can also cycle with `a` and `A`.
 
 ## Launching not in a repository behaviour
 

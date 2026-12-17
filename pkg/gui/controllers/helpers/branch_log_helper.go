@@ -1,8 +1,14 @@
 package helpers
 
 import (
+	"time"
+
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
+	"github.com/jesseduffield/lazygit/pkg/gui/presentation/graph"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 // BranchLogHelper renders the logs of git.branchLogs, which the main view shows
@@ -21,8 +27,14 @@ func NewBranchLogHelper(c *HelperCommon) *BranchLogHelper {
 // view, with the given title and the prefix above the log
 func (self *BranchLogHelper) RenderLog(refName string, title string, prefix types.Prefix) {
 	log, index, count := self.c.Git().Branch.BranchLog()
-	cmd := self.c.Git().Branch.BranchLogCmdObj(log, refName).GetCmd()
-	task := types.NewRunCommandTaskWithPrefix(cmd, prefix)
+
+	var task types.UpdateTask
+	if log.CustomLogCommand == "" {
+		task = self.CommitLogTask(git_commands.CommitLogOptions{RefName: refName}, prefix)
+	} else {
+		cmd := self.c.Git().Branch.BranchLogCmdObj(log, refName).GetCmd()
+		task = types.NewRunCommandTaskWithPrefix(cmd, prefix)
+	}
 
 	self.c.RenderToMainViews(types.RefreshMainOpts{
 		Pair: self.c.MainViewPairs().Normal,
@@ -39,4 +51,31 @@ func (self *BranchLogHelper) RenderLog(refName string, title string, prefix type
 			},
 		},
 	})
+}
+
+// CommitLogTask returns the task that renders the log of opts as lazygit shows
+// it, with the commit graph and the columns of the commits panel
+func (self *BranchLogHelper) CommitLogTask(opts git_commands.CommitLogOptions, prefix types.Prefix) types.UpdateTask {
+	opts.HashPool = &utils.StringPool{}
+	// Taken here, on the UI thread, because the task streams the commits on a
+	// goroutine of its own
+	commitLoader := self.c.Git().Loaders.CommitLoader
+
+	terminalName, terminalVersion := self.c.GocuiGui().Terminal()
+	symbolSet := graph.SymbolSetForStyle(self.c.UserConfig().Gui.CommitGraphStyle, terminalName, terminalVersion)
+	commitLog := presentation.NewCommitLog(self.c.Common, symbolSet, time.Now())
+
+	key := "log of " + opts.RefName
+	if opts.All {
+		key = "log of all branches"
+	}
+
+	return &types.RenderCommitLogTask{
+		StreamCommits: func(stop <-chan struct{}, onCommit func(*models.Commit) bool) error {
+			return commitLoader.StreamCommits(opts, stop, onCommit)
+		},
+		LayOutRows: commitLog.Rows,
+		Key:        key,
+		Prefix:     prefix,
+	}
 }

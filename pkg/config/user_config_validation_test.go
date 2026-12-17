@@ -479,7 +479,9 @@ func TestUserConfigValidate_allBranchesLogs(t *testing.T) {
 		{name: "one log", logs: []BranchLogConfig{{CustomLogCommand: "git log --all"}}, valid: true},
 		{name: "several logs", logs: []BranchLogConfig{{CustomLogCommand: "git log --all"}, {CustomLogCommand: "git log --all --oneline"}}, valid: true},
 		{name: "no logs", logs: []BranchLogConfig{}, valid: false},
-		{name: "log without command", logs: []BranchLogConfig{{CustomLogCommand: "git log --all"}, {}}, valid: false},
+		{name: "log without command", logs: []BranchLogConfig{{CustomLogCommand: "git log --all"}, {}}, valid: true},
+		{name: "wrapLines with command", logs: []BranchLogConfig{{CustomLogCommand: "git log --all", WrapLines: lo.ToPtr(false)}}, valid: true},
+		{name: "wrapLines without command", logs: []BranchLogConfig{{WrapLines: lo.ToPtr(false)}}, valid: false},
 	}
 
 	for _, s := range scenarios {
@@ -506,7 +508,9 @@ func TestUserConfigValidate_branchLogs(t *testing.T) {
 		{name: "one log", logs: []BranchLogConfig{{CustomLogCommand: "git log {{branchName}}"}}, valid: true},
 		{name: "several logs", logs: []BranchLogConfig{{CustomLogCommand: "git log {{branchName}}"}, {CustomLogCommand: "git log --oneline {{branchName}}"}}, valid: true},
 		{name: "no logs", logs: []BranchLogConfig{}, valid: false},
-		{name: "log without command", logs: []BranchLogConfig{{CustomLogCommand: "git log {{branchName}}"}, {}}, valid: false},
+		{name: "log without command", logs: []BranchLogConfig{{CustomLogCommand: "git log {{branchName}}"}, {}}, valid: true},
+		{name: "wrapLines with command", logs: []BranchLogConfig{{CustomLogCommand: "git log {{branchName}}", WrapLines: lo.ToPtr(false)}}, valid: true},
+		{name: "wrapLines without command", logs: []BranchLogConfig{{WrapLines: lo.ToPtr(false)}}, valid: false},
 	}
 
 	for _, s := range scenarios {

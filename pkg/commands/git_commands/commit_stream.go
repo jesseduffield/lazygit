@@ -68,6 +68,13 @@ func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream
 	return stream
 }
 
+// StreamCommits runs the git log of opts, and calls onCommit for each commit as
+// soon as git outputs it, until onCommit returns true. Closing stop terminates
+// git, also before it has output anything. It can't show a divergence.
+func (self *CommitLoader) StreamCommits(opts CommitLogOptions, stop <-chan struct{}, onCommit func(*models.Commit) bool) error {
+	return self.streamLog(self.getLogCmd(opts), opts, stop, onCommit)
+}
+
 // streamLog runs cmdObj, a git log that getLogCmd made for opts, and calls
 // onCommit for each commit as soon as git outputs it, until onCommit returns
 // true. Closing stop terminates git, also before it has output anything.
