@@ -514,13 +514,13 @@ git:
   #   # customLogCommand; the lines of lazygit's own log never wrap.
   #   wrapLines: true
   branchLogs:
-    - customLogCommand: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
+    - {}
 
   # The logs of all branches that the status panel shows in the main window; they
   # are cycled in order of appearance. The entries have the same format as those
   # of branchLogs.
   allBranchesLogs:
-    - customLogCommand: git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium
+    - {}
 
   # If true, git diffs are rendered with the `--ignore-all-space` flag, which
   # ignores whitespace changes. Can be toggled from within Lazygit with
@@ -1349,7 +1349,7 @@ This would produce something like: `firstlast/2025/4/`
 
 ## Custom git log command
 
-You can override the `git log` command that's used to render the log of the selected branch like so:
+The main view shows the log of the selected branch as lazygit draws it, with the commit graph and the columns of the commits panel. You can show the output of a `git log` command of your own instead, like so:
 
 ```
 git:
@@ -1361,7 +1361,7 @@ Result:
 
 ![](https://i.imgur.com/Nibq35B.png)
 
-If you add more than one entry to `branchLogs`, you can cycle through them with `|` and `\` in the main view. An entry without a `customLogCommand` stands for lazygit's own log, with the commit graph and the columns of the commits panel:
+If you add more than one entry to `branchLogs`, you can cycle through them with `|` and `\` in the main view. An entry without a `customLogCommand` stands for lazygit's own log:
 
 ```
 git:

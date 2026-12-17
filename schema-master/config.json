@@ -465,9 +465,7 @@
           "type": "array",
           "description": "The logs that the main window shows for the branch, remote branch or tag that is selected in its panel. With more than one, `|` and `\\` cycle through them. Each entry has the following format:\n\n  # A name for the log, shown in the title of the main view.\n  name: \"\"\n\n  # The command that prints the log. In git.branchLogs, '{{branchName}}'\n  # stands for the selected branch, remote branch or tag. Without a\n  # command, lazygit shows the log itself, with the commit graph of the\n  # commits panel.\n  customLogCommand: \"\"\n\n  # Whether long lines of the log wrap. Turn this off for a log with a\n  # graph, because a line that wraps breaks up the graph. Only for a\n  # customLogCommand; the lines of lazygit's own log never wrap.\n  wrapLines: true",
           "default": [
-            {
-              "customLogCommand": "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --"
-            }
+            {}
           ]
         },
         "allBranchesLogs": {
@@ -477,9 +475,7 @@
           "type": "array",
           "description": "The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. The entries have the same format as those of branchLogs.",
           "default": [
-            {
-              "customLogCommand": "git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"
-            }
+            {}
           ]
         },
         "ignoreWhitespaceInDiffView": {

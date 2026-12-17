@@ -233,20 +233,20 @@ func TestBranchCheckout(t *testing.T) {
 
 func TestBranchGetBranchGraph(t *testing.T) {
 	runner := oscommands.NewFakeRunner(t).ExpectGitArgs([]string{
-		"log", "--graph", "--color=always", "--abbrev-commit", "--decorate", "--date=relative", "--pretty=medium", "test", "--",
+		"log", "--graph", "--oneline", "test", "--",
 	}, "", nil)
 	instance := buildBranchCommands(commonDeps{runner: runner})
-	log, _, _ := instance.BranchLog()
+	log := config.BranchLogConfig{CustomLogCommand: "git log --graph --oneline {{branchName}} --"}
 	err := instance.BranchLogCmdObj(log, "test").Run()
 	assert.NoError(t, err)
 }
 
 func TestBranchGetAllBranchGraph(t *testing.T) {
 	runner := oscommands.NewFakeRunner(t).ExpectGitArgs([]string{
-		"log", "--graph", "--all", "--color=always", "--abbrev-commit", "--decorate", "--date=relative", "--pretty=medium",
+		"log", "--graph", "--all", "--oneline",
 	}, "", nil)
 	instance := buildBranchCommands(commonDeps{runner: runner})
-	log, _, _ := instance.AllBranchesLog()
+	log := config.BranchLogConfig{CustomLogCommand: "git log --graph --all --oneline"}
 	err := instance.AllBranchesLogCmdObj(log).Run()
 	assert.NoError(t, err)
 }
