@@ -5,6 +5,10 @@
   "$defs": {
     "BranchLogConfig": {
       "properties": {
+        "name": {
+          "type": "string",
+          "description": "A name for the log, shown in the title of the main view."
+        },
         "customLogCommand": {
           "type": "string",
           "description": "The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag."
@@ -455,7 +459,7 @@
             "$ref": "#/$defs/BranchLogConfig"
           },
           "type": "array",
-          "description": "The logs that the main window shows for the branch, remote branch or tag that is selected in its panel. With more than one, `|` and `\\` cycle through them. Each entry has the following format:\n\n  # The command that prints the log. In git.branchLogs, '{{branchName}}'\n  # stands for the selected branch, remote branch or tag.\n  customLogCommand: \"\"",
+          "description": "The logs that the main window shows for the branch, remote branch or tag that is selected in its panel. With more than one, `|` and `\\` cycle through them. Each entry has the following format:\n\n  # A name for the log, shown in the title of the main view.\n  name: \"\"\n\n  # The command that prints the log. In git.branchLogs, '{{branchName}}'\n  # stands for the selected branch, remote branch or tag.\n  customLogCommand: \"\"",
           "default": [
             {
               "customLogCommand": "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --"

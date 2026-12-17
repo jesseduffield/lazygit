@@ -27,7 +27,7 @@ func (self *BranchLogHelper) RenderLog(refName string, title string, prefix type
 	self.c.RenderToMainViews(types.RefreshMainOpts{
 		Pair: self.c.MainViewPairs().Normal,
 		Main: &types.ViewUpdateOpts{
-			Title: presentation.LogTitle(self.c.Tr, title, index, count),
+			Title: presentation.LogTitle(self.c.Tr, title, log.Name, index, count),
 			Task:  task,
 			Logs: &types.MainViewLogs{
 				Count: count,

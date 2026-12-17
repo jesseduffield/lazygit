@@ -25,6 +25,8 @@ type TranslationSet struct {
 	NormalTitle                           string
 	LogTitle                              string
 	TitleWithLogIndex                     string
+	TitleWithLogName                      string
+	TitleWithLogNameAndIndex              string
 	CommitSummary                         string
 	CredentialsUsername                   string
 	CredentialsPassword                   string
@@ -1345,6 +1347,8 @@ func EnglishTranslationSet() *TranslationSet {
 		NormalTitle:                          "Main panel (normal)",
 		LogTitle:                             "Log",
 		TitleWithLogIndex:                    "{{.title}} ({{.current}} of {{.total}})",
+		TitleWithLogName:                     "{{.title}} ({{.name}})",
+		TitleWithLogNameAndIndex:             "{{.title}} ({{.name}}, {{.current}} of {{.total}})",
 		CommitSummary:                        "Commit summary",
 		CredentialsUsername:                  "Username",
 		CredentialsPassword:                  "Password",

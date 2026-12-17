@@ -500,6 +500,9 @@ git:
   # is selected in its panel. With more than one, `|` and `\` cycle through them.
   # Each entry has the following format:
   #
+  #   # A name for the log, shown in the title of the main view.
+  #   name: ""
+  #
   #   # The command that prints the log. In git.branchLogs, '{{branchName}}'
   #   # stands for the selected branch, remote branch or tag.
   #   customLogCommand: ""

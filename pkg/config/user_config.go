@@ -344,6 +344,9 @@ type GitConfig struct {
 	// The logs that the main window shows for the branch, remote branch or tag that is selected in its panel. With more than one, `|` and `\` cycle through them. Each entry has the following format:
 	// [dev] The following documentation is duplicated from the BranchLogConfig struct below.
 	//
+	//   # A name for the log, shown in the title of the main view.
+	//   name: ""
+	//
 	//   # The command that prints the log. In git.branchLogs, '{{branchName}}'
 	//   # stands for the selected branch, remote branch or tag.
 	//   customLogCommand: ""
@@ -415,6 +418,8 @@ type DiffRendererConfig struct {
 
 // [dev] This documentation is duplicated in the GitConfig struct. If you make changes here, make them there too.
 type BranchLogConfig struct {
+	// A name for the log, shown in the title of the main view.
+	Name string `yaml:"name,omitempty"`
 	// The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag.
 	CustomLogCommand string `yaml:"customLogCommand,omitempty"`
 }
