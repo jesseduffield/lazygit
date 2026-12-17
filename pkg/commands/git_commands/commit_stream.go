@@ -50,18 +50,15 @@ func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream
 		done:   make(chan struct{}),
 		stopCh: make(chan struct{}),
 	}
-	showDivergence := opts.RefToShowDivergenceFrom != ""
 	cmdObjs := []*oscommands.CmdObj{self.getLogCmd(opts)}
-	if showDivergence {
+	if opts.RefToShowDivergenceFrom != "" {
 		cmdObjs = []*oscommands.CmdObj{self.getLogCmd(opts, "--right-only"), self.getLogCmd(opts, "--left-only")}
 	}
 
 	go utils.Safe(func() {
 		defer close(stream.done)
 		for _, cmdObj := range cmdObjs {
-			stream.err = streamCommits(cmdObj.TerminateWhenClosed(stream.stopCh), opts.FilterPath, opts.FilterLines != nil, func(line string) (*models.Commit, bool) {
-				return self.extractCommitFromLine(opts.HashPool, line, showDivergence), false
-			}, stream.add)
+			stream.err = self.streamLog(cmdObj, opts, stream.stopCh, stream.add)
 			if stream.err != nil || isClosed(stream.stopCh) {
 				return
 			}
@@ -69,6 +66,16 @@ func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream
 	})
 
 	return stream
+}
+
+// streamLog runs cmdObj, a git log that getLogCmd made for opts, and calls
+// onCommit for each commit as soon as git outputs it, until onCommit returns
+// true. Closing stop terminates git, also before it has output anything.
+func (self *CommitLoader) streamLog(cmdObj *oscommands.CmdObj, opts CommitLogOptions, stop <-chan struct{}, onCommit func(*models.Commit) bool) error {
+	showDivergence := opts.RefToShowDivergenceFrom != ""
+	return streamCommits(cmdObj.TerminateWhenClosed(stop), opts.FilterPath, opts.FilterLines != nil, func(line string) (*models.Commit, bool) {
+		return self.extractCommitFromLine(opts.HashPool, line, showDivergence), false
+	}, onCommit)
 }
 
 // add adds a commit that git output. It returns whether git is to stop.
