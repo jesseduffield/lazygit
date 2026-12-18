@@ -405,8 +405,8 @@ func displayCommit(
 
 	tagString := ""
 	if fullDescription {
-		if commit.ExtraInfo() != "" {
-			tagString = style.FgMagenta.SetBold().Sprint(commit.ExtraInfo()) + " "
+		if decorations := commit.Decorations(); len(decorations) > 0 {
+			tagString = decorationsString(decorations) + " "
 		}
 	} else {
 		if len(commit.Tags()) > 0 {
