@@ -751,6 +751,7 @@ var tests = []*components.IntegrationTest{
 	submodule.Enter,
 	submodule.EnterFromDotfileBareRepo,
 	submodule.EnterNested,
+	submodule.FileAtPathOfNestedSubmodule,
 	submodule.IgnoreSuspiciousName,
 	submodule.IgnoreSuspiciousPath,
 	submodule.Remove,
