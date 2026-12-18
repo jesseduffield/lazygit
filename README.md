@@ -104,6 +104,7 @@ If you're a mere mortal like me and you're tired of hearing how powerful git is 
 - [Donate](#donate)
 - [FAQ](#faq)
   - [What do the commit colors represent?](#what-do-the-commit-colors-represent)
+- [How Do I...](#how-do-i)
 - [Shameless Plug](#shameless-plug)
 - [Alternatives](#alternatives)
 
@@ -621,6 +622,56 @@ If you would like to support the development of lazygit, consider [sponsoring me
 - Green: the commit is included in the master branch
 - Yellow: the commit is not included in the master branch
 - Red: the commit has not been pushed to the upstream branch
+
+## How Do I...
+
+<details>
+<summary><b>Edit the config</b></summary>
+
+Lazygit reads its configuration from `~/.config/lazygit/config.yml` on Linux, `~/Library/Application Support/lazygit/config.yml` on macOS, and `%LOCALAPPDATA%\lazygit\config.yml` on Windows. Create the file if it doesn't exist and add only the settings you want to change. A repository-specific config can also be placed at `<repo>/.git/lazygit.yml`.
+
+See the [configuration docs](docs/Config.md) for all available options.
+
+</details>
+
+<details>
+<summary><b>Customise the log graph</b></summary>
+
+The commits view has a log menu (`<ctrl+l>` by default) where you can toggle the git graph, show the whole graph, and change the commit sort order.
+
+To set these permanently, use the `git.log` options in your config:
+
+```yaml
+git:
+  log:
+    # 'always' | 'never' | 'when-maximised'
+    showGraph: always
+    showWholeGraph: false
+    # 'date-order' | 'author-date-order' | 'topo-order'
+    order: topo-order
+```
+
+You can also change the graph style with `gui.commitGraphStyle` (`auto`, `classic`, or `detailed`), or customise the log output itself with `git.branchLogCmd`. See the [configuration docs](docs/Config.md) for details.
+
+</details>
+
+<details>
+<summary><b>More easily see selected lines</b></summary>
+
+The selected line is highlighted with a background colour by default. To change it, use `gui.theme.selectedLineBgColor` and `gui.theme.selectedLineFgColor`:
+
+```yaml
+gui:
+  theme:
+    selectedLineBgColor:
+      - reverse
+    selectedLineFgColor:
+      - default
+```
+
+To keep more context visible around the selected line when scrolling, adjust `gui.scrollOffMargin` (default `2`), or set `gui.scrollOffBehavior` to `jump`. To act on a range of lines or items, see [Range Select](docs/Range_Select.md).
+
+</details>
 
 ## Shameless Plug
 
