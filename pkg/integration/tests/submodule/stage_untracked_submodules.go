@@ -66,20 +66,10 @@ var StageUntrackedSubmodules = NewIntegrationTest(NewIntegrationTestArgs{
 			NavigateToLine(Contains("modules/sub")).
 			Press(keys.Universal.RangeSelectDown).
 			PressPrimaryAction().
-			/* EXPECTED:
 			Lines(
 				Equals("A  .gitmodules"),
 				Equals("A  modules/sub (submodule)").IsSelected(),
 				Equals("A  nested (submodule)").IsSelected(),
-			)
-			ACTUAL: */
-			Tap(func() {
-				t.ExpectToast(Equals("Disabled: Can't stage 'modules/sub' because it is a git repository of its own. Discard it with d, or ignore it with i."))
-			}).
-			Lines(
-				Equals("A  .gitmodules"),
-				Equals("?? modules/sub (submodule)").IsSelected(),
-				Equals("?? nested (submodule)").IsSelected(),
 			)
 	},
 })
