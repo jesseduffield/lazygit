@@ -462,14 +462,14 @@ func (self *CommitLoader) updateReusedCommits(
 		}
 		decorated, decorationChanged := decorations[commit.Hash()]
 		if status == commit.Status && (!decorationChanged ||
-			(decorated.ExtraInfo() == commit.ExtraInfo() && slices.Equal(decorated.Tags(), commit.Tags()))) {
+			(slices.Equal(decorated.Decorations(), commit.Decorations()) && slices.Equal(decorated.Tags(), commit.Tags()))) {
 			continue
 		}
 
 		updated := *commit
 		updated.Status = status
 		if decorationChanged {
-			updated.SetExtraInfo(decorated.ExtraInfo())
+			updated.SetDecorations(decorated.Decorations())
 			updated.SetTags(decorated.Tags())
 		}
 		result[i] = &updated
@@ -486,7 +486,7 @@ func (self *CommitLoader) getDecorations(hashPool *utils.StringPool, hashes *set
 
 	cmdObj := self.cmd.New(
 		NewGitCmd("log").
-			Arg("--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature").
+			Arg("--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature").
 			ToArgv(),
 	).SetStdin(strings.Join(hashes.ToSlice(), "\n")).DontLog()
 

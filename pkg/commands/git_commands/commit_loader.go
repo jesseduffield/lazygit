@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -138,28 +137,18 @@ func (self *CommitLoader) extractCommitFromLine(hashPool *utils.StringPool, line
 	if showDivergence {
 		divergence = lo.Ternary(split[5] == "<", models.DivergenceLeft, models.DivergenceRight)
 	}
-	extraInfo := strings.TrimSpace(split[6])
+	decorations := parseDecorations(strings.TrimSpace(split[6]))
+	var tags []string
+	for _, decoration := range decorations {
+		if decoration.Kind == models.DecorationTag {
+			tags = append(tags, decoration.Name)
+		}
+	}
 
-	// message (and the \x00 before it) might not be present if extraInfo is extremely long
+	// message (and the \x00 before it) might not be present if the decorations are extremely long
 	message := ""
 	if len(split) > 7 {
 		message = split[7]
-	}
-
-	var tags []string
-
-	if extraInfo != "" {
-		extraInfoFields := strings.SplitSeq(extraInfo, ",")
-		for extraInfoField := range extraInfoFields {
-			extraInfoField = strings.TrimSpace(extraInfoField)
-			re := regexp.MustCompile(`tag: (.+)`)
-			tagMatch := re.FindStringSubmatch(extraInfoField)
-			if len(tagMatch) > 1 {
-				tags = append(tags, strings.Clone(tagMatch[1]))
-			}
-		}
-
-		extraInfo = "(" + extraInfo + ")"
 	}
 
 	unitTimestampInt, _ := strconv.Atoi(unixTimestamp)
@@ -175,7 +164,7 @@ func (self *CommitLoader) extractCommitFromLine(hashPool *utils.StringPool, line
 		Hash:          hash,
 		Name:          strings.Clone(message),
 		Tags:          tags,
-		ExtraInfo:     extraInfo,
+		Decorations:   decorations,
 		UnixTimestamp: int64(unitTimestampInt),
 		AuthorName:    *self.authorPool.Add(authorName),
 		AuthorEmail:   *self.authorPool.Add(authorEmail),
@@ -245,7 +234,7 @@ func (self *CommitLoader) getHydratedTodoCommits(
 		cmdObj := self.cmd.New(
 			NewGitCmd("show").
 				Config("log.showSignature=false").
-				Arg("--no-patch", "--oneline", "--abbrev=20", prettyFormat).
+				Arg("--no-patch", "--oneline", "--abbrev=20", prettyFormat, decorateFull).
 				Arg(commitHashesToFetch...).
 				ToArgv(),
 		).DontLog()
@@ -530,6 +519,7 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 		ArgIf(opts.All, "--all").
 		Arg("--oneline").
 		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
+		Arg(decorateFull).
 		Arg("--abbrev=40").
 		ArgIf(opts.FilterAuthor != "", "--author="+opts.FilterAuthor).
 		ArgIf(opts.Skip > 0, fmt.Sprintf("--skip=%d", opts.Skip)).
@@ -555,4 +545,10 @@ const (
 	// it can't be written as a NUL character, because an argument of a
 	// command can't contain one.
 	lineLogPrettyFormat = `--pretty=format:%x00` + prettyFormatFields
+
+	// Makes the decorations (%D) name the refs in full, whatever git's
+	// log.decorate config says, so that parseDecorations can tell local
+	// branches from remote ones. Every command that outputs prettyFormat must
+	// pass it.
+	decorateFull = "--decorate=full"
 )

@@ -19,17 +19,11 @@ var DecorationsWithLogDecorateFull = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Commits().
 			Focus().
 			Lines(
-				/* EXPECTED:
 				Contains("○ v1 one"),
-				ACTUAL: */
-				Contains("○ refs/tags/v1 one"),
 			).
 			Press(keys.Universal.NextScreenMode).
 			Lines(
-				/* EXPECTED:
 				Contains("○ (HEAD -> master, tag: v1) one"),
-				ACTUAL: */
-				Contains("○ (HEAD -> refs/heads/master, tag: refs/tags/v1) one"),
 			)
 	},
 })
