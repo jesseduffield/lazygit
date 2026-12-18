@@ -31,34 +31,17 @@ var FileAtPathOfNestedSubmodule = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Main().
 			Content(
 				Contains("Path: modules/outerSubPath/modules/innerSubPath").
-					/* EXPECTED:
 					DoesNotContain("+content"),
-					ACTUAL: */
-					Contains("+content"),
 			)
 
 		t.Views().Files().
 			Focus().
 			Lines(
-				/* EXPECTED:
 				Equals("?? modules/innerSubPath").IsSelected(),
-				ACTUAL: */
-				Equals("?? modules/innerSubPath (submodule)").IsSelected(),
 			).
 			PressPrimaryAction().
-			/* EXPECTED:
 			Lines(
 				Equals("A  modules/innerSubPath").IsSelected(),
-			)
-			ACTUAL: */
-			Tap(func() {
-				t.ExpectPopup().Alert().
-					Title(Equals("Error")).
-					Content(Contains("pathspec 'modules/innerSubPath' did not match any file(s) known to git")).
-					Confirm()
-			}).
-			Lines(
-				Equals("?? modules/innerSubPath (submodule)").IsSelected(),
 			)
 	},
 })
