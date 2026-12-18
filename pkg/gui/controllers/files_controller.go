@@ -1771,7 +1771,8 @@ func fileHasStageableUnstagedChanges(file *models.File, submodules []*models.Sub
 // submodules that have dirty or untracked content but no new commit: the
 // parent repo can't stage that content. If a regular file (or a submodule with
 // a stageable new commit) is among them, staging does something, so this
-// returns false.
+// returns false. The same goes for a submodule whose directory is untracked:
+// staging it adds the submodule to the index.
 func (self *FilesController) stagingWouldBeNoOp(nodes []*filetree.FileNode) (bool, error) {
 	submodules := self.c.Model().Submodules
 
@@ -1779,7 +1780,7 @@ func (self *FilesController) stagingWouldBeNoOp(nodes []*filetree.FileNode) (boo
 	hasOtherStageableChanges := false
 	for _, node := range nodes {
 		_ = node.ForEachFile(func(file *models.File) error {
-			if file.IsSubmodule(submodules) {
+			if file.IsSubmodule(submodules) && file.ShortStatus != "??" {
 				submodulePaths = append(submodulePaths, file.Path)
 			} else if file.HasUnstagedChanges {
 				hasOtherStageableChanges = true

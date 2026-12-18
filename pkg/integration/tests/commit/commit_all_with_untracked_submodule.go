@@ -26,7 +26,6 @@ var CommitAllWithUntrackedSubmodule = NewIntegrationTest(NewIntegrationTestArgs{
 			).
 			Press(keys.Files.CommitChanges).
 			Tap(func() {
-				/* EXPECTED:
 				t.ExpectPopup().Confirmation().
 					Title(Equals("No files staged")).
 					Content(Equals("You have not staged any files. Commit all files?")).
@@ -34,25 +33,12 @@ var CommitAllWithUntrackedSubmodule = NewIntegrationTest(NewIntegrationTestArgs{
 				t.ExpectPopup().CommitMessagePanel().
 					Type("add submodule").
 					Confirm()
-				ACTUAL: */
-				t.ExpectPopup().Alert().
-					Title(Equals("Error")).
-					Content(Equals("Can't stage 'modules/sub' because it is a git repository of its own. Discard it with d, or ignore it with i.")).
-					Confirm()
 			}).
-			/* EXPECTED:
 			IsEmpty()
-			ACTUAL: */
-			Lines(
-				Equals("?? .gitmodules").IsSelected(),
-				Equals("?? modules/sub (submodule)"),
-			)
 
 		t.Views().Commits().
 			Lines(
-				/* EXPECTED:
 				Contains("add submodule"),
-				*/
 				Contains("first commit"),
 			)
 	},

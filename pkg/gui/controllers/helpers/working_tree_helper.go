@@ -134,9 +134,11 @@ func (self *WorkingTreeHelper) NestedRepositoryPlaceholders(file *models.File) m
 
 // IsEmbeddedRepository reports whether the file is a nested repository that
 // git add would record as an embedded repository: a gitlink without an entry
-// in .gitmodules.
+// in .gitmodules. If .gitmodules lists the file's path, git add records a
+// submodule instead. You get such a file, for example, if you unstage a
+// submodule that you have just added.
 func (self *WorkingTreeHelper) IsEmbeddedRepository(file *models.File) bool {
-	return file.IsNestedRepository()
+	return file.IsNestedRepository() && !file.IsSubmodule(self.c.Model().Submodules)
 }
 
 // CantStageNestedRepository returns why the given embedded repository can't be
