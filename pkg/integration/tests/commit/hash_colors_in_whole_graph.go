@@ -44,15 +44,9 @@ var HashColorsInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("one"),
 			).
 			ContainsColoredText("#008000", shortHash("master")).
-			/* EXPECTED:
 			ContainsColoredText("#808000", shortHash("ahead~1")).
 			ContainsColoredText("#800000", shortHash("ahead")).
 			ContainsColoredText("#808000", shortHash("local")).
 			ContainsColoredText("#808000", shortHash("origin/other"))
-			ACTUAL: */
-			ContainsColoredText("#008000", shortHash("ahead~1")).
-			ContainsColoredText("#008000", shortHash("ahead")).
-			ContainsColoredText("#008000", shortHash("local")).
-			ContainsColoredText("#008000", shortHash("origin/other"))
 	},
 })

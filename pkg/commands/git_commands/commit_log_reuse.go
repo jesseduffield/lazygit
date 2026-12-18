@@ -100,7 +100,7 @@ func (self *CommitLog) isReusableFor(opts CommitLogOptions, order string, mainBr
 		// The statuses of the commits were computed from the same kinds of
 		// sets
 		(self.unmergedHashes == nil) == (len(mainBranches) == 0) &&
-		(self.unpushedHashes == nil) == (opts.RefForPushedStatus == nil)
+		(self.unpushedHashes != nil) == hasUnpushedHashes(opts)
 }
 
 // What HEAD and the refs point to. The decorations of a commit (%D) depend on

@@ -477,9 +477,13 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	hashes, lines := linearLog(3)
 	logArgs := []string{"log", "HEAD", "--topo-order", "--all", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 
+	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
+
 	// It doesn't ask git what the refs point to, because it can't reuse the
 	// commits of the log anyway
-	runner := oscommands.NewFakeRunner(t).ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
 	loader := newCommitLoaderForTest(runner)
 	opts := CommitLogOptions{
 		RefName:      "HEAD",
@@ -493,7 +497,9 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	assert.Equal(t, hashes, commitHashes(commits))
 
 	// Nor does it reuse them
-	runner.ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
+	runner.
+		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
 	commits, _, _, err = loader.LoadCommitLog(opts, 300, log)
 	assert.NoError(t, err)
 	assert.Equal(t, hashes, commitHashes(commits))

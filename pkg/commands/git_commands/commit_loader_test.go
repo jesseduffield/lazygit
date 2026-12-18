@@ -979,3 +979,23 @@ diff --git a/old.txt b/old.txt
 
 	runner.CheckForMissingCalls()
 }
+
+func TestGetLocalBranchesWithUpstreams(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).ExpectGitArgs(
+		[]string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"},
+		strings.Join([]string{
+			"refs/heads/pushed\x00refs/remotes/origin/pushed",
+			"refs/heads/local\x00",
+			"refs/heads/gone\x00refs/remotes/origin/gone",
+			"refs/heads/tracking-local\x00refs/heads/local",
+			"refs/remotes/origin/pushed\x00",
+		}, "\n"),
+		nil,
+	)
+	loader := newCommitLoaderForTest(runner)
+
+	branches, upstreams := loader.getLocalBranchesWithUpstreams()
+	assert.Equal(t, []string{"refs/heads/pushed", "refs/heads/tracking-local"}, branches)
+	assert.Equal(t, []string{"refs/remotes/origin/pushed", "refs/heads/local"}, upstreams)
+	runner.CheckForMissingCalls()
+}
