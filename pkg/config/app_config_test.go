@@ -751,6 +751,84 @@ func TestAllBranchesLogCmdsMigration(t *testing.T) {
 	}
 }
 
+func TestBranchLogCmdMigration(t *testing.T) {
+	scenarios := []struct {
+		name              string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "No git section",
+			input:             "gui:\n  showIcons: true\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "Command",
+			input: `git:
+  branchLogCmd: git log --graph --oneline {{branchName}} -- # mine
+  foo: bar
+`,
+			expected: `git:
+  branchLogs:
+    - customLogCommand: git log --graph --oneline {{branchName}} -- # mine
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'"},
+		},
+		{
+			name: "Quoted command",
+			input: `git:
+  branchLogCmd: "git log --graph --oneline {{branchName}} --"
+`,
+			expected: `git:
+  branchLogs:
+    - customLogCommand: "git log --graph --oneline {{branchName}} --"
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'"},
+		},
+		{
+			name: "Empty command",
+			input: `git:
+  branchLogCmd: ""
+  foo: bar
+`,
+			expected: `git:
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Removed empty 'git.branchLogCmd'"},
+		},
+		{
+			name: "Both keys",
+			input: `git:
+  branchLogCmd: git log --graph {{branchName}} --
+  branchLogs:
+    - customLogCommand: git log {{branchName}} --
+`,
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
 func TestPagerMigration(t *testing.T) {
 	scenarios := []struct {
 		name              string

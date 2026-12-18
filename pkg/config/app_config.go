@@ -402,6 +402,11 @@ func computeMigratedConfig(path string, content []byte, changes *ChangesSet) ([]
 		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
 	}
 
+	err = migrateBranchLogCmd(&rootNode, changes)
+	if err != nil {
+		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
+	}
+
 	err = migratePaging(&rootNode, changes)
 	if err != nil {
 		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
@@ -611,6 +616,43 @@ func migrateAllBranchesLogCmds(rootNode *yaml.Node, changes *ChangesSet) error {
 		valueNode.Style = 0
 		valueNode.Content = entries
 		changes.Add("Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'")
+
+		return nil
+	})
+}
+
+// git.branchLogs replaced git.branchLogCmd, a single command. Turn it into a list
+// with an entry for the command. Remove an empty command, so that the default
+// applies. If the file has git.branchLogs already, leave both alone.
+func migrateBranchLogCmd(rootNode *yaml.Node, changes *ChangesSet) error {
+	return yaml_utils.TransformNode(rootNode, []string{"git"}, func(gitNode *yaml.Node) error {
+		keyNode, valueNode := yaml_utils.LookupKey(gitNode, "branchLogCmd")
+		if keyNode == nil || valueNode.Kind != yaml.ScalarNode {
+			return nil
+		}
+
+		if newKeyNode, _ := yaml_utils.LookupKey(gitNode, "branchLogs"); newKeyNode != nil {
+			return nil
+		}
+
+		// The value node becomes the list, so the entry needs a node of its own
+		// for the command
+		command := *valueNode
+		entries := customLogCommandEntries([]*yaml.Node{&command})
+		if len(entries) == 0 {
+			yaml_utils.RemoveKey(gitNode, "branchLogCmd")
+			changes.Add("Removed empty 'git.branchLogCmd'")
+			return nil
+		}
+
+		keyNode.Value = "branchLogs"
+		valueNode.Kind = yaml.SequenceNode
+		valueNode.Tag = "!!seq"
+		valueNode.Style = 0
+		valueNode.Value = ""
+		valueNode.LineComment = ""
+		valueNode.Content = entries
+		changes.Add("Converted 'git.branchLogCmd' to 'git.branchLogs'")
 
 		return nil
 	})
