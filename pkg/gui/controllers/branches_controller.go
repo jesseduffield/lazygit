@@ -220,7 +220,7 @@ func (self *BranchesController) GetOnRenderToMain() func() {
 				})
 			}
 
-			self.c.Helpers().BranchLog.RenderLog(branch.FullRefName(), self.c.Tr.LogTitle, prefix)
+			self.c.Helpers().BranchLog.RenderLog(branch, self.c.Tr.LogTitle, prefix)
 		})
 	}
 }

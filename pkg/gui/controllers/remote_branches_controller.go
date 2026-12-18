@@ -126,7 +126,7 @@ func (self *RemoteBranchesController) GetOnRenderToMain() func() {
 				return
 			}
 
-			self.c.Helpers().BranchLog.RenderLog(remoteBranch.FullRefName(), "Remote Branch", nil)
+			self.c.Helpers().BranchLog.RenderLog(remoteBranch, "Remote Branch", nil)
 		})
 	}
 }

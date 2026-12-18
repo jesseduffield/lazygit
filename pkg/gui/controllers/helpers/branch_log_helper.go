@@ -23,16 +23,16 @@ func NewBranchLogHelper(c *HelperCommon) *BranchLogHelper {
 	}
 }
 
-// RenderLog renders the log of refName that the user has picked into the main
+// RenderLog renders the log of ref that the user has picked into the main
 // view, with the given title and the prefix above the log
-func (self *BranchLogHelper) RenderLog(refName string, title string, prefix types.Prefix) {
+func (self *BranchLogHelper) RenderLog(ref models.Ref, title string, prefix types.Prefix) {
 	log, index, count := self.c.Git().Branch.BranchLog()
 
 	var task types.UpdateTask
 	if log.CustomLogCommand == "" {
-		task = self.CommitLogTask(git_commands.CommitLogOptions{RefName: refName}, prefix)
+		task = self.CommitLogTask(git_commands.CommitLogOptions{RefName: ref.FullRefName()}, prefix)
 	} else {
-		cmd := self.c.Git().Branch.BranchLogCmdObj(log, refName).GetCmd()
+		cmd := self.c.Git().Branch.BranchLogCmdObj(log, ref.FullRefName()).GetCmd()
 		task = types.NewRunCommandTaskWithPrefix(cmd, prefix)
 	}
 

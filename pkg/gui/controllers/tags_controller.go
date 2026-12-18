@@ -115,7 +115,7 @@ func (self *TagsController) GetOnRenderToMain() func() {
 			}
 
 			prefix := self.getTagInfo(tag) + "\n\n---\n\n"
-			self.c.Helpers().BranchLog.RenderLog(tag.FullRefName(), "Tag", types.StaticPrefix(prefix))
+			self.c.Helpers().BranchLog.RenderLog(tag, "Tag", types.StaticPrefix(prefix))
 		})
 	}
 }
