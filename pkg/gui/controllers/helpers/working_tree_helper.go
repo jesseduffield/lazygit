@@ -129,6 +129,7 @@ func (self *WorkingTreeHelper) NestedRepositoryPlaceholders(file *models.File) m
 		"discardKey": keybindings.Universal.Remove.String(),
 		"removeKey":  keybindings.Universal.Remove.String(),
 		"ignoreKey":  keybindings.Files.IgnoreFile.String(),
+		"stageKey":   keybindings.Universal.Select.String(),
 	}
 }
 

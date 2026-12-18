@@ -43,10 +43,7 @@ var StageUntrackedSubmodules = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Main().
 			Content(
-				/* EXPECTED:
 				Contains("'modules/sub' is a submodule that .gitmodules lists").
-				ACTUAL: */
-				Contains("'modules/sub' is left over from a submodule").
 					Contains("── Status of 'modules/sub' ─"),
 			)
 
@@ -55,10 +52,7 @@ var StageUntrackedSubmodules = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Main().
 			Content(
-				/* EXPECTED:
 				Contains("'nested' is a submodule that .gitmodules lists").
-				ACTUAL: */
-				Contains("'nested' is a git repository of its own").
 					Contains("── Status of 'nested' ─"),
 			)
 

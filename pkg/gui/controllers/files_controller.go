@@ -326,6 +326,8 @@ func (self *FilesController) nestedRepositoryDescription(file *models.File) stri
 	switch {
 	case file.IsWorktree:
 		return utils.ResolvePlaceholderString(self.c.Tr.WorktreeInsideRepoDescription, placeholders)
+	case file.IsSubmodule(self.c.Model().Submodules):
+		return utils.ResolvePlaceholderString(self.c.Tr.UntrackedSubmoduleDescription, placeholders)
 	case file.DirectoryKind == models.RemovedSubmodule:
 		return utils.ResolvePlaceholderString(self.c.Tr.RemovedSubmoduleDescription, placeholders)
 	default:
