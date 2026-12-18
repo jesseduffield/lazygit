@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -69,10 +70,34 @@ func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream
 }
 
 // StreamCommits runs the git log of opts, and calls onCommit for each commit as
-// soon as git outputs it, until onCommit returns true. Closing stop terminates
-// git, also before it has output anything. It can't show a divergence.
+// soon as git outputs it, until onCommit returns true. The commits have the
+// statuses that LoadCommitLog gives them. Closing stop terminates git, also
+// before it has output anything, and the rev-lists for the statuses. It can't
+// show a divergence.
 func (self *CommitLoader) StreamCommits(opts CommitLogOptions, stop <-chan struct{}, onCommit func(*models.Commit) bool) error {
-	return self.streamLog(self.getLogCmd(opts), opts, stop, onCommit)
+	// Find out the statuses while git log starts, which may take a while too
+	var unmergedHashes, unpushedHashes *set.Set[string]
+	statusesKnown := make(chan struct{})
+	go utils.Safe(func() {
+		defer close(statusesKnown)
+
+		var mainBranches []string
+		if opts.MainBranches != nil {
+			mainBranches = opts.MainBranches.Get()
+		}
+		wg := sync.WaitGroup{}
+		wg.Go(utils.SafeFunc(func() {
+			unmergedHashes = self.getUnmergedHashes(opts, mainBranches, stop)
+		}))
+		unpushedHashes = self.getUnpushedHashes(opts, mainBranches, stop)
+		wg.Wait()
+	})
+
+	return self.streamLog(self.getLogCmd(opts), opts, stop, func(commit *models.Commit) bool {
+		<-statusesKnown
+		commit.Status = commitStatus(commit.Hash(), unpushedHashes, unmergedHashes)
+		return onCommit(commit)
+	})
 }
 
 // streamLog runs cmdObj, a git log that getLogCmd made for opts, and calls

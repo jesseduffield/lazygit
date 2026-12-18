@@ -30,7 +30,7 @@ func (self *BranchLogHelper) RenderLog(ref models.Ref, title string, prefix type
 
 	var task types.UpdateTask
 	if log.CustomLogCommand == "" {
-		task = self.CommitLogTask(git_commands.CommitLogOptions{RefName: ref.FullRefName()}, prefix)
+		task = self.CommitLogTask(git_commands.CommitLogOptions{RefName: ref.FullRefName(), RefForPushedStatus: ref}, prefix)
 	} else {
 		cmd := self.c.Git().Branch.BranchLogCmdObj(log, ref.FullRefName()).GetCmd()
 		task = types.NewRunCommandTaskWithPrefix(cmd, prefix)
@@ -57,6 +57,7 @@ func (self *BranchLogHelper) RenderLog(ref models.Ref, title string, prefix type
 // it, with the commit graph and the columns of the commits panel
 func (self *BranchLogHelper) CommitLogTask(opts git_commands.CommitLogOptions, prefix types.Prefix) types.UpdateTask {
 	opts.HashPool = &utils.StringPool{}
+	opts.MainBranches = self.c.Model().MainBranches
 	// Taken here, on the UI thread, because the task streams the commits on a
 	// goroutine of its own
 	commitLoader := self.c.Git().Loaders.CommitLoader
