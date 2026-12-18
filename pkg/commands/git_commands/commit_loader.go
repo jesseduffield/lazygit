@@ -476,10 +476,36 @@ func commitStatus(hash string, unpushedCommitHashes *set.Set[string], unmergedCo
 	return models.StatusMerged
 }
 
-func (self *CommitLoader) getReachableHashes(refName string, notRefNames []string) *set.Set[string] {
+// getUnmergedHashes returns the hashes of the commits of the log of opts that
+// aren't on any of mainBranches, or nil if there are no main branches. The
+// statuses of the commits are computed from it (see commitStatus).
+func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches []string) *set.Set[string] {
+	if len(mainBranches) == 0 {
+		return nil
+	}
+
+	return self.getReachableHashes([]string{opts.RefName}, mainBranches)
+}
+
+// getUnpushedHashes returns the hashes of the commits of the log of opts that
+// aren't on the upstream of opts.RefForPushedStatus or on any of mainBranches,
+// or nil if opts has no RefForPushedStatus. The statuses of the commits are
+// computed from it (see commitStatus).
+func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches []string) *set.Set[string] {
+	if opts.RefForPushedStatus == nil {
+		return nil
+	}
+
+	return self.getReachableHashes([]string{opts.RefForPushedStatus.FullRefName()},
+		append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
+}
+
+// getReachableHashes returns the hashes of the commits that are reachable from
+// any of refNames but not from any of notRefNames
+func (self *CommitLoader) getReachableHashes(refNames []string, notRefNames []string) *set.Set[string] {
 	output, _, err := self.cmd.New(
 		NewGitCmd("rev-list").
-			Arg(refName).
+			Arg(refNames...).
 			Arg(lo.Map(notRefNames, func(name string, _ int) string {
 				return "^" + name
 			})...).

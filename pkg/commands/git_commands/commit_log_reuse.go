@@ -254,17 +254,12 @@ func (self *CommitLoader) LoadCommitLog(
 		loaded, logErr = self.loadOrReuseLog(opts, firstBatchSize, previous, refTargetsBefore)
 	}))
 	wg.Go(utils.SafeFunc(func() {
-		if len(mainBranches) > 0 {
-			log.unmergedHashes = self.getReachableHashes(opts.RefName, mainBranches)
-			if opts.RefToShowDivergenceFrom != "" {
-				log.remoteUnmergedHashes = self.getReachableHashes(opts.RefToShowDivergenceFrom, mainBranches)
-			}
+		log.unmergedHashes = self.getUnmergedHashes(opts, mainBranches)
+		if len(mainBranches) > 0 && opts.RefToShowDivergenceFrom != "" {
+			log.remoteUnmergedHashes = self.getReachableHashes([]string{opts.RefToShowDivergenceFrom}, mainBranches)
 		}
 	}))
-	if opts.RefForPushedStatus != nil {
-		log.unpushedHashes = self.getReachableHashes(opts.RefForPushedStatus.FullRefName(),
-			append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
-	}
+	log.unpushedHashes = self.getUnpushedHashes(opts, mainBranches)
 	wg.Wait()
 	if logErr != nil {
 		return nil, nil, nil, logErr
