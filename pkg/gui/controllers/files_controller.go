@@ -850,8 +850,8 @@ func (self *FilesController) conflictNeedsResolutionDialog(file *models.File) bo
 
 // canStageSelection disables staging when a multiple selection includes a file
 // with a conflict that must be resolved through a dialog; those have to be
-// resolved one at a time. It also disables it when the selection includes a
-// nested repository.
+// resolved one at a time. It also disables it when the selection includes an
+// embedded repository.
 func (self *FilesController) canStageSelection(nodes []*filetree.FileNode) *types.DisabledReason {
 	if len(nodes) > 1 {
 		for _, node := range nodes {
@@ -868,7 +868,7 @@ func (self *FilesController) canStageSelection(nodes []*filetree.FileNode) *type
 	}
 
 	for _, node := range nodes {
-		if nestedRepository := node.FindFirstFileBy((*models.File).IsNestedRepository); nestedRepository != nil {
+		if nestedRepository := node.FindFirstFileBy(self.c.Helpers().WorkingTree.IsEmbeddedRepository); nestedRepository != nil {
 			return self.c.Helpers().WorkingTree.CantStageNestedRepository(nestedRepository)
 		}
 	}
@@ -876,18 +876,18 @@ func (self *FilesController) canStageSelection(nodes []*filetree.FileNode) *type
 	return nil
 }
 
-// canStageAll disables staging all files when that would stage a nested
+// canStageAll disables staging all files when that would stage an embedded
 // repository.
 func (self *FilesController) canStageAll() *types.DisabledReason {
 	var nestedRepository *models.File
 	switch self.stageAllScope() {
 	case stageAllVisibleFiles:
-		nestedRepository = self.context().FileTreeViewModel.GetRoot().FindFirstFileBy((*models.File).IsNestedRepository)
+		nestedRepository = self.context().FileTreeViewModel.GetRoot().FindFirstFileBy(self.c.Helpers().WorkingTree.IsEmbeddedRepository)
 	case stageAllTrackedFiles:
 		// A nested repository is never tracked
 		return nil
 	default:
-		nestedRepository, _ = lo.Find(self.c.Model().Files, (*models.File).IsNestedRepository)
+		nestedRepository, _ = lo.Find(self.c.Model().Files, self.c.Helpers().WorkingTree.IsEmbeddedRepository)
 	}
 
 	if nestedRepository != nil {
