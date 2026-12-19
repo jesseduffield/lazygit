@@ -466,6 +466,7 @@ var tests = []*components.IntegrationTest{
 	interactive_rebase.DisableRewritingCommitsOfOtherBranchInWholeGraph,
 	interactive_rebase.DontShowBranchHeadsForTodoItems,
 	interactive_rebase.DragAcrossBranchBoundaries,
+	interactive_rebase.DragAcrossOtherBranchInWholeGraph,
 	interactive_rebase.DragKeepsSelectionHighlighted,
 	interactive_rebase.DragToReorder,
 	interactive_rebase.DragToReorderInRebase,

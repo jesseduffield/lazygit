@@ -35,17 +35,10 @@ var MoveCommitsAcrossOtherBranchInWholeGraph = NewIntegrationTest(NewIntegration
 			NavigateToLine(Contains("second")).
 			Press(keys.Commits.MoveDownCommit).
 			Lines(
-				/* EXPECTED:
 				Contains("third"),
 				Contains("first"),
 				Contains("second").IsSelected(),
 				Contains("on other"),
-				Contains("first"),
-				Contains("base"),
-				ACTUAL: */
-				Contains("third"),
-				Contains("second"),
-				Contains("on other").IsSelected(),
 				Contains("first"),
 				Contains("base"),
 			)

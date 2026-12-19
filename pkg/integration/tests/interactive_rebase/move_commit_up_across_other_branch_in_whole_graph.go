@@ -33,26 +33,12 @@ var MoveCommitUpAcrossOtherBranchInWholeGraph = NewIntegrationTest(NewIntegratio
 			NavigateToLine(Contains("first")).
 			Press(keys.Commits.MoveUpCommit)
 
-		/* EXPECTED:
 		t.Views().Commits().
 			Lines(
 				Contains("first").IsSelected(),
 				Contains("second"),
 				Contains("on other"),
 				Contains("first"),
-				Contains("base"),
-			)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Contains("there was a problem with the editor")).
-			Confirm()
-
-		t.Views().Commits().
-			Lines(
-				Contains("second"),
-				Contains("on other"),
-				Contains("first").IsSelected(),
 				Contains("base"),
 			)
 	},
