@@ -54,6 +54,24 @@ func TestGetStashEntries(t *testing.T) {
 				},
 			},
 		},
+		{
+			"Filtering by path does not match a longer path that starts with the same characters",
+			"foo",
+			oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"stash", "list", "--name-only", "--pretty=%gd:%H|%ct|%gs"},
+					fmt.Sprintf("stash@{0}:aaa|%d|On main: one\nfoobar.txt\nstash@{1}:bbb|%d|On main: two\nfoo/thing.txt\n",
+						hoursAgo,
+						daysAgo,
+					), nil),
+			[]*models.StashEntry{
+				{
+					Index:   1,
+					Name:    "On main: two",
+					Recency: "3d",
+					Hash:    "bbb",
+				},
+			},
+		},
 	}
 
 	for _, s := range scenarios {

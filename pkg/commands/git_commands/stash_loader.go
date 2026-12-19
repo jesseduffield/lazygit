@@ -56,13 +56,26 @@ outer:
 		currentStashEntry = stashEntryFromLine(match[2], idx)
 		for i+1 < len(lines) && !isAStash(lines[i+1]) {
 			i++
-			if strings.HasPrefix(lines[i], filterPath) {
+			if pathMatchesFilter(lines[i], filterPath) {
 				stashEntries = append(stashEntries, currentStashEntry)
 				continue outer
 			}
 		}
 	}
 	return stashEntries
+}
+
+// pathMatchesFilter reports whether the stash's file `path` is the filter
+// path itself or lies inside it. A plain prefix comparison is not enough:
+// filtering by "foo" would then also match "foobar.txt", and filtering by the
+// directory "src" would match "src2/main.go", so stashes that do not touch the
+// filtered path would show up in the Stash panel.
+func pathMatchesFilter(path string, filter string) bool {
+	filter = strings.TrimSuffix(filter, "/")
+	if filter == "" {
+		return true
+	}
+	return path == filter || strings.HasPrefix(path, filter+"/")
 }
 
 func (self *StashLoader) getUnfilteredStashEntries() []*models.StashEntry {
