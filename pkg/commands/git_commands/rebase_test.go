@@ -157,11 +157,8 @@ func TestRebaseDiscardOldFileChanges(t *testing.T) {
 			fileName:    []string{"file-that-is-not-in-this-directory.txt"},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rebase", "--interactive", "--autostash", "--keep-empty", "--no-autosquash", "--rebase-merges", "abcdef"}, "", nil).
-				/* EXPECTED:
 				ExpectGitArgs([]string{"ls-tree", "--name-only", "HEAD^", "--", "file-that-is-not-in-this-directory.txt"}, "file-that-is-not-in-this-directory.txt\n", nil).
 				ExpectGitArgs([]string{"checkout", "HEAD^", "--", "file-that-is-not-in-this-directory.txt"}, "", nil).
-				ACTUAL: */
-				ExpectGitArgs([]string{"add", "--", "file-that-is-not-in-this-directory.txt"}, "", nil).
 				ExpectGitArgs([]string{"commit", "--amend", "--no-edit", "--allow-empty", "--allow-empty-message"}, "", nil).
 				ExpectGitArgs([]string{"rebase", "--continue"}, "", nil),
 			test: func(err error) {
