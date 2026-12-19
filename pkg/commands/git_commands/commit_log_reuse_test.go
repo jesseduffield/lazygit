@@ -478,11 +478,13 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 
 	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
+	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^HEAD"}
 
 	// It doesn't ask git what the refs point to, because it can't reuse the
 	// commits of the log anyway
 	runner := oscommands.NewFakeRunner(t).
 		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(otherBranchesArgs, "", nil).
 		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
 	loader := newCommitLoaderForTest(runner)
 	opts := CommitLogOptions{
@@ -499,10 +501,50 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	// Nor does it reuse them
 	runner.
 		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(otherBranchesArgs, "", nil).
 		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
 	commits, _, _, err = loader.LoadCommitLog(opts, 300, log)
 	assert.NoError(t, err)
 	assert.Equal(t, hashes, commitHashes(commits))
+	runner.CheckForMissingCalls()
+}
+
+func TestLoadCommitLogMarksCommitsOfOtherBranches(t *testing.T) {
+	onBranch := strings.Repeat("a", 40)
+	onOtherBranch := strings.Repeat("b", 40)
+	base := strings.Repeat("c", 40)
+	lines := []string{
+		logLine(onOtherBranch, base, "refs/heads/other", "on other branch"),
+		logLine(onBranch, base, "HEAD -> refs/heads/main", "on branch"),
+		logLine(base, "", "", "base"),
+	}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
+	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
+	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^HEAD"}
+
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(otherBranchesArgs, onOtherBranch+"\n", nil).
+		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
+	loader := newCommitLoaderForTest(runner)
+	opts := CommitLogOptions{
+		RefName:      "HEAD",
+		All:          true,
+		MainBranches: NewMainBranches(loader.Common, loader.cmd),
+		HashPool:     &utils.StringPool{},
+	}
+	notOnCurrentBranch := func(commits []*models.Commit) []bool {
+		return lo.Map(commits, func(commit *models.Commit, _ int) bool { return commit.NotOnCurrentBranch })
+	}
+
+	// The first two commits come with the first batch, the last one later
+	commits, log, more, err := loader.LoadCommitLog(opts, 2, nil)
+	assert.NoError(t, err)
+	assert.Equal(t, []bool{true, false}, notOnCurrentBranch(commits))
+
+	err = more.Continue(make(chan struct{}), func(extended *CommitLog) { log = extended })
+	assert.NoError(t, err)
+	assert.Equal(t, []bool{true, false, false}, notOnCurrentBranch(log.Commits()))
 	runner.CheckForMissingCalls()
 }
 
