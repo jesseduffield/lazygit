@@ -20,17 +20,21 @@ download_dir="$1"
 
 echo "Updating translations..."
 
-# The Portuguese translation is named pt-PT, but we want to use pt instead (it
-# is used both for Brasilian and European Portuguese). I couldn't figure out how
-# to change this in Crowdin, so we'll do it here.
-[ -d "$download_dir/pt-PT" ] && mv "$download_dir/pt-PT" "$download_dir/pt"
-
 for d in "$download_dir"/*
 do
+    language=$(basename "$d")
+
+    # The Portuguese translation is named pt-PT, but we want to use pt instead
+    # (it is used both for Brasilian and European Portuguese). I couldn't figure
+    # out how to change this in Crowdin, so we'll do it here.
+    case "$language" in
+        pt-PT) language=${language%-*} ;;
+    esac
+
     # We need to remove empty strings from the JSON files; those are the ones
     # that haven't been translated yet. Crowdin has an option to skip these when
     # exporting, but unfortunately it doesn't work for json files.
-    jq 'del(..|select(. == ""))' < "$d/en.json" > pkg/i18n/translations/$(basename "$d").json
+    jq 'del(..|select(. == ""))' < "$d/en.json" > pkg/i18n/translations/$language.json
 done
 
 # Update cheatsheets, which might be affected by changes in the translations.
