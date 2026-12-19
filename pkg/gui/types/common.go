@@ -484,6 +484,13 @@ type IStateAccessor interface {
 	SetShowExtrasWindow(bool)
 	GetSidePanelSizes() map[config.SidePanelLayout][]config.SidePanelSize
 	SetSidePanelSizes(map[config.SidePanelLayout][]config.SidePanelSize)
+	GetRepoList() []*models.Repo
+	SetRepoList(repos []*models.Repo)
+	NextRepoListLoadSeq() int64
+	IsLatestRepoListLoad(seq int64) bool
+	GetMultiRepoRoot() string
+	GetShowOnlyReposBehind() bool
+	SetShowOnlyReposBehind(bool)
 	GetRetainOriginalDir() bool
 	SetRetainOriginalDir(bool)
 	GetItemOperation(item HasUrn) ItemOperation

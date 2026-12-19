@@ -47,6 +47,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` v `` | Toggle drag selecteer |  |
 | `` <shift+down> `` | Range select down |  |
 | `` <shift+up> `` | Range select up |  |
+| `` <ctrl+u> `` | Half page up |  |
+| `` <ctrl+d> `` | Half page down |  |
 | `` / `` | Start met zoeken |  |
 | `` H `` | Scroll naar links |  |
 | `` L `` | Scroll naar rechts |  |
@@ -327,6 +329,17 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` e `` | Edit | Wijzig remote |
 | `` f `` | Fetch | Fetch remote |
 | `` F `` | Add fork remote | Quickly add a fork remote by replacing the owner in the origin URL and optionally check out a branch from new remote. |
+| `` / `` | Filter the current view by text |  |
+
+## Repositories
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <space> `` | Switch | Switch to the selected repository. |
+| `` e `` | Verander config bestand | Open bestand in externe editor. |
+| `` u `` | Check voor updates |  |
+| `` f `` | Fetch all repositories | Fetch every listed repository. Each row then shows how many commits its branch is behind (↓) and ahead of (↑) its upstream. |
+| `` <ctrl+b> `` | Show only repositories behind upstream | Toggle between all repositories and only those whose branch is behind its upstream. Fetch all repositories first to see new commits. |
 | `` / `` | Filter the current view by text |  |
 
 ## Secondary

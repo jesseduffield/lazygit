@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,11 +16,13 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/env"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/icons"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
+	"golang.org/x/sync/errgroup"
 )
 
 type onNewRepoFn func(startArgs appTypes.StartArgs, contextKey types.ContextKey) error
@@ -135,6 +138,95 @@ func (self *ReposHelper) askGit(repoPath string, subcommand string, args ...stri
 	}
 	output := strings.TrimSpace(stdout)
 	return output, output != ""
+}
+
+// LoadRepoBranches finds the repos below root and reads their branches.
+func (self *ReposHelper) LoadRepoBranches(root string) []*models.Repo {
+	paths := git_commands.DiscoverRepos(root, self.c.UserConfig().MultiRepo.MaxDepth)
+	return lo.Map(paths, func(path string, _ int) *models.Repo {
+		name, err := filepath.Rel(root, path)
+		if err != nil {
+			name = path
+		}
+		return &models.Repo{Path: path, Name: name, Branch: self.getCurrentBranch(path)}
+	})
+}
+
+// WithStatus returns copies of repos with the dirty state and the commits
+// ahead of and behind the upstream set. It leaves repos as is. Once stale
+// returns true, the remaining repos are copied without a check.
+func (self *ReposHelper) WithStatus(repos []*models.Repo, stale func() bool) []*models.Repo {
+	result := make([]*models.Repo, len(repos))
+	var group errgroup.Group
+	group.SetLimit(8)
+	for i, repo := range repos {
+		group.Go(utils.SafeFuncWithError(func() error {
+			updated := *repo
+			if !stale() {
+				updated.Dirty, updated.Ahead, updated.Behind = self.loadStatus(repo.Path)
+			}
+			result[i] = &updated
+			return nil
+		}))
+	}
+	_ = group.Wait()
+	return result
+}
+
+// LoadRepo reads the branch and the status of the repo at path.
+func (self *ReposHelper) LoadRepo(path string) *models.Repo {
+	repo := &models.Repo{Path: path, Branch: self.getCurrentBranch(path)}
+	return self.WithStatus([]*models.Repo{repo}, func() bool { return false })[0]
+}
+
+// withRepoRowUpdated returns a copy of repos in which the row of the repo at
+// loaded.Path has the branch and status of loaded.
+func withRepoRowUpdated(repos []*models.Repo, loaded *models.Repo) []*models.Repo {
+	return lo.Map(repos, func(repo *models.Repo, _ int) *models.Repo {
+		if !presentation.IsCurrentRepo(repo, loaded.Path) {
+			return repo
+		}
+		updated := *repo
+		updated.Branch = loaded.Branch
+		updated.Dirty = loaded.Dirty
+		updated.Ahead = loaded.Ahead
+		updated.Behind = loaded.Behind
+		return &updated
+	})
+}
+
+// loadStatus sets GIT_OPTIONAL_LOCKS=0 because the OS command builder does
+// not, and status would otherwise take index.lock in a repo the user may be
+// using.
+func (self *ReposHelper) loadStatus(repoPath string) (dirty bool, ahead int, behind int) {
+	cmdObj := self.c.OS().Cmd.New(git_commands.NewGitCmd("status").
+		Dir(repoPath).
+		Arg("--porcelain=v2", "--branch", "--untracked-files=normal").
+		ToArgv()).DontLog().
+		AddEnvVars(git_commands.OptionalLocksEnvVar + "=0")
+	stdout, _, err := git_commands.ForOtherRepo(cmdObj).RunWithOutputs()
+	if err != nil {
+		return false, 0, 0
+	}
+	return parseRepoStatus(stdout)
+}
+
+// parseRepoStatus reads the output of `git status --porcelain=v2 --branch`.
+// Header lines start with "#", every other line is a changed or untracked file.
+func parseRepoStatus(output string) (dirty bool, ahead int, behind int) {
+	for line := range strings.SplitSeq(output, "\n") {
+		if line == "" {
+			continue
+		}
+		if !strings.HasPrefix(line, "#") {
+			dirty = true
+			continue
+		}
+		if counts, ok := strings.CutPrefix(line, "# branch.ab "); ok {
+			_, _ = fmt.Sscanf(counts, "+%d -%d", &ahead, &behind)
+		}
+	}
+	return dirty, ahead, behind
 }
 
 func (self *ReposHelper) getCurrentBranch(path string) string {
@@ -272,24 +364,18 @@ func (self *ReposHelper) recentRepoMenuItem(entry recentRepoEntry, widths recent
 		FilterColumns: []string{entry.nameColumn, entry.branchName, entry.path},
 		Tooltip:       strings.Join(tooltipLines, "\n"),
 		OnPress: func() error {
-			// Check before clearing the stack, so a refused switch doesn't
-			// forget the submodule breadcrumb (which would leave escape
-			// unable to return to the parent repo).
-			if self.switchRefusedBecauseBusy() {
-				return nil
-			}
-			return self.switchToOtherRepo(entry.path)
+			return self.SwitchToTopLevelRepo(entry.path, context.NO_CONTEXT)
 		},
 	}
 }
 
 // switchToOtherRepo switches to the repo or worktree at path, which isn't a
 // submodule of the current repo
-func (self *ReposHelper) switchToOtherRepo(path string) error {
+func (self *ReposHelper) switchToOtherRepo(path string, contextKey types.ContextKey) error {
 	// if we were in a submodule, we want to forget about that stack of repos
 	// so that hitting escape in the new repo does nothing
 	self.c.State().GetRepoPathStack().Clear()
-	return self.switchTo(path, self.c.Tr.ErrRepositoryMovedOrDeleted, context.NO_CONTEXT)
+	return self.switchTo(path, self.c.Tr.ErrRepositoryMovedOrDeleted, contextKey)
 }
 
 func (self *ReposHelper) CreateRecentReposMenu() error {
@@ -366,7 +452,17 @@ func (self *ReposHelper) SwitchToRepoOfFile(worktree string, superprojects []str
 	if slices.Contains(superprojects, self.c.Git().RepoPaths.WorktreePath()) {
 		return self.enterSubmoduleAt(worktree)
 	}
-	return self.switchToOtherRepo(worktree)
+	return self.switchToOtherRepo(worktree, context.NO_CONTEXT)
+}
+
+// SwitchToTopLevelRepo switches to the repo at path. It checks for an
+// in-flight operation before it clears the submodule stack, so that a refused
+// switch keeps the breadcrumb.
+func (self *ReposHelper) SwitchToTopLevelRepo(path string, contextKey types.ContextKey) error {
+	if self.switchRefusedBecauseBusy() {
+		return nil
+	}
+	return self.switchToOtherRepo(path, contextKey)
 }
 
 // switchRefusedBecauseBusy reports (and shows a toast) whether a repo switch

@@ -47,6 +47,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` v `` | 範囲選択を切り替え |  |
 | `` <shift+down> `` | 範囲選択を下に |  |
 | `` <shift+up> `` | 範囲選択を上に |  |
+| `` <ctrl+u> `` | Half page up |  |
+| `` <ctrl+d> `` | Half page down |  |
 | `` / `` | 現在のビューをテキストで検索 |  |
 | `` H `` | 左にスクロール |  |
 | `` L `` | 右にスクロール |  |
@@ -70,6 +72,17 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 |-----|--------|-------------|
 | `` <enter> `` | 確認 |  |
 | `` <esc> `` | 閉じる/キャンセル |  |
+
+## Repositories
+
+| Key | Action | Info |
+|-----|--------|-------------|
+| `` <space> `` | チェックアウト（切り替え） | Switch to the selected repository. |
+| `` e `` | 設定ファイルを編集 | 外部エディタでファイルを開きます。 |
+| `` u `` | 更新を確認 |  |
+| `` f `` | Fetch all repositories | Fetch every listed repository. Each row then shows how many commits its branch is behind (↓) and ahead of (↑) its upstream. |
+| `` <ctrl+b> `` | Show only repositories behind upstream | Toggle between all repositories and only those whose branch is behind its upstream. Fetch all repositories first to see new commits. |
+| `` / `` | 現在のビューをテキストでフィルタリング |  |
 
 ## コミット
 

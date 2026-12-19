@@ -13,6 +13,8 @@ type UserConfig struct {
 	Git GitConfig `yaml:"git"`
 	// Config relating to git worktrees
 	Worktree WorktreeConfig `yaml:"worktree"`
+	// Config relating to multi-repo mode, which lazygit uses when you start it in a directory that is not a git repo but contains git repos
+	MultiRepo MultiRepoConfig `yaml:"multiRepo"`
 	// Periodic update checks
 	Update UpdateConfig `yaml:"update"`
 	// Background refreshes
@@ -457,6 +459,11 @@ type WorktreeConfig struct {
 	DefaultPath string `yaml:"defaultPath"`
 }
 
+type MultiRepoConfig struct {
+	// How many directory levels below the start directory lazygit searches for git repos. A value of 1 searches only the direct subdirectories.
+	MaxDepth int `yaml:"maxDepth" jsonschema:"minimum=1"`
+}
+
 type UpdateConfig struct {
 	// One of: 'prompt' (default) | 'background' | 'never'
 	// 'prompt': check for updates regularly, and remind you when there is one.
@@ -478,6 +485,7 @@ type KeybindingConfig struct {
 	CommitFiles    KeybindingCommitFilesConfig    `yaml:"commitFiles"`
 	Main           KeybindingMainConfig           `yaml:"main"`
 	Submodules     KeybindingSubmodulesConfig     `yaml:"submodules"`
+	Repos          KeybindingReposConfig          `yaml:"repos"`
 	CommitMessage  KeybindingCommitMessageConfig  `yaml:"commitMessage"`
 }
 
@@ -698,6 +706,13 @@ type KeybindingSubmodulesConfig struct {
 	Init     Keybinding `yaml:"init"`
 	Update   Keybinding `yaml:"update"`
 	BulkMenu Keybinding `yaml:"bulkMenu"`
+}
+
+type KeybindingReposConfig struct {
+	HalfPageUp       Keybinding `yaml:"halfPageUp"`
+	HalfPageDown     Keybinding `yaml:"halfPageDown"`
+	FetchAll         Keybinding `yaml:"fetchAll"`
+	ToggleOnlyBehind Keybinding `yaml:"toggleOnlyBehind"`
 }
 
 type KeybindingCommitMessageConfig struct {
@@ -1005,6 +1020,9 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 		Worktree: WorktreeConfig{
 			DefaultPath: "",
 		},
+		MultiRepo: MultiRepoConfig{
+			MaxDepth: 2,
+		},
 		Refresher: RefresherConfig{
 			RefreshInterval:             10,
 			FetchInterval:               60,
@@ -1215,6 +1233,12 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				Init:     Keybinding{"i"},
 				Update:   Keybinding{"u"},
 				BulkMenu: Keybinding{"b"},
+			},
+			Repos: KeybindingReposConfig{
+				HalfPageUp:       Keybinding{"<ctrl+u>"},
+				HalfPageDown:     Keybinding{"<ctrl+d>"},
+				FetchAll:         Keybinding{"f"},
+				ToggleOnlyBehind: Keybinding{"<ctrl+b>"},
 			},
 			CommitMessage: KeybindingCommitMessageConfig{
 				CommitMenu: Keybinding{"<ctrl+o>"},

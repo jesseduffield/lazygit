@@ -2161,6 +2161,9 @@
         "submodules": {
           "$ref": "#/$defs/KeybindingSubmodulesConfig"
         },
+        "repos": {
+          "$ref": "#/$defs/KeybindingReposConfig"
+        },
         "commitMessage": {
           "$ref": "#/$defs/KeybindingCommitMessageConfig"
         }
@@ -2560,6 +2563,68 @@
             }
           ],
           "default": "\u003center\u003e"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "KeybindingReposConfig": {
+      "properties": {
+        "halfPageUp": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003cctrl+u\u003e"
+        },
+        "halfPageDown": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003cctrl+d\u003e"
+        },
+        "fetchAll": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "f"
+        },
+        "toggleOnlyBehind": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003cctrl+b\u003e"
         }
       },
       "additionalProperties": false,
@@ -4063,6 +4128,19 @@
       "type": "object",
       "description": "Config relating to merging"
     },
+    "MultiRepoConfig": {
+      "properties": {
+        "maxDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many directory levels below the start directory lazygit searches for git repos. A value of 1 searches only the direct subdirectories.",
+          "default": 2
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Config relating to multi-repo mode, which lazygit uses when you start it in a directory that is not a git repo but contains git repos"
+    },
     "OSConfig": {
       "properties": {
         "edit": {
@@ -4157,6 +4235,7 @@
         "type": "string",
         "enum": [
           "status",
+          "repos",
           "files",
           "worktrees",
           "submodules",
@@ -4232,6 +4311,10 @@
         "worktree": {
           "$ref": "#/$defs/WorktreeConfig",
           "description": "Config relating to git worktrees"
+        },
+        "multiRepo": {
+          "$ref": "#/$defs/MultiRepoConfig",
+          "description": "Config relating to multi-repo mode, which lazygit uses when you start it in a directory that is not a git repo but contains git repos"
         },
         "update": {
           "$ref": "#/$defs/UpdateConfig",
