@@ -237,6 +237,7 @@ var tests = []*components.IntegrationTest{
 	commit.PendingRevertsShowReversedDiff,
 	commit.PreserveCommitMessage,
 	commit.PreserveCommitMessageWhitespace,
+	commit.RefsInWholeGraph,
 	commit.ResetAuthor,
 	commit.ResetAuthorRange,
 	commit.Revert,

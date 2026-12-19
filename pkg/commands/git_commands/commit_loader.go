@@ -69,7 +69,8 @@ type CommitLogOptions struct {
 	IncludeRebaseCommits bool
 	RefName              string     // e.g. "HEAD" or "my_branch"
 	RefForPushedStatus   models.Ref // the ref to use for determining pushed/unpushed status
-	// determines if we show the whole git graph i.e. pass the '--all' flag
+	// Whether to log the commits of all branches and tags too, not only those
+	// of RefName (see allRefsArgs)
 	All bool
 	// If true, follow only the first parent of merge commits, as git log
 	// --first-parent does
@@ -489,7 +490,7 @@ func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches 
 	}
 
 	if opts.All {
-		return self.getReachableHashes(stop, []string{"--all"}, mainBranches)
+		return self.getReachableHashes(stop, append([]string{opts.RefName}, allRefsArgs...), mainBranches)
 	}
 
 	return self.getReachableHashes(stop, []string{opts.RefName}, mainBranches)
@@ -607,7 +608,7 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 	cmdArgs := cmd.
 		Arg(refSpec).
 		Arg("--"+gitLogOrder).
-		ArgIf(opts.All, "--all").
+		ArgIf(opts.All, allRefsArgs...).
 		ArgIf(opts.FirstParent, "--first-parent").
 		Arg("--oneline").
 		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
@@ -627,6 +628,12 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 
 	return self.cmd.New(cmdArgs).DontLog()
 }
+
+// The refs whose commits a log with CommitLogOptions.All shows besides those of
+// RefName. Unlike --all, they leave out the refs that aren't branches or tags,
+// such as the stash, notes, and the prefetched remote branches of git
+// maintenance.
+var allRefsArgs = []string{"--branches", "--remotes", "--tags"}
 
 const (
 	prettyFormatFields = `%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s`
