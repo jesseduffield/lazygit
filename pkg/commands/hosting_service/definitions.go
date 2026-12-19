@@ -95,6 +95,19 @@ var codebergServiceDef = ServiceDefinition{
 	repoURLTemplate:                 defaultRepoURLTemplate,
 }
 
+var oneDevServiceDef = ServiceDefinition{
+	provider: "onedev",
+	// OneDev's new pull request page takes the target and source as numeric
+	// project ids, which are not part of the remote URL, so we can only link
+	// to the page and let OneDev suggest the branches.
+	pullRequestURLIntoDefaultBranch: "/~pulls/new",
+	pullRequestURLIntoTargetBranch:  "/~pulls/new",
+	commitURL:                       "/~commits/{{.CommitHash}}",
+	urlRegexps:                      defaultUrlRegexps,
+	repoURLTemplate:                 defaultRepoURLTemplate,
+	repoNameTemplate:                defaultRepoNameTemplate,
+}
+
 var serviceDefinitions = []ServiceDefinition{
 	githubServiceDef,
 	bitbucketServiceDef,
@@ -103,6 +116,7 @@ var serviceDefinitions = []ServiceDefinition{
 	bitbucketServerServiceDef,
 	giteaServiceDef,
 	codebergServiceDef,
+	oneDevServiceDef,
 }
 
 var defaultServiceDomains = []ServiceDomain{
