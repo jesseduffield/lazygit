@@ -25,10 +25,12 @@ do
     language=$(basename "$d")
 
     # The Portuguese translation is named pt-PT, but we want to use pt instead
-    # (it is used both for Brasilian and European Portuguese). I couldn't figure
-    # out how to change this in Crowdin, so we'll do it here.
+    # (it is used both for Brasilian and European Portuguese). The same goes for
+    # es-ES and Spanish. Language detection picks a translation whose name is a
+    # prefix of the user's locale, so es-ES would only be used in Spain. I
+    # couldn't figure out how to change this in Crowdin, so we'll do it here.
     case "$language" in
-        pt-PT) language=${language%-*} ;;
+        pt-PT | es-ES) language=${language%-*} ;;
     esac
 
     # We need to remove empty strings from the JSON files; those are the ones
