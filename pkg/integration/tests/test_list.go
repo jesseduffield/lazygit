@@ -133,6 +133,7 @@ var tests = []*components.IntegrationTest{
 	branch.ScrollHorizontallyStopsAtTheEnd,
 	branch.ScrollHorizontallyWithTheWheel,
 	branch.SelectCommitsOfCurrentBranch,
+	branch.SelectCommitsOfCurrentBranchAroundOtherBranches,
 	branch.SelectCommitsOfCurrentBranchInWholeGraph,
 	branch.SelectHeadCommitAfterCheckoutInWholeGraph,
 	branch.SetUpstream,

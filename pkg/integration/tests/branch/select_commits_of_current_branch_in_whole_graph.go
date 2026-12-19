@@ -32,7 +32,6 @@ var SelectCommitsOfCurrentBranchInWholeGraph = NewIntegrationTest(NewIntegration
 			).
 			Press(keys.Commits.SelectCommitsOfCurrentBranch)
 
-		/* EXPECTED:
 		t.Views().Commits().
 			Lines(
 				Contains("on master"),
@@ -40,7 +39,5 @@ var SelectCommitsOfCurrentBranchInWholeGraph = NewIntegrationTest(NewIntegration
 				Contains("first on feature").IsSelected(),
 				Contains("base"),
 			)
-		ACTUAL: */
-		t.ExpectToast(Equals("Disabled: No commits for this branch"))
 	},
 })
