@@ -181,6 +181,38 @@ func TestGetCommitListDisplayStrings(t *testing.T) {
 						`),
 		},
 		{
+			testName: "don't show local branch head for head commit if updateRefs is off, even if commits of other branches are above it",
+			commitOpts: []models.NewCommitOpts{
+				{Name: "commit0", Hash: "hash0", NotOnCurrentBranch: true},
+				{Name: "commit1", Hash: "hash1"},
+				{Name: "commit2", Hash: "hash2"},
+			},
+			branches: []*models.Branch{
+				{Name: "current-branch", CommitHash: "hash1", Head: true},
+				{Name: "other-branch", CommitHash: "hash1", Head: false},
+			},
+			currentBranchName:         "current-branch",
+			hasUpdateRefConfig:        false,
+			startIdx:                  0,
+			endIdx:                    3,
+			showGraph:                 false,
+			bisectInfo:                git_commands.NewNullBisectInfo(),
+			cherryPickedCommitHashSet: set.New[string](),
+			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+			/* EXPECTED:
+			expected: formatExpected(`
+		hash0 commit0
+		hash1 commit1
+		hash2 commit2
+						`),
+			ACTUAL: */
+			expected: formatExpected(`
+		hash0 commit0
+		hash1 * commit1
+		hash2 commit2
+						`),
+		},
+		{
 			testName: "don't show local branch head for head commit if updateRefs is off",
 			commitOpts: []models.NewCommitOpts{
 				{Name: "commit1", Hash: "hash1"},
