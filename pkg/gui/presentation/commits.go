@@ -441,6 +441,9 @@ func getCommitCells(
 			// Don't show branch head on commits that are already merged to a
 			// main branch, be it its remote branch or the local one
 			commit.Status != models.StatusMerged && !isMergedIntoLocalMainBranch &&
+			// Nor on the commits of other branches in the whole git graph;
+			// they aren't stacked below the current branch
+			!commit.NotOnCurrentBranch &&
 			// Don't show branch head on a "pick" todo if the rebase.updateRefs config is on
 			!(commit.IsTODO() && hasRebaseUpdateRefsConfig) {
 			tagString = style.FgCyan.SetBold().Sprint(

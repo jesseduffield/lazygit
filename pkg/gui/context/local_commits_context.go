@@ -216,8 +216,9 @@ func updateRefBranches(
 	mergedLocally := branchstack.CommitsMergedIntoLocalMainBranch(commits, branches, mainBranches)
 	return lo.Map(commits, func(commit *models.Commit, _ int) []string {
 		// The commits list doesn't mark the branches at commits that are merged
-		// into a main branch, be it its remote branch or the local one
-		if commit.Status == models.StatusMerged || mergedLocally.Includes(commit.Hash()) {
+		// into a main branch, be it its remote branch or the local one, nor at
+		// the commits of other branches in the whole git graph
+		if commit.Status == models.StatusMerged || mergedLocally.Includes(commit.Hash()) || commit.NotOnCurrentBranch {
 			return nil
 		}
 		return branchesByHash[commit.Hash()]

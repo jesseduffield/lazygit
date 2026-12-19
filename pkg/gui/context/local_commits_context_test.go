@@ -1,6 +1,7 @@
 package context
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -314,5 +315,12 @@ func TestUpdateRefBranches(t *testing.T) {
 	assert.Equal(t,
 		[][]string{nil, nil, nil, {"stacked-1", "stacked-2"}, nil, nil},
 		updateRefBranches(commits, branches, "current", []string{"master"}, worktrees),
+	)
+
+	// The branches at the commits of other branches aren't stacked below the
+	// current one
+	assert.Equal(t,
+		[][]string{nil, nil, nil, {"stacked-1", "stacked-2"}, nil, nil},
+		updateRefBranches(commits, slices.Concat(branches, []*models.Branch{branch("other", "x")}), "current", []string{"master"}, worktrees),
 	)
 }
