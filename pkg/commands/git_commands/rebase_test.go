@@ -132,8 +132,8 @@ func TestRebaseDiscardOldFileChanges(t *testing.T) {
 			testName:               "checks out file if it already existed",
 			gitConfigMockResponses: nil,
 			commitOpts: []models.NewCommitOpts{
-				{Name: "commit", Hash: "123456"},
-				{Name: "commit2", Hash: "abcdef"},
+				{Name: "commit", Hash: "123456", Parents: []string{"abcdef"}},
+				{Name: "commit2", Hash: "abcdef", Parents: []string{"fedcba"}},
 			},
 			commitIndex: 0,
 			fileName:    []string{"test999.txt"},
@@ -141,6 +141,27 @@ func TestRebaseDiscardOldFileChanges(t *testing.T) {
 				ExpectGitArgs([]string{"rebase", "--interactive", "--autostash", "--keep-empty", "--no-autosquash", "--rebase-merges", "abcdef"}, "", nil).
 				ExpectGitArgs([]string{"ls-tree", "--name-only", "HEAD^", "--", "test999.txt"}, "test999.txt\n", nil).
 				ExpectGitArgs([]string{"checkout", "HEAD^", "--", "test999.txt"}, "", nil).
+				ExpectGitArgs([]string{"commit", "--amend", "--no-edit", "--allow-empty", "--allow-empty-message"}, "", nil).
+				ExpectGitArgs([]string{"rebase", "--continue"}, "", nil),
+			test: func(err error) {
+				assert.NoError(t, err)
+			},
+		},
+		{
+			testName:               "checks out file if it already existed, in the last commit that is loaded",
+			gitConfigMockResponses: nil,
+			commitOpts: []models.NewCommitOpts{
+				{Name: "commit", Hash: "123456", Parents: []string{"abcdef"}},
+			},
+			commitIndex: 0,
+			fileName:    []string{"file-that-is-not-in-this-directory.txt"},
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"rebase", "--interactive", "--autostash", "--keep-empty", "--no-autosquash", "--rebase-merges", "abcdef"}, "", nil).
+				/* EXPECTED:
+				ExpectGitArgs([]string{"ls-tree", "--name-only", "HEAD^", "--", "file-that-is-not-in-this-directory.txt"}, "file-that-is-not-in-this-directory.txt\n", nil).
+				ExpectGitArgs([]string{"checkout", "HEAD^", "--", "file-that-is-not-in-this-directory.txt"}, "", nil).
+				ACTUAL: */
+				ExpectGitArgs([]string{"add", "--", "file-that-is-not-in-this-directory.txt"}, "", nil).
 				ExpectGitArgs([]string{"commit", "--amend", "--no-edit", "--allow-empty", "--allow-empty-message"}, "", nil).
 				ExpectGitArgs([]string{"rebase", "--continue"}, "", nil),
 			test: func(err error) {
