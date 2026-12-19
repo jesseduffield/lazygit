@@ -143,11 +143,12 @@ func GetCommitListDisplayStrings(
 	//
 	// If there are other branches pointing to the current head commit, we only
 	// want to show the marker if the rebase.updateRefs config is on.
+	headHash := branchstack.TopHashOfCurrentBranch(commits)
 	branchHeadsToVisualize := set.NewFromSlice(lo.FilterMap(branches,
 		func(b *models.Branch, index int) (string, bool) {
 			return b.CommitHash,
 				branchstack.IsStackBranch(b, currentBranchName, common.UserConfig().Git.MainBranches) &&
-					(hasRebaseUpdateRefsConfig || b.CommitHash != commits[0].Hash())
+					(hasRebaseUpdateRefsConfig || b.CommitHash != headHash)
 		}))
 
 	reservedWidths := getReservedColumnWidths(

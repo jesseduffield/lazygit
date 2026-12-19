@@ -199,16 +199,9 @@ func TestGetCommitListDisplayStrings(t *testing.T) {
 			bisectInfo:                git_commands.NewNullBisectInfo(),
 			cherryPickedCommitHashSet: set.New[string](),
 			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
-			/* EXPECTED:
 			expected: formatExpected(`
 		hash0 commit0
 		hash1 commit1
-		hash2 commit2
-						`),
-			ACTUAL: */
-			expected: formatExpected(`
-		hash0 commit0
-		hash1 * commit1
 		hash2 commit2
 						`),
 		},

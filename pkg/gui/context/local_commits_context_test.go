@@ -312,10 +312,7 @@ func TestUpdateRefBranches(t *testing.T) {
 		commit("a", models.StatusMerged),
 	}
 	assert.Equal(t,
-		/* EXPECTED:
 		[][]string{nil, nil, nil, {"stacked-1", "stacked-2"}, nil, nil},
-		ACTUAL: */
-		[][]string{nil, {"copy-of-current"}, nil, {"stacked-1", "stacked-2"}, nil, nil},
 		updateRefBranches(commits, branches, "current", []string{"master"}, worktrees),
 	)
 }

@@ -199,12 +199,13 @@ func updateRefBranches(
 		return nil
 	}
 
+	headHash := branchstack.TopHashOfCurrentBranch(commits)
 	branchesByHash := map[string][]string{}
 	for _, branch := range branches {
 		if branchstack.IsStackBranch(branch, currentBranchName, mainBranches) &&
 			// Our rebase daemon deletes the update-ref todos of the branches
 			// that point at the head commit
-			branch.CommitHash != commits[0].Hash() &&
+			branch.CommitHash != headHash &&
 			// git creates no update-ref todos for branches that are checked out
 			// in another worktree
 			!git_commands.CheckedOutByOtherWorktree(branch, worktrees) {
