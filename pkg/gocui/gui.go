@@ -1915,6 +1915,9 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 			}
 			return nil
 		}
+		if ev.Key.KeyName() == MouseBack || ev.Key.KeyName() == MouseForward {
+			return g.execKeybindings(g.currentView, ev)
+		}
 		if g.interceptMouseEvent(ev) {
 			return nil
 		}
@@ -2188,6 +2191,8 @@ func IsMouseKey(key Key) bool {
 		MouseLeft,
 		MouseRight,
 		MouseMiddle,
+		MouseBack,
+		MouseForward,
 		MouseRelease,
 		MouseWheelUp,
 		MouseWheelDown,

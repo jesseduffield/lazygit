@@ -666,6 +666,8 @@ func TestKeyFromLabel_RoundTripFromLabelForKey(t *testing.T) {
 		{"meta+enter", gocui.NewKey(gocui.KeyEnter, "", gocui.ModMeta)},
 		{"esc", gocui.NewKey(gocui.KeyEsc, "", gocui.ModNone)},
 		{"mouse wheel up", gocui.NewKey(gocui.MouseWheelUp, "", gocui.ModNone)},
+		{"mouse back", gocui.NewKeyName(gocui.MouseBack)},
+		{"ctrl+mouse forward", gocui.NewKey(gocui.MouseForward, "", gocui.ModCtrl)},
 		{"ctrl+space", gocui.NewKeyStrMod(" ", gocui.ModCtrl)},
 		{"plain dash", gocui.NewKeyStrMod("-", gocui.ModNone)},
 		{"ctrl+dash", gocui.NewKeyStrMod("-", gocui.ModCtrl)},

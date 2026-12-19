@@ -89,3 +89,27 @@ func resetMouseState() {
 	lastX = 0
 	lastY = 0
 }
+
+func TestSideButtonsTriggerFocusedBindingsOncePerPress(t *testing.T) {
+	t.Cleanup(resetMouseState)
+	resetMouseState()
+	g := newTestGui(t)
+	_, focused := setupParentAndChildView(t, g)
+	var pressed []KeyName
+	for _, key := range []KeyName{MouseBack, MouseForward} {
+		g.SetKeybinding(focused.Name(), NewKey(key, "", ModCtrl), func(*Gui, *View) error {
+			pressed = append(pressed, key)
+			return nil
+		})
+	}
+
+	for _, button := range []tcell.ButtonMask{tcell.Button4, tcell.Button5} {
+		// The pointer is over the parent. Move it while holding the button and
+		// then release, as a terminal in mouse-tracking mode would report.
+		for i, mask := range []tcell.ButtonMask{button, button, tcell.ButtonNone} {
+			ev := gocuiEventFromTcellEvent(tcell.NewEventMouse(2+i, 2, mask, tcell.ModCtrl))
+			assert.NoError(t, g.handleEvent(&ev))
+		}
+	}
+	assert.Equal(t, []KeyName{MouseBack, MouseForward}, pressed)
+}
