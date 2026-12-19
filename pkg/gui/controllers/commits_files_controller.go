@@ -449,6 +449,13 @@ func (self *CommitFilesController) canDiscardFileChanges(nodes []*filetree.Commi
 		}
 	}
 
+	if commit := self.context().GetCommit(); commit != nil && commit.NotOnCurrentBranch {
+		return &types.DisabledReason{
+			Text:             self.c.Tr.OnlyForCommitsOfCurrentBranch,
+			ShowErrorInPanel: true,
+		}
+	}
+
 	if self.c.Git().Status.WorkingTreeState().Any() {
 		return &types.DisabledReason{
 			Text:             self.c.Tr.CantPatchWhileRebasingError,

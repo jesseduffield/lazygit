@@ -30,26 +30,12 @@ var RewordCommitOfOtherBranchInWholeGraph = NewIntegrationTest(NewIntegrationTes
 			).
 			Press(keys.Commits.RenameCommit)
 
-		/* EXPECTED:
 		t.ExpectToast(Equals("Disabled: Only available for commits of the current branch"))
 
 		t.Views().Commits().
 			Lines(
 				Contains("on master").IsSelected(),
 				Contains("on feature"),
-				Contains("base"),
-			)
-		ACTUAL: */
-		t.ExpectPopup().CommitMessagePanel().
-			InitialText(Equals("on master")).
-			Clear().
-			Type("reworded").
-			Confirm()
-
-		t.Views().Commits().
-			Lines(
-				Contains("reworded"),
-				Contains("on master").IsSelected(),
 				Contains("base"),
 			)
 	},

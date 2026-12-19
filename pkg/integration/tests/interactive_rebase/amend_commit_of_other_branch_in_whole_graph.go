@@ -34,30 +34,10 @@ var AmendCommitOfOtherBranchInWholeGraph = NewIntegrationTest(NewIntegrationTest
 			NavigateToLine(Contains("on master")).
 			Press(keys.Commits.AmendToCommit)
 
-		/* EXPECTED:
 		t.ExpectToast(Equals("Disabled: Only available for commits of the current branch"))
 
 		t.Views().Commits().
 			Lines(
-				Contains("second on feature"),
-				Contains("first on feature"),
-				Contains("on master").IsSelected(),
-				Contains("base"),
-			)
-		ACTUAL: */
-		t.ExpectPopup().Confirmation().
-			Title(Equals("Amend commit")).
-			Content(Contains("Are you sure you want to amend this commit with your staged files?")).
-			Confirm()
-
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Contains("there was a problem with the editor")).
-			Confirm()
-
-		t.Views().Commits().
-			Lines(
-				Contains("fixup! on master"),
 				Contains("second on feature"),
 				Contains("first on feature"),
 				Contains("on master").IsSelected(),

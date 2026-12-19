@@ -45,23 +45,10 @@ var BuildPatchFromCommitOfOtherBranchInWholeGraph = NewIntegrationTest(NewIntegr
 
 		t.ExpectPopup().Menu().
 			Title(Equals("Patch options")).
-			/* EXPECTED:
 			Lines(
 				Contains("Reset patch"),
 				Contains("Apply patch"),
 				Contains("Apply patch in reverse"),
-				Contains("Copy patch to clipboard"),
-				Contains("Cancel"),
-			)
-			ACTUAL: */
-			Lines(
-				Contains("Reset patch"),
-				Contains("Apply patch"),
-				Contains("Apply patch in reverse"),
-				Contains("Remove patch from original commit"),
-				Contains("Move patch out into index"),
-				Contains("Move patch into new commit after the original commit"),
-				Contains("Move patch into new commit before the original commit"),
 				Contains("Copy patch to clipboard"),
 				Contains("Cancel"),
 			)
