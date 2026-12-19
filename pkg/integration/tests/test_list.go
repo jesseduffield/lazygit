@@ -223,6 +223,7 @@ var tests = []*components.IntegrationTest{
 	commit.FindBaseCommitForFixupDisregardMainBranch,
 	commit.FindBaseCommitForFixupOnlyAddedLines,
 	commit.FindBaseCommitForFixupWarningForAddedLines,
+	commit.GoToHeadCommitInWholeGraph,
 	commit.GotoBottomInBranchStack,
 	commit.HashColorsInWholeGraph,
 	commit.Highlight,
