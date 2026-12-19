@@ -44,10 +44,7 @@ var RewordMergeCommit = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("CI ○ two"),
 				Contains("CI ◎─╮ renamed merge").IsSelected(),
 				Contains("CI │ ○ one"),
-				/* EXPECTED:
 				Contains("CI ○─╯ base"),
-				ACTUAL: */
-				Contains("CI ○ ╯ base"),
 			)
 	},
 })

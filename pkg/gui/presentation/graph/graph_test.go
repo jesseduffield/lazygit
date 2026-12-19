@@ -601,10 +601,7 @@ func TestRenderCommitGraphWithSelectedCommit(t *testing.T) {
 			expectedLines: []string{
 				"C ○",
 				"O │ ○",
-				/* EXPECTED:
 				"P ○─╯",
-				ACTUAL: */
-				"P ○ ╯",
 				"B ○",
 			},
 		},
@@ -616,10 +613,7 @@ func TestRenderCommitGraphWithSelectedCommit(t *testing.T) {
 				"P ○",
 				"A │ ○",
 				"B │ │ ○",
-				/* EXPECTED:
 				"C ○─│─╯",
-				ACTUAL: */
-				"C ○ │─╯",
 				"D ○ │",
 				"Q ○─╯",
 			},
@@ -632,10 +626,7 @@ func TestRenderCommitGraphWithSelectedCommit(t *testing.T) {
 				"P ○",
 				"A │ ○",
 				"B │ │ ○",
-				/* EXPECTED:
 				"C ○─│─╯",
-				ACTUAL: */
-				"C ○─│ ╯",
 				"D ○ │",
 				"Q ○─╯",
 			},
@@ -648,10 +639,7 @@ func TestRenderCommitGraphWithSelectedCommit(t *testing.T) {
 				"P ○",
 				"A │ ○",
 				"B │ │ ○",
-				/* EXPECTED:
 				"C ○─│─╯",
-				ACTUAL: */
-				"C ○ │─╯",
 				"D ○ │",
 				"Q ○─╯",
 			},
