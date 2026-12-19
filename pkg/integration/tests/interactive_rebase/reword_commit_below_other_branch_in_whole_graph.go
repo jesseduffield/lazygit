@@ -45,12 +45,8 @@ var RewordCommitBelowOtherBranchInWholeGraph = NewIntegrationTest(NewIntegration
 			Lines(
 				Contains("CI ○ second on feature"),
 				Contains("CI ○ reworded").IsSelected(),
-				/* EXPECTED:
 				Contains("CI │ ○ on master"),
 				Contains("CI ○─╯ base"),
-				ACTUAL: */
-				Contains("CI ○ on master"),
-				Contains("CI ○ base"),
 			)
 	},
 })

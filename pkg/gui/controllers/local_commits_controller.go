@@ -2051,7 +2051,9 @@ func (self *LocalCommitsController) canFindCommitForSquashFixupsInCurrentBranch(
 }
 
 func (self *LocalCommitsController) canSquashOrFixup(selectedCommits []*models.Commit, startIdx int, endIdx int) *types.DisabledReason {
-	if endIdx >= len(self.c.Model().Commits)-1 {
+	// The commits of other branches below don't count; they aren't part of the
+	// rebase
+	if !lo.SomeBy(self.c.Model().Commits[endIdx+1:], func(c *models.Commit) bool { return !c.NotOnCurrentBranch }) {
 		return &types.DisabledReason{Text: self.c.Tr.CannotSquashOrFixupFirstCommit}
 	}
 
