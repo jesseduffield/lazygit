@@ -1006,9 +1006,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 
 		switch commitSelection {
 		case types.SelectHeadCommit:
-			if headCommitIdx := models.HeadCommitIdx(commits); headCommitIdx >= 0 {
-				self.c.Contexts().LocalCommits.SetSelection(headCommitIdx)
-			}
+			self.selectHeadCommit(commits)
 		case types.KeepCommitSelectionByHash:
 			if jumpToCommitIdx != nil {
 				self.c.Contexts().LocalCommits.SetSelection(*jumpToCommitIdx)
@@ -1069,6 +1067,14 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	}
 
 	return nil
+}
+
+// selectHeadCommit selects the head commit among commits in the commits panel,
+// if it is there. It must be called on the UI thread.
+func (self *RefreshHelper) selectHeadCommit(commits []*models.Commit) {
+	if headCommitIdx := models.HeadCommitIdx(commits); headCommitIdx >= 0 {
+		self.c.Contexts().LocalCommits.SetSelection(headCommitIdx)
+	}
 }
 
 type localCommitSelectionRange struct {
