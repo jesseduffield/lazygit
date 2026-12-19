@@ -158,6 +158,13 @@ func GetCommitListDisplayStrings(
 	mergedIntoLocalMainBranch := listCache.merged.get(
 		commits, branches, common.UserConfig().Git.MainBranches)
 
+	// With the whole git graph shown, mark the head commit, so that it can be
+	// told apart from the commits of other branches
+	headIdx := -1
+	if listCache.otherBranches.get(commits) {
+		headIdx = models.HeadCommitIdx(commits)
+	}
+
 	lines := make([][]string, 0, len(filteredCommits))
 	var bisectStatus BisectStatus
 	willBeRebased := markedBaseCommit == ""
@@ -171,6 +178,7 @@ func GetCommitListDisplayStrings(
 		lines = append(lines, getCommitCells(
 			common,
 			commit,
+			unfilteredIdx == headIdx,
 			branchHeadsToVisualize,
 			mergedIntoLocalMainBranch.Includes(commit.Hash()),
 			hasRebaseUpdateRefsConfig,
@@ -381,6 +389,7 @@ func (self commitCells) columns(reservedWidths reservedColumnWidths) []string {
 func getCommitCells(
 	common *common.Common,
 	commit *models.Commit,
+	markAsHead bool,
 	branchHeadsToVisualize *set.Set[string],
 	isMergedIntoLocalMainBranch bool,
 	hasRebaseUpdateRefsConfig bool,
@@ -448,6 +457,11 @@ func getCommitCells(
 			!(commit.IsTODO() && hasRebaseUpdateRefsConfig) {
 			tagString = style.FgCyan.SetBold().Sprint(
 				lo.Ternary(icons.IsIconEnabled(), icons.BRANCH_ICON, "*") + " " + tagString)
+		}
+
+		// The full description has HEAD among the decorations
+		if markAsHead {
+			tagString = decorationHeadStyle.Sprint("HEAD") + " " + tagString
 		}
 	}
 
