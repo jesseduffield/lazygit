@@ -42,6 +42,9 @@ var CherryPickMerge = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("◎─╮ Merge branch 'second-branch'").IsSelected(),
 				Contains("│ ○ two"),
 				Contains("│ ○ one"),
+				/* EXPECTED:
+				Contains("○─╯ base"),
+				ACTUAL: */
 				Contains("○ ╯ base"),
 			).
 			// copy the merge commit
