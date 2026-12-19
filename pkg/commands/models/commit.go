@@ -291,12 +291,16 @@ func (c *Commit) IsPendingRevert() bool {
 }
 
 func IsHeadCommit(commits []*Commit, index int) bool {
-	return !commits[index].IsTODO() && (index == 0 || commits[index-1].IsTODO())
+	return HeadCommitIdx(commits) == index
 }
 
+// HeadCommitIdx returns the index of the commit that the ref of the log points
+// to (HEAD, usually), or -1 if it isn't among the commits. It is the first
+// commit that is neither a rebase todo nor a commit of another branch, because
+// git log lists the children of a commit before the commit.
 func HeadCommitIdx(commits []*Commit) int {
 	for index, commit := range commits {
-		if !commit.IsTODO() {
+		if !commit.IsTODO() && !commit.NotOnCurrentBranch {
 			return index
 		}
 	}

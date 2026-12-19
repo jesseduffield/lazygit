@@ -44,12 +44,8 @@ var SelectHeadCommitAfterCheckoutInWholeGraph = NewIntegrationTest(NewIntegratio
 
 		t.Views().Commits().
 			Lines(
-				/* EXPECTED:
 				Contains("on master"),
 				Contains("on feature").IsSelected(),
-				ACTUAL: */
-				Contains("on master").IsSelected(),
-				Contains("on feature"),
 				Contains("base"),
 			)
 	},
