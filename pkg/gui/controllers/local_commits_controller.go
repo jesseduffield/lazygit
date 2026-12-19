@@ -1858,11 +1858,17 @@ func (self *LocalCommitsController) squashAllFixupsInCurrentBranch() error {
 }
 
 func (self *LocalCommitsController) squashFixupsImpl(commit *models.Commit, rebaseStartIdx int) error {
-	selectionOffset := countSquashableCommitsAbove(self.c.Model().Commits, self.context().GetSelectedLineIdx(), rebaseStartIdx)
 	// The squashed fixups above the selection are removed, so the selection moves
-	// up by that many rows to stay on the same commit. Compute the target as an
-	// absolute index now, on the current list.
-	targetIdx := self.context().GetSelectedLineIdx() - selectionOffset
+	// up by that many commits of the current branch to stay on the same commit.
+	// Compute the target as an absolute index among these commits now, on the
+	// current list. The commits of other branches don't change, so if one of
+	// them is selected, it stays selected anyway.
+	selectedCommit := self.context().GetSelected()
+	adjustSelection := selectedCommit != nil && !selectedCommit.NotOnCurrentBranch
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	selectedIdx := branchCommits.IndexOf(self.context().GetSelectedLineIdx())
+	selectionOffset := countSquashableCommitsAbove(branchCommits.Commits, selectedIdx, branchCommits.IndexOf(rebaseStartIdx))
+	targetIdx := selectedIdx - selectionOffset
 	return self.c.WithWaitingStatusBlockingInput(types.WaitingStatusOpts{
 		Message:              self.c.Tr.SquashingStatus,
 		HideWorkingTreeState: true,
@@ -1877,8 +1883,9 @@ func (self *LocalCommitsController) squashFixupsImpl(commit *models.Commit, reba
 				// list is shorter, so a relative move from the (clamped) old index
 				// could overshoot. PostRefreshUpdate repaints the moved selection.
 				Then: func() error {
-					if err == nil {
-						self.context().SetSelectedLineIdx(targetIdx)
+					if err == nil && adjustSelection {
+						newBranchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+						self.context().SetSelectedLineIdx(newBranchCommits.ListIndex(max(0, min(targetIdx, len(newBranchCommits.Commits)-1))))
 						self.c.PostRefreshUpdate(self.context())
 					}
 					return nil

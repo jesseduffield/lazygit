@@ -43,12 +43,8 @@ var KeepSelectionAfterRewordInWholeGraph = NewIntegrationTest(NewIntegrationTest
 		t.Views().Commits().
 			Lines(
 				Contains("second on feature"),
-				/* EXPECTED:
 				Contains("reworded").IsSelected(),
 				Contains("on master"),
-				ACTUAL: */
-				Contains("reworded"),
-				Contains("on master").IsSelected(),
 				Contains("base"),
 			)
 	},
