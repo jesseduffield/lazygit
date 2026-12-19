@@ -51,12 +51,8 @@ var QuickStartInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 			Lines(
 				Contains("CI ○ second on feature"),
 				Contains("CI ○ first on feature"),
-				/* EXPECTED:
 				Contains("CI │ ○ on master"),
 				Contains("CI ○─╯ base"),
-				ACTUAL: */
-				Contains("CI ○ on master"),
-				Contains("CI ○ base"),
 			)
 	},
 })

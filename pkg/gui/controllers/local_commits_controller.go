@@ -1155,11 +1155,12 @@ func (self *LocalCommitsController) startInteractiveRebaseWithEdit(
 }
 
 func (self *LocalCommitsController) findCommitForQuickStartInteractiveRebase() (*models.Commit, error) {
-	commit, index, ok := lo.FindIndexOf(self.c.Model().Commits, func(c *models.Commit) bool {
-		return c.IsMerge() || c.Status == models.StatusMerged
+	commits := self.c.Model().Commits
+	commit, index, ok := lo.FindIndexOf(commits, func(c *models.Commit) bool {
+		return !c.NotOnCurrentBranch && (c.IsMerge() || c.Status == models.StatusMerged)
 	})
 
-	if !ok || index == 0 {
+	if !ok || models.IsHeadCommit(commits, index) {
 		errorMsg := utils.ResolvePlaceholderString(self.c.Tr.CannotQuickStartInteractiveRebase, map[string]string{
 			"editKey": self.c.UserConfig().Keybinding.Universal.Edit.String(),
 		})
@@ -1710,6 +1711,9 @@ func (self *LocalCommitsController) moveFixupCommitToOwnerStackedBranch(
 
 	headOfOwnerBranchIdx := -1
 	for i := selectedIdx; i > 0; i-- {
+		if commits[i].NotOnCurrentBranch {
+			continue
+		}
 		if lo.SomeBy(branches, func(b *models.Branch) bool {
 			return b.CommitHash == commits[i].Hash()
 		}) {
@@ -1838,14 +1842,18 @@ func (self *LocalCommitsController) squashFixupsImpl(commit *models.Commit, reba
 func (self *LocalCommitsController) findCommitForSquashFixupsInCurrentBranch() (*models.Commit, int, error) {
 	commits := self.c.Model().Commits
 	_, index, ok := lo.FindIndexOf(commits, func(c *models.Commit) bool {
-		return c.IsMerge() || c.Status == models.StatusMerged
+		return !c.NotOnCurrentBranch && (c.IsMerge() || c.Status == models.StatusMerged)
 	})
 
-	if !ok || index == 0 {
+	if !ok || models.IsHeadCommit(commits, index) {
 		return nil, -1, errors.New(self.c.Tr.CannotSquashCommitsInCurrentBranch)
 	}
 
-	return commits[index-1], index - 1, nil
+	// The last commit of the current branch above it
+	_, lastIndex, _ := lo.FindLastIndexOf(commits[:index], func(c *models.Commit) bool {
+		return !c.NotOnCurrentBranch
+	})
+	return commits[lastIndex], lastIndex, nil
 }
 
 // Anticipate how many commits above the selectedIdx are going to get squashed

@@ -32,7 +32,8 @@ func IsStackBranch(branch *models.Branch, currentBranchName string, mainBranches
 // is itself a main branch, nothing is stacked below it.
 //
 // Only the commits passed in are looked at, so a branch whose tip is further
-// down the history than the loaded commits is not found.
+// down the history than the loaded commits is not found. In the whole git graph
+// of the commits panel, the commits of other branches don't count either.
 func BranchesBelow(
 	commits []*models.Commit,
 	branches []*models.Branch,
@@ -50,7 +51,7 @@ func BranchesBelow(
 
 	result := []*models.Branch{}
 	for _, commit := range commits {
-		if commit.IsTODO() || commit.Status == models.StatusMerged || mergedLocally.Includes(commit.Hash()) {
+		if commit.IsTODO() || commit.NotOnCurrentBranch || commit.Status == models.StatusMerged || mergedLocally.Includes(commit.Hash()) {
 			continue
 		}
 		result = append(result, branchesByTip[commit.Hash()]...)
