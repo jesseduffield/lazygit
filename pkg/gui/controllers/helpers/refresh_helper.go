@@ -990,6 +990,13 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 			}
 		}
 
+		// The commits of other branches can be above the head commit in the
+		// whole git graph, so select the head commit when the panel first
+		// shows the commits of a repo. Turning on the whole git graph later
+		// keeps the selected commit; it is still in the graph.
+		firstLoadOfWholeGraph := captured.showWholeGitGraph &&
+			self.localCommits.loadedInRepoGeneration != env.generation
+
 		self.localCommits.pendingSelection.drop()
 		self.c.Model().BisectInfo = bisectInfo
 		self.c.Model().Commits = commits
@@ -1006,10 +1013,12 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 
 		switch commitSelection {
 		case types.SelectHeadCommit:
-			self.selectHeadCommit(commits)
+			self.selectHeadCommit(commits, commitLog.RefHash(), more != nil)
 		case types.KeepCommitSelectionByHash:
 			if jumpToCommitIdx != nil {
 				self.c.Contexts().LocalCommits.SetSelection(*jumpToCommitIdx)
+			} else if firstLoadOfWholeGraph && commitJump == nil {
+				self.selectHeadCommit(commits, commitLog.RefHash(), more != nil)
 			} else if selectionRanges != nil {
 				idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commits, selectionRanges)
 				if found {
@@ -1028,6 +1037,11 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 						// list now, but its commits keep their order.
 						selectedIdx, rangeStartIdx := selectionRange.atSamePlaceInCurrentBranch(commits)
 						self.c.Contexts().LocalCommits.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selectionRange.mode)
+					} else if commitJump == nil {
+						// The selected commits of another branch are gone,
+						// because the whole git graph isn't shown anymore, or
+						// the branch was deleted
+						self.selectHeadCommit(commits, commitLog.RefHash(), more != nil)
 					}
 					if more != nil {
 						// The selected commits may be among those that are
@@ -1069,11 +1083,20 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	return nil
 }
 
-// selectHeadCommit selects the head commit among commits in the commits panel,
-// if it is there. It must be called on the UI thread.
-func (self *RefreshHelper) selectHeadCommit(commits []*models.Commit) {
+// selectHeadCommit selects the head commit among commits in the commits panel.
+// With the whole git graph shown, the commits of other branches can come
+// before it, so it may not be among the commits that are loaded so far. Then
+// it selects the head commit once it arrives, given its hash, unless the user
+// moves on before. It must be called on the UI thread.
+func (self *RefreshHelper) selectHeadCommit(commits []*models.Commit, headHash string, hasMore bool) {
 	if headCommitIdx := models.HeadCommitIdx(commits); headCommitIdx >= 0 {
 		self.c.Contexts().LocalCommits.SetSelection(headCommitIdx)
+	} else if hasMore && headHash != "" {
+		self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, []*localCommitSelectionRange{{
+			selectedHash:   headHash,
+			rangeStartHash: headHash,
+			mode:           traits.RangeSelectModeNone,
+		}}, nil)
 	}
 }
 

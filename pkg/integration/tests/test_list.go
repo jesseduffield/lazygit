@@ -258,6 +258,8 @@ var tests = []*components.IntegrationTest{
 	commit.SearchKeepsTheCurrentMatchOnRefresh,
 	commit.SearchKeepsTheSecondMatchOnALineOnRefresh,
 	commit.SearchScrollsToAMatchOffTheEdge,
+	commit.SelectHeadCommitAfterFirstBatchInWholeGraph,
+	commit.SelectHeadCommitInWholeGraph,
 	commit.SetAuthor,
 	commit.SetAuthorRange,
 	commit.ShowCommitMessage,

@@ -24,10 +24,11 @@ var RewordCommitOfOtherBranchInWholeGraph = NewIntegrationTest(NewIntegrationTes
 		t.Views().Commits().
 			Focus().
 			Lines(
-				Contains("on master").IsSelected(),
-				Contains("on feature"),
+				Contains("on master"),
+				Contains("on feature").IsSelected(),
 				Contains("base"),
 			).
+			NavigateToLine(Contains("on master")).
 			Press(keys.Commits.RenameCommit)
 
 		t.ExpectToast(Equals("Disabled: Only available for commits of the current branch"))
