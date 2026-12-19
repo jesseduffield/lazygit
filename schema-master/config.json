@@ -696,7 +696,8 @@
             "nl",
             "ja",
             "ko",
-            "ru"
+            "ru",
+            "pt"
           ],
           "description": "One of 'auto' (default) | 'en' | 'zh-CN' | 'zh-TW' | 'pl' | 'nl' | 'ja' | 'ko' | 'ru' | 'pt'",
           "default": "auto"
