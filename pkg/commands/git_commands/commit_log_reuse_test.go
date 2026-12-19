@@ -473,21 +473,28 @@ func TestContinueLog(t *testing.T) {
 	})
 }
 
-func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
+func TestLoadCommitLogOfAllBranches(t *testing.T) {
 	hashes, lines := linearLog(3)
 	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
-
+	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
 	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
 	resolveHeadArgs := []string{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"}
 	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^" + hashes[0]}
 
-	// It doesn't ask git what the refs point to, because it can't reuse the
-	// commits of the log anyway
+	head := hashes[0] + "\nrefs/heads/main\n"
+	refs := "refs/heads/main\x00" + hashes[0] + "\x00\n"
+	movedRefs := refs + "refs/heads/other\x00" + hashes[1] + "\x00\n"
+
 	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, refs, nil).
 		ExpectGitArgs(branchesArgs, "", nil).
 		ExpectGitArgs(resolveHeadArgs, hashes[0]+"\n", nil).
 		ExpectGitArgs(otherBranchesArgs, "", nil).
-		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
+		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil).
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, refs, nil)
 	loader := newCommitLoaderForTest(runner)
 	opts := CommitLogOptions{
 		RefName:      "HEAD",
@@ -499,17 +506,76 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Nil(t, more)
 	assert.Equal(t, hashes, commitHashes(commits))
+	runner.CheckForMissingCalls()
 
-	// Nor does it reuse them
+	// If no ref moved, it reuses all commits, without running git log or
+	// looking for the commits of other branches again
 	runner.
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, refs, nil).
+		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, refs, nil)
+	reusedCommits, reusedLog, _, err := loader.LoadCommitLog(opts, 300, log)
+	assert.NoError(t, err)
+	assert.Equal(t, hashes, commitHashes(reusedCommits))
+	assert.Equal(t, hashes[0], reusedLog.RefHash())
+	runner.CheckForMissingCalls()
+
+	// If a ref moved, it loads the log again
+	runner.
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, movedRefs, nil).
 		ExpectGitArgs(branchesArgs, "", nil).
 		ExpectGitArgs(resolveHeadArgs, hashes[0]+"\n", nil).
 		ExpectGitArgs(otherBranchesArgs, "", nil).
-		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
-	commits, _, _, err = loader.LoadCommitLog(opts, 300, log)
+		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil).
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, movedRefs, nil)
+	commits, _, _, err = loader.LoadCommitLog(opts, 300, reusedLog)
 	assert.NoError(t, err)
 	assert.Equal(t, hashes, commitHashes(commits))
 	runner.CheckForMissingCalls()
+
+	// It continues a reused log that was still loading at all refs again,
+	// not at the first commit of the log
+	runner.
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, refs, nil).
+		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(resolveHeadArgs, hashes[0]+"\n", nil).
+		ExpectGitArgs(otherBranchesArgs, "", nil).
+		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil).
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, refs, nil)
+	truncatedLog, more, err := func() (*CommitLog, *CommitLogContinuation, error) {
+		_, log, more, err := loader.LoadCommitLog(opts, 2, nil)
+		return log, more, err
+	}()
+	assert.NoError(t, err)
+	more.Stop()
+	runner.
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, refs, nil).
+		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(headArgs, head, nil).
+		ExpectGitArgs(refsArgs, refs, nil)
+	_, reusedTruncatedLog, more, err := loader.LoadCommitLog(opts, 2, truncatedLog)
+	assert.NoError(t, err)
+	assert.Equal(t, hashes[:2], commitHashes(reusedTruncatedLog.Commits()))
+	restartArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--skip=1", "--no-show-signature", "--"}
+	runner.ExpectGitArgs(restartArgs, strings.Join(lines[1:], "\n"), nil)
+	extended := reusedTruncatedLog
+	err = more.Continue(make(chan struct{}), func(log *CommitLog) { extended = log })
+	assert.NoError(t, err)
+	assert.Equal(t, hashes, commitHashes(extended.Commits()))
+	runner.CheckForMissingCalls()
+
+	// It doesn't reuse the log of a single ref for a log of all branches, nor
+	// the other way round
+	singleRefOpts := opts
+	singleRefOpts.All = false
+	assert.False(t, reusedLog.isReusableFor(singleRefOpts, "topo-order", nil))
 }
 
 func TestLoadCommitLogMarksCommitsOfOtherBranches(t *testing.T) {
@@ -526,7 +592,14 @@ func TestLoadCommitLogMarksCommitsOfOtherBranches(t *testing.T) {
 	resolveHeadArgs := []string{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"}
 	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^" + onBranch}
 
+	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+
 	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs(headArgs, onBranch+"\nrefs/heads/main\n", nil).
+		ExpectGitArgs(refsArgs, "", nil).
+		ExpectGitArgs(headArgs, onBranch+"\nrefs/heads/main\n", nil).
+		ExpectGitArgs(refsArgs, "", nil).
 		ExpectGitArgs(branchesArgs, "", nil).
 		ExpectGitArgs(resolveHeadArgs, onBranch+"\n", nil).
 		ExpectGitArgs(otherBranchesArgs, onOtherBranch+"\n", nil).

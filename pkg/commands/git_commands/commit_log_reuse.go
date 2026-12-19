@@ -133,9 +133,10 @@ func (self *CommitLoader) resolveRef(refName string) string {
 
 // isReusableFor reports whether LoadCommitLog can reuse the commits of the log
 // for a log loaded with opts, the given git.log.order config and the given main
-// branches. The log may be one of another ref.
+// branches. The log may be one of another ref, but not a log of all branches
+// for the log of a single ref, or the other way round.
 func (self *CommitLog) isReusableFor(opts CommitLogOptions, order string, mainBranches []string) bool {
-	return self.order == order && self.refTargets != nil &&
+	return self.order == order && self.refTargets != nil && self.opts.All == opts.All &&
 		// The statuses of the commits were computed from the same kinds of
 		// sets
 		(self.unmergedHashes == nil) == (len(mainBranches) == 0) &&
@@ -248,6 +249,12 @@ const reuseSearchDepth = 2000
 //     above it followed by the previous commits from it on are the log of the
 //     ref.
 //
+// For an unfiltered log of all branches, it reuses all commits of a previous
+// log of all branches if HEAD and all refs still point to the same commits;
+// the log depends on nothing else. It can't reuse part of a log of all
+// branches: other refs may point to the commits below a cut point, so these
+// aren't necessarily the ancestors of the cut point.
+//
 // It updates the statuses and decorations of the commits it reuses. The
 // commits that it returns are those of the log, after the rebase todos if
 // opts asks for them.
@@ -258,7 +265,7 @@ func (self *CommitLoader) LoadCommitLog(
 ) ([]*models.Commit, *CommitLog, *CommitLogContinuation, error) {
 	// For other logs, the commits below a cut point aren't necessarily
 	// its ancestors, or not all of them
-	reusable := !opts.All && opts.FilterPath == "" && opts.FilterAuthor == "" && opts.RefToShowDivergenceFrom == ""
+	reusable := opts.FilterPath == "" && opts.FilterAuthor == "" && opts.RefToShowDivergenceFrom == ""
 	var refTargetsBefore *refTargets
 	if reusable {
 		var err error
@@ -282,7 +289,8 @@ func (self *CommitLoader) LoadCommitLog(
 	mainBranches := opts.MainBranches.Get()
 	order := self.UserConfig().Git.Log.Order
 	previous = lo.Filter(previous, func(previous *CommitLog, _ int) bool {
-		return previous != nil && previous.isReusableFor(opts, order, mainBranches)
+		return previous != nil && previous.isReusableFor(opts, order, mainBranches) &&
+			(!opts.All || previous.refTargets.equal(refTargetsBefore))
 	})
 
 	log := &CommitLog{opts: opts, order: order}
@@ -298,7 +306,11 @@ func (self *CommitLoader) LoadCommitLog(
 			log.remoteUnmergedHashes = self.getReachableHashes(nil, []string{opts.RefToShowDivergenceFrom}, mainBranches)
 		}
 	}))
-	if opts.All {
+	if opts.All && len(previous) > 0 {
+		// No ref moved since the previous log was loaded
+		log.refHash = previous[0].refHash
+		log.otherBranchesHashes = previous[0].otherBranchesHashes
+	} else if opts.All {
 		wg.Go(utils.SafeFunc(func() {
 			log.refHash = self.resolveRef(opts.RefName)
 			log.otherBranchesHashes = self.getReachableHashes(nil, allRefsArgs, []string{lo.CoalesceOrEmpty(log.refHash, opts.RefName)})
@@ -381,7 +393,9 @@ func (self *CommitLoader) loadOrReuseLog(
 	refTargets *refTargets,
 ) (loadedLog, error) {
 	for _, previous := range previous {
-		if len(previous.commits) > 0 && previous.commits[0].Hash() == refTargets.target(opts.RefName) {
+		// A previous log of all branches is only passed in if no ref moved
+		// since it was loaded
+		if opts.All || (len(previous.commits) > 0 && previous.commits[0].Hash() == refTargets.target(opts.RefName)) {
 			return loadedLog{
 				commits:    previous.commits,
 				truncated:  previous.truncated,
@@ -628,14 +642,18 @@ func (self *CommitLogContinuation) Stop() {
 
 // restartLog starts a git log whose next commit is the one after the commits
 // of log. It lets git start at the first commit of log, because the ref of
-// the log may point elsewhere by now, and skip the commits that log has.
+// the log may point elsewhere by now, and skip the commits that log has. A log
+// of all branches starts at all refs again, because it depends on them; it is
+// only reused if they didn't move.
 // Git outputs the commits of a log in the same order every time, but
 // restartLog doesn't rely on that without a check: it lets git output the
 // last commit of log again, and compares it with the one that log has.
 func (self *CommitLoader) restartLog(log *CommitLog, stop <-chan struct{}) (*commitStream, batchStatus, error) {
 	last := len(log.commits) - 1
 	opts := log.opts
-	opts.RefName = log.commits[0].Hash()
+	if !opts.All {
+		opts.RefName = log.commits[0].Hash()
+	}
 	opts.Skip = last
 	stream := self.startCommitStream(opts)
 	next, status, err := stream.next(stop)
