@@ -181,6 +181,7 @@ type Gui struct {
 	helpers *helpers.Helpers
 
 	previousLanguageConfig string
+	hasSetTerminalTitle    bool
 
 	integrationTest integrationTypes.IntegrationTest
 
@@ -622,6 +623,7 @@ func (gui *Gui) onUserConfigLoaded() error {
 		icons.SetNerdFontsVersion("")
 	}
 
+	gui.updateTerminalTitle()
 	return nil
 }
 
@@ -1299,11 +1301,25 @@ func (gui *Gui) loadNewRepo() error {
 		}
 	}
 
-	if err := gui.os.UpdateWindowTitle(); err != nil {
-		return err
+	return nil
+}
+
+func (gui *Gui) updateTerminalTitle() {
+	titleFormat := gui.c.UserConfig().Gui.TerminalTitle
+	if titleFormat == "" {
+		if gui.hasSetTerminalTitle {
+			gui.g.SetTitle("")
+			gui.hasSetTerminalTitle = false
+		}
+		return
 	}
 
-	return nil
+	title := utils.ResolvePlaceholderString(titleFormat, map[string]string{
+		"repoName": gui.git.RepoPaths.RepoName(),
+	})
+
+	gui.g.SetTitle(title)
+	gui.hasSetTerminalTitle = true
 }
 
 func (gui *Gui) showIntroPopupMessage() {
