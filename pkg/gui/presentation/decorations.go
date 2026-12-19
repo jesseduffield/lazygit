@@ -53,3 +53,21 @@ func decorationString(decoration models.Decoration) string {
 	}
 	return decoration.Name
 }
+
+// branchNamesString returns the names of the local and remote branches among
+// decorations, in the colors of git log, e.g. "main origin/main", or "" if
+// there are none. It leaves out the branch that HEAD is on, which is part of
+// the decoration of HEAD, and the HEAD of each remote, which only says which
+// of its branches is the default one.
+func branchNamesString(decorations []models.Decoration) string {
+	return strings.Join(lo.FilterMap(decorations, func(decoration models.Decoration, _ int) (string, bool) {
+		switch decoration.Kind {
+		case models.DecorationLocalBranch:
+			return decorationLocalBranchStyle.Sprint(decoration.Name), true
+		case models.DecorationRemoteBranch:
+			return decorationRemoteBranchStyle.Sprint(decoration.Name), !strings.HasSuffix(decoration.Name, "/HEAD")
+		case models.DecorationHead, models.DecorationTag, models.DecorationStash, models.DecorationOther:
+		}
+		return "", false
+	}), " ")
+}

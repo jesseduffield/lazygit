@@ -235,6 +235,90 @@ func TestGetCommitListDisplayStrings(t *testing.T) {
 						`),
 		},
 		{
+			testName: "show the names of branches in the whole git graph",
+			commitOpts: []models.NewCommitOpts{
+				{
+					Name: "commit0", Hash: "hash0", NotOnCurrentBranch: true, Tags: []string{"v1.0"},
+					Decorations: []models.Decoration{
+						{Kind: models.DecorationLocalBranch, Name: "other-branch"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/other-branch"},
+						{Kind: models.DecorationTag, Name: "v1.0"},
+					},
+				},
+				{
+					Name: "commit1", Hash: "hash1",
+					Decorations: []models.Decoration{
+						{Kind: models.DecorationHead, Name: "HEAD", Branch: "current-branch"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/current-branch"},
+					},
+				},
+				{
+					Name: "commit2", Hash: "hash2",
+					Decorations: []models.Decoration{{Kind: models.DecorationLocalBranch, Name: "stacked-branch"}},
+				},
+				{
+					Name: "commit3", Hash: "hash3", Status: models.StatusMerged,
+					Decorations: []models.Decoration{
+						{Kind: models.DecorationLocalBranch, Name: "master"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/master"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/HEAD"},
+					},
+				},
+			},
+			branches: []*models.Branch{
+				{Name: "other-branch", CommitHash: "hash0", Head: false},
+				{Name: "current-branch", CommitHash: "hash1", Head: true},
+				{Name: "stacked-branch", CommitHash: "hash2", Head: false},
+				{Name: "master", CommitHash: "hash3", Head: false},
+			},
+			currentBranchName:         "current-branch",
+			hasUpdateRefConfig:        true,
+			startIdx:                  0,
+			endIdx:                    4,
+			showGraph:                 false,
+			bisectInfo:                git_commands.NewNullBisectInfo(),
+			cherryPickedCommitHashSet: set.New[string](),
+			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+			expected: formatExpected(`
+		hash0 other-branch origin/other-branch v1.0 commit0
+		hash1 HEAD origin/current-branch commit1
+		hash2 * stacked-branch commit2
+		hash3 master origin/master commit3
+						`),
+		},
+		{
+			testName: "don't show the names of branches without commits of other branches",
+			commitOpts: []models.NewCommitOpts{
+				{
+					Name: "commit1", Hash: "hash1",
+					Decorations: []models.Decoration{
+						{Kind: models.DecorationHead, Name: "HEAD", Branch: "current-branch"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/current-branch"},
+					},
+				},
+				{
+					Name: "commit2", Hash: "hash2",
+					Decorations: []models.Decoration{{Kind: models.DecorationLocalBranch, Name: "stacked-branch"}},
+				},
+			},
+			branches: []*models.Branch{
+				{Name: "current-branch", CommitHash: "hash1", Head: true},
+				{Name: "stacked-branch", CommitHash: "hash2", Head: false},
+			},
+			currentBranchName:         "current-branch",
+			hasUpdateRefConfig:        true,
+			startIdx:                  0,
+			endIdx:                    2,
+			showGraph:                 false,
+			bisectInfo:                git_commands.NewNullBisectInfo(),
+			cherryPickedCommitHashSet: set.New[string](),
+			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+			expected: formatExpected(`
+		hash1 commit1
+		hash2 * commit2
+						`),
+		},
+		{
 			testName: "don't show local branch head for head commit if updateRefs is off",
 			commitOpts: []models.NewCommitOpts{
 				{Name: "commit1", Hash: "hash1"},

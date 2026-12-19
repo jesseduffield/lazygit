@@ -27,7 +27,7 @@ var RewordCommitBelowOtherBranchInWholeGraph = NewIntegrationTest(NewIntegration
 			Lines(
 				Contains("CI ○ HEAD second on feature").IsSelected(),
 				Contains("CI ○ first on feature"),
-				Contains("CI │ ○ on master"),
+				Contains("CI │ ○ master on master"),
 				Contains("CI ○─╯ base"),
 			).
 			NavigateToLine(Contains("first on feature")).
@@ -45,7 +45,7 @@ var RewordCommitBelowOtherBranchInWholeGraph = NewIntegrationTest(NewIntegration
 			Lines(
 				Contains("CI ○ HEAD second on feature"),
 				Contains("CI ○ reworded").IsSelected(),
-				Contains("CI │ ○ on master"),
+				Contains("CI │ ○ master on master"),
 				Contains("CI ○─╯ base"),
 			)
 	},

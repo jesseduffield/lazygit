@@ -28,9 +28,9 @@ var MoveCommitsAcrossOtherBranchInWholeGraph = NewIntegrationTest(NewIntegration
 			Lines(
 				Contains("CI ○ HEAD third").IsSelected(),
 				Contains("CI ○ second"),
-				Contains("CI │ ○ on other"),
+				Contains("CI │ ○ other on other"),
 				Contains("CI ○─╯ first"),
-				Contains("CI ○ base"),
+				Contains("CI ○ master base"),
 			).
 			NavigateToLine(Contains("second")).
 			Press(keys.Commits.MoveDownCommit).

@@ -26,9 +26,9 @@ var MoveCommitUpAcrossOtherBranchInWholeGraph = NewIntegrationTest(NewIntegratio
 			Focus().
 			Lines(
 				Contains("CI ○ HEAD second").IsSelected(),
-				Contains("CI │ ○ on other"),
+				Contains("CI │ ○ other on other"),
 				Contains("CI ○─╯ first"),
-				Contains("CI ○ base"),
+				Contains("CI ○ master base"),
 			).
 			NavigateToLine(Contains("first")).
 			Press(keys.Commits.MoveUpCommit)
