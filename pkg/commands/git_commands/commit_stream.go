@@ -129,10 +129,14 @@ func (self *commitStream) waitForCommits(n int, stop <-chan struct{}) bool {
 // read returns the next n commits. If the log ends before, it returns fewer,
 // and more is false.
 func (self *commitStream) read(n int) (commits []*models.Commit, more bool, err error) {
-	self.waitForCommits(n, nil)
-	commits = self.take(n)
-	if len(commits) < n {
-		return commits, false, self.err
+	for len(commits) < n {
+		// git can't get more than maxPendingCommits ahead of us
+		self.waitForCommits(min(n-len(commits), maxPendingCommits), nil)
+		batch := self.take(n - len(commits))
+		if len(batch) == 0 {
+			return commits, false, self.err
+		}
+		commits = append(commits, batch...)
 	}
 	return commits, true, nil
 }

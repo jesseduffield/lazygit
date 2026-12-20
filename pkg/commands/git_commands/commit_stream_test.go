@@ -85,25 +85,10 @@ func TestCommitStream(t *testing.T) {
 		hashes, lines := linearLog(maxPendingCommits + 10)
 		runner := oscommands.NewFakeRunner(t).ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
 		stream := newCommitLoaderForTest(runner).startCommitStream(opts)
-		/* EXPECTED:
-		ACTUAL: */
-		// Once git waits for the reader, read never returns unless the stream
-		// stops
-		go func() {
-			for stream.pendingCount() < maxPendingCommits {
-				time.Sleep(time.Millisecond)
-			}
-			stream.stop()
-		}()
-
 		commits, more, err := stream.read(maxPendingCommits + 5)
 		assert.NoError(t, err)
-		/* EXPECTED:
 		assert.True(t, more)
 		assert.Equal(t, hashes[:maxPendingCommits+5], commitHashes(commits))
-		ACTUAL: */
-		assert.False(t, more)
-		assert.Equal(t, hashes[:maxPendingCommits], commitHashes(commits))
 		stream.stop()
 		runner.CheckForMissingCalls()
 	})
