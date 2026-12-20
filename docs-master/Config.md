@@ -874,6 +874,7 @@ keybinding:
     pickBothHunks: b
     editSelectHunk: E
     showOriginOfLine: <enter>
+    findMatchingDiffLine: M
   submodules:
     init: i
     update: u

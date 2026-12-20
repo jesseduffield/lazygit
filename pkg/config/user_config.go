@@ -684,14 +684,15 @@ type KeybindingCommitFilesConfig struct {
 }
 
 type KeybindingMainConfig struct {
-	PrevHunk         Keybinding `yaml:"prevHunk"`
-	NextHunk         Keybinding `yaml:"nextHunk"`
-	PrevFile         Keybinding `yaml:"prevFile"`
-	NextFile         Keybinding `yaml:"nextFile"`
-	ToggleSelectHunk Keybinding `yaml:"toggleSelectHunk"`
-	PickBothHunks    Keybinding `yaml:"pickBothHunks"`
-	EditSelectHunk   Keybinding `yaml:"editSelectHunk"`
-	ShowOriginOfLine Keybinding `yaml:"showOriginOfLine"`
+	PrevHunk             Keybinding `yaml:"prevHunk"`
+	NextHunk             Keybinding `yaml:"nextHunk"`
+	PrevFile             Keybinding `yaml:"prevFile"`
+	NextFile             Keybinding `yaml:"nextFile"`
+	ToggleSelectHunk     Keybinding `yaml:"toggleSelectHunk"`
+	PickBothHunks        Keybinding `yaml:"pickBothHunks"`
+	EditSelectHunk       Keybinding `yaml:"editSelectHunk"`
+	ShowOriginOfLine     Keybinding `yaml:"showOriginOfLine"`
+	FindMatchingDiffLine Keybinding `yaml:"findMatchingDiffLine"`
 }
 
 type KeybindingSubmodulesConfig struct {
@@ -1202,14 +1203,15 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				CheckoutCommitFile: Keybinding{"c"},
 			},
 			Main: KeybindingMainConfig{
-				PrevHunk:         Keybinding{"<left>", "h"},
-				NextHunk:         Keybinding{"<right>", "l"},
-				PrevFile:         Keybinding{"N"},
-				NextFile:         Keybinding{"n"},
-				ToggleSelectHunk: Keybinding{"a"},
-				PickBothHunks:    Keybinding{"b"},
-				EditSelectHunk:   Keybinding{"E"},
-				ShowOriginOfLine: Keybinding{"<enter>"},
+				PrevHunk:             Keybinding{"<left>", "h"},
+				NextHunk:             Keybinding{"<right>", "l"},
+				PrevFile:             Keybinding{"N"},
+				NextFile:             Keybinding{"n"},
+				ToggleSelectHunk:     Keybinding{"a"},
+				PickBothHunks:        Keybinding{"b"},
+				EditSelectHunk:       Keybinding{"E"},
+				ShowOriginOfLine:     Keybinding{"<enter>"},
+				FindMatchingDiffLine: Keybinding{"M"},
 			},
 			Submodules: KeybindingSubmodulesConfig{
 				Init:     Keybinding{"i"},

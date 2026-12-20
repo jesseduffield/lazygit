@@ -24,8 +24,8 @@ func TestSimilarity(t *testing.T) {
 
 	for _, s := range scenarios {
 		t.Run(s.a+" | "+s.b, func(t *testing.T) {
-			assert.InDelta(t, s.expected, similarity(s.a, s.b), 1e-9)
-			assert.InDelta(t, s.expected, similarity(s.b, s.a), 1e-9)
+			assert.InDelta(t, s.expected, Similarity(s.a, s.b), 1e-9)
+			assert.InDelta(t, s.expected, Similarity(s.b, s.a), 1e-9)
 		})
 	}
 }
@@ -75,4 +75,21 @@ func TestMostSimilarLine(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSimilarEnough(t *testing.T) {
+	similarity, ok := SimilarEnough("\tabcd", "abxd")
+	assert.True(t, ok)
+	assert.InDelta(t, 0.75, similarity, 1e-9)
+
+	_, ok = SimilarEnough("abcd", "wxyz")
+	assert.False(t, ok)
+
+	// Too different in length to be compared
+	_, ok = SimilarEnough("ab", "abcdefgh")
+	assert.False(t, ok)
+
+	similarity, ok = SimilarEnough("", "")
+	assert.True(t, ok)
+	assert.InDelta(t, 1, similarity, 1e-9)
 }

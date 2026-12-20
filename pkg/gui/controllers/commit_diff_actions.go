@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jesseduffield/generics/set"
+	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
@@ -45,45 +46,57 @@ func NewCommitDiffActions(
 	return &CommitDiffActions{c: c, panel: panel, target: target}
 }
 
-// PlainDiff hands out the diff the asking pane is showing, for the given files — the
-// commit's diff as in the main view, only without the commit's message and stat above it,
-// or the diff the custom patch is previewed as, whose lines are the patch's own rather
-// than the commit's.
+// PlainDiffLoader hands out a function that gets the diff the asking pane is showing,
+// for the given files — the commit's diff as in the main view, only without the commit's
+// message and stat above it, or the diff the custom patch is previewed as, whose lines
+// are the patch's own rather than the commit's.
 //
 // The patch's own diff is handed out whole: it is only ever as big as the patch, and it
 // names its files under the trees the patch was materialized into rather than under the
 // paths asked for.
 //
 // A renamed file is asked for under both of its paths, so that its diff comes out as
-// the rename that the main view shows.
-func (self *CommitDiffActions) PlainDiff(pane types.DiffPaneContext, paths []string) string {
+// the rename that the main view shows. The diff honours diffing mode, so that it is of
+// the same two ends that the main view is showing.
+func (self *CommitDiffActions) PlainDiffLoader(pane types.DiffPaneContext, paths []string) func() string {
 	if self.showsCustomPatch(pane) {
-		return self.customPatchDiff()
+		return self.customPatchDiffLoader()
 	}
 
 	target := self.target()
 	if target == nil {
-		return ""
+		return func() string { return "" }
 	}
-	// An error leaves the renames unknown, which costs only the lines of renamed files
-	files, _ := self.filesInDiff()
-	return self.c.Helpers().Diff.PlainDiffBetweenRefs(target.from, target.to, withPreviousPaths(paths, files.previousPath))
+	from, reverse := self.patchEndpoints(target)
+	git := self.c.Git()
+	return func() string {
+		// An error leaves the renames unknown, which costs only the lines of renamed files
+		files, _ := filesInDiffBetween(git, from, target.to, reverse)
+		// An error means there is no diff to be had, which for our purposes is the same
+		// as an empty one.
+		diff, _ := git.WorkingTree.ShowFileDiffCmdObj(
+			from, target.to, reverse, withPreviousPaths(paths, files.previousPath), git_commands.DiffModePlain,
+		).RunWithOutput()
+		return diff
+	}
 }
 
-// customPatchDiff is the diff the custom patch is previewed as, as git writes it — the
-// diff behind what the pane previewing the patch shows, in which the lines shown there
-// can be found again.
-func (self *CommitDiffActions) customPatchDiff() string {
+// customPatchDiffLoader returns a function that gets the diff the custom patch is
+// previewed as, as git writes it — the diff behind what the pane previewing the patch
+// shows, in which the lines shown there can be found again. It must be called on the UI
+// thread; the function that it returns may be called on any goroutine.
+func (self *CommitDiffActions) customPatchDiffLoader() func() string {
 	treesDir := self.c.Git().Patch.PatchBuilder.TempDir()
 	if treesDir == "" {
-		return ""
+		return func() string { return "" }
 	}
-	// An error means the two trees differ, as they do for any patch with something in
-	// it. We are after the diff itself either way.
-	diff, _ := self.c.Git().Diff.
-		CustomPatchDiffCmdObj(treesDir, git_commands.DiffModePlain).
-		RunWithOutput()
-	return diff
+	cmdObj := self.c.Git().Diff.CustomPatchDiffCmdObj(treesDir, git_commands.DiffModePlain)
+	return func() string {
+		// An error means the two trees differ, as they do for any patch with something
+		// in it. We are after the diff itself either way.
+		diff, _ := cmdObj.RunWithOutput()
+		return diff
+	}
 }
 
 // PrimaryAction takes the selected lines into the custom patch being built from this
@@ -186,7 +199,7 @@ func (self *CommitDiffActions) removePatchLines(
 		return err
 	}
 	indicesByFilename := map[string][]int{}
-	for path, ordinals := range self.c.Helpers().DiffLine.ChangeLineOrdinals(self.customPatchDiff(), lines) {
+	for path, ordinals := range self.c.Helpers().DiffLine.ChangeLineOrdinals(self.customPatchDiffLoader()(), lines) {
 		filename := self.patchBuilderPath(path)
 		if filename == "" {
 			return diffLinesFileNotFoundError(self.c, path)
@@ -467,7 +480,13 @@ func (self *CommitDiffActions) filesInDiff() (commitDiffFiles, error) {
 		return nil, nil
 	}
 	from, reverse := self.patchEndpoints(target)
-	files, err := self.c.Git().Loaders.CommitFileLoader.GetFilesInDiff(from, target.to, reverse)
+	return filesInDiffBetween(self.c.Git(), from, target.to, reverse)
+}
+
+// filesInDiffBetween asks git which files the diff from one ref to another covers, and
+// what it does to each. reverse says whether the diff goes the other way.
+func filesInDiffBetween(git *commands.GitCommand, from string, to string, reverse bool) (commitDiffFiles, error) {
+	files, err := git.Loaders.CommitFileLoader.GetFilesInDiff(from, to, reverse)
 	if err != nil {
 		return nil, err
 	}

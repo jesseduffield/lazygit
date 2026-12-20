@@ -187,6 +187,14 @@ func (self *MainViewController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Tooltip:           self.c.Tr.ShowOriginOfLineTooltip,
 		},
 		{
+			Keys:              opts.GetKeys(opts.Config.Main.FindMatchingDiffLine),
+			Handler:           self.findMatchingDiffLine,
+			Description:       self.c.Tr.FindMatchingDiffLine,
+			DescriptionFunc:   self.findMatchingDiffLineDescription,
+			GetDisabledReason: self.findMatchingDiffLineDisabledReason,
+			Tooltip:           self.c.Tr.FindMatchingDiffLineTooltip,
+		},
+		{
 			Keys:            opts.GetKeys(opts.Config.Universal.Return),
 			Handler:         self.escape,
 			Description:     self.c.Tr.ExitFocusedMainView,
@@ -544,7 +552,7 @@ func (self *MainViewController) textOfSelection() string {
 		return ""
 	}
 	aboveDiff, fromDiff := self.c.Helpers().DiffLine.PlainDiffOfSelection(view, first, last,
-		func(paths []string) string { return source.PlainDiff(self.context, paths) })
+		func(paths []string) string { return source.PlainDiffLoader(self.context, paths)() })
 	if aboveDiff == "" {
 		// Only text that is all diff has a +/- column to lose: a line of a commit message
 		// may begin with a '-' without being a deletion of anything.
@@ -671,6 +679,41 @@ func (self *MainViewController) showOriginOfLineDisabledReason() *types.Disabled
 		return &types.DisabledReason{Text: self.c.Tr.LineAddedInThisDiff}
 	}
 	return &types.DisabledReason{Text: self.c.Tr.SelectDeletedOrContextLine}
+}
+
+// findMatchingDiffLineDescription describes finding a matching line as nothing over a
+// diff whose panel hands out no diff to search; this keeps it out of the keybindings
+// menu there.
+func (self *MainViewController) findMatchingDiffLineDescription() string {
+	if !self.isDiffView() || self.diffSource() == nil {
+		return ""
+	}
+	return self.c.Tr.FindMatchingDiffLine
+}
+
+// findMatchingDiffLineDisabledReason disables finding the line that matches the
+// selected one where there is no diff to search for it, and where the selection is
+// something else than a single added or deleted line. The pane previewing the custom
+// patch shows the patch's lines at the numbers that the patch gives them, so a match
+// found there would say nothing about the commit.
+func (self *MainViewController) findMatchingDiffLineDisabledReason() *types.DisabledReason {
+	if reason := self.diffSelectionDisabledReason(); reason != nil {
+		return reason
+	}
+	if self.diffSource() == nil {
+		return &types.DisabledReason{Text: self.c.Tr.NotAvailableForThisDiff}
+	}
+	view := self.context.GetView()
+	if self.c.Helpers().DiffLine.ShowsCustomPatch(view) {
+		return &types.DisabledReason{Text: self.c.Tr.NotAvailableForCustomPatch}
+	}
+	if first, last, ok := view.SelectedBufferLineRange(); !ok || first != last {
+		return &types.DisabledReason{Text: self.c.Tr.SelectSingleDiffLine}
+	}
+	if _, ok := self.c.Helpers().DiffLine.SelectedLineToMatch(view); !ok {
+		return &types.DisabledReason{Text: self.c.Tr.SelectAddedOrDeletedLine}
+	}
+	return nil
 }
 
 func (self *MainViewController) onClickInAlreadyFocusedView(opts gocui.ViewMouseBindingOpts) error {
@@ -1210,6 +1253,18 @@ func (self *MainViewController) showOriginOfLine() error {
 		}
 		self.lineOriginSource().showLineOrigin(self.context, lines[0], origins)
 	}, self.c.ErrorToast)
+}
+
+// findMatchingDiffLine selects the line of the diff that matches the selected line (see
+// DiffLineHelper.FindMatchingDiffLine).
+func (self *MainViewController) findMatchingDiffLine() error {
+	source := self.diffSource()
+	if source == nil {
+		return nil
+	}
+	return self.c.Helpers().DiffLine.FindMatchingDiffLine(self.context, func(paths []string) func() string {
+		return source.PlainDiffLoader(self.context, paths)
+	})
 }
 
 func (self *MainViewController) showCommitMessage() error {

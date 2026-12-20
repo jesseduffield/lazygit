@@ -341,6 +341,14 @@ type TranslationSet struct {
 	OpenPullRequestAtSelectedLineTooltip  string
 	ShowOriginOfLine                      string
 	ShowOriginOfLineTooltip               string
+	FindMatchingDiffLine                  string
+	FindMatchingDiffLineTooltip           string
+	FindingMatchingDiffLineStatus         string
+	NoMatchingDiffLine                    string
+	MatchingDiffLineOfCount               string
+	BackAtLineThatSearchStartedFrom       string
+	SelectSingleDiffLine                  string
+	SelectAddedOrDeletedLine              string
 	ShowCommitMessage                     string
 	ShowCommitMessageTooltip              string
 	CommitMessageOverlayTitle             string
@@ -1637,6 +1645,14 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenPullRequestAtSelectedLineTooltip: "Open the branch's pull request in your browser, at the line the selection is on, so that you can comment on it there. Only pull requests on GitHub are found.",
 		ShowOriginOfLine:                     "Show origin of line",
 		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines, and for an added line that replaces lines: it stands for the most similar of the lines that it replaces, or for all of them if none is similar enough. If several lines are selected, it selects the commit that changed one of them most recently.",
+		FindMatchingDiffLine:                 "Find matching diff line",
+		FindMatchingDiffLineTooltip:          "Select the line on the other side of the diff that is most similar to the selected line: for an added line, a deleted line, and for a deleted line, an added line. This finds the line that an added line replaces when the diff doesn't show the two next to each other, for example because the line was moved. Press the key again to go to the next match, and after the last one, back to the line where you started.",
+		FindingMatchingDiffLineStatus:        "Finding matching diff line",
+		NoMatchingDiffLine:                   "No line on the other side of the diff is similar to this line",
+		MatchingDiffLineOfCount:              "Match {{.index}} of {{.count}}",
+		BackAtLineThatSearchStartedFrom:      "Back at the line where the search started",
+		SelectSingleDiffLine:                 "Select a single line",
+		SelectAddedOrDeletedLine:             "Select an added line or a deleted line",
 		ShowCommitMessage:                    "Show commit message",
 		ShowCommitMessageTooltip:             "Show the whole message of the commit in a popup over the diff, without scrolling the diff or changing its selection. While the popup is open, move the mouse over a commit in a list of commits to show that commit's message instead.",
 		CommitMessageOverlayTitle:            "Commit message",

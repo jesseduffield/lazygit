@@ -30,14 +30,14 @@ func (self *WorkingTreeDiffActions) context() *context.WorkingTreeContext {
 	return self.c.Contexts().Files
 }
 
-// PlainDiff hands out the working tree's diff for the given files, taken from the
-// side of the index that the asking pane shows. A file whose rename is staged is asked
-// for under both of its paths, so that its diff comes out as the rename that the main
-// view shows.
-func (self *WorkingTreeDiffActions) PlainDiff(pane types.DiffPaneContext, paths []string) string {
+// PlainDiffLoader hands out a function that gets the working tree's diff for the given
+// files, taken from the side of the index that the asking pane shows. A file whose
+// rename is staged is asked for under both of its paths, so that its diff comes out as
+// the rename that the main view shows.
+func (self *WorkingTreeDiffActions) PlainDiffLoader(pane types.DiffPaneContext, paths []string) func() string {
 	node := self.context().GetSelected()
 	if node == nil {
-		return ""
+		return func() string { return "" }
 	}
 	paths = withPreviousPaths(paths, func(path string) string {
 		if file := self.context().FileTreeViewModel.GetFile(path); file != nil {
@@ -45,12 +45,13 @@ func (self *WorkingTreeDiffActions) PlainDiff(pane types.DiffPaneContext, paths 
 		}
 		return ""
 	})
-	// An error means there is no diff to be had, which for our purposes is the same as
-	// an empty one.
-	diff, _ := self.c.Git().WorkingTree.
-		WorktreeFileDiffCmdObj(node, git_commands.DiffModePlain, self.showsStagedSide(pane), paths).
-		RunWithOutput()
-	return diff
+	cmdObj := self.c.Git().WorkingTree.WorktreeFileDiffCmdObj(node, git_commands.DiffModePlain, self.showsStagedSide(pane), paths)
+	return func() string {
+		// An error means there is no diff to be had, which for our purposes is the same
+		// as an empty one.
+		diff, _ := cmdObj.RunWithOutput()
+		return diff
+	}
 }
 
 // showsStagedSide reports whether the given main pane is the one showing the staged
