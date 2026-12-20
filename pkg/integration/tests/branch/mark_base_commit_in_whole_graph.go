@@ -35,12 +35,8 @@ var MarkBaseCommitInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 			NavigateToLine(Contains("first on feature")).
 			Press(keys.Commits.MarkCommitAsBaseForRebase).
 			Lines(
-				/* EXPECTED:
 				Contains("second on master").DoesNotContain("✓"),
 				Contains("first on master").DoesNotContain("✓"),
-				ACTUAL: */
-				Contains("second on master").Contains("✓"),
-				Contains("first on master").Contains("✓"),
 				Contains("second on feature").Contains("✓"),
 				Contains("↑↑↑ Will rebase from here ↑↑↑ first on feature").IsSelected(),
 				Contains("base").DoesNotContain("✓"),
