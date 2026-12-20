@@ -1894,7 +1894,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 					self.context().SetShowWholeGitGraph(!self.context().GetShowWholeGitGraph())
 
 					return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
-						self.c.Refresh(
+						self.c.RefreshFromWorker(
 							types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}},
 						)
 						return nil
@@ -1947,7 +1947,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 						return func() error {
 							self.c.UserConfig().Git.Log.Order = value
 							return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
-								self.c.Refresh(
+								self.c.RefreshFromWorker(
 									types.RefreshOptions{
 										Scope: []types.RefreshableView{types.COMMITS},
 									},
