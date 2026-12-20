@@ -6,7 +6,7 @@ import (
 )
 
 var DiscardDiffLines = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "Discard a hunk of the working tree's diff from the focused main view, and unstage one from the staged half",
+	Description:  "Discard a hunk of the working tree's diff from the focused main view, from the unstaged half and from the staged half",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(cfg *config.AppConfig) {
@@ -48,23 +48,22 @@ var DiscardDiffLines = NewIntegrationTest(NewIntegrationTestArgs{
 		)
 		t.Views().Main().IsInvisible()
 
-		// There the same key means "I don't want this staged", which is unstaging, so it
-		// doesn't ask.
+		// There the change is thrown away from both the index and the working tree.
 		t.Views().Secondary().
 			IsFocused().
 			Title(Equals("Staged changes")).
 			SelectedLines(
 				Contains("+STAGED"),
 			).
-			Press(keys.Universal.Remove)
+			Press(keys.Universal.Remove).
+			Tap(func() {
+				t.ExpectPopup().Confirmation().
+					Title(Equals("Discard change")).
+					Content(Contains("Are you sure you want to discard this change")).
+					Confirm()
+			})
 
-		t.Views().Files().Lines(
-			Contains(" M file1"),
-		)
-		t.Views().Secondary().IsInvisible()
-		t.Views().Main().
-			IsFocused().
-			Title(Equals("Unstaged changes")).
-			Content(Contains("+STAGED"))
+		t.Views().Files().IsEmpty()
+		t.FileSystem().FileContent("file1", Equals("one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n"))
 	},
 })
