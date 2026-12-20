@@ -6,10 +6,12 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/samber/lo"
 )
 
 // LineOriginHelper shows where a line of a diff came from: the commit that last
@@ -27,42 +29,48 @@ func NewLineOriginHelper(c *HelperCommon, commitJumpHelper *CommitJumpHelper) *L
 	}
 }
 
-// FindOriginOfLine finds the commit that last changed the given deleted or
-// context line of diff, by blaming the line on the old side of the diff. It
-// does this on a worker, with a waiting status, and calls show with what it
-// found on the UI thread. If no commit changed the line, it calls reportError
-// with a message that says so. It must be called on the UI thread.
-func (self *LineOriginHelper) FindOriginOfLine(
+// FindOriginsOfLines finds the commits that last changed the given lines of
+// diff, by blaming the lines on the old side of the diff. The lines are deleted
+// lines, context lines, or added lines that replace lines. They come file by
+// file, as in a diff. It does this on a worker, with a waiting status, and
+// calls show on the UI thread with an origin for each of the commits that it
+// found: the origin of the first of the lines that the commit changed last. If
+// no commit changed any of the lines, it calls reportError with a message that
+// says so. It must be called on the UI thread.
+func (self *LineOriginHelper) FindOriginsOfLines(
 	diff git_commands.DiffSides,
-	line types.DiffLineInfo,
-	show func(git_commands.LineOrigin),
+	lines []types.DiffLineInfo,
+	show func([]git_commands.LineOrigin),
 	reportError func(message string),
 ) error {
-	return self.findOriginOfLineFor(nil, diff, line, show, reportError)
+	return self.findOriginsOfLinesFor(nil, diff, lines, show, reportError)
 }
 
-// findOriginOfLineFor is FindOriginOfLine for a jump that waits in the diff
-// pane of its list while git blame runs (see CommitJumpHelper.waitIn), or for
-// none if waiting is nil. If the user gives the jump up meanwhile, it shows
+// findOriginsOfLinesFor is FindOriginsOfLines for a jump that waits in the
+// diff pane of its list while git blame runs (see CommitJumpHelper.waitIn), or
+// for none if waiting is nil. If the user gives the jump up meanwhile, it shows
 // nothing. Unless the jump goes on to wait for its commit, its wait ends when
 // git blame is done.
-func (self *LineOriginHelper) findOriginOfLineFor(
+func (self *LineOriginHelper) findOriginsOfLinesFor(
 	waiting *waitingJump,
 	diff git_commands.DiffSides,
-	line types.DiffLineInfo,
-	show func(git_commands.LineOrigin),
+	lines []types.DiffLineInfo,
+	show func([]git_commands.LineOrigin),
 	reportError func(message string),
 ) error {
-	path := repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), line.Path)
-	if path == "" {
+	git := self.c.Git()
+	worktreePath := git.RepoPaths.WorktreePath()
+	lines = lo.Filter(lines, func(line types.DiffLineInfo, _ int) bool {
+		return repoRelativePath(worktreePath, line.Path) != ""
+	})
+	if len(lines) == 0 {
 		return nil
 	}
-	git := self.c.Git()
 	generation := self.c.State().GetRepoGeneration()
 	ignoreWhitespace := self.c.UserConfig().Git.IgnoreWhitespaceInDiffView
 
 	return self.c.WithWaitingStatus(self.c.Tr.FindingOriginOfLineStatus, func(gocui.Task) error {
-		origin, err := findOriginOfLine(git, diff, path, line, ignoreWhitespace)
+		origins, err := findOriginsOfLines(git, diff, worktreePath, lines, ignoreWhitespace)
 
 		// Waiting for this keeps the status up until a jump that has to wait
 		// for its commit shows a status of its own
@@ -84,68 +92,110 @@ func (self *LineOriginHelper) findOriginOfLineFor(
 			if err != nil {
 				return
 			}
-			if !origin.IsCommitted() {
+			committed := originsOfCommits(origins)
+			if len(committed) == 0 {
 				reportError(self.c.Tr.LineNotCommittedYet)
 				return
 			}
-			show(origin)
+			show(committed)
 		})
 		return err
 	})
 }
 
-// findOriginOfLine blames the given line of the file at path on the old side of
-// diff. The line is a deletion, which knows its number there, or a context line,
-// which may have another number there. A context line that the diff changes
-// after all stands for the line that it replaces; if the diff adds it, no commit
-// has it, and the origin is an empty one. The file may have had another path
-// there.
-func findOriginOfLine(
+// findOriginsOfLines blames the given lines on the old side of diff, and
+// returns their origins in the order of lines. A deletion knows its number
+// there. A context line may have another number there. An added line stands for
+// one or all of the lines that its change replaces (see
+// patch.Patch.OldLinesOfLine), and so does a context line that the diff changes
+// after all. A line that the diff adds without replacing any has no origin. A
+// file may have had another path there. The lines come file by file, as in a
+// diff, and are lines of files in the repo at worktreePath.
+func findOriginsOfLines(
+	git *commands.GitCommand,
+	diff git_commands.DiffSides,
+	worktreePath string,
+	lines []types.DiffLineInfo,
+	ignoreWhitespace bool,
+) ([]git_commands.LineOrigin, error) {
+	origins := []git_commands.LineOrigin{}
+	for _, linesOfFile := range lo.PartitionBy(lines, func(line types.DiffLineInfo) string { return line.Path }) {
+		path := repoRelativePath(worktreePath, linesOfFile[0].Path)
+		originsInFile, err := findOriginsOfLinesInFile(git, diff, path, linesOfFile, ignoreWhitespace)
+		if err != nil {
+			return nil, err
+		}
+		origins = append(origins, originsInFile...)
+	}
+	return origins, nil
+}
+
+// findOriginsOfLinesInFile is findOriginsOfLines for lines of the file at
+// path, which is relative to the repo
+func findOriginsOfLinesInFile(
 	git *commands.GitCommand,
 	diff git_commands.DiffSides,
 	path string,
-	line types.DiffLineInfo,
+	lines []types.DiffLineInfo,
 	ignoreWhitespace bool,
-) (git_commands.LineOrigin, error) {
+) ([]git_commands.LineOrigin, error) {
 	oldPath, err := git.Diff.OldPathOf(diff, path)
 	if err != nil {
-		return git_commands.LineOrigin{}, err
+		return nil, err
 	}
 
-	oldLine := line.OldLine
-	if line.Type == types.DiffLineContext {
-		var ok bool
-		oldLine, ok, err = git.Diff.OldLineOfLine(diff, oldPath, path, line.NewLine, ignoreWhitespace)
+	var changes *patch.Patch
+	if lo.SomeBy(lines, func(line types.DiffLineInfo) bool { return line.Type != types.DiffLineDeleted }) {
+		changes, err = git.Diff.ChangedLines(diff, oldPath, path, ignoreWhitespace)
 		if err != nil {
-			return git_commands.LineOrigin{}, err
-		}
-		if !ok {
-			// No commit has the line
-			return git_commands.LineOrigin{}, nil
+			return nil, err
 		}
 	}
 
-	return git.Blame.OriginOfLine(diff.OldRevision(), oldPath, oldLine, ignoreWhitespace)
+	oldLines := []int{}
+	for _, line := range lines {
+		if line.Type == types.DiffLineDeleted {
+			oldLines = append(oldLines, line.OldLine)
+		} else {
+			oldLines = append(oldLines, changes.OldLinesOfLine(line.NewLine)...)
+		}
+	}
+	if len(oldLines) == 0 {
+		return nil, nil
+	}
+
+	return git.Blame.OriginsOfLines(diff.OldRevision(), oldPath, oldLines, ignoreWhitespace)
 }
 
-// ShowOriginInCommitList selects the commit of origin in list, which is the
-// commits panel or the sub-commits panel, and the line of origin in the commit's
-// diff (see CommitJumpHelper.JumpTo). It records the jump in the jump history of
-// list, as a jump from the place from. It must be called on the UI thread.
+// originsOfCommits returns the first of origins of each commit, in the order of
+// origins. It leaves out the origins of lines that no commit has.
+func originsOfCommits(origins []git_commands.LineOrigin) []git_commands.LineOrigin {
+	return lo.UniqBy(
+		lo.Filter(origins, func(origin git_commands.LineOrigin, _ int) bool { return origin.IsCommitted() }),
+		func(origin git_commands.LineOrigin) string { return origin.Hash })
+}
+
+// ShowOriginInCommitList selects the commit of one of origins in list, which
+// is the commits panel or the sub-commits panel, and the line of the origin in
+// the commit's diff (see CommitJumpHelper.JumpTo). origins come from different
+// commits; it goes to the one whose commit comes first in list. It records the
+// jump in the jump history of list, as a jump from the place from. It must be
+// called on the UI thread.
 func (self *LineOriginHelper) ShowOriginInCommitList(
-	list types.Context, origin git_commands.LineOrigin, from context.JumpHistoryEntry,
+	list types.Context, origins []git_commands.LineOrigin, from context.JumpHistoryEntry,
 ) {
-	to := self.placeOfOrigin(origin)
-	self.commitJumpHelper.JumpTo(list, to, self.waitingForOriginMessage(origin),
-		func() { self.c.ErrorToast(self.originNotInListMessage(origin)) },
-		func() { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
+	self.commitJumpHelper.JumpTo(list, self.placesOfOrigins(origins), self.waitingForOriginsMessage(origins),
+		func() { self.c.ErrorToast(self.originsNotInListMessage(origins)) },
+		func(to context.JumpHistoryEntry) { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
 }
 
 // ShowOriginOfFileLine shows where the given line of the file at path came
 // from, as the --blame option asks. The line is a line of the file in the
 // working tree, but changes that aren't staged don't count: it is blamed as a
 // line of the unstaged changes, on their side of the index. So a line that they
-// change stands for the line of the index that it replaces.
+// change stands for the line of the index that it replaces, or for all lines
+// that its change replaces if none of them is similar enough to it (see
+// patch.Patch.OldLinesOfLine).
 //
 // The jump is recorded as one from the files panel, together with the head
 // commit, which the commits panel selects when lazygit starts. Going back there
@@ -168,11 +218,10 @@ func (self *LineOriginHelper) ShowOriginOfFileLine(path string, line int) error 
 	// Until git blame finds the commit, there is nothing to say in the pane;
 	// the status bar says what is going on
 	waiting := self.commitJumpHelper.waitIn(commits, "")
-	return self.findOriginOfLineFor(waiting, git_commands.DiffOfUnstagedChanges(), fileLine, func(origin git_commands.LineOrigin) {
-		to := self.placeOfOrigin(origin)
-		self.commitJumpHelper.JumpTo(commits, to, self.waitingForOriginMessage(origin),
-			func() { reportError(self.originNotInListMessage(origin)) },
-			func() {
+	return self.findOriginsOfLinesFor(waiting, git_commands.DiffOfUnstagedChanges(), []types.DiffLineInfo{fileLine}, func(origins []git_commands.LineOrigin) {
+		self.commitJumpHelper.JumpTo(commits, self.placesOfOrigins(origins), self.waitingForOriginsMessage(origins),
+			func() { reportError(self.originsNotInListMessage(origins)) },
+			func(to context.JumpHistoryEntry) {
 				// The jump waited for the commits, if it had to, so the head commit
 				// is there now
 				head := ""
@@ -190,31 +239,40 @@ func (self *LineOriginHelper) ShowOriginOfFileLine(path string, line int) error 
 	}, reportError)
 }
 
-// placeOfOrigin returns the place in a jump history that origin is: its commit,
-// and its line in the commit's diff, which added it there. It must be called on
-// the UI thread.
-func (self *LineOriginHelper) placeOfOrigin(origin git_commands.LineOrigin) context.JumpHistoryEntry {
-	return context.JumpHistoryEntry{
-		SelectedHash:   origin.Hash,
-		RangeStartHash: origin.Hash,
-		Line: types.DiffLineInfo{
-			Path:    filepath.Join(self.c.Git().RepoPaths.WorktreePath(), origin.Path),
-			Type:    types.DiffLineAdded,
-			NewLine: origin.Line,
-		},
+// placesOfOrigins returns the places in a jump history that origins are: their
+// commits, and their lines in the diffs of the commits, which added them there.
+// It must be called on the UI thread.
+func (self *LineOriginHelper) placesOfOrigins(origins []git_commands.LineOrigin) []context.JumpHistoryEntry {
+	worktreePath := self.c.Git().RepoPaths.WorktreePath()
+	return lo.Map(origins, func(origin git_commands.LineOrigin, _ int) context.JumpHistoryEntry {
+		return context.JumpHistoryEntry{
+			SelectedHash:   origin.Hash,
+			RangeStartHash: origin.Hash,
+			Line: types.DiffLineInfo{
+				Path:    filepath.Join(worktreePath, origin.Path),
+				Type:    types.DiffLineAdded,
+				NewLine: origin.Line,
+			},
+		}
+	})
+}
+
+// waitingForOriginsMessage says that a jump to one of origins waits for their
+// commits to load
+func (self *LineOriginHelper) waitingForOriginsMessage(origins []git_commands.LineOrigin) string {
+	if len(origins) > 1 {
+		return self.c.Tr.WaitingForCommitsOfLinesToLoad
 	}
-}
-
-// waitingForOriginMessage says that a jump to origin waits for the commit of
-// origin to load
-func (self *LineOriginHelper) waitingForOriginMessage(origin git_commands.LineOrigin) string {
 	return utils.ResolvePlaceholderString(self.c.Tr.WaitingForCommitWithSubjectToLoad,
-		map[string]string{"commit": utils.ShortHash(origin.Hash), "subject": origin.Subject})
+		map[string]string{"commit": utils.ShortHash(origins[0].Hash), "subject": origins[0].Subject})
 }
 
-// originNotInListMessage says that the commit of origin is not in the list of
-// commits that a jump to it went to
-func (self *LineOriginHelper) originNotInListMessage(origin git_commands.LineOrigin) string {
+// originsNotInListMessage says that none of the commits of origins is in the
+// list of commits that a jump to one of them went to
+func (self *LineOriginHelper) originsNotInListMessage(origins []git_commands.LineOrigin) string {
+	if len(origins) > 1 {
+		return self.c.Tr.LineOriginsNotInList
+	}
 	return utils.ResolvePlaceholderString(self.c.Tr.LineOriginNotInList,
-		map[string]string{"commit": utils.ShortHash(origin.Hash)})
+		map[string]string{"commit": utils.ShortHash(origins[0].Hash)})
 }

@@ -326,6 +326,36 @@ func (self *Patch) OldLineNumber(newLineNumber int) (oldLineNumber int, ok bool)
 	return newLineNumber + offset, true
 }
 
+// OldLinesOfLine returns the numbers (one-based) of the lines in the old file
+// that a line in the new file stands for, given its number. A line that the
+// patch doesn't change stands for the one that OldLineNumber returns. A line
+// that the patch changes stands for the line most similar to it of those that
+// its change replaces, if that line is similar enough (see mostSimilarLine).
+// Otherwise there is no telling which of them it replaces, and it stands for
+// all of them. A line that the patch adds without replacing any stands for
+// none. Like OldLineNumber, it only works for a patch without context lines,
+// which must come from Parse.
+func (self *Patch) OldLinesOfLine(newLineNumber int) []int {
+	hunk, found := lo.Find(self.hunks, func(hunk *Hunk) bool { return hunk.changesNewLine(newLineNumber) })
+	if !found {
+		oldLineNumber, _ := self.OldLineNumber(newLineNumber)
+		return []int{oldLineNumber}
+	}
+
+	deleted := lo.FilterMap(hunk.bodyLines, func(line *PatchLine, _ int) (string, bool) {
+		return line.Content[1:], line.IsDeletion()
+	})
+	added := lo.FilterMap(hunk.bodyLines, func(line *PatchLine, _ int) (string, bool) {
+		return line.Content[1:], line.IsAddition()
+	})
+	if idx := newLineNumber - hunk.newStart; idx < len(added) {
+		if similarIdx, ok := mostSimilarLine(added[idx], deleted); ok {
+			return []int{hunk.oldStart + similarIdx}
+		}
+	}
+	return lo.RangeFrom(hunk.oldStart, len(deleted))
+}
+
 // OldLineRange is OldLineNumber for the range of lines from newStart to newEnd
 // in the new file, both included. If the range ends with the last line of a
 // change, it covers all the lines that the change replaces. If the patch adds

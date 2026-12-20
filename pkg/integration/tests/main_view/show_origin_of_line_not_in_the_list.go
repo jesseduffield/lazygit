@@ -6,7 +6,7 @@ import (
 )
 
 var ShowOriginOfLineNotInTheList = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "Show the origin of a line that was last changed by a commit that the commits panel doesn't show, because it filters by author",
+	Description:  "Show the origin of lines that were last changed by commits that the commits panel doesn't show, because it filters by author",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(config *config.AppConfig) {
@@ -16,9 +16,11 @@ var ShowOriginOfLineNotInTheList = NewIntegrationTest(NewIntegrationTestArgs{
 		shell.SetAuthor("Someone Else", "someone.else@example.com")
 		shell.CreateFileAndAdd("file.txt", "one\ntwo\nthree\n")
 		shell.Commit("first commit")
+		shell.UpdateFileAndAdd("file.txt", "one\ntwo\nTHREE\n")
+		shell.Commit("second commit")
 		shell.SetAuthor("Me", "me@example.com")
 		shell.UpdateFileAndAdd("file.txt", "one\nTWO\nthree\n")
-		shell.Commit("second commit")
+		shell.Commit("third commit")
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.Views().Status().
@@ -39,7 +41,7 @@ var ShowOriginOfLineNotInTheList = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Commits().
 			IsFocused().
 			Lines(
-				Contains("second commit").IsSelected(),
+				Contains("third commit").IsSelected(),
 			).
 			Press(keys.Universal.FocusMainView)
 
@@ -54,6 +56,18 @@ var ShowOriginOfLineNotInTheList = NewIntegrationTest(NewIntegrationTestArgs{
 			IsFocused().
 			SelectedLines(
 				Contains("-two"),
+			).
+			Press(keys.Universal.ToggleRangeSelect).
+			NavigateToLine(Contains("-THREE")).
+			Press(keys.Main.ShowOriginOfLine)
+
+		t.ExpectToast(Equals("None of the commits that last changed these lines is in the list of commits"))
+
+		t.Views().Main().
+			IsFocused().
+			SelectedLines(
+				Contains("-two"),
+				Contains("-THREE"),
 			)
 	},
 })

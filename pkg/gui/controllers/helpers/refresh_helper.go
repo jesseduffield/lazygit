@@ -970,17 +970,19 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 			return
 		}
 
-		var selectionRange *localCommitSelectionRange
+		var selectionRanges []*localCommitSelectionRange
 		var commitJump *commitJump
 		var jumpToCommitIdx *int
 		jumpLanded := false
 		if commitSelection == types.KeepCommitSelectionByHash {
 			// The selection that the panel is to get once its commits arrive
 			// matters more than the one it has until then
-			selectionRange, commitJump = self.localCommits.pendingSelection.take(self.c.Contexts().LocalCommits)
-			if selectionRange == nil {
+			selectionRanges, commitJump = self.localCommits.pendingSelection.take(self.c.Contexts().LocalCommits)
+			if selectionRanges == nil {
 				selectedIdx, rangeStartIdx, rangeSelectMode := self.c.Contexts().LocalCommits.GetSelectionRangeAndMode()
-				selectionRange = captureLocalCommitSelectionRange(self.c.Model().Commits, selectedIdx, rangeStartIdx, rangeSelectMode)
+				if selectionRange := captureLocalCommitSelectionRange(self.c.Model().Commits, selectedIdx, rangeStartIdx, rangeSelectMode); selectionRange != nil {
+					selectionRanges = []*localCommitSelectionRange{selectionRange}
+				}
 			}
 			jumpToCommitIdx = findNewConflictedCommit(self.c.Model().Commits, commits)
 			if jumpToCommitIdx == nil {
@@ -1010,18 +1012,18 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		case types.KeepCommitSelectionByHash:
 			if jumpToCommitIdx != nil {
 				self.c.Contexts().LocalCommits.SetSelection(*jumpToCommitIdx)
-			} else if selectionRange != nil {
-				selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, selectionRange)
+			} else if selectionRanges != nil {
+				idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commits, selectionRanges)
 				if found {
-					self.c.Contexts().LocalCommits.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selectionRange.mode)
+					self.c.Contexts().LocalCommits.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selectionRanges[idx].mode)
 					if commitJump != nil {
-						commitJump.onSelected()
+						commitJump.onSelected(idx)
 						jumpLanded = true
 					}
 				} else if more != nil {
 					// The selected commits may be among those that are still
 					// to come
-					self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, selectionRange, commitJump)
+					self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, selectionRanges, commitJump)
 				} else if commitJump != nil {
 					commitJump.onMissing()
 				}
@@ -1097,6 +1099,23 @@ func findLocalCommitSelectionRange(
 	}
 
 	return selectedIdx, rangeStartIdx, true
+}
+
+// findFirstLocalCommitSelectionRange finds the one of selectionRanges whose
+// selected commit comes first in commits (see findLocalCommitSelectionRange).
+// It returns its index among selectionRanges, and the indices of its commits.
+func findFirstLocalCommitSelectionRange(
+	commits []*models.Commit,
+	selectionRanges []*localCommitSelectionRange,
+) (int, int, int, bool) {
+	firstIdx, firstSelectedIdx, firstRangeStartIdx, foundAny := 0, 0, 0, false
+	for idx, selectionRange := range selectionRanges {
+		selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, selectionRange)
+		if found && (!foundAny || selectedIdx < firstSelectedIdx) {
+			firstIdx, firstSelectedIdx, firstRangeStartIdx, foundAny = idx, selectedIdx, rangeStartIdx, true
+		}
+	}
+	return firstIdx, firstSelectedIdx, firstRangeStartIdx, foundAny
 }
 
 // findCommitByHashPreferringTODOStatus finds the commit with the given hash.

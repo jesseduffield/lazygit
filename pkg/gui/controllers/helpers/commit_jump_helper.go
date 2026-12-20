@@ -67,14 +67,15 @@ func (self *waitingJump) end() {
 }
 
 // commitJump is a selection of commits that the user asked for. It may have
-// to wait for the list to load the commits.
+// to wait for the list to load the commits. It may be one of several
+// selections, of which the list gets the one whose commits come first in it.
 type commitJump struct {
 	// isWanted reports whether the user still wants the commits to be
 	// selected. They may have moved on while the commits were loading.
 	isWanted func() bool
 	// onSelected runs right after the commits are selected, before their list
-	// renders
-	onSelected func()
+	// renders. idx is the index of the selection among those of the jump.
+	onSelected func(idx int)
 	// onMissing runs if the list has all its commits, and the commits aren't
 	// among them
 	onMissing func()
@@ -84,15 +85,20 @@ type commitJump struct {
 	onDropped func()
 }
 
-// JumpTo selects the commits of place in list, which is the commits panel or
-// the sub-commits panel, and the line of place in their diff. The diff is in
-// the focused main view on top of the list; if the user is elsewhere, the focus
-// moves there. Then it calls onShown, unless that is nil. If the list doesn't
-// have the commits yet, the focus moves there at once, and the diff pane shows
-// waitMessage until they arrive (see waitIn). If they don't arrive, it calls
-// onMissing. It must be called on the UI thread.
+// JumpTo selects the commits of a place in list, which is the commits panel or
+// the sub-commits panel, and the line of the place in their diff. Of places, it
+// goes to the one whose commits come first in list. The diff is in the focused
+// main view on top of the list; if the user is elsewhere, the focus moves
+// there. Then it calls onShown with the place, unless onShown is nil. If the
+// list doesn't have the commits of any of places yet, the focus moves there at
+// once, and the diff pane shows waitMessage until some arrive (see waitIn). If
+// none arrive, it calls onMissing. It must be called on the UI thread.
 func (self *CommitJumpHelper) JumpTo(
-	list types.Context, place context.JumpHistoryEntry, waitMessage string, onMissing func(), onShown func(),
+	list types.Context,
+	places []context.JumpHistoryEntry,
+	waitMessage string,
+	onMissing func(),
+	onShown func(place context.JumpHistoryEntry),
 ) {
 	pane := self.c.Contexts().Normal
 	// Set while the jump waits for the commits. A jump that waits in the diff
@@ -103,12 +109,12 @@ func (self *CommitJumpHelper) JumpTo(
 		isWanted: func() bool {
 			return self.waiting == waiting
 		},
-		onSelected: func() {
+		onSelected: func(idx int) {
 			self.endWaiting(waiting)
 			self.focusDiffOf(list, pane)
-			self.diffLineHelper.RevealDiffLineOnNextRender(pane, place.Line)
+			self.diffLineHelper.RevealDiffLineOnNextRender(pane, places[idx].Line)
 			if onShown != nil {
-				onShown()
+				onShown(places[idx])
 			}
 		},
 		onMissing: func() {
@@ -119,8 +125,20 @@ func (self *CommitJumpHelper) JumpTo(
 		},
 		onDropped: func() { self.endWaiting(waiting) },
 	}
-	if self.selectCommitsWhenLoaded(list, place.SelectedHash, place.RangeStartHash, jump) {
+	selections := lo.Map(places, func(place context.JumpHistoryEntry, _ int) *localCommitSelectionRange {
+		return selectionOfPlace(place)
+	})
+	if self.selectCommitsWhenLoaded(list, selections, jump) {
 		waiting = self.waitIn(list, waitMessage)
+	}
+}
+
+// selectionOfPlace returns the selection of the commits of place
+func selectionOfPlace(place context.JumpHistoryEntry) *localCommitSelectionRange {
+	return &localCommitSelectionRange{
+		selectedHash:   place.SelectedHash,
+		rangeStartHash: place.RangeStartHash,
+		mode:           lo.Ternary(place.SelectedHash == place.RangeStartHash, traits.RangeSelectModeNone, traits.RangeSelectModeNonSticky),
 	}
 }
 
@@ -171,7 +189,7 @@ func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place c
 	if place.Diff == context.JumpDiffOfCommits {
 		waitMessage := utils.ResolvePlaceholderString(self.c.Tr.WaitingForCommitToLoad,
 			map[string]string{"commit": utils.ShortHash(place.SelectedHash)})
-		self.JumpTo(list, place, waitMessage,
+		self.JumpTo(list, []context.JumpHistoryEntry{place}, waitMessage,
 			func() {
 				self.c.ErrorToast(utils.ResolvePlaceholderString(self.c.Tr.JumpHistoryCommitNotInList,
 					map[string]string{"commit": utils.ShortHash(place.SelectedHash)}))
@@ -181,11 +199,11 @@ func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place c
 	}
 
 	startedIn := self.c.Context().Current()
-	self.selectCommitsWhenLoaded(list, place.SelectedHash, place.RangeStartHash, &commitJump{
+	self.selectCommitsWhenLoaded(list, []*localCommitSelectionRange{selectionOfPlace(place)}, &commitJump{
 		isWanted: func() bool {
 			return self.c.Context().Current() == startedIn
 		},
-		onSelected: func() { self.showLineInFilesPanel(place) },
+		onSelected: func(int) { self.showLineInFilesPanel(place) },
 		// The commits don't matter much; the line does
 		onMissing: func() { self.showLineInFilesPanel(place) },
 	})
@@ -229,32 +247,26 @@ func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntr
 	files.HandleRenderToMain()
 }
 
-// selectCommitsWhenLoaded selects the commits from the one with rangeStartHash
-// to the one with selectedHash in list, which is the commits panel or the
-// sub-commits panel, and renders the list. For a single commit, the two hashes
-// are the same. If the list doesn't have the commits yet, it does this once
-// they arrive, unless the user moves on before, and returns true. It must run
-// on the UI thread.
+// selectCommitsWhenLoaded selects the commits of the one of selections whose
+// commits come first in list, which is the commits panel or the sub-commits
+// panel, and renders the list. If the list doesn't have the commits of any of
+// them yet, it does this once some arrive, unless the user moves on before, and
+// returns true. It must run on the UI thread.
 func (self *CommitJumpHelper) selectCommitsWhenLoaded(
-	list types.Context, selectedHash string, rangeStartHash string, jump *commitJump,
+	list types.Context, selections []*localCommitSelectionRange, jump *commitJump,
 ) bool {
 	commitList := self.refreshHelper.commitListFor(list)
 	context := commitList.panel.context()
-	selection := &localCommitSelectionRange{
-		selectedHash:   selectedHash,
-		rangeStartHash: rangeStartHash,
-		mode:           lo.Ternary(selectedHash == rangeStartHash, traits.RangeSelectModeNone, traits.RangeSelectModeNonSticky),
-	}
-	if selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commitList.panel.commits(), selection); found {
+	if idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commitList.panel.commits(), selections); found {
 		commitList.pendingSelection.drop()
-		context.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selection.mode)
-		jump.onSelected()
+		context.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selections[idx].mode)
+		jump.onSelected(idx)
 		self.c.PostRefreshUpdate(context)
 		return false
 	}
 
 	if commitList.hasMoreToLoad() {
-		commitList.pendingSelection.set(context, selection, jump)
+		commitList.pendingSelection.set(context, selections, jump)
 		return true
 	}
 

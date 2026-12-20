@@ -522,15 +522,15 @@ func (self *CommitDiffActions) lineOriginDiff(types.DiffPaneContext) (git_comman
 	return git_commands.DiffBetweenRevisions(target.from, target.to), true
 }
 
-// showLineOrigin selects the commit of origin in the list that lineOriginList returns,
-// and the line of origin in the commit's diff. From the commit files panel, it goes
-// back to the list, where the commits around the one that last changed the line and its
-// message are on screen.
+// showLineOrigin selects the commit of one of origins in the list that lineOriginList
+// returns, and the line of the origin in the commit's diff. From the commit files panel,
+// it goes back to the list, where the commits around the one that last changed the line
+// and its message are on screen.
 func (self *CommitDiffActions) showLineOrigin(
-	_ types.DiffPaneContext, line types.DiffLineInfo, origin git_commands.LineOrigin,
+	_ types.DiffPaneContext, line types.DiffLineInfo, origins []git_commands.LineOrigin,
 ) {
 	list := self.lineOriginList()
-	self.c.Helpers().LineOrigin.ShowOriginInCommitList(list, origin, self.jumpStart(list, line))
+	self.c.Helpers().LineOrigin.ShowOriginInCommitList(list, origins, self.jumpStart(list, line))
 }
 
 // jumpStart returns the place in the jump history of list that a jump from line

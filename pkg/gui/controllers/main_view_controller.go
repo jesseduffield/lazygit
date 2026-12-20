@@ -664,14 +664,13 @@ func (self *MainViewController) showOriginOfLineDisabledReason() *types.Disabled
 		return &types.DisabledReason{Text: self.c.Tr.NotAvailableForThisDiff}
 	}
 
-	info, ok := self.firstSelectedDiffLine()
-	if ok && info.Type == types.DiffLineAdded {
+	if len(self.selectedLinesWithOrigin()) > 0 {
+		return nil
+	}
+	if len(self.selectedFileLines()) > 0 {
 		return &types.DisabledReason{Text: self.c.Tr.LineAddedInThisDiff}
 	}
-	if !ok || (info.Type != types.DiffLineDeleted && info.Type != types.DiffLineContext) {
-		return &types.DisabledReason{Text: self.c.Tr.SelectDeletedOrContextLine}
-	}
-	return nil
+	return &types.DisabledReason{Text: self.c.Tr.SelectDeletedOrContextLine}
 }
 
 func (self *MainViewController) onClickInAlreadyFocusedView(opts gocui.ViewMouseBindingOpts) error {
@@ -1185,8 +1184,10 @@ func (self *MainViewController) openPullRequestAtSelectedLine() error {
 }
 
 // showOriginOfLine selects the commit that last changed the selected line, and the line
-// in that commit's diff. Of several selected lines, it takes the first: in hunk mode,
-// that is the first deletion of the hunk if it has any.
+// in that commit's diff. An added line stands for the lines that its change replaces
+// (see patch.Patch.OldLinesOfLine). Of several selected lines, such as a hunk, it takes
+// the commit that changed one of them most recently: the one that comes first in the
+// list of commits.
 //
 // Finding the commit can take a while, during which the user may go elsewhere. The
 // commit is only shown if they are still looking at the same diff when it is found.
@@ -1195,19 +1196,19 @@ func (self *MainViewController) showOriginOfLine() error {
 	if !ok {
 		return nil
 	}
-	info, ok := self.firstSelectedDiffLine()
-	if !ok {
+	lines := self.selectedLinesWithOrigin()
+	if len(lines) == 0 {
 		return nil
 	}
 
-	return self.c.Helpers().LineOrigin.FindOriginOfLine(diff, info, func(origin git_commands.LineOrigin) {
+	return self.c.Helpers().LineOrigin.FindOriginsOfLines(diff, lines, func(origins []git_commands.LineOrigin) {
 		if self.c.Context().Current() != self.context {
 			return
 		}
 		if currentDiff, ok := self.lineOriginDiff(); !ok || currentDiff != diff {
 			return
 		}
-		self.lineOriginSource().showLineOrigin(self.context, info, origin)
+		self.lineOriginSource().showLineOrigin(self.context, lines[0], origins)
 	}, self.c.ErrorToast)
 }
 
@@ -1249,11 +1250,30 @@ func (self *MainViewController) commitOfDiff() *models.Commit {
 	return nil
 }
 
-// firstSelectedDiffLine returns the identity of the first line of the selection.
-func (self *MainViewController) firstSelectedDiffLine() (types.DiffLineInfo, bool) {
+// selectedFileLines returns the identities of the lines of files that the selection
+// covers, in the order of the diff: its added, deleted and context lines, but not its
+// headers.
+func (self *MainViewController) selectedFileLines() []types.DiffLineInfo {
 	view := self.context.GetView()
-	first, _ := view.SelectedLineRange()
-	return self.c.Helpers().DiffLine.GetDiffLineInfo(view, first)
+	first, last, ok := view.SelectedBufferLineRange()
+	if !ok {
+		return nil
+	}
+	return lo.Filter(self.c.Helpers().DiffLine.DiffLinesInBufferRange(view, first, last),
+		func(line types.DiffLineInfo, _ int) bool { return line.IsContent() })
+}
+
+// selectedLinesWithOrigin returns the identities of the lines that the selection covers
+// and that stand for lines that a commit before the diff may have changed last: the
+// lines that stand for lines on the old side of the diff (see
+// DiffLineHelper.LinesWithOldSideInBufferRange).
+func (self *MainViewController) selectedLinesWithOrigin() []types.DiffLineInfo {
+	view := self.context.GetView()
+	first, last, ok := view.SelectedBufferLineRange()
+	if !ok {
+		return nil
+	}
+	return self.c.Helpers().DiffLine.LinesWithOldSideInBufferRange(view, first, last)
 }
 
 // lineOriginSource returns the panel beneath as the thing that shows where the lines of
@@ -1282,10 +1302,12 @@ type lineOriginSource interface {
 	// show where the lines of that diff came from.
 	lineOriginDiff(pane types.DiffPaneContext) (diff git_commands.DiffSides, ok bool)
 
-	// showLineOrigin selects the commit of origin in a list of commits, and the line of
-	// origin in the commit's diff. line is the line of the diff that pane shows whose
-	// origin it is; the jump from there is recorded in the jump history of the list.
-	showLineOrigin(pane types.DiffPaneContext, line types.DiffLineInfo, origin git_commands.LineOrigin)
+	// showLineOrigin selects the commit of one of origins in a list of commits, and the
+	// line of the origin in the commit's diff. origins come from different commits; it
+	// goes to the one whose commit comes first in the list. line is the line of the diff
+	// that pane shows that the jump starts from; the jump from there is recorded in the
+	// jump history of the list.
+	showLineOrigin(pane types.DiffPaneContext, line types.DiffLineInfo, origins []git_commands.LineOrigin)
 }
 
 // pullRequestDiff returns the commits whose diff this pane is showing, and the branch

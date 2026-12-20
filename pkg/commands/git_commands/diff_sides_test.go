@@ -62,7 +62,7 @@ func TestOldPathOf(t *testing.T) {
 	}
 }
 
-func TestOldLineOfLine(t *testing.T) {
+func TestChangedLines(t *testing.T) {
 	runner := oscommands.NewFakeRunner(t).
 		ExpectGitArgs([]string{
 			"diff", "--no-ext-diff", "--no-color", "--unified=0", "--ignore-all-space", "--find-renames=50%",
@@ -73,13 +73,15 @@ func TestOldLineOfLine(t *testing.T) {
 		}, "", nil)
 	instance := NewDiffCommands(buildGitCommon(commonDeps{runner: runner}))
 
-	oldLine, ok, err := instance.OldLineOfLine(DiffBetweenRevisions("abc^", "abc"), "old.txt", "new.txt", 10, true)
+	changes, err := instance.ChangedLines(DiffBetweenRevisions("abc^", "abc"), "old.txt", "new.txt", true)
 	assert.NoError(t, err)
+	oldLine, ok := changes.OldLineNumber(10)
 	assert.True(t, ok)
 	assert.Equal(t, 8, oldLine)
 
-	oldLine, ok, err = instance.OldLineOfLine(DiffOfUnstagedChanges(), "file.txt", "file.txt", 10, false)
+	changes, err = instance.ChangedLines(DiffOfUnstagedChanges(), "file.txt", "file.txt", false)
 	assert.NoError(t, err)
+	oldLine, ok = changes.OldLineNumber(10)
 	assert.True(t, ok)
 	assert.Equal(t, 10, oldLine)
 

@@ -3,9 +3,11 @@ package git_commands
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
@@ -55,14 +57,16 @@ func (self LineOrigin) IsCommitted() bool {
 	return strings.Trim(self.Hash, "0") != ""
 }
 
-// OriginOfLine finds the commit that last changed the given line of the
-// version of path at rev. If rev is "", it blames the version of path in the
-// index.
-func (self *BlameCommands) OriginOfLine(rev string, path string, line int, ignoreWhitespace bool) (LineOrigin, error) {
+// OriginsOfLines finds the commits that last changed the given lines of the
+// version of path at rev, and returns them in the order of lines. If rev is
+// "", it blames the version of path in the index.
+func (self *BlameCommands) OriginsOfLines(rev string, path string, lines []int, ignoreWhitespace bool) ([]LineOrigin, error) {
 	cmdArgs := NewGitCmd("blame").
-		Arg("--porcelain").
-		ArgIf(ignoreWhitespace, "-w").
-		Arg(fmt.Sprintf("-L%d,+1", line))
+		Arg("--line-porcelain").
+		ArgIf(ignoreWhitespace, "-w")
+	for _, lineRange := range lineRangesOf(lines) {
+		cmdArgs.Arg(fmt.Sprintf("-L%d,%d", lineRange.Start, lineRange.End))
+	}
 
 	contents := ""
 	if rev == "" {
@@ -73,7 +77,7 @@ func (self *BlameCommands) OriginOfLine(rev string, path string, line int, ignor
 				Arg(":" + path).
 				ToArgv()).DontLog().RunWithOutput()
 		if err != nil {
-			return LineOrigin{}, err
+			return nil, err
 		}
 		contents = indexContents
 		cmdArgs.Arg("--contents", "-")
@@ -88,15 +92,71 @@ func (self *BlameCommands) OriginOfLine(rev string, path string, line int, ignor
 	}
 	output, err := cmdObj.RunWithOutput()
 	if err != nil {
-		return LineOrigin{}, err
+		return nil, err
 	}
-	return parseLineOrigin(output)
+
+	originsByLine, err := parseLineOrigins(output)
+	if err != nil {
+		return nil, err
+	}
+	origins := make([]LineOrigin, 0, len(lines))
+	for _, line := range lines {
+		origin, ok := originsByLine[line]
+		if !ok {
+			return nil, fmt.Errorf("git blame didn't blame line %d of %s", line, path)
+		}
+		origins = append(origins, origin)
+	}
+	return origins, nil
 }
 
-// parseLineOrigin parses the output of git blame --porcelain for a single
-// line. It starts with the commit's hash, the line's number in that commit, and
-// its number in the version that was blamed, and goes on with headers. They
-// give the commit's subject, and end with the name of the file in that commit:
+// lineRangesOf returns the ranges of consecutive lines that lines consist of,
+// in ascending order. A line that lines has several times is in one range.
+func lineRangesOf(lines []int) []models.LineRange {
+	sorted := slices.Clone(lines)
+	slices.Sort(sorted)
+	ranges := []models.LineRange{}
+	for _, line := range slices.Compact(sorted) {
+		if len(ranges) > 0 && ranges[len(ranges)-1].End == line-1 {
+			ranges[len(ranges)-1].End = line
+		} else {
+			ranges = append(ranges, models.LineRange{Start: line, End: line})
+		}
+	}
+	return ranges
+}
+
+// parseLineOrigins parses the output of git blame --line-porcelain, and returns
+// the origins of the lines that it blamed by their numbers in the version that
+// was blamed. The output has a record for each line (see parseLineOrigin),
+// which ends with the line itself, prefixed by a tab.
+func parseLineOrigins(output string) (map[int]LineOrigin, error) {
+	origins := map[int]LineOrigin{}
+	record := []string{}
+	for line := range strings.SplitSeq(strings.TrimSuffix(output, "\n"), "\n") {
+		record = append(record, line)
+		if !strings.HasPrefix(line, "\t") {
+			continue
+		}
+		blamedLine, origin, err := parseLineOrigin(record)
+		if err != nil {
+			return nil, err
+		}
+		origins[blamedLine] = origin
+		record = record[:0]
+	}
+	if len(record) > 0 {
+		return nil, fmt.Errorf("unexpected output of git blame: %q", output)
+	}
+	return origins, nil
+}
+
+// parseLineOrigin parses the record that git blame --line-porcelain outputs
+// for a line, and returns the line's number in the version that was blamed,
+// and its origin. The record starts with the commit's hash, the line's number
+// in that commit, and its number in the version that was blamed, and goes on
+// with headers. They give the commit's subject, and end with the name of the
+// file in that commit:
 //
 //	ac90ebac688fe8bc2ffd922157a9d2c54681d2aa 11 12 1
 //	author Stefan Haller
@@ -105,19 +165,22 @@ func (self *BlameCommands) OriginOfLine(rev string, path string, line int, ignor
 //	...
 //	filename pkg/commands/git_commands/blame.go
 //		func NewBlameCommands(gitCommon *GitCommon) *BlameCommands {
-func parseLineOrigin(output string) (LineOrigin, error) {
-	lines := strings.Split(output, "\n")
-	fields := strings.Fields(lines[0])
+func parseLineOrigin(record []string) (int, LineOrigin, error) {
+	fields := strings.Fields(record[0])
 	if len(fields) < 3 {
-		return LineOrigin{}, fmt.Errorf("unexpected output of git blame: %q", output)
+		return 0, LineOrigin{}, fmt.Errorf("unexpected output of git blame: %q", record[0])
 	}
 	line, err := strconv.Atoi(fields[1])
 	if err != nil {
-		return LineOrigin{}, fmt.Errorf("unexpected output of git blame: %q", output)
+		return 0, LineOrigin{}, fmt.Errorf("unexpected output of git blame: %q", record[0])
+	}
+	blamedLine, err := strconv.Atoi(fields[2])
+	if err != nil {
+		return 0, LineOrigin{}, fmt.Errorf("unexpected output of git blame: %q", record[0])
 	}
 
 	subject := ""
-	for _, header := range lines[1:] {
+	for _, header := range record[1:] {
 		if strings.HasPrefix(header, "\t") {
 			break
 		}
@@ -127,11 +190,11 @@ func parseLineOrigin(output string) (LineOrigin, error) {
 		if filename, ok := strings.CutPrefix(header, "filename "); ok {
 			path, err := utils.UnquoteGitPath(filename)
 			if err != nil {
-				return LineOrigin{}, err
+				return 0, LineOrigin{}, err
 			}
-			return LineOrigin{Hash: fields[0], Path: path, Line: line, Subject: subject}, nil
+			return blamedLine, LineOrigin{Hash: fields[0], Path: path, Line: line, Subject: subject}, nil
 		}
 	}
 
-	return LineOrigin{}, errors.New("git blame didn't name the file")
+	return 0, LineOrigin{}, errors.New("git blame didn't name the file")
 }

@@ -95,31 +95,14 @@ func (self *DiffCommands) OldPathOf(diff DiffSides, path string) (string, error)
 	return path, nil
 }
 
-// OldLineOfLine returns the number on the old side of diff of a line, given its
-// number on the new side. oldPath and newPath are the paths of its file on the
-// two sides. A line that the diff changes stands for a line that the change
-// replaces: the one at the same place among the lines of the change, or the
-// last of them if the change replaces fewer lines. ok is false for a line that
-// the diff adds without replacing any. ignoreWhitespace says whether a line
-// whose whitespace changed counts as unchanged, as it does in the diffs that we
-// show if the user asks for it.
-func (self *DiffCommands) OldLineOfLine(
-	diff DiffSides, oldPath string, newPath string, newLine int, ignoreWhitespace bool,
-) (int, bool, error) {
-	changes, err := self.changedLines(diff, oldPath, newPath, ignoreWhitespace)
-	if err != nil {
-		return 0, false, err
-	}
-	oldLine, ok := changes.OldLineNumber(newLine)
-	return oldLine, ok, nil
-}
-
-// OldLinesOfLines is OldLineOfLine for a range of lines (see
-// patch.Patch.OldLineRange). ok is false if diff adds all lines of the range.
+// OldLinesOfLines returns the range of lines on the old side of diff that a
+// range of lines on its new side stands for (see patch.Patch.OldLineRange).
+// oldPath and newPath are the paths of their file on the two sides. ok is false
+// if diff adds all lines of the range.
 func (self *DiffCommands) OldLinesOfLines(
 	diff DiffSides, oldPath string, newPath string, newLines models.LineRange,
 ) (oldLines models.LineRange, ok bool, err error) {
-	changes, err := self.changedLines(diff, oldPath, newPath, false)
+	changes, err := self.ChangedLines(diff, oldPath, newPath, false)
 	if err != nil {
 		return models.LineRange{}, false, err
 	}
@@ -127,9 +110,13 @@ func (self *DiffCommands) OldLinesOfLines(
 	return oldLines, ok, nil
 }
 
-// changedLines returns the diff of a file without context lines. oldPath and
-// newPath are the paths of the file on the two sides of diff.
-func (self *DiffCommands) changedLines(
+// ChangedLines returns the diff of a file without context lines, which maps
+// the lines of the file between the two sides of diff (see
+// patch.Patch.OldLineNumber). oldPath and newPath are the paths of the file on
+// the two sides. ignoreWhitespace says whether a line whose whitespace changed
+// counts as unchanged, as it does in the diffs that we show if the user asks
+// for it.
+func (self *DiffCommands) ChangedLines(
 	diff DiffSides, oldPath string, newPath string, ignoreWhitespace bool,
 ) (*patch.Patch, error) {
 	cmdArgs := NewGitCmd("diff").
