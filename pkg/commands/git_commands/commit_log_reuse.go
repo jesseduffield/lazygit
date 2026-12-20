@@ -326,22 +326,17 @@ func (self *CommitLoader) LoadCommitLog(
 	log.firstBatchTruncated = loaded.firstBatchTruncated
 	log.firstBatchDuration = loaded.firstBatchDuration
 
-	log.setStatuses(log.commits[:loaded.reusedFrom])
-	log.markCommitsOfOtherBranches(log.commits[:loaded.reusedFrom])
-	if loaded.reusedFrom < len(log.commits) {
-		updated, err := self.updateReusedCommits(opts.HashPool, log.commits[loaded.reusedFrom:], loaded.reusedLog, log, refTargetsBefore)
+	log.setStatuses(loaded.newCommits)
+	log.markCommitsOfOtherBranches(loaded.newCommits)
+	if loaded.reusedLog != nil {
+		updated, err := self.updateReusedCommits(opts.HashPool, log.commits, loaded.reusedLog, log, refTargetsBefore)
 		if err != nil {
 			// We don't know which statuses and decorations the reused commits
 			// have, so load all of them afresh. The log that reuses them has
 			// no git log of its own that would need to be stopped.
 			return self.LoadCommitLog(opts, firstBatchSize)
 		}
-		if loaded.reusedFrom == 0 {
-			log.commits = updated
-		} else {
-			// The new commits are followed by a copy of the reused ones
-			copy(log.commits[loaded.reusedFrom:], updated)
-		}
+		log.commits = updated
 	}
 
 	// If a ref changed while we were loading, we don't know which
@@ -370,9 +365,9 @@ type loadedLog struct {
 	commits []*models.Commit
 	// Whether there may be more commits than these
 	truncated bool
-	// The commits from reusedFrom on are commits of reusedLog, one of the
-	// earlier logs
-	reusedFrom int
+	// The commits among commits that git log output for this log. The others
+	// are commits of reusedLog, one of the earlier logs, if it isn't nil.
+	newCommits []*models.Commit
 	reusedLog  *CommitLog
 	// If there may be more commits, and they come from a git log that
 	// loadOrReuseLog started, the stream that outputs them
@@ -397,10 +392,9 @@ func (self *CommitLoader) loadOrReuseLog(
 		// since it was loaded
 		if opts.All || (len(previous.commits) > 0 && previous.commits[0].Hash() == refTargets.target(opts.RefName)) {
 			return loadedLog{
-				commits:    previous.commits,
-				truncated:  previous.truncated,
-				reusedFrom: 0,
-				reusedLog:  previous,
+				commits:   previous.commits,
+				truncated: previous.truncated,
+				reusedLog: previous,
 			}, nil
 		}
 	}
@@ -420,7 +414,7 @@ func (self *CommitLoader) loadOrReuseLog(
 			return loadedLog{
 				commits:             spliced,
 				truncated:           previous.truncated,
-				reusedFrom:          newCount,
+				newCommits:          spliced[:newCount],
 				reusedLog:           previous,
 				firstBatchTruncated: more,
 				firstBatchDuration:  firstBatchDuration,
@@ -431,14 +425,14 @@ func (self *CommitLoader) loadOrReuseLog(
 	if !more {
 		return loadedLog{
 			commits:            commits,
-			reusedFrom:         len(commits),
+			newCommits:         commits,
 			firstBatchDuration: firstBatchDuration,
 		}, nil
 	}
 	return loadedLog{
 		commits:             commits,
 		truncated:           true,
-		reusedFrom:          len(commits),
+		newCommits:          commits,
 		stream:              stream,
 		firstBatchTruncated: true,
 		firstBatchDuration:  firstBatchDuration,
@@ -486,13 +480,14 @@ func cutPoints(commits []*models.Commit) []bool {
 	return result
 }
 
-// updateReusedCommits returns the reused commits with the statuses and
-// decorations they have now, given the statuses and decorations that log and
-// refTargets say they should have now. It never modifies a commit, because
-// they are still on display; it replaces those that change with copies.
+// updateReusedCommits returns commits, the commits of log, with the statuses
+// and decorations that log and refTargets say they should have now. Those that
+// log reuses from previous may still have the ones they had there; the others
+// got theirs when git log output them. It never modifies a commit, because the
+// reused ones are still on display; it replaces those that change with copies.
 func (self *CommitLoader) updateReusedCommits(
 	hashPool *utils.StringPool,
-	reused []*models.Commit,
+	commits []*models.Commit,
 	previous *CommitLog,
 	log *CommitLog,
 	refTargets *refTargets,
@@ -506,11 +501,11 @@ func (self *CommitLoader) updateReusedCommits(
 	}
 
 	if statusChanges.Len() == 0 && len(decorations) == 0 {
-		return reused, nil
+		return commits, nil
 	}
 
-	result := slices.Clone(reused)
-	for i, commit := range reused {
+	result := slices.Clone(commits)
+	for i, commit := range commits {
 		status := commit.Status
 		if statusChanges.Includes(commit.Hash()) {
 			status = commitStatus(commit.Hash(), log.unpushedHashes, log.unmergedHashes)
