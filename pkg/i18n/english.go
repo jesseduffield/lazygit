@@ -235,7 +235,11 @@ type TranslationSet struct {
 	UndoMergeResolveTooltip               string
 	DiscardAllTooltip                     string
 	DiscardUnstagedTooltip                string
-	DiscardUnstagedDisabled               string
+	NoUnstagedChangesToDiscard            string
+	DiscardOnlyUnstagedSameAsAll          string
+	DiscardOnlyStagedTooltip              string
+	NoStagedChangesToDiscard              string
+	DiscardOnlyStagedSameAsAll            string
 	Pop                                   string
 	StashPopTooltip                       string
 	Drop                                  string
@@ -609,6 +613,7 @@ type TranslationSet struct {
 	Cancel                                string
 	DiscardAllChanges                     string
 	DiscardUnstagedChanges                string
+	DiscardOnlyStagedChanges              string
 	DiscardAllChangesToAllFiles           string
 	DiscardAnyUnstagedChanges             string
 	DiscardUntrackedFiles                 string
@@ -1219,6 +1224,7 @@ type Actions struct {
 	CustomCommand                    string
 	DiscardAllChangesInFile          string
 	DiscardAllUnstagedChangesInFile  string
+	DiscardAllStagedChangesInFile    string
 	StageFile                        string
 	StageResolvedFiles               string
 	UnstageFile                      string
@@ -1542,9 +1548,13 @@ func EnglishTranslationSet() *TranslationSet {
 		UndoTooltip:                          "The reflog will be used to determine what git command to run to undo the last git command. This does not include changes to the working tree; only commits are taken into consideration.",
 		RedoTooltip:                          "The reflog will be used to determine what git command to run to redo the last git command. This does not include changes to the working tree; only commits are taken into consideration.",
 		UndoMergeResolveTooltip:              "Undo last merge conflict resolution.",
-		DiscardAllTooltip:                    "Discard both staged and unstaged changes in '{{.path}}'.",
-		DiscardUnstagedTooltip:               "Discard unstaged changes in '{{.path}}'.",
-		DiscardUnstagedDisabled:              "The selected items don't have both staged and unstaged changes.",
+		DiscardAllTooltip:                    "Discard all changes in '{{.path}}', whether they are staged or not.",
+		DiscardUnstagedTooltip:               "Discard the unstaged changes in '{{.path}}', and keep the staged ones.",
+		NoUnstagedChangesToDiscard:           "There are no unstaged changes to discard.",
+		DiscardOnlyUnstagedSameAsAll:         "There are no staged changes, so this would be the same as discarding all changes.",
+		DiscardOnlyStagedTooltip:             "Discard the staged changes in '{{.path}}' from both the index and the working tree, and keep the unstaged ones.",
+		NoStagedChangesToDiscard:             "There are no staged changes to discard.",
+		DiscardOnlyStagedSameAsAll:           "There are no unstaged changes, so this would be the same as discarding all changes.",
 		Pop:                                  "Pop",
 		StashPopTooltip:                      "Apply the stash entry to your working directory and remove the stash entry.",
 		Drop:                                 "Drop",
@@ -1924,7 +1934,8 @@ func EnglishTranslationSet() *TranslationSet {
 		DiscardChangesTitle:                  "Discard changes",
 		Cancel:                               "Cancel",
 		DiscardAllChanges:                    "Discard all changes",
-		DiscardUnstagedChanges:               "Discard unstaged changes",
+		DiscardUnstagedChanges:               "Discard only unstaged changes",
+		DiscardOnlyStagedChanges:             "Discard only staged changes",
 		DiscardAllChangesToAllFiles:          "Nuke working tree",
 		DiscardAnyUnstagedChanges:            "Discard unstaged changes",
 		DiscardUntrackedFiles:                "Discard untracked files",
@@ -2483,7 +2494,8 @@ func EnglishTranslationSet() *TranslationSet {
 			MoveCommitDown:                   "Move commit down",
 			CustomCommand:                    "Custom command",
 			DiscardAllChangesInFile:          "Discard all changes in selected file(s)",
-			DiscardAllUnstagedChangesInFile:  "Discard all unstaged changes selected file(s)",
+			DiscardAllUnstagedChangesInFile:  "Discard all unstaged changes in selected file(s)",
+			DiscardAllStagedChangesInFile:    "Discard all staged changes in selected file(s)",
 			StageFile:                        "Stage file",
 			StageResolvedFiles:               "Stage files whose merge conflicts were resolved",
 			UnstageFile:                      "Unstage file",

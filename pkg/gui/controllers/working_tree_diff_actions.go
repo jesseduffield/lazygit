@@ -426,23 +426,13 @@ type diffLinesPatch struct {
 }
 
 // buildDiffLinesPatch builds what applies the given action to the given change lines of
-// one file — a line, a hunk, a range — as a patch built from that file's own diff:
-//
-//   - stage:            read the unstaged diff, apply it to the index
-//   - unstage:          read the staged diff, apply it to the index backwards
-//   - discard unstaged: read the unstaged diff, apply it to the working tree backwards
-//   - discard staged:   read the staged diff, apply it to the index and to the working
-//     tree backwards
+// one file — a line, a hunk, a range — as a patch built from that file's own diff.
 //
 // Each selected line is looked for by where it sits in the file. This tells the two
 // halves of a modified line apart: the deletion and the addition replacing it share a
 // position in the new file and differ only in being a deletion. Context lines are not
 // selected: a patch of the lines you picked keeps whatever context it needs around
 // them by itself.
-//
-// It records whether the diff it read holds changes the selection didn't cover. The
-// caller uses this to tell whether the side acted on still has anything of this file
-// in it once we are done.
 //
 // It fails if none of the lines are in the diff. The diff on screen is then not the
 // one it read; either the file changed since the diff was shown, or we read the
@@ -460,6 +450,25 @@ func (self *WorkingTreeDiffActions) buildDiffLinesPatch(
 		return diffLinesPatch{}, diffLinesNotFoundError(self.c, file.GetPath())
 	}
 
+	return self.buildPatchOfLineIndices(file, parsedPatch, patchLineIndices, action)
+}
+
+// buildPatchOfLineIndices builds what applies the given action to the change lines at
+// the given indices of the file's diff, parsedPatch, which is the diff of the side the
+// action reads:
+//
+//   - stage:            read the unstaged diff, apply it to the index
+//   - unstage:          read the staged diff, apply it to the index backwards
+//   - discard unstaged: read the unstaged diff, apply it to the working tree backwards
+//   - discard staged:   read the staged diff, apply it to the index and to the working
+//     tree backwards
+//
+// It records whether the diff holds changes that the lines don't cover. The caller uses
+// this to tell whether the side acted on still has anything of this file in it once we
+// are done.
+func (self *WorkingTreeDiffActions) buildPatchOfLineIndices(
+	file *models.File, parsedPatch *patch.Patch, patchLineIndices []int, action diffLinesAction,
+) (diffLinesPatch, error) {
 	changesLeft := len(patchLineIndices) < changeLineCount(parsedPatch)
 
 	// Acting on every change of a file is acting on the file itself, and saying so is
@@ -495,6 +504,32 @@ func (self *WorkingTreeDiffActions) buildDiffLinesPatch(
 	return diffLinesPatch{file: file, patch: patchToApply, changesLeft: changesLeft}, nil
 }
 
+// DiscardStagedChangesOfFiles takes all staged changes of the given files out of both
+// the index and the working tree, and keeps their unstaged changes. If it can't do this
+// for one of the files, it does nothing, and says why.
+func (self *WorkingTreeDiffActions) DiscardStagedChangesOfFiles(files []*models.File) error {
+	patches := make([]diffLinesPatch, 0, len(files))
+	for _, file := range files {
+		parsedPatch := patch.Parse(self.c.Git().WorkingTree.WorktreeFileDiff(file, git_commands.DiffModePlain, true))
+		p, err := self.buildPatchOfLineIndices(file, parsedPatch, changeLineIndices(parsedPatch), discardStagedDiffLines)
+		if err != nil {
+			return err
+		}
+		patches = append(patches, p)
+	}
+
+	if err := self.checkDiscardStagedDiffLines(patches); err != nil {
+		return err
+	}
+
+	for _, p := range patches {
+		if err := self.applyDiffLinesPatch(p, discardStagedDiffLines); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // applyDiffLinesPatch applies what buildDiffLinesPatch built for the given action.
 func (self *WorkingTreeDiffActions) applyDiffLinesPatch(p diffLinesPatch, action diffLinesAction) error {
 	if p.wholeFile {
@@ -513,6 +548,14 @@ func (self *WorkingTreeDiffActions) applyDiffLinesPatch(p diffLinesPatch, action
 		}
 	}
 	return nil
+}
+
+// changeLineIndices returns the indices of a patch's lines that are changes rather than
+// context or header.
+func changeLineIndices(p *patch.Patch) []int {
+	return lo.FilterMap(p.Lines(), func(line *patch.PatchLine, idx int) (int, bool) {
+		return idx, line.IsAddition() || line.IsDeletion()
+	})
 }
 
 // changeLineCount returns how many of a patch's lines are changes rather than context

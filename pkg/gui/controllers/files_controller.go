@@ -1941,16 +1941,79 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 		),
 	}
 
-	if !someNodesHaveStagedChanges(selectedNodes) || !someNodesHaveUnstagedChanges(selectedNodes) {
-		discardUnstagedChangesItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.DiscardUnstagedDisabled}
+	discardUnstagedChangesItem.DisabledReason = discardOnlyDisabledReason(
+		someNodesHaveUnstagedChanges(selectedNodes), someNodesHaveStagedChanges(selectedNodes),
+		self.c.Tr.NoUnstagedChangesToDiscard, self.c.Tr.DiscardOnlyUnstagedSameAsAll)
+
+	discardStagedChangesItem := types.MenuItem{
+		Label: self.c.Tr.DiscardOnlyStagedChanges,
+		OnPress: func() error {
+			self.c.LogAction(self.c.Tr.Actions.DiscardAllStagedChangesInFile)
+
+			if err := self.diffActions.DiscardStagedChangesOfFiles(filesWithStagedChangesToDiscard(selectedNodes)); err != nil {
+				return err
+			}
+
+			if self.context().IsSelectingRange() {
+				self.context().CancelRangeSelect()
+			}
+
+			self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.FILES, types.WORKTREES}})
+			return nil
+		},
+		Keys: menuKey('s'),
+		Tooltip: utils.ResolvePlaceholderString(
+			self.c.Tr.DiscardOnlyStagedTooltip,
+			map[string]string{
+				"path": self.formattedPaths(selectedNodes),
+			},
+		),
+		DisabledReason: discardOnlyDisabledReason(
+			len(filesWithStagedChangesToDiscard(selectedNodes)) > 0, someNodesHaveUnstagedChanges(selectedNodes),
+			self.c.Tr.NoStagedChangesToDiscard, self.c.Tr.DiscardOnlyStagedSameAsAll),
 	}
 
 	menuItems := []*types.MenuItem{
 		&discardAllChangesItem,
 		&discardUnstagedChangesItem,
+		&discardStagedChangesItem,
 	}
 
 	return self.c.Menu(types.CreateMenuOptions{Title: self.c.Tr.DiscardChangesTitle, Items: menuItems})
+}
+
+// filesWithStagedChangesToDiscard returns the files under the given nodes that have
+// staged changes. A file with merge conflicts has none, even though the first letter of
+// its status isn't a space: its two letters say what each side of the merge did.
+func filesWithStagedChangesToDiscard(nodes []*filetree.FileNode) []*models.File {
+	var files []*models.File
+	for _, node := range nodes {
+		_ = node.ForEachFile(func(file *models.File) error {
+			if file.HasStagedChanges && !file.HasMergeConflicts {
+				files = append(files, file)
+			}
+			return nil
+		})
+	}
+	return files
+}
+
+// discardOnlyDisabledReason disables an item of the discard menu that discards only the
+// staged or only the unstaged changes of the selected items: if there are no such
+// changes, there is nothing for it to do, and if there are no changes of the other kind,
+// it would do the same as discarding all changes. "Discard all changes" is the item for
+// that. It comes first and is always enabled, so that pressing enter in the menu always
+// discards all changes of whatever is selected.
+func discardOnlyDisabledReason(
+	hasChangesToDiscard bool, hasChangesToKeep bool, nothingToDiscard string, sameAsAll string,
+) *types.DisabledReason {
+	if !hasChangesToDiscard {
+		return &types.DisabledReason{Text: nothingToDiscard}
+	}
+	if !hasChangesToKeep {
+		return &types.DisabledReason{Text: sameAsAll}
+	}
+	return nil
 }
 
 // confirmDiscardingNestedRepositories calls discard, but asks first if
