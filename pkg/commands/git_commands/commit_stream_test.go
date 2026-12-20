@@ -1,6 +1,7 @@
 package git_commands
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func newCommitLoaderForTest(runner *oscommands.FakeCmdObjRunner) *CommitLoader {
 // linearLog returns the hashes of a linear history of count commits, from the
 // newest to the oldest, and the lines that git log outputs for them
 func linearLog(count int) ([]string, []string) {
-	hashes := lo.Times(count, func(i int) string { return strings.Repeat(string(rune('a'+i)), 40) })
+	hashes := lo.Times(count, func(i int) string { return fmt.Sprintf("%040x", i+1) })
 	lines := lo.Map(hashes, func(hash string, i int) string {
 		parent := ""
 		if i+1 < len(hashes) {
