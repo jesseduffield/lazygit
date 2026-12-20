@@ -21,6 +21,11 @@ type JumpHistoryEntry struct {
 	// SelectedHash. For a single commit, the two hashes are the same.
 	SelectedHash   string
 	RangeStartHash string
+	// Whether these commits are todos. While a revert stops at a conflict,
+	// the list has the reverted commit twice: as a todo, and further down as
+	// the commit itself.
+	SelectedIsTODO   bool
+	RangeStartIsTODO bool
 
 	Line types.DiffLineInfo
 	Diff JumpDiff
@@ -100,6 +105,8 @@ func (self JumpHistoryEntry) isInSameDiffAs(other JumpHistoryEntry) bool {
 	if self.Diff != other.Diff {
 		return false
 	}
-	return self.SelectedHash == other.SelectedHash && self.RangeStartHash == other.RangeStartHash ||
-		self.SelectedHash == other.RangeStartHash && self.RangeStartHash == other.SelectedHash
+	return self.SelectedHash == other.SelectedHash && self.SelectedIsTODO == other.SelectedIsTODO &&
+		self.RangeStartHash == other.RangeStartHash && self.RangeStartIsTODO == other.RangeStartIsTODO ||
+		self.SelectedHash == other.RangeStartHash && self.SelectedIsTODO == other.RangeStartIsTODO &&
+			self.RangeStartHash == other.SelectedHash && self.RangeStartIsTODO == other.SelectedIsTODO
 }

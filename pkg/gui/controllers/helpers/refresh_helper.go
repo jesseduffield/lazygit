@@ -1366,8 +1366,8 @@ func (self *RefreshHelper) captureCommitFilesState() capturedCommitFilesState {
 		return capturedCommitFilesState{}
 	}
 
-	from, to := commitFilesContext.GetFromAndToForDiff()
-	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(from)
+	from, to, reverse := commitFilesContext.GetFromToAndReverseForDiff()
+	from, reverse = self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(from, reverse)
 	return capturedCommitFilesState{
 		load:      self.commitFileLoads.start(),
 		from:      from,

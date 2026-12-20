@@ -30,11 +30,13 @@ type CommitDiffActions struct {
 	target func() *commitDiffTarget
 }
 
-// commitDiffTarget is the diff a panel is showing: the two ends of it, and whether it
-// belongs to a commit lazygit may rewrite.
+// commitDiffTarget is the diff a panel is showing: the two ends of it, whether it goes
+// from the second end to the first, and whether it belongs to a commit lazygit may
+// rewrite.
 type commitDiffTarget struct {
 	from      string
 	to        string
+	reverse   bool
 	canRebase bool
 }
 
@@ -500,7 +502,7 @@ func filesInDiffBetween(git *commands.GitCommand, from string, to string, revers
 // of the diff shown, except in diffing mode, where what is shown is a diff against
 // another ref, possibly the other way around.
 func (self *CommitDiffActions) patchEndpoints(target *commitDiffTarget) (string, bool) {
-	return self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(target.from)
+	return self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(target.from, target.reverse)
 }
 
 // patchBuilderPath turns the absolute path a diff line carries into the repo-relative
@@ -538,6 +540,9 @@ func (self *CommitDiffActions) lineOriginDiff(types.DiffPaneContext) (git_comman
 	if target == nil {
 		return git_commands.DiffSides{}, false
 	}
+	if target.reverse {
+		return git_commands.DiffBetweenRevisions(target.to, target.from), true
+	}
 	return git_commands.DiffBetweenRevisions(target.from, target.to), true
 }
 
@@ -567,8 +572,13 @@ func (self *CommitDiffActions) jumpStart(list types.Context, line types.DiffLine
 			SelectedHash: refRange.To.RefName(), RangeStartHash: refRange.From.RefName(), Line: line,
 		}
 	}
-	hash := commitFiles.GetRef().RefName()
-	return context.JumpHistoryEntry{SelectedHash: hash, RangeStartHash: hash, Line: line}
+	ref := commitFiles.GetRef()
+	hash := ref.RefName()
+	commit, isCommit := ref.(*models.Commit)
+	isTODO := isCommit && commit.IsTODO()
+	return context.JumpHistoryEntry{
+		SelectedHash: hash, RangeStartHash: hash, SelectedIsTODO: isTODO, RangeStartIsTODO: isTODO, Line: line,
+	}
 }
 
 // lineOriginList returns the list of commits that shows the commits which last

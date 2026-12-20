@@ -102,6 +102,18 @@ func TestJumpHistoryKeepsAPlaceInTheFilesPanelApartFromItsCommit(t *testing.T) {
 	assert.Equal(t, inFilesPanel, goBack(t, &history))
 }
 
+func TestJumpHistoryKeepsAPlaceInATodoApartFromTheCommitWithTheSameHash(t *testing.T) {
+	history := JumpHistory{}
+	inTodo := entry("c", 1)
+	inTodo.SelectedIsTODO, inTodo.RangeStartIsTODO = true, true
+	history.Record(inTodo, entry("b", 2))
+	goBack(t, &history)
+
+	history.Record(entry("c", 3), entry("a", 4))
+	assert.Equal(t, entry("c", 3), goBack(t, &history))
+	assert.Equal(t, inTodo, goBack(t, &history))
+}
+
 func TestJumpHistoryForgetsTheOldestPlaces(t *testing.T) {
 	history := JumpHistory{}
 	for i := range maxJumpHistoryEntries {

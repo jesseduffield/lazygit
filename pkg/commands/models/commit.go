@@ -267,6 +267,13 @@ func (c *Commit) IsTODO() bool {
 	return c.Action != ActionNone
 }
 
+// IsPendingRevert reports whether this is a todo of a revert that is in
+// progress, rather than the commit that it reverts. The revert applies the diff
+// of that commit the other way round.
+func (c *Commit) IsPendingRevert() bool {
+	return c.Action == todo.Revert
+}
+
 func IsHeadCommit(commits []*Commit, index int) bool {
 	return !commits[index].IsTODO() && (index == 0 || commits[index-1].IsTODO())
 }
