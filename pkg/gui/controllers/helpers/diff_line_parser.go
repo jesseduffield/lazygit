@@ -341,13 +341,13 @@ func pathFromDiffHeader(fileLines []string) string {
 		}
 		switch {
 		case strings.HasPrefix(line, "+++ "):
-			newPath = pathFromDiffHeaderField(strings.TrimPrefix(line, "+++ "))
+			newPath = patch.PathFromDiffHeaderField(strings.TrimPrefix(line, "+++ "))
 		case strings.HasPrefix(line, "--- "):
-			oldPath = pathFromDiffHeaderField(strings.TrimPrefix(line, "--- "))
+			oldPath = patch.PathFromDiffHeaderField(strings.TrimPrefix(line, "--- "))
 		case strings.HasPrefix(line, "rename to "):
-			copiedOrRenamedPath, _ = unquoteDiffPath(strings.TrimPrefix(line, "rename to "))
+			copiedOrRenamedPath, _ = patch.UnquoteDiffPath(strings.TrimPrefix(line, "rename to "))
 		case strings.HasPrefix(line, "copy to "):
-			copiedOrRenamedPath, _ = unquoteDiffPath(strings.TrimPrefix(line, "copy to "))
+			copiedOrRenamedPath, _ = patch.UnquoteDiffPath(strings.TrimPrefix(line, "copy to "))
 		}
 	}
 
@@ -361,61 +361,6 @@ func pathFromDiffHeader(fileLines []string) string {
 		return copiedOrRenamedPath
 	}
 	return pathFromDiffGitLine(fileLines[0])
-}
-
-// pathFromDiffHeaderField decodes one path field of a diff header — the part
-// after "--- " or "+++ ", or one of the two paths on the "diff --git" line —
-// into the repo-relative path it names.
-//
-// Returns "" for a field we can't decode: better to resolve nothing than to point
-// a consumer at a path that doesn't exist.
-func pathFromDiffHeaderField(field string) string {
-	path, ok := unquoteDiffPath(field)
-	if !ok {
-		return ""
-	}
-	if path == "/dev/null" {
-		return path
-	}
-	return stripDiffPathPrefix(path)
-}
-
-// unquoteDiffPath decodes a path as git spells it in a diff header. git does this
-// in three ways: plain; terminated by a tab, when the path contains a space; or
-// C-quoted as a whole, when the path contains characters git won't print raw —
-// which, with core.quotePath enabled (the default), includes every non-ASCII byte,
-// so `café` arrives as `"b/caf\303\251"`. The quoting is Go's string syntax, octal
-// escapes included, so strconv decodes it for us.
-//
-// ok is false for a quoted path we can't decode.
-func unquoteDiffPath(field string) (path string, ok bool) {
-	field = strings.TrimSuffix(field, "\t")
-
-	if strings.HasPrefix(field, `"`) {
-		unquoted, err := strconv.Unquote(field)
-		if err != nil {
-			return "", false
-		}
-		return unquoted, true
-	}
-
-	return field, true
-}
-
-// stripDiffPathPrefix removes the prefix git puts in front of the paths in a diff
-// header. By default this is a/ or b/, but with diff.mnemonicPrefix git uses a
-// letter that names what is compared, such as i/ for the index and w/ for the
-// working tree. Either way the prefix is the first component of the path, and we
-// ask git to always put one there (ParseableDiffPrefixes). `git apply` strips the
-// same component by default.
-//
-// Returns "" for a path without a slash, which has no prefix to strip.
-func stripDiffPathPrefix(path string) string {
-	_, rest, found := strings.Cut(path, "/")
-	if !found {
-		return ""
-	}
-	return rest
 }
 
 // parseDiffLineMetadata parses the payload of an OSC 1717 record, in which a
@@ -490,8 +435,8 @@ func pathFromDiffGitLine(line string) string {
 		if c != ' ' {
 			continue
 		}
-		path := pathFromDiffHeaderField(rest[i+1:])
-		if path != "" && path == pathFromDiffHeaderField(rest[:i]) {
+		path := patch.PathFromDiffHeaderField(rest[i+1:])
+		if path != "" && path == patch.PathFromDiffHeaderField(rest[:i]) {
 			return path
 		}
 	}

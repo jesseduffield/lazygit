@@ -12,6 +12,10 @@ import (
 
 // note: items option is mutated by this function
 func (gui *Gui) createMenu(opts types.CreateMenuOptions) error {
+	if opts.Skip != nil && opts.Skip() {
+		return nil
+	}
+
 	if !opts.HideCancel {
 		// this is mutative but I'm okay with that for now
 		opts.Items = append(opts.Items, &types.MenuItem{
@@ -31,12 +35,12 @@ func (gui *Gui) createMenu(opts types.CreateMenuOptions) error {
 	// essential; alternates (e.g. the historical j/k that lived under
 	// `*Alt` fields) stay available to be reused by menu items, which
 	// take precedence over the inherited list bindings.
-	essentialKeys := []gocui.Key{
+	essentialKeys := append([]gocui.Key{
 		config.GetValidatedKeyBindingKeys(gui.c.UserConfig().Keybinding.Universal.ConfirmMenu)[0],
 		config.GetValidatedKeyBindingKeys(gui.c.UserConfig().Keybinding.Universal.Return)[0],
 		config.GetValidatedKeyBindingKeys(gui.c.UserConfig().Keybinding.Universal.PrevItem)[0],
 		config.GetValidatedKeyBindingKeys(gui.c.UserConfig().Keybinding.Universal.NextItem)[0],
-	}
+	}, opts.CloseKeys...)
 
 	for _, item := range opts.Items {
 		if item.LabelColumns == nil {
@@ -71,6 +75,7 @@ func (gui *Gui) createMenu(opts types.CreateMenuOptions) error {
 	gui.State.Contexts.Menu.SetKeybindingsTakePrecedence(!opts.KeepConflictingKeybindings)
 	gui.State.Contexts.Menu.SetFilterAsYouType(opts.FilterAsYouType)
 	gui.State.Contexts.Menu.SetOnCancel(opts.OnCancel)
+	gui.State.Contexts.Menu.SetCloseKeys(opts.CloseKeys)
 	gui.State.Contexts.Menu.SetSelection(0)
 
 	gui.Views.MenuFilter.ClearTextArea()

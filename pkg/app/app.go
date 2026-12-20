@@ -2,9 +2,9 @@ package app
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +26,7 @@ import (
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
 	"github.com/jesseduffield/lazygit/pkg/logs"
 	"github.com/jesseduffield/lazygit/pkg/updates"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 // App is the struct that's instantiated from within main.go and it manages
@@ -43,7 +44,7 @@ func Run(
 	common *common.Common,
 	startArgs appTypes.StartArgs,
 ) {
-	app, err := NewApp(config, startArgs.IntegrationTest, common)
+	app, err := NewApp(config, startArgs.IntegrationTest, cmp.Or(startArgs.BlamePath, startArgs.FilterPath), common)
 
 	if err == nil {
 		err = app.Run(startArgs)
@@ -51,29 +52,27 @@ func Run(
 
 	if err != nil {
 		if errorMessage, known := knownError(common.Tr, err); known {
-			log.Fatal(errorMessage)
+			fatal(errorMessage)
 		}
 		newErr := errors.Wrap(err, 0)
 		stackTrace := newErr.ErrorStack()
 		app.Log.Error(stackTrace)
 
-		log.Fatalf("%s: %s\n\n%s", common.Tr.ErrorOccurred, constants.Links.Issues, stackTrace)
+		fatalf("%s: %s\n\n%s", common.Tr.ErrorOccurred, constants.Links.Issues, stackTrace)
 	}
 }
 
 func NewCommon(config config.AppConfigurer, log *logrus.Entry) (*common.Common, error) {
 	userConfig := config.GetUserConfig()
-	appState := config.GetAppState()
 	// Initialize with English for the time being; the real translation set for
 	// the configured language will be read after reading the user config
 	tr := i18n.EnglishTranslationSet()
 
 	cmn := &common.Common{
-		Log:      log,
-		Tr:       tr,
-		AppState: appState,
-		Debug:    config.GetDebug(),
-		Fs:       afero.NewOsFs(),
+		Log:   log,
+		Tr:    tr,
+		Debug: config.GetDebug(),
+		Fs:    afero.NewOsFs(),
 	}
 	cmn.SetUserConfig(userConfig)
 	return cmn, nil
@@ -83,7 +82,7 @@ func NewLogger(debug bool) *logrus.Entry {
 	if debug {
 		logPath, err := config.LogPath()
 		if err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 		return logs.NewDevelopmentLogger(logPath)
 	}
@@ -91,8 +90,12 @@ func NewLogger(debug bool) *logrus.Entry {
 	return logs.NewProductionLogger()
 }
 
-// NewApp bootstrap a new application
-func NewApp(config config.AppConfigurer, test integrationTypes.IntegrationTest, common *common.Common) (*App, error) {
+// NewApp bootstrap a new application. targetPath is the file or directory that
+// lazygit is started for, as the --blame or --filter option names it, or "".
+// lazygit quits if it isn't in a repo.
+func NewApp(
+	config config.AppConfigurer, test integrationTypes.IntegrationTest, targetPath string, common *common.Common,
+) (*App, error) {
 	app := &App{
 		closers: []io.Closer{},
 		Config:  config,
@@ -101,10 +104,7 @@ func NewApp(config config.AppConfigurer, test integrationTypes.IntegrationTest, 
 
 	app.OSCommand = oscommands.NewOSCommand(common, config, oscommands.GetPlatform(), oscommands.NewNullGuiIO(app.Log))
 
-	updater, err := updates.NewUpdater(common, config, app.OSCommand)
-	if err != nil {
-		return app, err
-	}
+	updater := updates.NewUpdater(common, config)
 
 	dirName, err := os.Getwd()
 	if err != nil {
@@ -123,7 +123,7 @@ func NewApp(config config.AppConfigurer, test integrationTypes.IntegrationTest, 
 		common.Log.Infof("Error getting repo paths: %v", err)
 	}
 
-	showRecentRepos, err := app.setupRepo(repoPaths)
+	showRecentRepos, err := app.setupRepo(repoPaths, targetPath)
 	if err != nil {
 		return app, err
 	}
@@ -168,7 +168,11 @@ func isDirectoryAGitRepository(dir string) (bool, error) {
 }
 
 func openRecentRepo(app *App) bool {
-	for _, repoDir := range app.Config.GetAppState().RecentRepos {
+	appState, err := app.Config.ReadAppState()
+	if err != nil {
+		app.Log.Errorf("error when reading app state: %v", err)
+	}
+	for _, repoDir := range appState.RecentRepos {
 		if isRepo, _ := isDirectoryAGitRepository(repoDir); isRepo {
 			if err := os.Chdir(repoDir); err == nil {
 				// We're still in setup, before the gui exists, so we can't show the approval popup
@@ -192,6 +196,7 @@ func openRecentRepo(app *App) bool {
 
 func (app *App) setupRepo(
 	repoPaths *git_commands.RepoPaths,
+	targetPath string,
 ) (bool, error) {
 	if env.GetGitDirEnv() != "" {
 		// we've been given the git dir directly. Skip setup
@@ -207,6 +212,12 @@ func (app *App) setupRepo(
 
 		if isRepo, err := isDirectoryAGitRepository(cwd); isRepo {
 			return false, err
+		}
+
+		// Creating a repo or opening another one doesn't help with the path
+		// that lazygit was started for
+		if targetPath != "" {
+			app.quitBecauseTargetIsNotInARepo(targetPath)
 		}
 
 		var shouldInitRepo bool
@@ -231,10 +242,10 @@ func (app *App) setupRepo(
 			shouldInitRepo = false
 		case "quit":
 			fmt.Fprintln(os.Stderr, app.Tr.NotARepository)
-			os.Exit(1)
+			exit(1)
 		default:
 			fmt.Fprintln(os.Stderr, app.Tr.IncorrectNotARepository)
-			os.Exit(1)
+			exit(1)
 		}
 
 		if shouldInitRepo {
@@ -255,18 +266,21 @@ func (app *App) setupRepo(
 		}
 
 		fmt.Fprintln(os.Stderr, app.Tr.NoRecentRepositories)
-		os.Exit(1)
+		exit(1)
 	}
 
 	// Run this afterward so that the previous repo creation steps can run without this interfering
 	if repoPaths.IsBareRepo() {
+		if targetPath != "" {
+			app.quitBecauseTargetIsNotInARepo(targetPath)
+		}
 
 		fmt.Print(app.Tr.BareRepo)
 
 		response, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 
 		if shouldOpenRecent := strings.Trim(response, " \r\n") == "y"; !shouldOpenRecent {
-			os.Exit(0)
+			exit(0)
 		}
 
 		if openRecentRepo(app) {
@@ -274,10 +288,16 @@ func (app *App) setupRepo(
 		}
 
 		fmt.Println(app.Tr.NoRecentRepositories)
-		os.Exit(1)
+		exit(1)
 	}
 
 	return false, nil
+}
+
+func (app *App) quitBecauseTargetIsNotInARepo(targetPath string) {
+	fmt.Fprintln(os.Stderr, utils.ResolvePlaceholderString(
+		app.Tr.FileNotInAnyRepository, map[string]string{"path": targetPath}))
+	exit(1)
 }
 
 func (app *App) Run(startArgs appTypes.StartArgs) error {

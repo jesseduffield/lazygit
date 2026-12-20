@@ -3,6 +3,7 @@ package gui
 import (
 	"errors"
 
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -203,15 +204,6 @@ func (gui *Gui) layout(g *gocui.Gui) error {
 		gui.State.ViewsSetup = true
 	}
 
-	mainViewWidth, mainViewHeight := gui.Views.Main.Size()
-	if mainViewWidth != gui.PrevLayout.MainWidth || mainViewHeight != gui.PrevLayout.MainHeight {
-		gui.PrevLayout.MainWidth = mainViewWidth
-		gui.PrevLayout.MainHeight = mainViewHeight
-		if err := gui.onResize(); err != nil {
-			return err
-		}
-	}
-
 	for _, context := range contextsToRerender {
 		context.HandleRender()
 	}
@@ -221,6 +213,9 @@ func (gui *Gui) layout(g *gocui.Gui) error {
 	// this will let you see these branches as prettified json
 	// gui.c.Log.Info(utils.AsJson(gui.State.Model.Branches[0:4]))
 	gui.helpers.Confirmation.ResizeCurrentPopupPanels()
+
+	sidePanelArrangement, hasSidePanelArrangement := gui.helpers.WindowArrangement.GetSidePanelArrangement(informationStr, appStatus)
+	gui.helpers.SidePanelResize.Layout(viewDimensions, sidePanelArrangement, hasSidePanelArrangement)
 
 	gui.renderContextOptionsMap()
 
@@ -235,6 +230,8 @@ outer:
 			break outer
 		}
 	}
+
+	gui.renderMainViewsForNewWidth()
 
 	return nil
 }
@@ -311,7 +308,7 @@ func (gui *Gui) onRepoViewReset() error {
 
 func (gui *Gui) onInitialViewsCreation() error {
 	if !gui.c.UserConfig().DisableStartupPopups {
-		storedPopupVersion := gui.c.GetAppState().StartupPopupVersion
+		storedPopupVersion := gui.c.ReadAppState().StartupPopupVersion
 		if storedPopupVersion < StartupPopupVersion {
 			gui.showIntroPopupMessage()
 		} else {
@@ -319,8 +316,9 @@ func (gui *Gui) onInitialViewsCreation() error {
 		}
 	}
 
-	gui.c.GetAppState().LastVersion = gui.Config.GetVersion()
-	gui.c.SaveAppStateAndLogError()
+	gui.c.UpdateAppState(func(state *config.AppState) {
+		state.LastVersion = gui.Config.GetVersion()
+	})
 
 	if gui.showRecentRepos {
 		if err := gui.helpers.Repos.CreateRecentReposMenu(); err != nil {
@@ -329,7 +327,7 @@ func (gui *Gui) onInitialViewsCreation() error {
 		gui.showRecentRepos = false
 	}
 
-	gui.helpers.Update.CheckForUpdateInBackground()
+	gui.helpers.Update.OnStartup()
 
 	gui.waitForIntro.Done()
 

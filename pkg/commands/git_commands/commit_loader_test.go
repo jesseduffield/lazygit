@@ -27,14 +27,14 @@ var commitsOutput = strings.ReplaceAll(`+0eea75e8c631fba6b58135697835d58ba4c18db
 
 var singleCommitOutput = strings.ReplaceAll(`+0eea75e8c631fba6b58135697835d58ba4c18dbc|1640826609|Jesse Duffield|jessedduffield@gmail.com|b21997d6b4cbdf84b149|>|HEAD -> better-tests|better typing for rebase mode`, "|", "\x00")
 
-func TestGetCommits(t *testing.T) {
+func TestLoadCommitLogFromScratch(t *testing.T) {
 	type scenario struct {
 		testName           string
 		runner             *oscommands.FakeCmdObjRunner
 		expectedCommitOpts []models.NewCommitOpts
 		expectedError      error
 		logOrder           string
-		opts               GetCommitsOptions
+		opts               CommitLogOptions
 		mainBranches       []string
 	}
 
@@ -42,7 +42,7 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName: "should return no commits if there are none",
 			logOrder: "topo-order",
-			opts:     GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:     CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
 				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--no-show-signature", "--"}, "", nil),
@@ -53,7 +53,7 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName: "should use proper upstream name for branch",
 			logOrder: "topo-order",
-			opts:     GetCommitsOptions{RefName: "refs/heads/mybranch", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:     CommitLogOptions{RefName: "refs/heads/mybranch", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
 				ExpectGitArgs([]string{"log", "refs/heads/mybranch", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--no-show-signature", "--"}, "", nil),
@@ -64,7 +64,7 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName:     "should return commits if they are present",
 			logOrder:     "topo-order",
-			opts:         GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:         CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			mainBranches: []string{"master", "main", "develop"},
 			runner: oscommands.NewFakeRunner(t).
 				// here it's seeing which commits are yet to be pushed
@@ -201,7 +201,7 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName:     "should not call rev-list for mainBranches if none exist",
 			logOrder:     "topo-order",
-			opts:         GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:         CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			mainBranches: []string{"master", "main"},
 			runner: oscommands.NewFakeRunner(t).
 				// here it's seeing which commits are yet to be pushed
@@ -237,7 +237,7 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName:     "should call rev-list with all main branches that exist",
 			logOrder:     "topo-order",
-			opts:         GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:         CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			mainBranches: []string{"master", "main", "develop", "1.0-hotfixes"},
 			runner: oscommands.NewFakeRunner(t).
 				// here it's seeing which commits are yet to be pushed
@@ -273,23 +273,12 @@ func TestGetCommits(t *testing.T) {
 			expectedError: nil,
 		},
 		{
-			testName: "should not specify order if `log.order` is `default`",
-			logOrder: "default",
-			opts:     GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
-			runner: oscommands.NewFakeRunner(t).
-				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
-				ExpectGitArgs([]string{"log", "HEAD", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--no-show-signature", "--"}, "", nil),
-
-			expectedCommitOpts: []models.NewCommitOpts{},
-			expectedError:      nil,
-		},
-		{
 			testName: "should set filter path",
-			logOrder: "default",
-			opts:     GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, FilterPath: "src"},
+			logOrder: "topo-order",
+			opts:     CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, FilterPath: "src"},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
-				ExpectGitArgs([]string{"log", "HEAD", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--follow", "--name-status", "--no-show-signature", "--", "src"}, "", nil),
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--follow", "--name-status", "--no-show-signature", "--", "src"}, "", nil),
 
 			expectedCommitOpts: []models.NewCommitOpts{},
 			expectedError:      nil,
@@ -321,11 +310,26 @@ func TestGetCommits(t *testing.T) {
 			opts := scenario.opts
 			opts.MainBranches = NewMainBranches(common, cmd)
 			opts.HashPool = hashPool
-			commits, err := builder.GetCommits(opts)
+			if opts.FilterPath == "" {
+				// It asks what the refs point to before and after loading the
+				// log, so that a later load can reuse its commits
+				for range 2 {
+					scenario.runner.
+						ExpectGitArgs([]string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"},
+							"0eea75e8c631fba6b58135697835d58ba4c18dbc\nrefs/heads/mybranch\n", nil).
+						ExpectGitArgs([]string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}, "", nil)
+				}
+			}
+			commits, _, more, err := builder.LoadCommitLog(opts, 300)
+			assert.Nil(t, more, "all commits are in the first batch")
 
 			expectedCommits := lo.Map(scenario.expectedCommitOpts,
 				func(opts models.NewCommitOpts, _ int) *models.Commit { return models.NewCommit(hashPool, opts) })
-			assert.Equal(t, expectedCommits, commits)
+			if len(expectedCommits) == 0 {
+				assert.Empty(t, commits)
+			} else {
+				assert.Equal(t, expectedCommits, commits)
+			}
 			assert.Equal(t, scenario.expectedError, err)
 
 			scenario.runner.CheckForMissingCalls()
@@ -897,4 +901,90 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadCommitLogFilteredByLines(t *testing.T) {
+	// git log -L follows the lines into the commits before the file was
+	// renamed from old.txt to new.txt, and shows no changes for merges
+	output := strings.ReplaceAll(`|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|1640826609|Author|author@example.com|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|>||change the lines
+diff --git a/new.txt b/new.txt
+--- a/new.txt
++++ b/new.txt
+@@ -3,3 +3,4 @@
+ three
+---- a/looks like a header
+++++ b/looks like a header
++@@ -1 +1 @@
+ five
+
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|1640826608|Author|author@example.com|cccccccccccccccccccccccccccccccccccccccc dddddddddddddddddddddddddddddddddddddddd|>||merge
+|cccccccccccccccccccccccccccccccccccccccc|1640826607|Author|author@example.com|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|>||rename the file
+diff --git a/old.txt b/new.txt
+--- a/old.txt
++++ b/new.txt
+@@ -2,3 +3,3 @@
+ three
+-four
++4
+ five
+
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|1640826606|Author|author@example.com||>||add the file
+diff --git a/old.txt b/old.txt
+--- /dev/null
++++ b/old.txt
+@@ -0,0 +1,2 @@
++three
++four
+@@ -0,0 +5,1 @@
++five
+`, "|", "\x00")
+
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
+		ExpectGitArgs([]string{
+			"-c", "diff.dstPrefix=b/", "-c", "diff.srcPrefix=a/", "-c", "diff.noprefix=false",
+			"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:%x00%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s",
+			"--abbrev=40", "--no-color", "-L3,6:new.txt", "--no-show-signature", "--",
+		}, output, nil)
+	common := common.NewDummyCommon()
+	common.UserConfig().Git.Log.Order = "topo-order"
+	common.UserConfig().Git.MainBranches = nil
+	cmd := oscommands.NewDummyCmdObjBuilder(runner)
+	loader := &CommitLoader{
+		Common:              common,
+		cmd:                 cmd,
+		getWorkingTreeState: func() models.WorkingTreeState { return models.WorkingTreeState{} },
+		dotGitDir:           ".git",
+		readFile:            func(string) ([]byte, error) { return []byte(""), nil },
+		walkFiles:           func(string, filepath.WalkFunc) error { return nil },
+	}
+
+	commits, _, more, err := loader.LoadCommitLog(CommitLogOptions{
+		RefName:            "HEAD",
+		RefForPushedStatus: &models.Branch{Name: "mybranch"},
+		FilterPath:         "new.txt",
+		FilterLines:        &models.LineRange{Start: 3, End: 6},
+		MainBranches:       NewMainBranches(common, cmd),
+		HashPool:           &utils.StringPool{},
+	}, 300)
+	assert.NoError(t, err)
+	assert.Nil(t, more, "all commits are in the first batch")
+
+	type commitLines struct {
+		name        string
+		filterPaths []string
+		lineRanges  []models.LineRange
+	}
+	assert.Equal(t,
+		[]commitLines{
+			{name: "change the lines", filterPaths: []string{"new.txt"}, lineRanges: []models.LineRange{{Start: 3, End: 6}}},
+			{name: "merge"},
+			{name: "rename the file", filterPaths: []string{"old.txt", "new.txt"}, lineRanges: []models.LineRange{{Start: 3, End: 5}}},
+			{name: "add the file", filterPaths: []string{"old.txt"}, lineRanges: []models.LineRange{{Start: 1, End: 2}, {Start: 5, End: 5}}},
+		},
+		lo.Map(commits, func(commit *models.Commit, _ int) commitLines {
+			return commitLines{name: commit.Name, filterPaths: commit.FilterPaths(), lineRanges: commit.LineRanges()}
+		}))
+
+	runner.CheckForMissingCalls()
 }

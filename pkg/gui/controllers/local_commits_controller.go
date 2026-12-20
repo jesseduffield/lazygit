@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,27 +19,6 @@ import (
 	"github.com/samber/lo"
 	"github.com/stefanhaller/git-todo-parser/todo"
 )
-
-// If the selection gets this close to the end of the commits that we loaded,
-// we load all the rest
-const loadAllCommitsMargin = 100
-
-type canLoadAllCommits interface {
-	GetSelectedLineIdx() int
-	GetLimitCommits() bool
-	SetLimitCommits(value bool)
-	GetLoadedCommitLimit() int
-}
-
-// If we loaded only the first commits of a list, and the selection gets close to
-// the end of them, load all of them.
-func loadAllCommitsIfSelectionIsNearEnd(c *ControllerCommon, context canLoadAllCommits, scope types.RefreshableView) {
-	limit := context.GetLoadedCommitLimit()
-	if context.GetLimitCommits() && limit > 0 && context.GetSelectedLineIdx() > limit-loadAllCommitsMargin {
-		context.SetLimitCommits(false)
-		c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{scope}})
-	}
-}
 
 // How long a commit move may take before the drop indicator switches to a
 // "moving commits here" spinner; quick moves stay free of flicker.
@@ -77,17 +57,22 @@ type commitDragState struct {
 	selectedOffset   int
 	rangeStartOffset int
 	rangeSelectMode  traits.RangeSelectMode
-	// Smallest and largest allowed insertion index. During a rebase this
+	// Topmost and bottommost allowed destination. During a rebase this
 	// restricts the drag to the contiguous block of movable todos around the
 	// selection.
-	minInsertion int
-	maxInsertion int
-	// Current insertion index, or -1 if dropping wouldn't move anything
-	// (pointer over the dragged block itself).
-	insertionIndex int
+	minDestination commitsDestination
+	maxDestination commitsDestination
+	// Current destination, or noCommitsDestination if dropping wouldn't move
+	// anything (e.g. pointer over the dragged block itself).
+	destination commitsDestination
 	// Whether any drag motion arrived since the press; distinguishes a drag
 	// from a plain click on the selection.
 	hasMoved bool
+	// Whether the pointer has left the pressed row since the press. Only then
+	// do we show the update-ref rows. Otherwise, a click with a slight sideways
+	// movement could make rows appear above the pressed commit, which would
+	// push it away from the pointer and offer a destination for dropping it.
+	leftPressedRow bool
 }
 
 type commitDragIdentity struct {
@@ -167,7 +152,7 @@ func (self *LocalCommitsController) handleCommitDragPress(opts gocui.ViewMouseBi
 		return gocui.ErrKeybindingNotHandled
 	}
 
-	minInsertion, maxInsertion := self.commitDragInsertionBounds(startIndex, endIndex)
+	minInsertionIndex, maxInsertionIndex := self.commitDragInsertionBounds(startIndex, endIndex)
 	self.commitDrag = &commitDragState{
 		pressedIndex: pressedIndex,
 		startIndex:   startIndex,
@@ -178,9 +163,9 @@ func (self *LocalCommitsController) handleCommitDragPress(opts gocui.ViewMouseBi
 		selectedOffset:   selectedIndex - startIndex,
 		rangeStartOffset: rangeStartIndex - startIndex,
 		rangeSelectMode:  rangeSelectMode,
-		minInsertion:     minInsertion,
-		maxInsertion:     maxInsertion,
-		insertionIndex:   -1,
+		minDestination:   commitsDestination{index: minInsertionIndex},
+		maxDestination:   commitsDestination{index: maxInsertionIndex},
+		destination:      noCommitsDestination,
 	}
 	self.restoreCommitDragHighlight()
 	return nil
@@ -208,8 +193,14 @@ func (self *LocalCommitsController) handleCommitDrag(opts gocui.ViewMouseBinding
 		return gocui.ErrKeybindingNotHandled
 	}
 
-	self.commitDrag.hasMoved = true
-	if self.updateCommitDragInsertion(opts.Y) {
+	state := self.commitDrag
+	state.hasMoved = true
+	updateRefRowsAppeared := false
+	if !state.leftPressedRow && opts.Y != self.context().ModelIndexToViewIndex(state.pressedIndex) {
+		state.leftPressedRow = true
+		updateRefRowsAppeared = self.showUpdateRefRows()
+	}
+	if self.updateCommitDragDestination(opts.Y) || updateRefRowsAppeared {
 		self.c.PostRefreshUpdateWithOptions(self.context(),
 			types.OnFocusOpts{KeepScrollPosition: true})
 	}
@@ -219,20 +210,30 @@ func (self *LocalCommitsController) handleCommitDrag(opts gocui.ViewMouseBinding
 	return nil
 }
 
-func (self *LocalCommitsController) updateCommitDragInsertion(viewIndex int) bool {
-	insertionIndex := self.commitDragInsertionIndex(viewIndex)
-	if insertionIndex >= self.commitDrag.startIndex && insertionIndex <= self.commitDrag.endIndex+1 {
-		insertionIndex = -1
-	}
-	if insertionIndex == self.commitDrag.insertionIndex {
+// showUpdateRefRows shows a row for each update-ref branch, so that the
+// dragged commits can be dropped between them. Returns whether any rows
+// appeared.
+func (self *LocalCommitsController) showUpdateRefRows() bool {
+	context := self.context()
+	if !lo.SomeBy(context.UpdateRefBranches(), func(branches []string) bool { return len(branches) > 0 }) {
 		return false
 	}
 
-	self.commitDrag.insertionIndex = insertionIndex
-	if insertionIndex < 0 {
+	context.SetShowUpdateRefRows(true)
+	return true
+}
+
+func (self *LocalCommitsController) updateCommitDragDestination(viewIndex int) bool {
+	destination := self.commitDragDestination(viewIndex)
+	if destination == self.commitDrag.destination {
+		return false
+	}
+
+	self.commitDrag.destination = destination
+	if destination == noCommitsDestination {
 		self.context().ClearDropInsertionIndex()
 	} else {
-		self.context().SetDropInsertionIndex(insertionIndex)
+		self.context().SetDropInsertionIndex(destination.index, destination.updateRefsAbove)
 	}
 	return true
 }
@@ -251,24 +252,57 @@ func (self *LocalCommitsController) restoreCommitDragHighlight() {
 	view.SetRangeSelectStart(context.ModelIndexToViewIndex(rangeStartIndex))
 }
 
-func (self *LocalCommitsController) commitDragInsertionIndex(viewIndex int) int {
+func (self *LocalCommitsController) commitDragDestination(viewIndex int) commitsDestination {
+	state := self.commitDrag
 	context := self.context()
-	if viewIndex < 0 {
-		return self.commitDrag.minInsertion
+	updateRefBranches := context.UpdateRefBranches()
+	var destination commitsDestination
+	switch {
+	case viewIndex < 0:
+		destination = state.minDestination
+	case viewIndex >= context.TotalContentHeight():
+		destination = state.maxDestination
+	default:
+		destination = self.commitDragDestinationAtRow(viewIndex, updateRefBranches)
 	}
-	if viewIndex >= context.TotalContentHeight() {
-		return self.commitDrag.maxInsertion
+	if destination == noCommitsDestination {
+		return noCommitsDestination
 	}
 
-	// Rows above the dragged block insert before the pointed-at commit, rows
-	// below it insert after it, so that in both directions the line under
-	// the pointer is the one that makes way.
-	modelIndex := context.ViewIndexToModelIndex(viewIndex)
-	insertionIndex := modelIndex
-	if modelIndex > self.commitDrag.endIndex {
-		insertionIndex++
+	if destination.isAbove(state.minDestination) {
+		destination = state.minDestination
+	} else if state.maxDestination.isAbove(destination) {
+		destination = state.maxDestination
 	}
-	return max(self.commitDrag.minInsertion, min(insertionIndex, self.commitDrag.maxInsertion))
+	if destination.leavesInPlace(updateRefBranches, state.startIndex, state.endIndex) {
+		return noCommitsDestination
+	}
+	return destination
+}
+
+// commitDragDestinationAtRow returns the destination for the pointer at the
+// given view index, or noCommitsDestination if it is on one of the dragged
+// commits or on an update-ref row between them. Rows above the dragged block
+// insert above the pointed-at row, rows below it insert below it, so that in
+// both directions the row under the pointer is the one that makes way.
+func (self *LocalCommitsController) commitDragDestinationAtRow(
+	viewIndex int, updateRefBranches [][]string,
+) commitsDestination {
+	state := self.commitDrag
+	modelIndex, updateRefRow := self.context().DragRowAt(viewIndex)
+	switch {
+	case modelIndex < state.startIndex || (modelIndex == state.startIndex && updateRefRow >= 0):
+		if updateRefRow >= 0 {
+			return commitsDestination{index: modelIndex, updateRefsAbove: updateRefRow}
+		}
+		return destinationBelowUpdateRefs(updateRefBranches, modelIndex)
+	case modelIndex > state.endIndex:
+		if updateRefRow >= 0 {
+			return commitsDestination{index: modelIndex, updateRefsAbove: updateRefRow + 1}
+		}
+		return commitsDestination{index: modelIndex + 1}
+	}
+	return noCommitsDestination
 }
 
 func (self *LocalCommitsController) handleCommitDragRelease(gocui.ViewMouseBindingOpts) error {
@@ -281,26 +315,22 @@ func (self *LocalCommitsController) handleCommitDragRelease(gocui.ViewMouseBindi
 	self.commitDrag = nil
 
 	if !state.hasMoved {
-		self.context().ClearDropInsertionIndex()
+		self.clearCommitDragRows()
 		self.context().SetSelection(state.pressedIndex)
 		self.c.PostRefreshUpdate(self.context())
 		return nil
 	}
-	if state.insertionIndex < 0 {
-		self.context().ClearDropInsertionIndex()
+	if state.destination == noCommitsDestination {
+		self.clearCommitDragRows()
 		self.c.PostRefreshUpdate(self.context())
 		return nil
 	}
 
-	offset := state.insertionIndex - state.startIndex
-	if state.insertionIndex > state.endIndex {
-		offset = state.insertionIndex - state.endIndex - 1
-	}
 	selectedCommits, startIndex, endIndex, found := findCommitDragBlock(
 		self.context().GetItems(), state.commitIdentities,
 	)
 	if !found {
-		self.context().ClearDropInsertionIndex()
+		self.clearCommitDragRows()
 		self.c.PostRefreshUpdate(self.context())
 		return nil
 	}
@@ -309,8 +339,13 @@ func (self *LocalCommitsController) handleCommitDragRelease(gocui.ViewMouseBindi
 		startIndex+state.rangeStartOffset,
 		state.rangeSelectMode,
 	)
-	self.startMovingCommitsIndicator(state.insertionIndex)
-	if err := self.move(selectedCommits, startIndex, endIndex, offset,
+	updateRefBranches := self.context().UpdateRefBranches()
+	// If the model was refreshed during the drag, the destination moves along
+	// with the dragged commits.
+	destination := state.destination
+	destination.index += startIndex - state.startIndex
+	self.startMovingCommitsIndicator(state.destination)
+	if err := self.move(selectedCommits, startIndex, endIndex, destination, updateRefBranches,
 		func() error { self.stopMovingCommitsIndicator(); return nil }); err != nil {
 		self.stopMovingCommitsIndicator()
 		return err
@@ -322,7 +357,7 @@ func (self *LocalCommitsController) handleCommitDragRelease(gocui.ViewMouseBindi
 // is running, turning it into a spinner once the grace period elapses. The
 // ticker goroutine only ever touches state from the UI thread, where the
 // comparison against the current stop channel makes late callbacks harmless.
-func (self *LocalCommitsController) startMovingCommitsIndicator(insertionIndex int) {
+func (self *LocalCommitsController) startMovingCommitsIndicator(destination commitsDestination) {
 	self.stopMovingCommitsIndicatorTicker()
 	stop := make(chan struct{})
 	self.movingCommitsIndicatorStop = stop
@@ -333,7 +368,7 @@ func (self *LocalCommitsController) startMovingCommitsIndicator(insertionIndex i
 		case <-graceTimer.C:
 			self.c.OnUIThreadContentOnlyBackground(func() error {
 				if self.movingCommitsIndicatorStop == stop {
-					self.context().SetMovingCommitsInsertionIndex(insertionIndex)
+					self.context().SetMovingCommitsInsertionIndex(destination.index, destination.updateRefsAbove)
 					self.context().HandleRender()
 				}
 				return nil
@@ -363,7 +398,7 @@ func (self *LocalCommitsController) startMovingCommitsIndicator(insertionIndex i
 
 func (self *LocalCommitsController) stopMovingCommitsIndicator() {
 	self.stopMovingCommitsIndicatorTicker()
-	self.context().ClearDropInsertionIndex()
+	self.clearCommitDragRows()
 	self.c.PostRefreshUpdateWithOptions(
 		self.context(), types.OnFocusOpts{SkipMainViewUpdate: true},
 	)
@@ -381,7 +416,7 @@ func commitDragIdentityForCommit(commit *models.Commit) commitDragIdentity {
 		hash:       commit.Hash(),
 		name:       commit.Name,
 		action:     commit.Action,
-		actionFlag: commit.ActionFlag,
+		actionFlag: commit.ActionFlag(),
 	}
 }
 
@@ -426,11 +461,18 @@ func (self *LocalCommitsController) GetOnFocusLost() func(types.OnFocusLostOpts)
 	}
 }
 
+// clearCommitDragRows removes the rows that a drag of commits shows: the drop
+// indicator and the update-ref rows.
+func (self *LocalCommitsController) clearCommitDragRows() {
+	self.context().ClearDropInsertionIndex()
+	self.context().SetShowUpdateRefRows(false)
+}
+
 func (self *LocalCommitsController) cancelCommitDrag() {
 	self.dragAutoscroller.Cancel()
 	self.commitDrag = nil
 	self.c.GocuiGui().CancelMouseCapture()
-	self.context().ClearDropInsertionIndex()
+	self.clearCommitDragRows()
 	self.c.PostRefreshUpdate(self.context())
 }
 
@@ -452,9 +494,9 @@ func (self *LocalCommitsController) canCommitDragAutoscroll(direction int) bool 
 		return false
 	}
 	if direction < 0 {
-		return state.insertionIndex != state.minInsertion
+		return state.destination != state.minDestination
 	}
-	return state.insertionIndex != state.maxInsertion
+	return state.destination != state.maxDestination
 }
 
 func (self *LocalCommitsController) handleCommitDragAutoscroll(viewIndex int) bool {
@@ -462,7 +504,7 @@ func (self *LocalCommitsController) handleCommitDragAutoscroll(viewIndex int) bo
 		return false
 	}
 
-	self.updateCommitDragInsertion(viewIndex)
+	self.updateCommitDragDestination(viewIndex)
 	self.context().SetNeedRerenderVisibleLines()
 	self.context().HandleRender()
 	self.restoreCommitDragHighlight()
@@ -707,7 +749,9 @@ func (self *LocalCommitsController) GetOnRenderToMain() func() {
 		self.c.Helpers().Diff.WithDiffModeCheck(func() {
 			var task types.UpdateTask
 			commit := self.context().GetSelected()
-			if commit == nil {
+			if message, waits := self.c.Helpers().CommitJump.WaitingMessage(self.context()); waits {
+				task = types.NewRenderStringTask(message)
+			} else if commit == nil {
 				task = types.NewRenderStringTask(self.c.Tr.NoCommitsThisBranch)
 			} else if commit.Action == todo.UpdateRef {
 				task = types.NewRenderStringTask(
@@ -719,10 +763,10 @@ func (self *LocalCommitsController) GetOnRenderToMain() func() {
 			} else if commit.Action == todo.Exec {
 				task = types.NewRenderStringTask(
 					self.c.Tr.ExecCommandHere + "\n\n" + commit.Name)
-			} else if commit.PatchFile != "" {
+			} else if commit.PatchFile() != "" {
 				// We have no commit for a patch that "git am" hasn't applied
 				// yet, so we show the patch itself
-				patch, err := os.ReadFile(commit.PatchFile)
+				patch, err := os.ReadFile(commit.PatchFile())
 				if err != nil {
 					self.c.Log.Error(err)
 				}
@@ -894,16 +938,17 @@ func (self *LocalCommitsController) reword(commit *models.Commit) error {
 			PreserveMessage:  false,
 			OnConfirm:        self.handleReword,
 			OnSwitchToEditor: self.switchFromCommitMessagePanelToEditor,
+			SkipHooks:        self.c.Git().Commit.ShouldSkipHooks,
 		},
 	)
 
 	return nil
 }
 
-func (self *LocalCommitsController) switchFromCommitMessagePanelToEditor(filepath string) error {
+func (self *LocalCommitsController) switchFromCommitMessagePanelToEditor(filepath string, summary string, description string) error {
 	if self.isSelectedHeadCommit() {
 		return self.c.RunSubprocessAndRefresh(
-			self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath))
+			self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath, summary, description))
 	}
 
 	err := self.c.Git().Rebase.BeginInteractiveRebaseForCommit(self.c.Model().Commits, self.context().GetSelectedLineIdx(), false)
@@ -913,7 +958,7 @@ func (self *LocalCommitsController) switchFromCommitMessagePanelToEditor(filepat
 
 	// now the selected commit should be our head so we'll amend it with the new message
 	err = self.c.RunSubprocessAndRefresh(
-		self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath))
+		self.c.Git().Commit.RewordLastCommitInEditorWithMessageFileCmdObj(filepath, summary, description))
 	if err != nil {
 		return err
 	}
@@ -1201,17 +1246,118 @@ func (self *LocalCommitsController) todosNotEditableReason() *types.DisabledReas
 	return nil
 }
 
+// Where moved commits go: directly above the commit at index, or below the
+// last commit if index is the number of commits. If that commit is a boundary
+// between the branches of a stack (see LocalCommitsContext.UpdateRefBranches),
+// the first updateRefsAbove of its update-ref branches end up above the moved
+// commits, and the other ones below them.
+type commitsDestination struct {
+	index           int
+	updateRefsAbove int
+}
+
+var noCommitsDestination = commitsDestination{index: -1}
+
+// Whether this destination is above the other one.
+func (self commitsDestination) isAbove(other commitsDestination) bool {
+	return self.index < other.index ||
+		(self.index == other.index && self.updateRefsAbove < other.updateRefsAbove)
+}
+
+// Whether moving the commits from startIdx to endIdx to this destination
+// leaves them and the update-ref branches around them where they are.
+func (self commitsDestination) leavesInPlace(updateRefBranches [][]string, startIdx int, endIdx int) bool {
+	switch self.index {
+	case startIdx:
+		return self.updateRefsAbove == len(updateRefBranchesAt(updateRefBranches, startIdx))
+	case endIdx + 1:
+		return self.updateRefsAbove == 0
+	}
+	return self.index > startIdx && self.index <= endIdx
+}
+
+// How many rows the commits from startIdx to endIdx move when they move to
+// this destination; negative if they move up.
+func (self commitsDestination) offset(startIdx int, endIdx int) int {
+	if self.index > endIdx {
+		return self.index - endIdx - 1
+	}
+	return self.index - startIdx
+}
+
+// updateRefBranchesAt returns the update-ref branches of the commit at idx,
+// given the result of LocalCommitsContext.UpdateRefBranches.
+func updateRefBranchesAt(updateRefBranches [][]string, idx int) []string {
+	if idx < len(updateRefBranches) {
+		return updateRefBranches[idx]
+	}
+	return nil
+}
+
+// destinationBelowUpdateRefs returns the destination directly above the
+// commit at idx, below all of its update-ref branches.
+func destinationBelowUpdateRefs(updateRefBranches [][]string, idx int) commitsDestination {
+	return commitsDestination{index: idx, updateRefsAbove: len(updateRefBranchesAt(updateRefBranches, idx))}
+}
+
+// moveCommitsToArgs returns the destination index and the branches above it
+// for RebaseCommands.MoveCommitsTo, for moving the commits from startIdx to
+// endIdx to the given destination.
+func moveCommitsToArgs(
+	updateRefBranches [][]string, startIdx int, endIdx int, destination commitsDestination,
+) (int, []string) {
+	destinationIdx := destination.index
+	branchesAbove := slices.Clone(
+		updateRefBranchesAt(updateRefBranches, destinationIdx)[:destination.updateRefsAbove],
+	)
+	switch destinationIdx {
+	case startIdx:
+		// Between the update-ref branches of the topmost moved commit. Once
+		// the moved commits are taken out, these point at the commit below
+		// them.
+		destinationIdx = endIdx + 1
+	case endIdx + 1:
+		// Once the moved commits are taken out, the update-ref branches of the
+		// topmost of them point at the destination commit too, above the ones
+		// that it has already.
+		branchesAbove = append(branchesAbove, updateRefBranchesAt(updateRefBranches, startIdx)...)
+	}
+	return destinationIdx, branchesAbove
+}
+
 func (self *LocalCommitsController) moveDown(selectedCommits []*models.Commit, startIdx int, endIdx int) error {
-	return self.move(selectedCommits, startIdx, endIdx, 1, nil)
+	updateRefBranches := self.context().UpdateRefBranches()
+	destination := commitsDestination{index: endIdx + 2}
+	if len(updateRefBranchesAt(updateRefBranches, endIdx+1)) > 0 {
+		// The commit below is the head of branches of a stack. Move to the end
+		// of these branches, past their update-ref todos only.
+		destination = destinationBelowUpdateRefs(updateRefBranches, endIdx+1)
+	}
+	return self.move(selectedCommits, startIdx, endIdx, destination, updateRefBranches, nil)
 }
 
 func (self *LocalCommitsController) moveUp(selectedCommits []*models.Commit, startIdx int, endIdx int) error {
-	return self.move(selectedCommits, startIdx, endIdx, -1, nil)
+	updateRefBranches := self.context().UpdateRefBranches()
+	destination := destinationBelowUpdateRefs(updateRefBranches, startIdx-1)
+	if len(updateRefBranchesAt(updateRefBranches, startIdx)) > 0 {
+		// The topmost commit is the head of branches of a stack. Move to the
+		// beginning of the branch above, past their update-ref todos only.
+		destination = commitsDestination{index: startIdx}
+	}
+	return self.move(selectedCommits, startIdx, endIdx, destination, updateRefBranches, nil)
 }
 
+// move moves the commits from startIdx to endIdx to the given destination.
+// updateRefBranches is the result of LocalCommitsContext.UpdateRefBranches.
 func (self *LocalCommitsController) move(
-	selectedCommits []*models.Commit, startIdx int, endIdx int, offset int, onComplete func() error,
+	selectedCommits []*models.Commit,
+	startIdx int,
+	endIdx int,
+	destination commitsDestination,
+	updateRefBranches [][]string,
+	onComplete func() error,
 ) error {
+	offset := destination.offset(startIdx, endIdx)
 	if self.isRebasing() {
 		if err := self.c.Git().Rebase.MoveTodos(selectedCommits, offset); err != nil {
 			return err
@@ -1236,16 +1382,17 @@ func (self *LocalCommitsController) move(
 	}
 
 	commits := self.c.Model().Commits
+	destinationIdx, branchesAbove := moveCommitsToArgs(updateRefBranches, startIdx, endIdx, destination)
 	return self.c.WithWaitingStatusBlockingInput(types.WaitingStatusOpts{
 		Message:              self.c.Tr.MovingStatus,
 		HideWorkingTreeState: true,
 	}, func(gocui.Task) error {
-		if offset > 0 {
+		if destination.index > endIdx {
 			self.c.LogAction(self.c.Tr.Actions.MoveCommitDown)
 		} else {
 			self.c.LogAction(self.c.Tr.Actions.MoveCommitUp)
 		}
-		err := self.c.Git().Rebase.MoveCommits(commits, startIdx, endIdx, offset)
+		err := self.c.Git().Rebase.MoveCommitsTo(commits, startIdx, endIdx, destinationIdx, branchesAbove)
 		return self.c.Helpers().MergeAndRebase.CheckMergeOrRebaseWithRefreshOptions(
 			err, types.RefreshOptions{
 				BatchUIUpdates:  true,
@@ -1486,7 +1633,7 @@ func (self *LocalCommitsController) createFixupCommit(commit *models.Commit) err
 							Message:              self.c.Tr.CreatingFixupCommitStatus,
 							HideWorkingTreeState: true,
 						}, func(gocui.Task) error {
-							if err := self.c.Git().Commit.CreateFixupCommit(commit.Hash()); err != nil {
+							if err := self.c.Git().Commit.CreateFixupCommit(commit); err != nil {
 								return err
 							}
 
@@ -1608,6 +1755,9 @@ func (self *LocalCommitsController) createAmendCommit(commit *models.Commit, inc
 				})
 			},
 			OnSwitchToEditor: nil,
+			SkipHooks: func(summary string, _ string) bool {
+				return self.c.Git().Commit.ShouldSkipHooksForAmendCommit(originalSubject, summary)
+			},
 		},
 	)
 
@@ -1701,7 +1851,7 @@ func countSquashableCommitsAbove(commits []*models.Commit, selectedIdx int, reba
 	// For each commit _above_ the selection, ...
 	for i, commit := range commits[0:selectedIdx] {
 		// ... see if it is a fixup commit, and get the base subject it applies to
-		if baseSubject, isFixup := helpers.IsFixupCommit(commit.Name); isFixup {
+		if baseSubject, isFixup := git_commands.IsFixupCommit(commit.Name); isFixup {
 			// Then, for each commit after the fixup, up to and including the
 			// rebase start commit, see if we find the base commit
 			for _, baseCommit := range commits[i+1 : rebaseStartIdx+1] {
@@ -1719,13 +1869,17 @@ func (self *LocalCommitsController) createTag(commit *models.Commit) error {
 }
 
 func (self *LocalCommitsController) openSearch() error {
-	// we usually lazyload these commits but now that we're searching we need to load them now
-	if self.context().GetLimitCommits() {
-		self.context().SetLimitCommits(false)
-		self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}})
-	}
-
 	self.c.Helpers().Search.OpenSearchPrompt(self.context())
+	return nil
+}
+
+// canShowWholeGitGraph says why the whole git graph can't be shown, or returns
+// nil if it can
+func (self *LocalCommitsController) canShowWholeGitGraph() *types.DisabledReason {
+	// git log -L can't start from more than one commit
+	if self.c.Modes().Filtering.GetLines() != nil {
+		return &types.DisabledReason{Text: self.c.Tr.CantShowWholeGraphOfLineRange}
+	}
 	return nil
 }
 
@@ -1734,13 +1888,10 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 		Title: self.c.Tr.LogMenuTitle,
 		Items: []*types.MenuItem{
 			{
-				Label: self.c.Tr.ToggleShowGitGraphAll,
+				Label:          self.c.Tr.ToggleShowGitGraphAll,
+				DisabledReason: self.canShowWholeGitGraph(),
 				OnPress: func() error {
 					self.context().SetShowWholeGitGraph(!self.context().GetShowWholeGitGraph())
-
-					if self.context().GetShowWholeGitGraph() {
-						self.context().SetLimitCommits(false)
-					}
 
 					return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
 						self.c.Refresh(
@@ -1824,23 +1975,12 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 								OnPress: onPress("author-date-order"),
 								Widget:  types.MakeMenuRadioButton(currentValue == "author-date-order"),
 							},
-							{
-								Label:   "default",
-								OnPress: onPress("default"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "default"),
-							},
 						},
 					})
 				},
 			},
 		},
 	})
-}
-
-func (self *LocalCommitsController) GetOnFocus() func(types.OnFocusOpts) {
-	return func(types.OnFocusOpts) {
-		loadAllCommitsIfSelectionIsNearEnd(self.c, self.context(), types.COMMITS)
-	}
 }
 
 func (self *LocalCommitsController) context() *context.LocalCommitsContext {

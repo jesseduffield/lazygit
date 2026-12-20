@@ -57,6 +57,10 @@ func (self *MenuController) GetKeybindings(opts types.KeybindingsOpts) []*types.
 			Description:     self.c.Tr.CloseCancel,
 			DisplayOnScreen: true,
 		},
+		{
+			Keys:    self.context().CloseKeys(),
+			Handler: func() error { return self.context().OnMenuPress(nil) },
+		},
 	}
 
 	if self.context().FilterAsYouType() {

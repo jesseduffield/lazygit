@@ -129,6 +129,12 @@ func (self *BasicCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Description:       self.c.Tr.OpenDiffTool,
 		},
 		{
+			Keys:        opts.GetKeys(opts.Config.Universal.ShowCommitMessage),
+			Handler:     self.withItem(self.c.Helpers().CommitMessageOverlay.Show),
+			Description: self.c.Tr.ShowCommitMessage,
+			Tooltip:     self.c.Tr.ShowCommitMessageTooltip,
+		},
+		{
 			Keys:              opts.GetKeys(opts.Config.Commits.SelectCommitsOfCurrentBranch),
 			Handler:           self.selectCommitsOfCurrentBranch,
 			GetDisabledReason: self.require(self.canSelectCommitsOfCurrentBranch),
@@ -165,7 +171,7 @@ func (self *BasicCommitsController) copyCommitAttribute(commit *models.Commit) e
 		Keys: menuKey('t'),
 	}
 
-	if len(commit.Tags) == 0 {
+	if len(commit.Tags()) == 0 {
 		commitTagsItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.CommitHasNoTags}
 	}
 
@@ -326,7 +332,7 @@ func (self *BasicCommitsController) copyCommitSubjectToClipboard(commit *models.
 }
 
 func (self *BasicCommitsController) copyCommitTagsToClipboard(commit *models.Commit) error {
-	message := strings.Join(commit.Tags, "\n")
+	message := strings.Join(commit.Tags(), "\n")
 
 	self.c.LogAction(self.c.Tr.Actions.CopyCommitTagsToClipboard)
 	if err := self.c.OS().CopyToClipboard(message); err != nil {

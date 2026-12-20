@@ -159,6 +159,7 @@ type runRender func(spec renderSpec) (startRender, onCloseRender)
 // a re-render of the same content can be told from a render of other content.
 func (gui *Gui) newTaskForRender(reservation tasks.TaskReservation, spec renderSpec, prefix types.Prefix, key string, run runRender) error {
 	setColumnsEnvVar(spec.cmd, spec.width)
+	gui.widthsAtRender[spec.view.Name()] = spec.view.InnerWidth()
 
 	start, onClose := run(spec)
 

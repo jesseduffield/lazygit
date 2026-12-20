@@ -11,12 +11,12 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/gdamore/tcell/v3"
 	"github.com/rivo/uniseg"
+	"github.com/sasha-s/go-deadlock"
+	"github.com/stefanhaller/tcell/v3"
 )
 
 // Constants for overlapping edges
@@ -37,6 +37,14 @@ type viewBuffer struct {
 	// the view's content: one []cell per unwrapped line
 	lines []lineType
 
+	// For a list that renders only the items on screen (see
+	// OverwriteLinesAndClearEverythingElse), the content has a line for every
+	// item, but lines holds only those that the list rendered last, and all other
+	// lines are empty. In this case, partial says where in the content the lines
+	// are; otherwise, it is nil, and lines is the whole content. It is never
+	// modified, only replaced.
+	partial *partialContent
+
 	// write cursor into lines
 	wx, wy int
 
@@ -47,6 +55,20 @@ type viewBuffer struct {
 	// set pendingNewline to true. If more text is written, we write the newline
 	// then. This avoids an extra blank line at the end of the view.
 	pendingNewline bool
+
+	// the backing array of the slices that parseInput returns, reused for every
+	// character
+	parsedCells []cell
+
+	// the annotation that currentAnnotation returned last, so that cells written in
+	// a row share it
+	lastAnnotation *cellAnnotation
+
+	// Cells that belong at the end of lines[wy]. While write appends to a line, it
+	// collects the cells here, so that the line gets them in one allocation of the
+	// right size. write moves them into the line before anything reads the line,
+	// and before it returns, so this is empty whenever write isn't running.
+	pendingCells []cell
 }
 
 // A View is a window. It maintains its own internal buffer and cursor
@@ -131,7 +153,7 @@ type View struct {
 	scrollbarHeightFloor int
 
 	// writeMutex protects locks the write process
-	writeMutex sync.Mutex
+	writeMutex deadlock.Mutex
 
 	// Visible specifies whether the view is visible.
 	Visible bool
@@ -280,6 +302,9 @@ type View struct {
 	// them; otherwise, they will always be underlined
 	UnderlineHyperLinksOnlyOnHover bool
 
+	// If set, one edge of the view's frame is drawn differently from the rest
+	EdgeHighlight *EdgeHighlight
+
 	// number of spaces per \t character, defaults to 4
 	TabWidth int
 }
@@ -366,12 +391,13 @@ type contentPos struct {
 // contentPosOf returns where the given view line sits in the content. Only call
 // this with a lock on writeMutex, and with the view lines up to date.
 func (v *View) contentPosOf(viewLine int) contentPos {
-	if viewLine < 0 || viewLine >= len(v.viewLines) {
+	vline, ok := v.viewLineAt(viewLine)
+	if !ok {
 		return contentPos{}
 	}
 	return contentPos{
-		line:    v.viewLines[viewLine].linesY,
-		segment: v.viewLines[viewLine].linesX,
+		line:    vline.linesY,
+		segment: vline.linesX,
 		ok:      true,
 	}
 }
@@ -415,6 +441,14 @@ func (v *View) segmentSpanOf(pos contentPos) (int, int, bool) {
 // at all. Only call this with a lock on writeMutex, and with the view lines up to
 // date.
 func (v *View) viewLineSpanOfBufferLine(bufferLine int) (int, int, bool) {
+	if v.buf.partial != nil {
+		// The lines of partial content don't wrap
+		if bufferLine < 0 || bufferLine >= v.buf.partial.lineCount {
+			return -1, -1, false
+		}
+		return bufferLine, bufferLine, true
+	}
+
 	first, last := -1, -1
 	for i, vline := range v.viewLines {
 		if vline.linesY == bufferLine {
@@ -615,25 +649,56 @@ func (v *View) UpdateSearchResults(str string, modelSearchResults []SearchPositi
 	}
 }
 
+// AppendSearchResults adds the matches of the current search in content that
+// was appended to the view's model. They must all come after the matches that
+// the view has. The current match stays the same.
+func (v *View) AppendSearchResults(modelSearchResults []SearchPosition) {
+	v.writeMutex.Lock()
+	defer v.writeMutex.Unlock()
+
+	if v.searcher.searchString == "" || v.searcher.modelSearchResults == nil || len(modelSearchResults) == 0 {
+		return
+	}
+
+	v.searcher.modelSearchResults = append(v.searcher.modelSearchResults, modelSearchResults...)
+	v.searcher.positionsStale = true
+}
+
 // Search starts a search for str and goes to its first match after the cursor. See
 // UpdateSearchResults for what modelSearchResults is.
 func (v *View) Search(str string, modelSearchResults []SearchPosition) {
-	if v.startSearch(str, modelSearchResults) {
-		v.SelectSearchResult(v.searcher.currentSearchIndex)
-	} else {
+	v.startSearch(str, modelSearchResults)
+	if !v.SelectFirstSearchResultAfterCursor() {
 		v.renderSearchStatus(0, 0)
 	}
 }
 
-// startSearch runs a new search for str and makes its first match after the cursor the
-// current one. It returns whether there are any matches.
-func (v *View) startSearch(str string, modelSearchResults []SearchPosition) bool {
+// startSearch runs a new search for str.
+func (v *View) startSearch(str string, modelSearchResults []SearchPosition) {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
 	v.searcher.search(str, modelSearchResults)
 	v.updateSearchPositions()
+}
 
+// SelectFirstSearchResultAfterCursor goes to the first match after the cursor, as
+// Search does, and returns true. If there are no matches, it returns false.
+func (v *View) SelectFirstSearchResultAfterCursor() bool {
+	if !v.makeFirstSearchPositionAfterCursorCurrent() {
+		return false
+	}
+	v.SelectSearchResult(v.searcher.currentSearchIndex)
+	return true
+}
+
+// makeFirstSearchPositionAfterCursorCurrent makes the first match after the cursor the
+// current one. It returns whether there are any matches.
+func (v *View) makeFirstSearchPositionAfterCursorCurrent() bool {
+	v.writeMutex.Lock()
+	defer v.writeMutex.Unlock()
+
+	v.refreshSearchPositionsIfNeeded()
 	if len(v.searcher.searchPositions) == 0 {
 		return false
 	}
@@ -707,7 +772,7 @@ func (v *View) FocusPoint(cx int, cy int, scrollIntoView bool) {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	lineCount := len(v.viewLines)
+	lineCount := v.viewLineCount()
 	if cy < 0 || cy > lineCount {
 		return
 	}
@@ -866,8 +931,8 @@ func (l *lineType) collectMetadata() {
 func metadataOfCells(cells []cell) []string {
 	var metadata []string
 	for _, c := range cells {
-		if c.metadata != "" && !slices.Contains(metadata, c.metadata) {
-			metadata = append(metadata, c.metadata)
+		if m := c.metadata(); m != "" && !slices.Contains(metadata, m) {
+			metadata = append(metadata, m)
 		}
 	}
 	return metadata
@@ -886,10 +951,31 @@ type cell struct {
 	chr              string // a grapheme cluster
 	width            int    // number of terminal cells occupied by chr (always 1 or 2)
 	bgColor, fgColor Attribute
-	hyperlink        string
+	annotation       *cellAnnotation // nil for most cells
+}
+
+// cellAnnotation holds what a few cells carry besides their character and colors.
+// Few cells have one, so it lives behind a pointer to keep cells small. Cells that
+// were written in a row share it, so it must not change once a cell has it.
+type cellAnnotation struct {
+	hyperlink string
 	// the OSC 1717 payload in effect when the cell was written, i.e. what the
 	// diff renderer said about the diff line this cell is part of
 	metadata string
+}
+
+func (c *cell) hyperlink() string {
+	if c.annotation == nil {
+		return ""
+	}
+	return c.annotation.hyperlink
+}
+
+func (c *cell) metadata() string {
+	if c.annotation == nil {
+		return ""
+	}
+	return c.annotation.metadata
 }
 
 type cells []cell
@@ -1214,6 +1300,23 @@ func (v *View) ReadPos() (x, y int) {
 	return v.rx, v.ry
 }
 
+// partialContent describes content of which a view keeps only some lines (see
+// viewBuffer.partial)
+type partialContent struct {
+	// The line of the content that the first line of the buffer is
+	firstLine int
+	// The number of lines of the content
+	lineCount int
+}
+
+// firstLine returns the line of the content that the first line of the buffer is
+func (b *viewBuffer) firstLine() int {
+	if b.partial == nil {
+		return 0
+	}
+	return b.partial.firstLine
+}
+
 // makeWriteable creates empty cells if required to make position (x, y) writeable.
 func (b *viewBuffer) makeWriteable(x, y int) {
 	// TODO: make this more efficient
@@ -1248,24 +1351,45 @@ func (b *viewBuffer) makeWriteable(x, y int) {
 // writeCells copies []cell to (b.wx, b.wy), and advances b.wx accordingly.
 // !!! caller MUST ensure that specified location (x, y) is writeable by calling makeWriteable
 func (b *viewBuffer) writeCells(cells []cell) {
-	var newLen int
-	// use maximum len available
-	line := b.lines[b.wy].cells[:cap(b.lines[b.wy].cells)]
-	maxCopy := len(line) - b.wx
-	if maxCopy < len(cells) {
-		copy(line[b.wx:], cells[:maxCopy])
-		line = append(line, cells[maxCopy:]...)
-		newLen = len(line)
-	} else { // maxCopy >= len(cells)
-		copy(line[b.wx:], cells)
-		newLen = b.wx + len(cells)
-		if newLen < len(b.lines[b.wy].cells) {
-			newLen = len(b.lines[b.wy].cells)
+	if b.wx == len(b.lines[b.wy].cells)+len(b.pendingCells) {
+		b.pendingCells = append(b.pendingCells, cells...)
+	} else {
+		b.flushPendingCells()
+
+		var newLen int
+		// use maximum len available
+		line := b.lines[b.wy].cells[:cap(b.lines[b.wy].cells)]
+		maxCopy := len(line) - b.wx
+		if maxCopy < len(cells) {
+			copy(line[b.wx:], cells[:maxCopy])
+			line = append(line, cells[maxCopy:]...)
+			newLen = len(line)
+		} else { // maxCopy >= len(cells)
+			copy(line[b.wx:], cells)
+			newLen = b.wx + len(cells)
+			if newLen < len(b.lines[b.wy].cells) {
+				newLen = len(b.lines[b.wy].cells)
+			}
 		}
+		b.lines[b.wy].cells = line[:newLen]
 	}
-	b.lines[b.wy].cells = line[:newLen]
 	b.lines[b.wy].metadataCollected = false
 	b.wx += len(cells)
+}
+
+// flushPendingCells moves the pending cells into the line they belong to. write
+// must call it before it reads lines[wy] or moves the write cursor to another line.
+func (b *viewBuffer) flushPendingCells() {
+	if len(b.pendingCells) == 0 {
+		return
+	}
+	line := &b.lines[b.wy]
+	if len(line.cells) == 0 {
+		line.cells = slices.Clone(b.pendingCells)
+	} else {
+		line.cells = append(line.cells, b.pendingCells...)
+	}
+	b.pendingCells = b.pendingCells[:0]
 }
 
 // seekWrite moves the write cursor to (x, y). Writing there starts the line over,
@@ -1284,6 +1408,7 @@ func (b *viewBuffer) seekWrite(x, y int) {
 // lineType.asWritten), at the first character the cells won't spell the same way.
 // Up to here they spell it exactly, so their text is what was written so far.
 func (b *viewBuffer) startAsWritten() {
+	b.flushPendingCells()
 	if line := &b.lines[b.wy]; line.asWritten == nil {
 		line.asWritten = append([]byte{}, line.cells.String()...)
 	}
@@ -1347,15 +1472,16 @@ func (b *viewBuffer) write(v *View, p []byte) {
 		// that the line is still recognizable as the diff line it renders rather
 		// than as nothing at all.
 		for _, payload := range b.ei.takeOrphanedMetadata() {
-			b.writeCells([]cell{{metadata: payload}})
+			b.writeCells([]cell{{annotation: &cellAnnotation{metadata: payload}}})
 		}
 		if b.ei.metadata.Len() > 0 && !b.ei.metadataConsumed {
-			b.writeCells([]cell{{metadata: b.ei.metadata.String()}})
+			b.writeCells([]cell{{annotation: &cellAnnotation{metadata: b.ei.metadata.String()}}})
 			b.ei.metadataConsumed = true
 		}
 	}
 
 	advanceToNextLine := func() {
+		b.flushPendingCells()
 		b.lines[b.wy].collectMetadata()
 		b.seekWrite(0, b.wy+1)
 		if b.wy >= len(b.lines) {
@@ -1385,7 +1511,12 @@ func (b *viewBuffer) write(v *View, p []byte) {
 	remaining := p[:until]
 
 	for len(remaining) > 0 {
-		chr, remaining, width, state = uniseg.FirstGraphemeCluster(remaining, state)
+		if startsWithPrintableASCIICluster(remaining) {
+			// A cluster boundary follows, so uniseg starts afresh after it.
+			chr, remaining, width, state = remaining[:1], remaining[1:], 1, -1
+		} else {
+			chr, remaining, width, state = uniseg.FirstGraphemeCluster(remaining, state)
+		}
 
 		switch {
 		case characterEquals(chr, '\n') || isCRLF(chr):
@@ -1409,11 +1540,12 @@ func (b *viewBuffer) write(v *View, p []byte) {
 					advanceToNextLine()
 				}
 			}
-			if cells == nil {
+			if len(cells) == 0 && !truncateLine {
 				continue
 			}
 			b.writeCells(cells)
 			if truncateLine {
+				b.flushPendingCells()
 				b.lines[b.wy].cells = b.lines[b.wy].cells[:b.wx]
 			}
 			// Soft-wrap tracking. truncateLine is true exactly when the
@@ -1435,6 +1567,18 @@ func (b *viewBuffer) write(v *View, p []byte) {
 	} else {
 		b.autoRenderHyperlinksInCurrentLine(v)
 	}
+	b.flushPendingCells()
+}
+
+// startsWithPrintableASCIICluster reports whether p starts with a printable ASCII
+// character that is a grapheme cluster of its own, one column wide. Control
+// characters don't qualify, because uniseg gives them a width of 0, and "\r\n" is
+// a single cluster. The character is a cluster of its own if the next byte is ASCII
+// too, of any kind, because no ASCII character extends a cluster. Most text written
+// to views is ASCII, and finding this out is much cheaper than segmenting the text
+// with uniseg.
+func startsWithPrintableASCIICluster(p []byte) bool {
+	return len(p) > 0 && p[0] >= ' ' && p[0] <= '~' && (len(p) == 1 || p[1] < utf8.RuneSelf)
 }
 
 // exported functions use the mutex. Non-exported functions are for internal use
@@ -1482,6 +1626,7 @@ func (b *viewBuffer) autoRenderHyperlinksInCurrentLine(v *View) {
 		return
 	}
 
+	b.flushPendingCells()
 	line := b.lines[b.wy].cells
 	start := 0
 	for {
@@ -1498,18 +1643,40 @@ func (b *viewBuffer) autoRenderHyperlinksInCurrentLine(v *View) {
 			}
 			link.WriteString(line[linkEnd].chr)
 		}
+		// Other cells may share the annotations of the link's cells, so give the
+		// link's cells new ones.
+		var oldAnnotation, newAnnotation *cellAnnotation
 		for i := linkStart; i < linkEnd; i++ {
-			b.lines[b.wy].cells[i].hyperlink = link.String()
+			c := &b.lines[b.wy].cells[i]
+			if newAnnotation == nil || c.annotation != oldAnnotation {
+				oldAnnotation = c.annotation
+				newAnnotation = &cellAnnotation{hyperlink: link.String(), metadata: c.metadata()}
+			}
+			c.annotation = newAnnotation
 		}
 		start = linkEnd
 	}
 }
 
-// parseInput parses char by char the input written to the View. It returns nil
-// while processing ESC sequences. Otherwise, it returns a cell slice that
-// contains the processed data.
+// currentAnnotation returns the annotation for a cell written now: the hyperlink and
+// the OSC 1717 payload in effect, or nil if there are neither.
+func (b *viewBuffer) currentAnnotation() *cellAnnotation {
+	hyperlink, metadata := b.ei.hyperlink.String(), b.ei.metadata.String()
+	if hyperlink == "" && metadata == "" {
+		return nil
+	}
+	if a := b.lastAnnotation; a == nil || a.hyperlink != hyperlink || a.metadata != metadata {
+		b.lastAnnotation = &cellAnnotation{hyperlink: hyperlink, metadata: metadata}
+	}
+	return b.lastAnnotation
+}
+
+// parseInput parses char by char the input written to the View. It returns no
+// cells while processing ESC sequences. Otherwise, it returns a cell slice that
+// contains the processed data. The slice is only valid until the next call.
 func (b *viewBuffer) parseInput(v *View, ch []byte, width int, x int, _ int) (bool, []cell) {
-	cells := []cell{}
+	cells := b.parsedCells[:0]
+	defer func() { b.parsedCells = cells }()
 	truncateLine := false
 
 	isEscape, err := b.ei.parseOne(ch)
@@ -1519,7 +1686,7 @@ func (b *viewBuffer) parseInput(v *View, ch []byte, width int, x int, _ int) (bo
 	// a cell of its own, in the order they were emitted, ahead of whatever this
 	// character produces.
 	for _, payload := range b.ei.takeOrphanedMetadata() {
-		cells = append(cells, cell{metadata: payload})
+		cells = append(cells, cell{annotation: &cellAnnotation{metadata: payload}})
 	}
 
 	if err != nil {
@@ -1584,14 +1751,13 @@ func (b *viewBuffer) parseInput(v *View, ch []byte, width int, x int, _ int) (bo
 			b.noteAsWritten(ch)
 		}
 		c := cell{
-			fgColor:   b.ei.curFgColor,
-			bgColor:   b.ei.curBgColor,
-			hyperlink: b.ei.hyperlink.String(),
-			metadata:  b.ei.metadata.String(),
-			chr:       string(ch),
-			width:     width,
+			fgColor:    b.ei.curFgColor,
+			bgColor:    b.ei.curBgColor,
+			annotation: b.currentAnnotation(),
+			chr:        string(ch),
+			width:      width,
 		}
-		if c.metadata != "" {
+		if c.metadata() != "" {
 			b.ei.metadataConsumed = true
 		}
 		for range repeatCount {
@@ -1643,6 +1809,7 @@ func (v *View) Read(p []byte) (n int, err error) {
 func (v *View) clear() {
 	v.rewind()
 	v.buf.lines = nil
+	v.buf.partial = nil
 	v.clearViewLines()
 	// Abandon any in-progress off-screen render: a synchronous SetContent/Clear
 	// is taking over the displayed buffer, so writes must go there, not into a
@@ -1673,19 +1840,11 @@ func (v *View) SetContent(str string) {
 }
 
 func (v *View) CopyContent(from *View) {
-	v.writeMutex.Lock()
-	defer v.writeMutex.Unlock()
-
-	// A background task may be streaming output into the source view's buffer
-	// via Write, so read it under its own lock. The source is always a
-	// different view than the destination — its callers hand content from one
-	// view to another — and no other code holds two view write locks at once, so
-	// this can't deadlock.
+	// A background task may be streaming output into either view via Write, so
+	// read the source under its lock, and write the destination under its own.
+	// Callers copy in both directions, so holding both locks at once could
+	// deadlock.
 	from.writeMutex.Lock()
-	defer from.writeMutex.Unlock()
-
-	v.clear()
-
 	// Clone the row slices rather than sharing them: the source view stays
 	// live (its streaming task keeps appending rows, and refreshViewLinesIfNeeded
 	// fills each row's wrapping cache in place via &lines[i]), so sharing the
@@ -1693,12 +1852,23 @@ func (v *View) CopyContent(from *View) {
 	// This is a shallow clone -- the per-row cell data is immutable once written
 	// and stays shared, so the cost is proportional to the number of rows, not
 	// their contents.
-	v.buf.lines = slices.Clone(from.buf.lines)
-	v.viewLines = slices.Clone(from.viewLines)
-	v.SetOriginX(from.ox)
-	v.SetOriginY(from.oy)
-	v.cx = from.cx
-	v.cy = from.cy
+	lines := slices.Clone(from.buf.lines)
+	partial := from.buf.partial
+	viewLines := slices.Clone(from.viewLines)
+	ox, oy, cx, cy := from.ox, from.oy, from.cx, from.cy
+	from.writeMutex.Unlock()
+
+	v.writeMutex.Lock()
+	defer v.writeMutex.Unlock()
+
+	v.clear()
+	v.buf.lines = lines
+	v.buf.partial = partial
+	v.viewLines = viewLines
+	v.SetOriginX(ox)
+	v.SetOriginY(oy)
+	v.cx = cx
+	v.cy = cy
 }
 
 // Rewind sets read and write pos to (0, 0).
@@ -1717,6 +1887,7 @@ func (v *View) Reset() {
 
 	v.rewind()
 	v.buf.lines = nil
+	v.buf.partial = nil
 	// As in clear(): abandon any in-progress off-screen render so writes after a
 	// reset go to the displayed buffer.
 	v.offscreen = nil
@@ -1770,7 +1941,7 @@ func (v *View) FreezeScrollbarHeight() {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	v.scrollbarHeightFloor = len(v.viewLines)
+	v.scrollbarHeightFloor = v.viewLineCount()
 }
 
 // UnfreezeScrollbarHeight clears the height held by FreezeScrollbarHeight, so
@@ -1792,7 +1963,7 @@ func (v *View) scrollbarContentHeight() int {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	return max(len(v.viewLines), v.scrollbarHeightFloor)
+	return max(v.viewLineCount(), v.scrollbarHeightFloor)
 }
 
 func (v *View) rewind() {
@@ -1871,14 +2042,14 @@ func (v *View) updateSearchPositions() {
 			for _, result := range v.searcher.modelSearchResults {
 				// This code only works when v.Wrap is false.
 
-				if result.Y >= len(v.buf.lines) {
+				if result.Y >= v.contentLineCount() {
 					break
 				}
 
 				// If a view line exists for this line index:
-				if v.buf.lines[result.Y].cells != nil {
+				if line := v.contentLine(result.Y); line != nil && line.cells != nil {
 					// search this view line for the search string
-					positions := searchPositionsForLine(v.buf.lines[result.Y].cells, result.Y)
+					positions := searchPositionsForLine(line.cells, result.Y)
 					if len(positions) > 0 {
 						// If we found any occurrences, add them
 						v.searcher.searchPositions = append(v.searcher.searchPositions, positions...)
@@ -1900,8 +2071,9 @@ func (v *View) updateSearchPositions() {
 			}
 		} else {
 			v.refreshViewLinesIfNeeded()
-			for y, line := range v.viewLines {
-				v.searcher.searchPositions = append(v.searcher.searchPositions, searchPositionsForLine(line.line, y)...)
+			for y := range v.viewLineCount() {
+				vline, _ := v.viewLineAt(y)
+				v.searcher.searchPositions = append(v.searcher.searchPositions, searchPositionsForLine(vline.line, y)...)
 			}
 		}
 	}
@@ -1954,13 +2126,14 @@ func (v *View) draw(isWindowFocused bool) {
 		v.SetOriginY(visibleViewLinesHeight - maxY)
 	}
 
-	if len(v.viewLines) == 0 {
+	viewLineCount := v.viewLineCount()
+	if viewLineCount == 0 {
 		return
 	}
 
 	start := v.oy
-	if start > len(v.viewLines)-1 {
-		start = len(v.viewLines) - 1
+	if start > viewLineCount-1 {
+		start = viewLineCount - 1
 	}
 
 	emptyCell := cell{chr: " ", width: 1, fgColor: ColorDefault, bgColor: ColorDefault}
@@ -1968,10 +2141,8 @@ func (v *View) draw(isWindowFocused bool) {
 	gutterWidth := v.inclusionGutterWidth()
 	searchMatches := v.searcher.matchWalker(v.oy)
 
-	for y, vline := range v.viewLines[start:] {
-		if y >= maxY {
-			break
-		}
+	for y := 0; y < maxY && start+y < viewLineCount; y++ {
+		vline, _ := v.viewLineAt(start + y)
 
 		// Decide the colors used for cells past the end of vline.line:
 		// the source line's trailingFillAttributes (set by '\x1b[K') if
@@ -2041,7 +2212,7 @@ func (v *View) draw(isWindowFocused bool) {
 			if bgColor == ColorDefault {
 				bgColor = v.BgColor
 			}
-			if c.hyperlink != "" && !v.UnderlineHyperLinksOnlyOnHover {
+			if c.hyperlink() != "" && !v.UnderlineHyperLinksOnlyOnHover {
 				fgColor |= AttrUnderline
 			}
 
@@ -2061,13 +2232,14 @@ func (v *View) refreshViewLinesIfNeeded() {
 	}
 
 	wrap := 0
-	if v.Wrap {
+	if v.Wrap && v.buf.partial == nil {
 		// The inclusion gutter, while it is shown, takes its columns out of the width
 		// the content has to wrap in.
 		wrap = max(0, v.InnerWidth()-v.inclusionGutterWidth())
 	}
 
 	lineIdx := 0
+	firstLine := v.buf.firstLine()
 	lines := v.buf.lines
 	for i := range lines {
 		line := &lines[i]
@@ -2100,7 +2272,7 @@ func (v *View) refreshViewLinesIfNeeded() {
 				}
 			}
 			vline := viewLine{
-				linesX: j, linesY: i, line: ls[j],
+				linesX: j, linesY: firstLine + i, line: ls[j],
 				trailingFillAttributes: attrs,
 			}
 
@@ -2128,9 +2300,10 @@ func (v *View) refreshViewLinesIfNeeded() {
 // user, we don't want to scroll to the final line if it contains no text. So
 // this tells us the view lines height when we ignore any trailing blank lines
 func (v *View) viewLineLengthIgnoringTrailingBlankLines() int {
+	// The lines that partial content doesn't keep are blank
 	for i := len(v.viewLines) - 1; i >= 0; i-- {
 		if len(v.viewLines[i].line) > 0 {
-			return i + 1
+			return v.buf.firstLine() + i + 1
 		}
 	}
 	return 0
@@ -2223,11 +2396,7 @@ func (v *View) BufferLines() []string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	lines := make([]string, len(v.buf.lines))
-	for i, l := range v.buf.lines {
-		lines[i] = l.cells.String()
-	}
-	return lines
+	return v.contentLineTexts()
 }
 
 // MarkedLines returns the lines of the view's content that the inclusion gutter is
@@ -2242,9 +2411,9 @@ func (v *View) MarkedLines() []string {
 	}
 
 	lines := []string{}
-	for i, line := range v.buf.lines {
-		if i < len(v.inclusionGutterMarks) && v.inclusionGutterMarks[i] {
-			lines = append(lines, line.cells.String())
+	for i := range min(v.contentLineCount(), len(v.inclusionGutterMarks)) {
+		if v.inclusionGutterMarks[i] {
+			lines = append(lines, v.lineContentAtIdx(i))
 		}
 	}
 	return lines
@@ -2397,7 +2566,7 @@ func (v *View) Buffer() string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	return linesToString(v.buf.lines)
+	return strings.Join(v.contentLineTexts(), "\n")
 }
 
 // ViewBufferLines returns the lines in the view's internal
@@ -2408,11 +2577,7 @@ func (v *View) ViewBufferLines() []string {
 
 	v.refreshViewLinesIfNeeded()
 
-	lines := make([]string, len(v.viewLines))
-	for i, l := range v.viewLines {
-		lines[i] = cells(l.line).String()
-	}
-	return lines
+	return v.viewLineTexts()
 }
 
 // LinesHeight is the count of view lines (i.e. lines excluding wrapping)
@@ -2420,7 +2585,7 @@ func (v *View) LinesHeight() int {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	return len(v.buf.lines)
+	return v.contentLineCount()
 }
 
 // ViewLinesHeight is the count of view lines (i.e. lines including wrapping)
@@ -2429,18 +2594,77 @@ func (v *View) ViewLinesHeight() int {
 	defer v.writeMutex.Unlock()
 
 	v.refreshViewLinesIfNeeded()
-	return len(v.viewLines)
+	return v.viewLineCount()
 }
 
 // ViewBuffer returns a string with the contents of the view's buffer that is
 // shown to the user.
 func (v *View) ViewBuffer() string {
-	strs := make([]string, len(v.viewLines))
-	for i := range v.viewLines {
-		strs[i] = cells(v.viewLines[i].line).String()
-	}
+	return strings.Join(v.viewLineTexts(), "\n")
+}
 
-	return strings.Join(strs, "\n")
+// contentLineCount returns the number of lines of the view's content. Only call
+// this with a lock on writeMutex.
+func (v *View) contentLineCount() int {
+	if v.buf.partial != nil {
+		return v.buf.partial.lineCount
+	}
+	return len(v.buf.lines)
+}
+
+// contentLine returns line idx of the view's content, or nil if there is no such
+// line, or if it is one of the empty lines that partial content doesn't keep. Only
+// call this with a lock on writeMutex.
+func (v *View) contentLine(idx int) *lineType {
+	idx -= v.buf.firstLine()
+	if idx < 0 || idx >= len(v.buf.lines) {
+		return nil
+	}
+	return &v.buf.lines[idx]
+}
+
+// contentLineTexts returns the text of every line of the view's content. Only call
+// this with a lock on writeMutex.
+func (v *View) contentLineTexts() []string {
+	texts := make([]string, v.contentLineCount())
+	for i := range texts {
+		texts[i] = v.lineContentAtIdx(i)
+	}
+	return texts
+}
+
+// viewLineCount returns the number of view lines. Only call this with a lock on
+// writeMutex, and with the view lines up to date.
+func (v *View) viewLineCount() int {
+	if v.buf.partial != nil {
+		// The lines of partial content don't wrap
+		return v.buf.partial.lineCount
+	}
+	return len(v.viewLines)
+}
+
+// viewLineAt returns view line y, or false if there is no such line. Only call
+// this with a lock on writeMutex, and with the view lines up to date.
+func (v *View) viewLineAt(y int) (viewLine, bool) {
+	if y < 0 || y >= v.viewLineCount() {
+		return viewLine{}, false
+	}
+	if i := y - v.buf.firstLine(); i >= 0 && i < len(v.viewLines) {
+		return v.viewLines[i], true
+	}
+	// One of the empty lines that partial content doesn't keep
+	return viewLine{linesY: y}, true
+}
+
+// viewLineTexts returns the text of every view line. Only call this with a lock on
+// writeMutex, and with the view lines up to date.
+func (v *View) viewLineTexts() []string {
+	texts := make([]string, v.viewLineCount())
+	for y := range texts {
+		vline, _ := v.viewLineAt(y)
+		texts[y] = cells(vline.line).String()
+	}
+	return texts
 }
 
 // applySelTextColor adds the attributes of selTextColor to fgColor, and
@@ -2532,15 +2756,6 @@ func lineWrap(line []cell, columns int) [][]cell {
 	return lines
 }
 
-func linesToString(lines []lineType) string {
-	str := make([]string, len(lines))
-	for i := range lines {
-		str[i] = lines[i].cells.String()
-	}
-
-	return strings.Join(str, "\n")
-}
-
 // GetClickedTabIndex tells us which tab was clicked
 func (v *View) GetClickedTabIndex(x int) int {
 	if len(v.Tabs) <= 1 {
@@ -2605,7 +2820,7 @@ func (v *View) SelectedLines() []string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	if len(v.buf.lines) == 0 {
+	if v.contentLineCount() == 0 {
 		return nil
 	}
 
@@ -2629,7 +2844,10 @@ func (v *View) SelectedLines() []string {
 }
 
 func (v *View) lineContentAtIdx(idx int) string {
-	return v.buf.lines[idx].cells.String()
+	if line := v.contentLine(idx); line != nil {
+		return line.cells.String()
+	}
+	return ""
 }
 
 // bufferLineForViewLine maps a view line index, which counts the wrapped
@@ -2638,11 +2856,12 @@ func (v *View) lineContentAtIdx(idx int) string {
 func (v *View) bufferLineForViewLine(y int) (int, bool) {
 	v.refreshViewLinesIfNeeded()
 
-	if y < 0 || y >= len(v.viewLines) {
+	vline, ok := v.viewLineAt(y)
+	if !ok {
 		return 0, false
 	}
 
-	return v.viewLines[y].linesY, true
+	return vline.linesY, true
 }
 
 func (v *View) SelectedPoint() (int, int) {
@@ -2744,37 +2963,45 @@ func (v *View) overwriteLines(y int, content string) {
 	v.writeString(lines)
 }
 
+// OverwriteLines writes the lines of content over those of the view's content,
+// starting at line y. If the view's content was written with
+// OverwriteLinesAndClearEverythingElse, the lines that the view kept before become
+// empty.
+//
 // only call this function if you don't care where v.buf.wx and v.buf.wy end up
 func (v *View) OverwriteLines(y int, content string) {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
+	if v.buf.partial != nil {
+		v.setPartialContent(v.buf.partial.lineCount, y, content)
+		return
+	}
+
 	v.overwriteLines(y, content)
 }
 
+// OverwriteLinesAndClearEverythingElse sets the view's content to lineCount lines,
+// of which those from line y on are the lines of content, and all others are empty.
+// It is for a list that renders only the items on screen. The view keeps only the
+// lines of content, so that a long list doesn't take memory for a line of every
+// item; these lines don't wrap. To render other items later, call OverwriteLines.
+//
 // only call this function if you don't care where v.buf.wx and v.buf.wy end up
 func (v *View) OverwriteLinesAndClearEverythingElse(lineCount int, y int, content string) {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	v.setContentLineCount(lineCount)
-
-	v.overwriteLines(y, content)
-
-	for i := range y {
-		v.buf.lines[i] = lineType{}
-	}
-
-	for i := v.buf.wy + 1; i < len(v.buf.lines); i += 1 {
-		v.buf.lines[i] = lineType{}
-	}
+	v.setPartialContent(lineCount, y, content)
 }
 
-func (v *View) setContentLineCount(lineCount int) {
-	if lineCount > 0 {
-		v.buf.makeWriteable(0, lineCount-1)
-	}
-	v.buf.lines = v.buf.lines[:lineCount]
+// setPartialContent sets the view's content to lineCount lines, of which the view
+// keeps only the lines of content, starting at line y; see viewBuffer.partial.
+func (v *View) setPartialContent(lineCount int, y int, content string) {
+	v.buf.lines = nil
+	v.buf.partial = nil
+	v.overwriteLines(0, content)
+	v.buf.partial = &partialContent{firstLine: y, lineCount: max(lineCount, y+len(v.buf.lines))}
 }
 
 // If the current search result is no longer visible after a scroll up, select the last search
@@ -3013,9 +3240,9 @@ func (v *View) onMouseMove(x int, y int) {
 	newX := v.contentX(newCx)
 	newY := newCy + v.oy
 
-	if newY >= 0 && newY <= len(v.viewLines)-1 && newX >= 0 && newX <= len(v.viewLines[newY].line)-1 {
+	if vline, ok := v.viewLineAt(newY); ok && newX >= 0 && newX <= len(vline.line)-1 {
 		if v.lastHoverPosition == nil || v.lastHoverPosition.x != newX || v.lastHoverPosition.y != newY {
-			v.hoveredHyperlink = v.findHyperlinkAt(newX, newY)
+			v.hoveredHyperlink = findHyperlinkAt(vline.line, newX, newY)
 		}
 		v.lastHoverPosition = &pos{x: newX, y: newY}
 	} else {
@@ -3030,25 +3257,28 @@ func (v *View) hyperlinkAt(x, y int) string {
 	v.writeMutex.Lock()
 	defer v.writeMutex.Unlock()
 
-	if y < 0 || y >= len(v.viewLines) || x < 0 || x >= len(v.viewLines[y].line) {
+	vline, ok := v.viewLineAt(y)
+	if !ok || x < 0 || x >= len(vline.line) {
 		return ""
 	}
 
-	return v.viewLines[y].line[x].hyperlink
+	return vline.line[x].hyperlink()
 }
 
-func (v *View) findHyperlinkAt(x, y int) *SearchPosition {
-	linkStr := v.viewLines[y].line[x].hyperlink
+// findHyperlinkAt returns the extent of the hyperlink at column x of line, which
+// is view line y, or nil if there is none
+func findHyperlinkAt(line []cell, x, y int) *SearchPosition {
+	linkStr := line[x].hyperlink()
 	if linkStr == "" {
 		return nil
 	}
 
 	xStart := x
-	for xStart > 0 && v.viewLines[y].line[xStart-1].hyperlink == linkStr {
+	for xStart > 0 && line[xStart-1].hyperlink() == linkStr {
 		xStart--
 	}
 	xEnd := x + 1
-	for xEnd < len(v.viewLines[y].line) && v.viewLines[y].line[xEnd].hyperlink == linkStr {
+	for xEnd < len(line) && line[xEnd].hyperlink() == linkStr {
 		xEnd++
 	}
 

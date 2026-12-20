@@ -36,7 +36,9 @@ func HoldIndexLockAfterNextCommit(shell *Shell) {
 // HoldIndexLockBeforeNextPickIsCommitted installs a reference-transaction hook
 // that takes index.lock (see holdIndexLockScript) the next time a rebase or
 // cherry-pick has applied the changes of a commit, but hasn't committed them
-// yet. This is when git creates CHERRY_PICK_HEAD.
+// yet. This is when git creates CHERRY_PICK_HEAD. Git versions before 2.98 then
+// fail to commit the changes and stop. Later versions commit them anyway, and
+// the lock stops them at the next pick instead.
 func HoldIndexLockBeforeNextPickIsCommitted(shell *Shell) {
 	shell.CreateFile(".git/hooks/reference-transaction", `#!/bin/sh
 [ "$1" = committed ] || exit 0

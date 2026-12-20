@@ -138,6 +138,10 @@ func (self *Views) Tooltip() *ViewDriver {
 	return self.regularView("tooltip")
 }
 
+func (self *Views) CommitMessageOverlay() *ViewDriver {
+	return self.regularView("commitMessageOverlay")
+}
+
 func (self *Views) Options() *ViewDriver {
 	return self.regularView("options")
 }

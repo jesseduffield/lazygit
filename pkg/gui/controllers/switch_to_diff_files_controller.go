@@ -119,12 +119,8 @@ func (self *SwitchToDiffFilesController) enter() error {
 		Scope: []types.RefreshableView{types.COMMIT_FILES},
 		Then: func() error {
 			if filterPath := self.c.Modes().Filtering.GetPath(); filterPath != "" {
-				path, err := filepath.Rel(self.c.Git().RepoPaths.RepoPath(), filterPath)
-				if err != nil {
-					path = filterPath
-				}
 				commitFilesContext.CommitFileTreeViewModel.SelectPath(
-					filepath.ToSlash(path), self.c.UserConfig().Gui.ShowRootItemInFileTree)
+					filepath.ToSlash(filterPath), self.c.UserConfig().Gui.ShowRootItemInFileTree)
 			}
 			self.c.Context().Push(commitFilesContext, types.OnFocusOpts{})
 			return nil

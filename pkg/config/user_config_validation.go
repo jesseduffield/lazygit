@@ -47,7 +47,7 @@ func (config *UserConfig) Validate() error {
 		return err
 	}
 	if err := validateEnum("git.log.order", config.Git.Log.Order,
-		[]string{"date-order", "author-date-order", "topo-order", "default"}); err != nil {
+		[]string{"date-order", "author-date-order", "topo-order"}); err != nil {
 		return err
 	}
 	if err := validateEnum("git.log.showGraph", config.Git.Log.ShowGraph,
@@ -55,6 +55,9 @@ func (config *UserConfig) Validate() error {
 		return err
 	}
 	if err := validateDiffRenderers(config.Git.DiffRenderers); err != nil {
+		return err
+	}
+	if err := validateSkipHookPrefixes(config.Git.SkipHookPrefixes); err != nil {
 		return err
 	}
 	if err := validateKeybindings(config.Keybinding); err != nil {
@@ -114,6 +117,13 @@ func validateSpinner(spinner SpinnerConfig) error {
 		return utils.StringWidth(frame) != firstWidth
 	}) {
 		return errors.New("All gui.spinner.frames entries must have the same width.")
+	}
+	return nil
+}
+
+func validateSkipHookPrefixes(prefixes []string) error {
+	if slices.Contains(prefixes, "") {
+		return errors.New("git.skipHookPrefixes: a prefix must not be empty, because it would match every commit.")
 	}
 	return nil
 }

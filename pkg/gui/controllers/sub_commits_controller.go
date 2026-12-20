@@ -42,7 +42,9 @@ func (self *SubCommitsController) GetOnRenderToMain() func() {
 		self.c.Helpers().Diff.WithDiffModeCheck(func() {
 			commit := self.context().GetSelected()
 			var task types.UpdateTask
-			if commit == nil {
+			if message, waits := self.c.Helpers().CommitJump.WaitingMessage(self.context()); waits {
+				task = types.NewRenderStringTask(message)
+			} else if commit == nil {
 				task = types.NewRenderStringTask("No commits")
 			} else {
 				refRange := self.context().GetSelectedRefRangeForDiffFiles()
@@ -59,11 +61,5 @@ func (self *SubCommitsController) GetOnRenderToMain() func() {
 				Secondary: secondaryPatchPanelUpdateOpts(self.c),
 			})
 		})
-	}
-}
-
-func (self *SubCommitsController) GetOnFocus() func(types.OnFocusOpts) {
-	return func(types.OnFocusOpts) {
-		loadAllCommitsIfSelectionIsNearEnd(self.c, self.context(), types.SUB_COMMITS)
 	}
 }

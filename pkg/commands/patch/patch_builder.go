@@ -53,11 +53,13 @@ type PatchBuilder struct {
 	fileInfoMap map[string]*fileInfo
 	Log         *logrus.Entry
 
-	// mutex guards the fields that a git worker can mutate (via Reset, at the
-	// end of a patch-consuming operation) while the UI thread reads them to
-	// render — chiefly To and the fileInfoMap pointer. The map's *entries* are
-	// only ever touched on the UI thread, so we only hold the lock long enough
-	// to read or swap the fields, never across the git I/O in getFileInfo.
+	// mutex guards the patch, because both the UI thread and git workers read and
+	// change it. It guards From, To, reverse, tempDir, generation, the fileInfoMap,
+	// and the mode and includedLineIndices of the map's entries. Outside the lock,
+	// entries are only read through copies. A copy stays valid because
+	// includedLineIndices is always replaced, never changed in place, and an
+	// entry's diff and previousPath never change. The lock is never held across
+	// the git I/O in getFileInfo.
 	mutex deadlock.Mutex
 
 	// loadFileDiff loads the diff of a file, for a given to (typically a commit hash)
@@ -100,15 +102,32 @@ func (p *PatchBuilder) Start(from, to string, reverse bool, canRebase bool) {
 	p.fileInfoMap = map[string]*fileInfo{}
 }
 
-// snapshotFileInfoMap returns the current fileInfoMap under the lock. The map's
-// entries are only mutated on the UI thread, so callers can read the returned
-// map without holding the lock; the lock only serializes the pointer swap that
-// Reset/Start do (potentially from a git worker) against these reads.
-func (p *PatchBuilder) snapshotFileInfoMap() map[string]*fileInfo {
+// fileInfoCopies returns copies of the patch's entries, taken under the lock, so that
+// they can be read after the lock is released.
+func (p *PatchBuilder) fileInfoCopies() map[string]*fileInfo {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 
-	return p.fileInfoMap
+	copies := make(map[string]*fileInfo, len(p.fileInfoMap))
+	for filename, info := range p.fileInfoMap {
+		infoCopy := *info
+		copies[filename] = &infoCopy
+	}
+	return copies
+}
+
+// fileInfoCopy returns a copy of filename's entry, taken under the lock, or nil if the
+// patch has no entry for the file.
+func (p *PatchBuilder) fileInfoCopy(filename string) *fileInfo {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
+	info, ok := p.fileInfoMap[filename]
+	if !ok {
+		return nil
+	}
+	infoCopy := *info
+	return &infoCopy
 }
 
 // TempDir is the directory the patch is materialized into for rendering, and "" when
@@ -171,7 +190,7 @@ type PatchFile struct {
 // FilesInPatch says which files the patch touches, in a stable order, and where each of
 // them comes from.
 func (p *PatchBuilder) FilesInPatch() []PatchFile {
-	fileInfoMap := p.snapshotFileInfoMap()
+	fileInfoMap := p.fileInfoCopies()
 
 	filenames := maps.Keys(fileInfoMap)
 	sort.Strings(filenames)
@@ -197,14 +216,12 @@ func (p *PatchBuilder) FilesInPatch() []PatchFile {
 func (p *PatchBuilder) PatchToApply(reverse bool, turnAddedFilesIntoDiffAgainstEmptyFile bool) string {
 	var patch strings.Builder
 
-	for filename, info := range p.snapshotFileInfoMap() {
+	for _, info := range p.fileInfoCopies() {
 		if info.mode == UNSELECTED {
 			continue
 		}
 
-		patch.WriteString(p.RenderPatchForFile(RenderPatchForFileOpts{
-			Filename:                               filename,
-			PreviousPath:                           info.previousPath,
+		patch.WriteString(renderFilePatch(info, renderFilePatchOpts{
 			Plain:                                  true,
 			Reverse:                                reverse,
 			TurnAddedFilesIntoDiffAgainstEmptyFile: turnAddedFilesIntoDiffAgainstEmptyFile,
@@ -214,6 +231,7 @@ func (p *PatchBuilder) PatchToApply(reverse bool, turnAddedFilesIntoDiffAgainstE
 	return patch.String()
 }
 
+// Only call this with the lock held.
 func (p *PatchBuilder) addFileWhole(info *fileInfo) {
 	if info.mode != WHOLE {
 		info.mode = WHOLE
@@ -227,6 +245,7 @@ func (p *PatchBuilder) addFileWhole(info *fileInfo) {
 	}
 }
 
+// Only call this with the lock held.
 func (p *PatchBuilder) removeFile(info *fileInfo) {
 	info.mode = UNSELECTED
 	info.includedLineIndices = nil
@@ -237,6 +256,9 @@ func (p *PatchBuilder) AddFileWhole(filename string, previousPath string) error 
 	if err != nil {
 		return err
 	}
+
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
 
 	p.generation++
 	p.addFileWhole(info)
@@ -250,19 +272,24 @@ func (p *PatchBuilder) RemoveFile(filename string, previousPath string) error {
 		return err
 	}
 
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
 	p.generation++
 	p.removeFile(info)
 
 	return nil
 }
 
+// getFileInfo returns filename's entry, and adds one if the patch has none yet. Only
+// read or change the entry's mode and includedLineIndices with the lock held.
 func (p *PatchBuilder) getFileInfo(filename string, previousPath string) (*fileInfo, error) {
 	p.mutex.Lock()
 	fileInfoMap := p.fileInfoMap
+	info, ok := fileInfoMap[filename]
 	from, to, reverse := p.From, p.To, p.reverse
 	p.mutex.Unlock()
 
-	info, ok := fileInfoMap[filename]
 	if ok {
 		return info, nil
 	}
@@ -271,6 +298,15 @@ func (p *PatchBuilder) getFileInfo(filename string, previousPath string) (*fileI
 	if err != nil {
 		return nil, err
 	}
+
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
+	// Someone else may have added an entry for the file while we were loading its diff
+	if existing, ok := fileInfoMap[filename]; ok {
+		return existing, nil
+	}
+
 	info = &fileInfo{
 		mode:         UNSELECTED,
 		diff:         diff,
@@ -282,11 +318,30 @@ func (p *PatchBuilder) getFileInfo(filename string, previousPath string) (*fileI
 	return info, nil
 }
 
+// getFileInfoCopy is like getFileInfo, but returns a copy of the entry, taken under the
+// lock, so that it can be read after the lock is released.
+func (p *PatchBuilder) getFileInfoCopy(filename string, previousPath string) (*fileInfo, error) {
+	info, err := p.getFileInfo(filename, previousPath)
+	if err != nil {
+		return nil, err
+	}
+
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
+	infoCopy := *info
+	return &infoCopy, nil
+}
+
 func (p *PatchBuilder) AddFileLineRange(filename string, previousPath string, lineIndices []int) error {
 	info, err := p.getFileInfo(filename, previousPath)
 	if err != nil {
 		return err
 	}
+
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
 	p.generation++
 	info.mode = PART
 	info.includedLineIndices = lo.Union(info.includedLineIndices, lineIndices)
@@ -299,6 +354,10 @@ func (p *PatchBuilder) RemoveFileLineRange(filename string, previousPath string,
 	if err != nil {
 		return err
 	}
+
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
 	p.generation++
 	info.mode = PART
 	info.includedLineIndices, _ = lo.Difference(info.includedLineIndices, lineIndices)
@@ -309,21 +368,15 @@ func (p *PatchBuilder) RemoveFileLineRange(filename string, previousPath string,
 	return nil
 }
 
-type RenderPatchForFileOpts struct {
-	Filename                               string
-	PreviousPath                           string
+type renderFilePatchOpts struct {
 	Plain                                  bool
 	Reverse                                bool
 	TurnAddedFilesIntoDiffAgainstEmptyFile bool
 }
 
-func (p *PatchBuilder) RenderPatchForFile(opts RenderPatchForFileOpts) string {
-	info, err := p.getFileInfo(opts.Filename, opts.PreviousPath)
-	if err != nil {
-		p.Log.Error(err)
-		return ""
-	}
-
+// renderFilePatch renders the part of the patch that belongs to the file with the
+// given entry.
+func renderFilePatch(info *fileInfo, opts renderFilePatchOpts) string {
 	if info.mode == UNSELECTED {
 		return ""
 	}
@@ -354,16 +407,14 @@ func (p *PatchBuilder) RenderPatchForFile(opts RenderPatchForFileOpts) string {
 }
 
 func (p *PatchBuilder) renderEachFilePatch(plain bool) []string {
-	fileInfoMap := p.snapshotFileInfoMap()
+	fileInfoMap := p.fileInfoCopies()
 
 	// sort files by name then iterate through and render each patch
 	filenames := maps.Keys(fileInfoMap)
 
 	sort.Strings(filenames)
 	patches := lo.Map(filenames, func(filename string, _ int) string {
-		return p.RenderPatchForFile(RenderPatchForFileOpts{
-			Filename:                               filename,
-			PreviousPath:                           fileInfoMap[filename].previousPath,
+		return renderFilePatch(fileInfoMap[filename], renderFilePatchOpts{
 			Plain:                                  plain,
 			Reverse:                                false,
 			TurnAddedFilesIntoDiffAgainstEmptyFile: true,
@@ -382,15 +433,13 @@ func (p *PatchBuilder) RenderAggregatedPatch(plain bool) string {
 
 func (p *PatchBuilder) GetFileStatus(filename string, parent string) PatchStatus {
 	p.mutex.Lock()
-	to := p.To
-	fileInfoMap := p.fileInfoMap
-	p.mutex.Unlock()
+	defer p.mutex.Unlock()
 
-	if parent != to {
+	if parent != p.To {
 		return UNSELECTED
 	}
 
-	info, ok := fileInfoMap[filename]
+	info, ok := p.fileInfoMap[filename]
 	if !ok {
 		return UNSELECTED
 	}
@@ -449,7 +498,7 @@ func ChangeLineIndicesForLines(parsed *Patch, lines []LineIdentity) []int {
 func (p *PatchBuilder) PatchLineIndicesForLines(
 	filename string, previousPath string, lines []LineIdentity,
 ) (indices []int, everyChange bool, err error) {
-	info, err := p.getFileInfo(filename, previousPath)
+	info, err := p.getFileInfoCopy(filename, previousPath)
 	if err != nil {
 		return nil, false, err
 	}
@@ -465,8 +514,8 @@ func (p *PatchBuilder) PatchLineIndicesForLines(
 // identities a diff of that file shown anywhere can be compared against. Empty for a
 // file that is no part of the patch.
 func (p *PatchBuilder) IncludedLineIdentities(filename string) []LineIdentity {
-	info, ok := p.snapshotFileInfoMap()[filename]
-	if !ok || info.mode == UNSELECTED {
+	info := p.fileInfoCopy(filename)
+	if info == nil || info.mode == UNSELECTED {
 		return nil
 	}
 
@@ -488,8 +537,8 @@ func (p *PatchBuilder) IncludedLineIdentities(filename string) []LineIdentity {
 // its line numbers being the patch's own — a patch that leaves an earlier addition out
 // numbers everything after it differently from the diff it was built from.
 func (p *PatchBuilder) IncludedChangeLineIndices(filename string) []int {
-	info, ok := p.snapshotFileInfoMap()[filename]
-	if !ok || info.mode == UNSELECTED {
+	info := p.fileInfoCopy(filename)
+	if info == nil || info.mode == UNSELECTED {
 		return nil
 	}
 
@@ -504,7 +553,7 @@ func (p *PatchBuilder) IncludedChangeLineIndices(filename string) []int {
 }
 
 func (p *PatchBuilder) GetFileIncLineIndices(filename string, previousPath string) ([]int, error) {
-	info, err := p.getFileInfo(filename, previousPath)
+	info, err := p.getFileInfoCopy(filename, previousPath)
 	if err != nil {
 		return nil, err
 	}
@@ -531,7 +580,10 @@ func (p *PatchBuilder) Active() bool {
 }
 
 func (p *PatchBuilder) IsEmpty() bool {
-	for _, fileInfo := range p.snapshotFileInfoMap() {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
+	for _, fileInfo := range p.fileInfoMap {
 		if fileInfo.mode == WHOLE || (fileInfo.mode == PART && len(fileInfo.includedLineIndices) > 0) {
 			return false
 		}
@@ -549,5 +601,8 @@ func (p *PatchBuilder) NewPatchRequired(from string, to string, reverse bool) bo
 }
 
 func (p *PatchBuilder) AllFilesInPatch() []string {
-	return lo.Keys(p.snapshotFileInfoMap())
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
+	return lo.Keys(p.fileInfoMap)
 }

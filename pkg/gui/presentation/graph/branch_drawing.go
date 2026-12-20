@@ -77,6 +77,12 @@ func (cell *Cell) branchDrawingChars() (string, string) {
 	}
 
 	switch cell.cellType {
+	case DOWN_ARROW:
+		// A vertical line that fades out towards the bottom
+		return "\uf5d4", second
+	case UP_ARROW:
+		// A vertical line that fades out towards the top
+		return "\uf5d5", second
 	case COMMIT, MERGE:
 		symbols := branchDrawingCommitSymbols[commitEdges{
 			up:    cell.up != noLine,
@@ -107,6 +113,7 @@ func (cell *Cell) branchDrawingChars() (string, string) {
 var terminalsWithBranchDrawingSymbols = map[string][]int{
 	"kitty":   {0, 36, 2},
 	"ghostty": {1, 0, 0},
+	"rex":     {0, 0, 0},
 }
 
 // TerminalDrawsBranchDrawingSymbols says whether a terminal is known to draw

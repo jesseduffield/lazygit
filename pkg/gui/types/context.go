@@ -146,6 +146,16 @@ type IFilterableContext interface {
 	IsFilterableContext()
 }
 
+// A searchable context whose model can grow at the end, and that can search
+// just the part that was added
+type IAppendableSearchableContext interface {
+	ISearchableContext
+
+	// ModelSearchResultsFrom is ModelSearchResults for the model items from
+	// index start on
+	ModelSearchResultsFrom(start int, searchStr string, caseSensitive bool) []gocui.SearchPosition
+}
+
 type ISearchableContext interface {
 	Context
 	ISearchHistoryContext
@@ -156,7 +166,10 @@ type ISearchableContext interface {
 	ClearSearchString()
 	IsSearching() bool
 	IsSearchableContext()
-	RenderSearchStatus(int, int)
+	// RenderSearchStatus shows that the match with the given index is the
+	// current one of total matches. If there are none, moreToLoad says whether
+	// more items of the context are still to come.
+	RenderSearchStatus(index int, total int, moreToLoad bool)
 
 	// This must be implemented by each concrete context. Return nil if not searching the model.
 	ModelSearchResults(searchStr string, caseSensitive bool) []gocui.SearchPosition
@@ -338,6 +351,9 @@ type IListContext interface {
 	IsListContext() // used for type switch
 	RangeSelectEnabled() bool
 	RenderOnlyVisibleLines() bool
+	// RenderAfterLayout renders the context after the next layout, once,
+	// however often it is called before then
+	RenderAfterLayout()
 	SetNeedRerenderVisibleLines()
 
 	IndexForGotoBottom() int
@@ -355,6 +371,9 @@ type IViewTrait interface {
 	ViewPortYBounds() (int, int)
 	ScrollLeft()
 	ScrollRight()
+	ScrollLeftBy(amount int)
+	ScrollRightBy(amount int)
+	ClampOriginXToContent()
 	ScrollUp(value int)
 	ScrollDown(value int)
 	PageDelta() int

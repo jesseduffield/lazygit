@@ -37,8 +37,8 @@ func TestGetPendingPatches(t *testing.T) {
 	assert.Equal(t, []string{"three", "two"}, lo.Map(commits, func(c *models.Commit, _ int) string { return c.Name }))
 	assert.Equal(t, []models.CommitStatus{models.StatusApplyingPatch, models.StatusConflicted},
 		[]models.CommitStatus{commits[0].Status, commits[1].Status})
-	assert.Equal(t, filepath.Join(dir, "0003"), commits[0].PatchFile)
-	assert.Equal(t, filepath.Join(dir, "0002"), commits[1].PatchFile)
+	assert.Equal(t, filepath.Join(dir, "0003"), commits[0].PatchFile())
+	assert.Equal(t, filepath.Join(dir, "0002"), commits[1].PatchFile())
 }
 
 func TestPatchToCommit(t *testing.T) {
@@ -103,7 +103,7 @@ func TestPatchToCommit(t *testing.T) {
 			assert.Equal(t, s.expectedAuthorEmail, commit.AuthorEmail)
 			assert.Equal(t, s.expectedUnixTimestamp, commit.UnixTimestamp)
 			assert.Equal(t, "", commit.Hash())
-			assert.Equal(t, "/repo/.git/rebase-apply/0001", commit.PatchFile)
+			assert.Equal(t, "/repo/.git/rebase-apply/0001", commit.PatchFile())
 		})
 	}
 }

@@ -9,7 +9,7 @@ set -e
 # A page names the demo behind each video in a comment above it:
 #
 #   <!-- demo: commit_and_push -->
-#   <video src="https://github.com/user-attachments/assets/..." controls></video>
+#   https://github.com/user-attachments/assets/...
 #
 # GitHub drops that comment when it renders the page, so it costs the reader
 # nothing. This script re-records the demo the comment names and rewrites the
@@ -91,7 +91,7 @@ do
         # and read the new URL back out of it afterwards.
         LOG=$(mktemp)
         demo/record_demo.sh "$TEST" | tee "$LOG"
-        URL=$(sed -n 's/.*<video src="\([^"]*\)".*/\1/p' "$LOG")
+        URL=$(sed -n 's|^\(https://github\.com/user-attachments/assets/[^ ]*\)$|\1|p' "$LOG")
         rm -f "$LOG"
 
         if [ -z "$URL" ]
@@ -101,7 +101,7 @@ do
         fi
 
         awk -v marker="<!-- demo: $NAME -->" -v url="$URL" '
-            hit { sub(/src="[^"]*"/, "src=\"" url "\""); hit = 0 }
+            hit { sub(/^https:\/\/github\.com\/user-attachments\/assets\/[^ ]*$/, url); hit = 0 }
             $0 == marker { hit = 1 }
             { print }
         ' "$PAGE" > "$PAGE.new"

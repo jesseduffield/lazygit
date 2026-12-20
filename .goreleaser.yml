@@ -18,6 +18,8 @@ builds:
       - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}} -X main.buildSource=binaryRelease
 
 archives:
+  # install.sh and install.ps1 rely on these names; when changing them, update
+  # the scripts at the moment the next release is published, not before.
   - name_template: >-
       {{- .ProjectName }}_
       {{- .Version }}_

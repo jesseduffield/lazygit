@@ -3,7 +3,10 @@ package jsonschema
 import (
 	"testing"
 
+	"github.com/jesseduffield/lazygit/pkg/config"
+	"github.com/jesseduffield/lazygit/pkg/i18n"
 	"github.com/karimkhaleel/jsonschema"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -41,4 +44,19 @@ func TestInlineSharedStructDefinitions(t *testing.T) {
 	assert.Equal(t, []string{"green"}, getSubSchema(schema, theme, "border").Default)
 	assert.Nil(t, getSubSchema(schema, darkTheme, "border").Default)
 	assert.Nil(t, getSubSchema(schema, otherTheme, "border").Default)
+}
+
+func TestLanguagesMatchTranslations(t *testing.T) {
+	translationSets, err := i18n.GetTranslationSets()
+	assert.NoError(t, err)
+	languages := append([]string{"auto"}, lo.Keys(translationSets)...)
+
+	schema, _ := customReflect(&config.UserConfig{})
+	gui := getSubSchema(schema, schema.Definitions["UserConfig"], "gui")
+	language := getSubSchema(schema, gui, "language")
+
+	assert.ElementsMatch(t, languages, language.Enum)
+	for _, l := range languages {
+		assert.Contains(t, language.Description, "'"+l+"'")
+	}
 }

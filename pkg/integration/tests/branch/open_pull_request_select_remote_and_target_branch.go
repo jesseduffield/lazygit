@@ -10,7 +10,7 @@ var OpenPullRequestSelectRemoteAndTargetBranch = NewIntegrationTest(NewIntegrati
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(config *config.AppConfig) {
-		config.GetUserConfig().OS.OpenLink = "echo {{link}} > /tmp/openlink"
+		config.GetUserConfig().OS.OpenLink = "echo {{link}} > openlink"
 	},
 	SetupRepo: func(shell *Shell) {
 		// Create an initial commit ('git branch set-upstream-to' bails out otherwise)
@@ -68,7 +68,7 @@ var OpenPullRequestSelectRemoteAndTargetBranch = NewIntegrationTest(NewIntegrati
 		// Please note that when targeting a different remote - like it's done here in this test -
 		// the link is not yet correct. Thus, this test is expected to fail once this is fixed.
 		t.FileSystem().FileContent(
-			"/tmp/openlink",
+			"openlink",
 			Equals("https://github.com/my-personal-fork/lazygit/compare/master...branch-2?expand=1\n"))
 	},
 })

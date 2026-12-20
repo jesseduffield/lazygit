@@ -168,3 +168,52 @@ func TestRebaseDiscardOldFileChanges(t *testing.T) {
 		})
 	}
 }
+
+func TestGetBaseHashOrRoot(t *testing.T) {
+	scenarios := []struct {
+		testName   string
+		index      int
+		commitOpts []models.NewCommitOpts
+		expected   string
+	}{
+		{
+			testName: "commit at the index",
+			index:    1,
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "aaa", Parents: []string{"bbb"}},
+				{Hash: "bbb", Parents: []string{"ccc"}},
+				{Hash: "ccc"},
+			},
+			expected: "bbb",
+		},
+		{
+			testName: "commits end with the first commit",
+			index:    3,
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "aaa", Parents: []string{"bbb"}},
+				{Hash: "bbb", Parents: []string{"ccc"}},
+				{Hash: "ccc"},
+			},
+			expected: "--root",
+		},
+		{
+			testName: "commits end before the first commit, because the others aren't loaded yet",
+			index:    2,
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "aaa", Parents: []string{"bbb"}},
+				{Hash: "bbb", Parents: []string{"ccc", "ddd"}},
+			},
+			expected: "ccc",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.testName, func(t *testing.T) {
+			hashPool := &utils.StringPool{}
+			commits := lo.Map(s.commitOpts,
+				func(opts models.NewCommitOpts, _ int) *models.Commit { return models.NewCommit(hashPool, opts) })
+
+			assert.Equal(t, s.expected, getBaseHashOrRoot(commits, s.index))
+		})
+	}
+}

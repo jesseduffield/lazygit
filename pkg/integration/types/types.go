@@ -5,6 +5,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/jesseduffield/lazygit/pkg/ipc"
 )
 
 // these interfaces are used by the gui package so that it knows what it needs
@@ -27,6 +28,10 @@ type GuiDriver interface {
 	// for lazygit to become idle only after the last one. Use it to simulate a
 	// user typing faster than lazygit processes the input.
 	PressKeysRapidly(...string)
+	// Like PressKey, but waits only until lazygit has handled the key, not until
+	// it is idle. Use it to press a key while lazygit is still busy with
+	// something that an earlier key started.
+	PressKeyWithoutWaitingForIdle(string)
 	Click(int, int)
 	// Click with a keyboard modifier held down, for the gestures that only exist
 	// as a modified click.
@@ -38,15 +43,33 @@ type GuiDriver interface {
 	ClickAndHold(int, int)
 	MouseMove(int, int)
 	MouseRelease(int, int)
+	// Move the mouse with no button held down
+	Hover(int, int)
 	ScrollWheelDown(int, int)
+	ScrollWheelLeft(int, int)
+	ScrollWheelRight(int, int)
 	// Perform the refresh that a background routine would perform on a timer
 	RefreshInBackground()
 	// Can be used to avoid data races with the UI thread in the uncommon cases that
 	// the test driver needs to assert state while the gui is not idle.
 	OnUIThreadAndWait(func())
+	// Wait until nothing keeps lazygit busy
+	WaitUntilIdle()
 	// Simulate the terminal window regaining focus (which triggers a reload of
 	// changed config files)
 	FocusIn()
+	// Simulate the terminal window losing focus
+	FocusOut()
+	// Simulate resizing the terminal window. Only a headless test can do this.
+	ResizeTerminal(width, height int)
+	// Change state.yml the way another lazygit instance would, without
+	// changing what the running instance has read from it
+	UpdateAppStateFile(func(*config.AppState))
+	// Handle a request as if another lazygit process had sent it to the socket
+	// of the --listen option. Returns the error that the sender would get, once
+	// lazygit has accepted or rejected the request; it doesn't wait until
+	// lazygit is idle.
+	SendRequest(ipc.Request) error
 	// Simulate pasting text in a terminal that supports bracketed paste
 	Paste(string)
 	// Simulate a terminal dispatching focus-in immediately followed by a click,

@@ -92,9 +92,9 @@ func TestUserConfigValidate_enums(t *testing.T) {
 				{value: "date-order", valid: true},
 				{value: "author-date-order", valid: true},
 				{value: "topo-order", valid: true},
-				{value: "default", valid: true},
 
 				{value: "", valid: false},
+				{value: "default", valid: false},
 				{value: "invalid_value", valid: false},
 			},
 		},
@@ -355,6 +355,34 @@ func TestUserConfigValidate_spinnerFrames(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			config := GetDefaultConfig()
 			config.Gui.Spinner.Frames = s.frames
+			err := config.Validate()
+
+			if s.valid {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestUserConfigValidate_skipHookPrefixes(t *testing.T) {
+	scenarios := []struct {
+		name     string
+		prefixes []string
+		valid    bool
+	}{
+		{name: "no prefixes", prefixes: []string{}, valid: true},
+		{name: "one prefix", prefixes: []string{"WIP"}, valid: true},
+		{name: "several prefixes", prefixes: []string{"WIP", "fixup!"}, valid: true},
+		{name: "empty prefix", prefixes: []string{""}, valid: false},
+		{name: "empty prefix among others", prefixes: []string{"WIP", ""}, valid: false},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			config := GetDefaultConfig()
+			config.Git.SkipHookPrefixes = s.prefixes
 			err := config.Validate()
 
 			if s.valid {

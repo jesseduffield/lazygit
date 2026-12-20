@@ -8,6 +8,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -124,8 +125,7 @@ func directoryKind(dirPath string, worktreeGitDirPath string) models.DirectoryKi
 	// git dir of the worktree that it is checked out in, and puts a .git file
 	// into the submodule's directory that points there. That .git file stays
 	// when a commit removes the submodule.
-	relPath, err := filepath.Rel(filepath.Join(worktreeGitDirPath, "modules"), gitDir)
-	if err == nil && relPath != "." && !strings.HasPrefix(relPath, "..") {
+	if relPath, ok := utils.RelPathInside(filepath.Join(worktreeGitDirPath, "modules"), gitDir); ok && relPath != "." {
 		return models.RemovedSubmodule
 	}
 

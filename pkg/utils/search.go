@@ -2,6 +2,7 @@ package utils
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sahilm/fuzzy"
 	"github.com/samber/lo"
@@ -92,4 +93,67 @@ func CaseInsensitiveContains(haystack, needle string) bool {
 		strings.ToLower(haystack),
 		strings.ToLower(needle),
 	)
+}
+
+// LowercaseContains is strings.Contains(strings.ToLower(haystack), needle),
+// for a needle that is lowercase already. Unless the haystack has characters
+// outside of ASCII, it doesn't allocate, so it is fast enough to search all
+// commits of a large repository.
+func LowercaseContains(haystack string, needle string) bool {
+	for i := range len(haystack) {
+		if haystack[i] >= utf8.RuneSelf {
+			return strings.Contains(strings.ToLower(haystack), needle)
+		}
+	}
+
+	if needle == "" {
+		return true
+	}
+
+	// Only these positions can start a match
+	candidates := haystack[:max(len(haystack)-len(needle)+1, 0)]
+	for start := 0; start < len(candidates); start++ {
+		next := indexOfLowercaseByte(candidates[start:], needle[0])
+		if next < 0 {
+			return false
+		}
+		start += next
+		if lowercaseHasPrefix(haystack[start:], needle) {
+			return true
+		}
+	}
+	return false
+}
+
+// indexOfLowercaseByte returns the index of the first byte in s, which has only
+// ASCII characters, that is b once it is made lowercase
+func indexOfLowercaseByte(s string, b byte) int {
+	index := strings.IndexByte(s, b)
+	if b < 'a' || b > 'z' {
+		return index
+	}
+
+	// Only look as far as the lowercase byte that we found
+	if index >= 0 {
+		s = s[:index]
+	}
+	if upperIndex := strings.IndexByte(s, b-('a'-'A')); upperIndex >= 0 {
+		return upperIndex
+	}
+	return index
+}
+
+// lowercaseHasPrefix reports whether the lowercase version of s, which has
+// only ASCII characters, starts with prefix
+func lowercaseHasPrefix(s string, prefix string) bool {
+	for i := range len(prefix) {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != prefix[i] {
+			return false
+		}
+	}
+	return true
 }

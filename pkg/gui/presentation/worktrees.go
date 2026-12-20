@@ -22,10 +22,8 @@ func GetWorktreeDisplayString(tr *i18n.TranslationSet, worktree *models.Worktree
 	textStyle := theme.DefaultTextColor
 
 	current := ""
-	currentColor := style.FgCyan
 	if worktree.IsCurrent {
-		current = "  *"
-		currentColor = style.FgGreen
+		current = style.FgGreen.Sprint("*")
 	}
 
 	icon := icons.IconForWorktree(false)
@@ -35,7 +33,7 @@ func GetWorktreeDisplayString(tr *i18n.TranslationSet, worktree *models.Worktree
 	}
 
 	res := []string{}
-	res = append(res, currentColor.Sprint(current))
+	res = append(res, current)
 	if icons.IsIconEnabled() {
 		res = append(res, textStyle.Sprint(icon))
 	}

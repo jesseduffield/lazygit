@@ -359,7 +359,14 @@ func quit(g *gocui.Gui, v *gocui.View) error {
 }
 
 func runTuiTest(test *components.IntegrationTest, sandbox bool, waitForDebugger bool, raceDetector bool, inputDelay int) {
-	err := components.RunTests(components.RunTestArgs{
+	tempDir, err := os.MkdirTemp("", "lazygit-integration-")
+	if err != nil {
+		log.Println(err.Error())
+		return
+	}
+	defer os.RemoveAll(tempDir)
+
+	err = components.RunTests(components.RunTestArgs{
 		Tests:           []*components.IntegrationTest{test},
 		Logf:            log.Printf,
 		RunCmd:          runCmdInTerminal,
@@ -370,6 +377,7 @@ func runTuiTest(test *components.IntegrationTest, sandbox bool, waitForDebugger 
 		CodeCoverageDir: "",
 		InputDelay:      inputDelay,
 		MaxAttempts:     1,
+		TempDir:         tempDir,
 	})
 	if err != nil {
 		log.Println(err.Error())

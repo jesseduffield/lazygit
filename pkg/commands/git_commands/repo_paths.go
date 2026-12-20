@@ -344,3 +344,26 @@ func GitDirOfRepo(repoPath string) (string, bool) {
 	}
 	return gitDir, true
 }
+
+// WorktreeOfDir returns the worktree that dir is in, as git finds it from dir,
+// whichever repo lazygit has open. If the worktree is that of a submodule,
+// superprojects are the worktrees of the repos that it is a submodule of,
+// directly or through other submodules, starting with the one that it is a
+// submodule of directly. It returns an error if dir isn't in a worktree, for
+// example because it is in a bare repo.
+func WorktreeOfDir(cmd oscommands.ICmdObjBuilder, dir string) (worktree string, superprojects []string, err error) {
+	output, err := callGitRevParseInOtherRepo(cmd, dir, "--show-toplevel", "--show-superproject-working-tree")
+	if err != nil {
+		return "", nil, err
+	}
+
+	worktree, superproject, _ := strings.Cut(utils.NormalizeLinefeeds(output), "\n")
+	for superproject != "" {
+		superprojects = append(superprojects, superproject)
+		superproject, err = callGitRevParseInOtherRepo(cmd, superproject, "--show-superproject-working-tree")
+		if err != nil {
+			return "", nil, err
+		}
+	}
+	return worktree, superprojects, nil
+}

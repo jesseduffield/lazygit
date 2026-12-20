@@ -4,12 +4,26 @@ import (
 	"errors"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
+
+// withPreviousPaths returns paths, followed by the paths that previousPath says they
+// were renamed from. git only pairs up the two ends of a rename if both are in the
+// pathspec; without the old path, the diff of a renamed file is an addition.
+func withPreviousPaths(paths []string, previousPath func(path string) string) []string {
+	result := slices.Clone(paths)
+	for _, path := range paths {
+		if previous := previousPath(path); previous != "" {
+			result = append(result, previous)
+		}
+	}
+	return result
+}
 
 // Both models.File and models.CommitFile satisfy this. Names returns the file's
 // path, plus the path it was renamed from if it is a rename.
@@ -157,8 +171,8 @@ func diffLinesNotFoundError(c *ControllerCommon, path string) error {
 // of the file: relative to the worktree, with forward slashes. It is "" for a path that
 // is no file of this repo, which a diff renderer's own naming of a line can produce.
 func repoRelativePath(worktreePath string, absolutePath string) string {
-	relativePath, err := filepath.Rel(worktreePath, absolutePath)
-	if err != nil || strings.HasPrefix(relativePath, "..") {
+	relativePath, ok := utils.RelPathInside(worktreePath, absolutePath)
+	if !ok {
 		return ""
 	}
 	return filepath.ToSlash(relativePath)

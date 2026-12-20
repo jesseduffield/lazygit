@@ -11,6 +11,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
+	"github.com/jesseduffield/lazygit/pkg/ipc"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/stretchr/testify/assert"
 )
@@ -43,6 +44,10 @@ func (self *fakeGuiDriver) PressKeysRapidly(keys ...string) {
 	self.pressedKeys = append(self.pressedKeys, keys...)
 }
 
+func (self *fakeGuiDriver) PressKeyWithoutWaitingForIdle(key string) {
+	self.pressedKeys = append(self.pressedKeys, key)
+}
+
 func (self *fakeGuiDriver) Click(x, y int) {
 	self.clickedCoordinates = append(self.clickedCoordinates, coordinate{x: x, y: y})
 }
@@ -67,7 +72,18 @@ func (self *fakeGuiDriver) MouseRelease(x, y int) {
 	self.releasedCoordinates = append(self.releasedCoordinates, coordinate{x: x, y: y})
 }
 
+func (self *fakeGuiDriver) Hover(x, y int) {
+}
+
 func (self *fakeGuiDriver) ScrollWheelDown(x, y int) {
+	self.scrolledCoordinates = append(self.scrolledCoordinates, coordinate{x: x, y: y})
+}
+
+func (self *fakeGuiDriver) ScrollWheelLeft(x, y int) {
+	self.scrolledCoordinates = append(self.scrolledCoordinates, coordinate{x: x, y: y})
+}
+
+func (self *fakeGuiDriver) ScrollWheelRight(x, y int) {
 	self.scrolledCoordinates = append(self.scrolledCoordinates, coordinate{x: x, y: y})
 }
 
@@ -81,7 +97,23 @@ func (self *fakeGuiDriver) OnUIThreadAndWait(f func()) {
 	self.onUIThread = false
 }
 
+func (self *fakeGuiDriver) WaitUntilIdle() {
+}
+
 func (self *fakeGuiDriver) FocusIn() {
+}
+
+func (self *fakeGuiDriver) FocusOut() {
+}
+
+func (self *fakeGuiDriver) ResizeTerminal(width, height int) {
+}
+
+func (self *fakeGuiDriver) UpdateAppStateFile(update func(*config.AppState)) {
+}
+
+func (self *fakeGuiDriver) SendRequest(request ipc.Request) error {
+	return nil
 }
 
 func (self *fakeGuiDriver) Paste(text string) {

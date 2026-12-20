@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"text/template"
@@ -31,7 +32,40 @@ func NewRefsHelper(
 	}
 }
 
+// Returns why the given branch can't be checked out right now, or nil if it
+// can. The branch is nil if the ref to check out isn't a local branch.
+func (self *RefsHelper) CheckoutDisabledReason(branch *models.Branch) *types.DisabledReason {
+	currentBranch := self.GetCheckedOutRef()
+	if currentBranch != nil {
+		op := self.c.State().GetItemOperation(currentBranch)
+		if op == types.ItemOperationFastForwarding || op == types.ItemOperationPulling {
+			return &types.DisabledReason{Text: self.c.Tr.CantCheckoutBranchWhilePulling}
+		}
+	}
+
+	// Fast-forwarding a branch that isn't checked out moves only the branch.
+	// If it got checked out in the meantime, the files would stay at the old
+	// commit. (A pull fast-forwards the branches stacked below the current
+	// one this way too.)
+	if branch != nil {
+		op := self.c.State().GetItemOperation(branch)
+		if op == types.ItemOperationFastForwarding || op == types.ItemOperationPulling {
+			return &types.DisabledReason{Text: self.c.Tr.CantCheckoutBranchBeingFastForwarded}
+		}
+	}
+
+	return nil
+}
+
 func (self *RefsHelper) CheckoutRef(ref string, options types.CheckoutRefOptions) error {
+	localBranch, found := lo.Find(self.c.Model().Branches, func(branch *models.Branch) bool {
+		return branch.Name == ref
+	})
+
+	if disabledReason := self.CheckoutDisabledReason(localBranch); disabledReason != nil {
+		return errors.New(disabledReason.Text)
+	}
+
 	waitingStatus := options.WaitingStatus
 	if waitingStatus == "" {
 		waitingStatus = self.c.Tr.CheckingOutStatus
@@ -40,9 +74,6 @@ func (self *RefsHelper) CheckoutRef(ref string, options types.CheckoutRefOptions
 	cmdOptions := git_commands.CheckoutOptions{Force: false, EnvVars: options.EnvVars}
 
 	refresh := func() {
-		// loading a heap of commits is slow so we limit them whenever doing a reset
-		self.c.Contexts().LocalCommits.SetLimitCommits(true)
-
 		scope := []types.RefreshableView{
 			types.COMMITS,
 			types.BRANCHES,
@@ -62,10 +93,6 @@ func (self *RefsHelper) CheckoutRef(ref string, options types.CheckoutRefOptions
 			SelectTopReflogCommit: true,
 		})
 	}
-
-	localBranch, found := lo.Find(self.c.Model().Branches, func(branch *models.Branch) bool {
-		return branch.Name == ref
-	})
 
 	withCheckoutStatus := func(f func(gocui.Task) error) error {
 		if found {
@@ -214,9 +241,6 @@ func (self *RefsHelper) ResetToRef(ref string, strength string, envVars []string
 	if err := self.c.Git().Commit.ResetToCommit(ref, strength, envVars); err != nil {
 		return err
 	}
-
-	// loading a heap of commits is slow so we limit them whenever doing a reset
-	self.c.Contexts().LocalCommits.SetLimitCommits(true)
 
 	self.c.RefreshFromWorker(types.RefreshOptions{
 		Scope:                 []types.RefreshableView{types.FILES, types.BRANCHES, types.REFLOG, types.COMMITS},

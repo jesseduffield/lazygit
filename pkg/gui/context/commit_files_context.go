@@ -119,6 +119,13 @@ func FromAndToForDiff(ref models.Ref, refRange *types.RefRange) (string, string)
 	return ref.ParentRefName(), ref.RefName()
 }
 
+// GetCommit returns the commit whose files the panel shows, or nil if the panel
+// shows the files of something else, such as a stash entry.
+func (self *CommitFilesContext) GetCommit() *models.Commit {
+	commit, _ := self.GetRef().(*models.Commit)
+	return commit
+}
+
 func (self *CommitFilesContext) ReInit(ref models.Ref, refRange *types.RefRange) {
 	self.SetRef(ref)
 	self.SetRefRange(refRange)

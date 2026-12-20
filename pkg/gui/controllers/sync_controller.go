@@ -73,6 +73,15 @@ func (self *SyncController) getDisabledReasonForPushOrPull() *types.DisabledReas
 		}
 	}
 
+	// A branch that is being checked out is about to become the current one,
+	// and the git command would act on whichever one is current by the time it
+	// runs
+	if lo.SomeBy(self.c.Model().Branches, func(branch *models.Branch) bool {
+		return self.c.State().GetItemOperation(branch) == types.ItemOperationCheckingOut
+	}) {
+		return &types.DisabledReason{Text: self.c.Tr.CantPullOrPushWhileCheckingOut}
+	}
+
 	return nil
 }
 

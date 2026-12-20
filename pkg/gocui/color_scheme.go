@@ -5,11 +5,11 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/gdamore/tcell/v3"
 	"github.com/lucasb-eyer/go-colorful"
+	"github.com/sasha-s/go-deadlock"
+	"github.com/stefanhaller/tcell/v3"
 )
 
 // ColorScheme says whether the terminal shows light text on a dark background,
@@ -87,7 +87,7 @@ type colorSchemeTty struct {
 
 	// Guards all of the fields below, and serializes our writes to the terminal
 	// with tcell's
-	mutex sync.Mutex
+	mutex deadlock.Mutex
 
 	started bool
 
