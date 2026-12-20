@@ -1257,3 +1257,26 @@ func TestOldLineRange(t *testing.T) {
 		})
 	}
 }
+
+func TestChangesLine(t *testing.T) {
+	// Adds new lines 3-6 after old line 2, and replaces old line 20 with new
+	// line 24
+	p := Parse("@@ -2,0 +3,4 @@\n@@ -20 +24 @@")
+	assert.False(t, p.ChangesLine(2))
+	assert.True(t, p.ChangesLine(3))
+	assert.True(t, p.ChangesLine(6))
+	assert.False(t, p.ChangesLine(7))
+	assert.True(t, p.ChangesLine(24))
+	assert.False(t, p.ChangesLine(25))
+}
+
+func TestLinesDeletedAfter(t *testing.T) {
+	// Deletes old lines 1-2 at the start of the file, old lines 6-8 after new
+	// line 3, and replaces old line 20 with new line 15
+	p := Parse("@@ -1,2 +0,0 @@\n@@ -6,3 +3,0 @@\n@@ -20 +15 @@")
+	assert.Equal(t, []int{1, 2}, p.LinesDeletedAfter(0))
+	assert.Equal(t, []int{6, 7, 8}, p.LinesDeletedAfter(3))
+	assert.Empty(t, p.LinesDeletedAfter(4))
+	assert.Empty(t, p.LinesDeletedAfter(14))
+	assert.Empty(t, p.LinesDeletedAfter(15))
+}

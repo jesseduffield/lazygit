@@ -3,6 +3,7 @@ package helpers
 import (
 	"time"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/context/traits"
 	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
@@ -17,9 +18,10 @@ import (
 type CommitJumpHelper struct {
 	c *HelperCommon
 
-	refreshHelper   *RefreshHelper
-	diffLineHelper  *DiffLineHelper
-	appStatusHelper *AppStatusHelper
+	refreshHelper        *RefreshHelper
+	diffLineHelper       *DiffLineHelper
+	appStatusHelper      *AppStatusHelper
+	mergeConflictsHelper *MergeConflictsHelper
 
 	// The jump that waits in the diff pane of its list, if there is one
 	waiting *waitingJump
@@ -30,12 +32,14 @@ func NewCommitJumpHelper(
 	refreshHelper *RefreshHelper,
 	diffLineHelper *DiffLineHelper,
 	appStatusHelper *AppStatusHelper,
+	mergeConflictsHelper *MergeConflictsHelper,
 ) *CommitJumpHelper {
 	return &CommitJumpHelper{
-		c:               c,
-		refreshHelper:   refreshHelper,
-		diffLineHelper:  diffLineHelper,
-		appStatusHelper: appStatusHelper,
+		c:                    c,
+		refreshHelper:        refreshHelper,
+		diffLineHelper:       diffLineHelper,
+		appStatusHelper:      appStatusHelper,
+		mergeConflictsHelper: mergeConflictsHelper,
 	}
 }
 
@@ -187,8 +191,8 @@ func (self *CommitJumpHelper) GoForwardInJumpHistory(list types.Context) {
 // goToPlaceOfJumpHistory selects the commits of place in list, and its line.
 // For a jump from the files panel, the line is in the diff of the files panel,
 // so that's where the focus goes; the commits are those that were selected in
-// list then, which is likely the head commit. It must be called on the UI
-// thread.
+// list then, which is likely the head commit. The same goes for a jump from a
+// hunk in the merge conflicts view. It must be called on the UI thread.
 func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place context.JumpHistoryEntry) {
 	if place.Diff == context.JumpDiffOfCommits {
 		waitMessage := utils.ResolvePlaceholderString(self.c.Tr.WaitingForCommitToLoad,
@@ -202,15 +206,40 @@ func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place c
 		return
 	}
 
+	show := func() { self.showLineInFilesPanel(place) }
+	if place.Diff == context.JumpDiffOfMergeConflict {
+		show = func() { self.showMergeConflict(place) }
+	}
 	startedIn := self.c.Context().Current()
 	self.selectCommitsWhenLoaded(list, []*localCommitSelectionRange{selectionOfPlace(place)}, &commitJump{
 		isWanted: func() bool {
 			return self.c.Context().Current() == startedIn
 		},
-		onSelected: func(int) { self.showLineInFilesPanel(place) },
+		onSelected: func(int) { show() },
 		// The commits don't matter much; the line does
-		onMissing: func() { self.showLineInFilesPanel(place) },
+		onMissing: show,
 	})
+}
+
+// showMergeConflict focuses the merge conflicts view of the file of place,
+// with the hunk of place selected, and the file selected in the files panel. If
+// the file has no conflicts any more, it focuses the files panel. If the file
+// doesn't have the conflict of the hunk any more, the view selects its first
+// conflict. It must be called on the UI thread.
+func (self *CommitJumpHelper) showMergeConflict(place context.JumpHistoryEntry) {
+	file := self.selectFileInFilesPanel(place.Line.Path)
+	self.c.Context().Push(self.c.Contexts().Files, types.OnFocusOpts{})
+	if file == nil || !file.HasInlineMergeConflicts {
+		return
+	}
+
+	if err := self.mergeConflictsHelper.SwitchToMerge(file); err != nil {
+		self.c.ErrorToast(err.Error())
+		return
+	}
+	if self.c.Context().IsCurrent(self.c.Contexts().MergeConflicts) {
+		self.mergeConflictsHelper.SelectPlace(place.Conflict)
+	}
 }
 
 // showLineInFilesPanel focuses the diff of the files panel, with the file of
@@ -220,17 +249,10 @@ func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place c
 // must be called on the UI thread.
 func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntry) {
 	files := self.c.Contexts().Files
-	path := repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), place.Line.Path)
-	file := files.FileTreeViewModel.GetFile(path)
+	file := self.selectFileInFilesPanel(place.Line.Path)
 	if file == nil {
 		self.c.Context().Push(files, types.OnFocusOpts{})
 		return
-	}
-
-	internalPath := filetree.InternalTreePathForFilePath(path, self.c.UserConfig().Gui.ShowRootItemInFileTree)
-	files.FileTreeViewModel.ExpandToPath(internalPath)
-	if idx, found := files.FileTreeViewModel.GetIndexForPath(internalPath); found {
-		files.FileTreeViewModel.SetSelection(idx)
 	}
 
 	staged := place.Diff == context.JumpDiffOfStagedChanges
@@ -249,6 +271,25 @@ func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntr
 	self.c.Context().Push(pane, types.OnFocusOpts{})
 	self.diffLineHelper.RevealDiffLineOnNextRender(pane, place.Line)
 	files.HandleRenderToMain()
+}
+
+// selectFileInFilesPanel selects the file at absolutePath in the files panel,
+// and returns it. It returns nil if the panel doesn't have the file. It must be
+// called on the UI thread.
+func (self *CommitJumpHelper) selectFileInFilesPanel(absolutePath string) *models.File {
+	files := self.c.Contexts().Files
+	path := repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), absolutePath)
+	file := files.FileTreeViewModel.GetFile(path)
+	if file == nil {
+		return nil
+	}
+
+	internalPath := filetree.InternalTreePathForFilePath(path, self.c.UserConfig().Gui.ShowRootItemInFileTree)
+	files.FileTreeViewModel.ExpandToPath(internalPath)
+	if idx, found := files.FileTreeViewModel.GetIndexForPath(internalPath); found {
+		files.FileTreeViewModel.SetSelection(idx)
+	}
+	return file
 }
 
 // selectCommitsWhenLoaded selects the commits of the one of selections whose

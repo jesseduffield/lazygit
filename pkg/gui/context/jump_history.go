@@ -1,6 +1,7 @@
 package context
 
 import (
+	"github.com/jesseduffield/lazygit/pkg/gui/mergeconflicts"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 )
 
@@ -15,7 +16,7 @@ type JumpHistory struct {
 
 // JumpHistoryEntry is a place that a jump to the origin of a line went from or
 // to: commits selected in the list, and a line of their diff, or of the diff
-// of the files panel
+// of the files panel, or a hunk of a conflict in the merge conflicts view
 type JumpHistoryEntry struct {
 	// The commits from the one with RangeStartHash to the one with
 	// SelectedHash. For a single commit, the two hashes are the same.
@@ -29,6 +30,8 @@ type JumpHistoryEntry struct {
 
 	Line types.DiffLineInfo
 	Diff JumpDiff
+	// For JumpDiffOfMergeConflict, the hunk of a conflict of the file of Line
+	Conflict mergeconflicts.Place
 }
 
 // JumpDiff names the diff that the line of a JumpHistoryEntry is in
@@ -42,6 +45,9 @@ const (
 	JumpDiffOfUnstagedChanges
 	// The staged changes in the files panel, likewise
 	JumpDiffOfStagedChanges
+	// The merge conflicts view of a file with conflicts, for a jump from there.
+	// The commits of the entry are those that the list had selected then.
+	JumpDiffOfMergeConflict
 )
 
 // The most entries that a history keeps; it forgets the oldest ones
@@ -103,6 +109,9 @@ func (self *JumpHistory) Clear() {
 
 func (self JumpHistoryEntry) isInSameDiffAs(other JumpHistoryEntry) bool {
 	if self.Diff != other.Diff {
+		return false
+	}
+	if self.Diff == JumpDiffOfMergeConflict && self.Line.Path != other.Line.Path {
 		return false
 	}
 	return self.SelectedHash == other.SelectedHash && self.SelectedIsTODO == other.SelectedIsTODO &&

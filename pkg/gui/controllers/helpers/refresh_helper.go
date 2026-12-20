@@ -1710,6 +1710,9 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 		// This also covers an operation that was finished or aborted externally.
 		repoState.SetMergeOrRebaseStartedInLazygit(false)
 	}
+	if !workingTreeState.SquashMerging {
+		env.git.Status.RemoveStaleSquashMergeHead()
+	}
 
 	if workingTreeState.Any() && len(conflictedPaths) == 0 {
 		if prevConflictFileCount > 0 && repoState.GetMergeOrRebaseStartedInLazygit() {

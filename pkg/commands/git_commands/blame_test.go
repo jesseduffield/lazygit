@@ -86,7 +86,7 @@ func TestOriginsOfLinesFailsForALineThatGitDidntBlame(t *testing.T) {
 func TestOriginsOfLinesInIndex(t *testing.T) {
 	stdin := ""
 	runner := oscommands.NewFakeRunner(t).
-		ExpectGitArgs([]string{"show", ":file.txt"}, "first\nsecond\n", nil).
+		ExpectGitArgs([]string{"show", ":0:file.txt"}, "first\nsecond\n", nil).
 		ExpectFunc("blames the contents of the index", func(cmdObj *oscommands.CmdObj) bool {
 			if !slices.Equal(cmdObj.GetCmd().Args[1:],
 				[]string{"blame", "--line-porcelain", "-L2,2", "--contents", "-", "--", "file.txt"}) {
@@ -153,4 +153,29 @@ func TestParseLineOrigins(t *testing.T) {
 			assert.Equal(t, s.expected, origins)
 		})
 	}
+}
+
+func TestDeletionsOfLines(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{
+			"blame", "--line-porcelain", "-L3,4", "--reverse", "base..tip", "--", "file.txt",
+		}, `aaaa 5 3 1
+author Stefan Haller
+summary Unrelated change
+previous bbbb renamed.txt
+filename file.txt
+	deleted line
+cccc 9 4 1
+author Stefan Haller
+summary Tip
+boundary
+filename file.txt
+	line that tip has
+`, nil)
+	instance := NewBlameCommands(buildGitCommon(commonDeps{runner: runner}))
+
+	deletions, err := instance.DeletionsOfLines("base", "tip", "file.txt", []int{4, 3}, false)
+	assert.NoError(t, err)
+	assert.Equal(t, []LineDeletion{{}, {Hash: "bbbb", Path: "renamed.txt", OldLine: 5}}, deletions)
+	runner.CheckForMissingCalls()
 }

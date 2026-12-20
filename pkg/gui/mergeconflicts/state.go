@@ -227,3 +227,83 @@ func (s *State) PlainRenderSelected() string {
 
 	return strings.Join(contentLines[startIndex:endIndex+1], "\n")
 }
+
+// SelectedLines returns the numbers (one-based) of the lines of the file in the
+// selected hunk, without the markers around them. It returns nil if there is no
+// conflict, and an empty slice for a hunk without lines.
+func (s *State) SelectedLines() []int {
+	conflict := s.currentConflict()
+	if conflict == nil {
+		return nil
+	}
+	start, end := s.Selection().bounds(conflict)
+	// The bounds are the zero-based indices of the markers
+	return lo.RangeFrom(start+2, end-start-1)
+}
+
+// SelectedConflictLines returns the numbers (one-based) of the first and the
+// last line of the selected conflict, which are its start and end markers. ok
+// is false if there is no conflict.
+func (s *State) SelectedConflictLines() (first int, last int, ok bool) {
+	conflict := s.currentConflict()
+	if conflict == nil {
+		return 0, 0, false
+	}
+	return conflict.start + 1, conflict.end + 1, true
+}
+
+// Place identifies a hunk of a conflict, so that it can be selected again
+// later, even if other conflicts of the file were resolved in the meantime: the
+// conflict by its text, from its start marker to its end marker, and by its
+// index among the conflicts of the file, for a text that several of them have;
+// and the hunk by what it is.
+type Place struct {
+	ConflictText  string
+	ConflictIndex int
+	Selection     Selection
+}
+
+// SelectedPlace returns the place of the selected hunk
+func (s *State) SelectedPlace() Place {
+	conflict := s.currentConflict()
+	if conflict == nil {
+		return Place{}
+	}
+	return Place{
+		ConflictText:  s.conflictText(conflict),
+		ConflictIndex: s.conflictIndex,
+		Selection:     s.Selection(),
+	}
+}
+
+// SelectPlace selects the hunk of place, and returns whether the file still has
+// its conflict. Of the conflicts that have the text of place, it selects the
+// one whose index is nearest to that of place.
+func (s *State) SelectPlace(place Place) bool {
+	indices := lo.Filter(lo.Range(len(s.conflicts)), func(idx int, _ int) bool {
+		return s.conflictText(s.conflicts[idx]) == place.ConflictText
+	})
+	if len(indices) == 0 {
+		return false
+	}
+	nearest := lo.MinBy(indices, func(a int, b int) bool {
+		return abs(a-place.ConflictIndex) < abs(b-place.ConflictIndex)
+	})
+	s.setConflictIndex(nearest)
+	if idx := lo.IndexOf(s.availableSelections(), place.Selection); idx >= 0 {
+		s.setSelectionIndex(idx)
+	}
+	return true
+}
+
+func (s *State) conflictText(conflict *mergeConflict) string {
+	lines := utils.SplitLines(s.GetContent())
+	return strings.Join(lines[conflict.start:conflict.end+1], "\n")
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}

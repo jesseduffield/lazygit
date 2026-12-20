@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jesseduffield/lazygit/pkg/gui/mergeconflicts"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/stretchr/testify/assert"
 )
@@ -100,6 +101,30 @@ func TestJumpHistoryKeepsAPlaceInTheFilesPanelApartFromItsCommit(t *testing.T) {
 	history.Record(entry("c", 3), entry("a", 4))
 	assert.Equal(t, entry("c", 3), goBack(t, &history))
 	assert.Equal(t, inFilesPanel, goBack(t, &history))
+}
+
+func TestJumpHistoryKeepsPlacesInTheMergeConflictsOfDifferentFilesApart(t *testing.T) {
+	inMergeConflict := func(path string, conflictIndex int) JumpHistoryEntry {
+		return JumpHistoryEntry{
+			SelectedHash:   "c",
+			RangeStartHash: "c",
+			Line:           types.DiffLineInfo{Path: path},
+			Diff:           JumpDiffOfMergeConflict,
+			Conflict:       mergeconflicts.Place{ConflictIndex: conflictIndex},
+		}
+	}
+	history := JumpHistory{}
+	history.Record(inMergeConflict("/repo/a.txt", 0), entry("b", 2))
+	goBack(t, &history)
+
+	// Another hunk of the same file replaces the place in that file
+	history.Record(inMergeConflict("/repo/a.txt", 1), entry("a", 3))
+	assert.Equal(t, inMergeConflict("/repo/a.txt", 1), goBack(t, &history))
+	assert.False(t, history.CanGoBack())
+
+	history.Record(inMergeConflict("/repo/b.txt", 0), entry("x", 4))
+	assert.Equal(t, inMergeConflict("/repo/b.txt", 0), goBack(t, &history))
+	assert.Equal(t, inMergeConflict("/repo/a.txt", 1), goBack(t, &history))
 }
 
 func TestJumpHistoryKeepsAPlaceInATodoApartFromTheCommitWithTheSameHash(t *testing.T) {

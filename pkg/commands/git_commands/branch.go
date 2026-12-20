@@ -2,6 +2,7 @@ package git_commands
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -283,16 +284,27 @@ func (self *BranchCommands) Merge(branchName string, variant MergeVariant) error
 
 // SquashMerge stages the changes of the given branch, and makes message the
 // message for committing them. "git merge --squash" suggests a log of the
-// branch's commits in SQUASH_MSG; "git commit" uses this file.
+// branch's commits in SQUASH_MSG; "git commit" uses this file. The message
+// replaces the log, which named the merged commit, so record that commit in a
+// file of our own (see squashMergeHeadFile).
 func (self *BranchCommands) SquashMerge(branchName string, message string) error {
+	mergedHash, hashErr := self.cmd.New(
+		NewGitCmd("rev-parse").Arg("--verify", branchName+"^{commit}").ToArgv(),
+	).DontLog().RunWithOutput()
 	mergeErr := self.Merge(branchName, MERGE_VARIANT_SQUASH)
 
 	// If the merge failed without writing SQUASH_MSG, it didn't start. Writing
 	// the file would make it look like a squash merge is in progress.
-	squashMsgPath := filepath.Join(self.repoPaths.WorktreeGitDirPath(), "SQUASH_MSG")
+	gitDir := self.repoPaths.WorktreeGitDirPath()
+	squashMsgPath := filepath.Join(gitDir, "SQUASH_MSG")
 	if exists, _ := self.os.FileExists(squashMsgPath); exists {
 		if err := self.os.CreateFileWithContent(squashMsgPath, message+"\n"); err != nil {
 			return err
+		}
+		if hashErr == nil {
+			if err := os.WriteFile(filepath.Join(gitDir, squashMergeHeadFile), []byte(mergedHash), 0o644); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -311,6 +323,34 @@ func (self *BranchCommands) FastForwardMerge(refName string, worktreeGitDir stri
 		ToArgv()
 
 	return self.cmd.New(cmdArgs).Run()
+}
+
+// MergeBases returns the best common ancestors of the two commits, of which
+// there can be several
+func (self *BranchCommands) MergeBases(commit1 string, commit2 string) ([]string, error) {
+	cmdArgs := NewGitCmd("merge-base").
+		Arg("--all", commit1, commit2).
+		ToArgv()
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+	return lo.WithoutEmpty(strings.Split(output, "\n")), nil
+}
+
+// RefsPointingAt returns the full names of the local branches, remote
+// branches and tags that point at the commit with the given hash, in that
+// order
+func (self *BranchCommands) RefsPointingAt(hash string) ([]string, error) {
+	cmdArgs := NewGitCmd("for-each-ref").
+		Arg("--points-at="+hash, "--format=%(refname)").
+		Arg("refs/heads", "refs/remotes", "refs/tags").
+		ToArgv()
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+	return lo.WithoutEmpty(strings.Split(output, "\n")), nil
 }
 
 // Returns whether the first ref is an ancestor of the second one, which also

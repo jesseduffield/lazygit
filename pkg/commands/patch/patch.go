@@ -387,3 +387,25 @@ func (self *Patch) OldLineRange(newStart int, newEnd int) (oldStart int, oldEnd 
 
 	return oldStart, oldEnd, oldStart <= oldEnd
 }
+
+// LinesDeletedAfter returns the numbers of the lines of the old file that the
+// patch deletes between the line of the new file with the given number and
+// the one after it, without adding any lines there. For lines deleted at the
+// start of the file, the number is 0. Like OldLineNumber, it only works for a
+// patch without context lines, which must come from Parse.
+func (self *Patch) LinesDeletedAfter(newLineNumber int) []int {
+	hunk, found := lo.Find(self.hunks, func(hunk *Hunk) bool {
+		return hunk.declaredNewLength == 0 && hunk.newStart == newLineNumber
+	})
+	if !found {
+		return nil
+	}
+	return lo.RangeFrom(hunk.oldStart, hunk.declaredOldLength)
+}
+
+// ChangesLine reports whether the patch adds the line of the new file with the
+// given number, as opposed to leaving it unchanged. Like OldLineNumber, it only
+// works for a patch without context lines, which must come from Parse.
+func (self *Patch) ChangesLine(newLineNumber int) bool {
+	return lo.SomeBy(self.hunks, func(hunk *Hunk) bool { return hunk.changesNewLine(newLineNumber) })
+}

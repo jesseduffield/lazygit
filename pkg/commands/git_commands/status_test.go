@@ -223,6 +223,126 @@ func TestRebaseStoppedBeforeCommittingPick(t *testing.T) {
 	}
 }
 
+func TestStatusMergeHead(t *testing.T) {
+	scenarios := []struct {
+		testName  string
+		mergeHead *string // nil means: no MERGE_HEAD file
+		expected  string
+	}{
+		{
+			testName:  "no merge in progress",
+			mergeHead: nil,
+			expected:  "",
+		},
+		{
+			testName:  "merge of one branch",
+			mergeHead: lo.ToPtr("aaaa\n"),
+			expected:  "aaaa",
+		},
+		{
+			testName:  "merge of several branches",
+			mergeHead: lo.ToPtr("aaaa\nbbbb\n"),
+			expected:  "aaaa",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.testName, func(t *testing.T) {
+			repoDir := t.TempDir()
+			assert.NoError(t, os.MkdirAll(filepath.Join(repoDir, ".git"), 0o755))
+			if s.mergeHead != nil {
+				assert.NoError(t, os.WriteFile(filepath.Join(repoDir, ".git", "MERGE_HEAD"), []byte(*s.mergeHead), 0o644))
+			}
+			instance := buildStatusCommands(commonDeps{repoPaths: MockRepoPaths(repoDir)})
+
+			assert.Equal(t, s.expected, instance.MergeHead())
+		})
+	}
+}
+
+func TestStatusSquashMergeHead(t *testing.T) {
+	const squashMsgWithCommits = "Squashed commit of the following:\n\ncommit aaaa\nAuthor: A <a@example.com>\nDate:   now\n\n    second\n\ncommit bbbb\nAuthor: A <a@example.com>\nDate:   then\n\n    first\n"
+
+	scenarios := []struct {
+		testName        string
+		squashMsg       *string // nil means: no SQUASH_MSG file
+		squashMergeHead *string // nil means: no file of lazygit's own
+		expected        string
+	}{
+		{
+			testName:  "no squash merge in progress",
+			squashMsg: nil,
+			expected:  "",
+		},
+		{
+			testName:  "squash merge of several commits",
+			squashMsg: lo.ToPtr(squashMsgWithCommits),
+			expected:  "aaaa",
+		},
+		{
+			testName:  "message without commits",
+			squashMsg: lo.ToPtr("Some message\n"),
+			expected:  "",
+		},
+		{
+			testName:        "squash merge started in lazygit",
+			squashMsg:       lo.ToPtr("Squash merge feature into master\n"),
+			squashMergeHead: lo.ToPtr("cccc\n"),
+			expected:        "cccc",
+		},
+		{
+			testName:        "squash merge started elsewhere, with a file left over from an earlier one",
+			squashMsg:       lo.ToPtr(squashMsgWithCommits),
+			squashMergeHead: lo.ToPtr("cccc\n"),
+			expected:        "aaaa",
+		},
+		{
+			testName:        "file left over from a squash merge that has ended",
+			squashMsg:       nil,
+			squashMergeHead: lo.ToPtr("cccc\n"),
+			expected:        "",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.testName, func(t *testing.T) {
+			repoDir := t.TempDir()
+			assert.NoError(t, os.MkdirAll(filepath.Join(repoDir, ".git"), 0o755))
+			if s.squashMsg != nil {
+				assert.NoError(t, os.WriteFile(filepath.Join(repoDir, ".git", "SQUASH_MSG"), []byte(*s.squashMsg), 0o644))
+			}
+			if s.squashMergeHead != nil {
+				assert.NoError(t, os.WriteFile(filepath.Join(repoDir, ".git", "LAZYGIT_SQUASH_MERGE_HEAD"), []byte(*s.squashMergeHead), 0o644))
+			}
+			instance := buildStatusCommands(commonDeps{repoPaths: MockRepoPaths(repoDir)})
+
+			assert.Equal(t, s.expected, instance.SquashMergeHead())
+		})
+	}
+}
+
+func TestStatusRemoveStaleSquashMergeHead(t *testing.T) {
+	repoDir := t.TempDir()
+	gitDir := filepath.Join(repoDir, ".git")
+	assert.NoError(t, os.MkdirAll(gitDir, 0o755))
+	squashMergeHeadPath := filepath.Join(gitDir, "LAZYGIT_SQUASH_MERGE_HEAD")
+	assert.NoError(t, os.WriteFile(filepath.Join(gitDir, "SQUASH_MSG"), []byte("message\n"), 0o644))
+	assert.NoError(t, os.WriteFile(squashMergeHeadPath, []byte("cccc\n"), 0o644))
+	instance := buildStatusCommands(commonDeps{repoPaths: MockRepoPaths(repoDir)})
+
+	// The squash merge is still in progress
+	instance.RemoveStaleSquashMergeHead()
+	assert.FileExists(t, squashMergeHeadPath)
+
+	assert.NoError(t, os.Remove(filepath.Join(gitDir, "SQUASH_MSG")))
+	instance.RemoveStaleSquashMergeHead()
+	assert.NoFileExists(t, squashMergeHeadPath)
+
+	// Nothing to remove
+	instance.RemoveStaleSquashMergeHead()
+	assert.NoFileExists(t, squashMergeHeadPath)
+}
+
 func TestStatusWorkingTreeStateOfRebaseApplyDir(t *testing.T) {
 	scenarios := []struct {
 		testName                string
