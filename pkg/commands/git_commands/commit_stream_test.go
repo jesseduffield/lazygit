@@ -1,6 +1,7 @@
 package git_commands
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func newCommitLoaderForTest(runner *oscommands.FakeCmdObjRunner) *CommitLoader {
 // linearLog returns the hashes of a linear history of count commits, from the
 // newest to the oldest, and the lines that git log outputs for them
 func linearLog(count int) ([]string, []string) {
-	hashes := lo.Times(count, func(i int) string { return strings.Repeat(string(rune('a'+i)), 40) })
+	hashes := lo.Times(count, func(i int) string { return fmt.Sprintf("%040x", i+1) })
 	lines := lo.Map(hashes, func(hash string, i int) string {
 		parent := ""
 		if i+1 < len(hashes) {
@@ -77,6 +78,18 @@ func TestCommitStream(t *testing.T) {
 		assert.NoError(t, err)
 		assert.False(t, more)
 		assert.Equal(t, hashes, commitHashes(commits))
+		runner.CheckForMissingCalls()
+	})
+
+	t.Run("read more commits than git can output ahead of the reader", func(t *testing.T) {
+		hashes, lines := linearLog(maxPendingCommits + 10)
+		runner := oscommands.NewFakeRunner(t).ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
+		stream := newCommitLoaderForTest(runner).startCommitStream(opts)
+		commits, more, err := stream.read(maxPendingCommits + 5)
+		assert.NoError(t, err)
+		assert.True(t, more)
+		assert.Equal(t, hashes[:maxPendingCommits+5], commitHashes(commits))
+		stream.stop()
 		runner.CheckForMissingCalls()
 	})
 
