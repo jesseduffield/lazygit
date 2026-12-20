@@ -1,6 +1,9 @@
 package git_commands
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -481,6 +484,8 @@ func TestLoadCommitLogOfAllBranches(t *testing.T) {
 	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
 	resolveHeadArgs := []string{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"}
 	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^" + hashes[0]}
+	newCommitsArgs := []string{"log", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 
 	head := hashes[0] + "\nrefs/heads/main\n"
 	refs := "refs/heads/main\x00" + hashes[0] + "\x00\n"
@@ -522,19 +527,25 @@ func TestLoadCommitLogOfAllBranches(t *testing.T) {
 	assert.Equal(t, hashes[0], reusedLog.RefHash())
 	runner.CheckForMissingCalls()
 
-	// If a ref moved, it loads the log again
+	// If a ref moved, it updates the log in place. It loads only the commits
+	// that the log didn't have, of which there are none here, and the
+	// decorations of the commit that the new ref points to.
 	runner.
 		ExpectGitArgs(headArgs, head, nil).
 		ExpectGitArgs(refsArgs, movedRefs, nil).
 		ExpectGitArgs(branchesArgs, "", nil).
 		ExpectGitArgs(resolveHeadArgs, hashes[0]+"\n", nil).
 		ExpectGitArgs(otherBranchesArgs, "", nil).
-		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil).
+		ExpectGitArgs(newCommitsArgs, "", nil).
+		ExpectGitArgs(decorationArgs, logLine(hashes[1], hashes[2], "refs/heads/other", "subject"), nil).
 		ExpectGitArgs(headArgs, head, nil).
 		ExpectGitArgs(refsArgs, movedRefs, nil)
 	commits, _, _, err = loader.LoadCommitLog(opts, 300, reusedLog)
 	assert.NoError(t, err)
 	assert.Equal(t, hashes, commitHashes(commits))
+	assert.Same(t, reusedLog.Commits()[0], commits[0])
+	assert.Equal(t, "other", commits[1].Decorations()[0].Name)
+	assert.Same(t, reusedLog.Commits()[2], commits[2])
 	runner.CheckForMissingCalls()
 
 	// It continues a reused log that was still loading at all refs again,
@@ -675,4 +686,211 @@ func TestFirstBatchTruncated(t *testing.T) {
 	assert.Equal(t, append([]string{n}, hashes...), commitHashes(spliced.Commits()))
 	assert.False(t, spliced.HasMoreToLoad())
 	assert.True(t, spliced.FirstBatchTruncated())
+}
+
+// TestUpdateLogOfAllBranches runs git in a real repository, and checks that a
+// log of all branches that LoadCommitLog updates in place is the same as one
+// that it loads afresh
+func TestUpdateLogOfAllBranches(t *testing.T) {
+	// base - f1 - f2 (feature, checked out)
+	//     \
+	//      m1 - m2 (main)
+	//        \
+	//         o1 (other)
+	setup := func(repo gitRepo) {
+		repo.t.Helper()
+		repo.git("init", "--quiet", "--initial-branch=main")
+		repo.commitAt("base", 1)
+		repo.git("checkout", "--quiet", "-b", "feature")
+		repo.commitAt("f1", 2)
+		repo.commitAt("f2", 3)
+		repo.git("checkout", "--quiet", "main")
+		repo.commitAt("m1", 4)
+		repo.commitAt("m2", 5)
+		repo.git("checkout", "--quiet", "-b", "other", "HEAD~")
+		repo.commitAt("o1", 6)
+		repo.git("checkout", "--quiet", "feature")
+	}
+
+	scenarios := []struct {
+		name   string
+		order  string
+		change func(repo gitRepo)
+		// Whether LoadCommitLog updates the log in place, rather than loading
+		// it afresh
+		inPlace bool
+	}{
+		{
+			// With the newest commit, feature comes first in the log now
+			name:    "commit",
+			change:  func(repo gitRepo) { repo.commitAt("f3", 7) },
+			inPlace: true,
+		},
+		{
+			name: "amend",
+			change: func(repo gitRepo) {
+				repo.commitAt("f2 amended", 7, "--amend")
+			},
+			inPlace: true,
+		},
+		{
+			name:    "check out another branch",
+			change:  func(repo gitRepo) { repo.git("checkout", "--quiet", "other") },
+			inPlace: true,
+		},
+		{
+			name:    "detach HEAD below the tip of the branch",
+			change:  func(repo gitRepo) { repo.git("checkout", "--quiet", "--detach", "HEAD~") },
+			inPlace: true,
+		},
+		{
+			name: "delete a branch",
+			change: func(repo gitRepo) {
+				repo.git("branch", "--quiet", "--delete", "--force", "other")
+			},
+			inPlace: true,
+		},
+		{
+			name: "add tags",
+			change: func(repo gitRepo) {
+				repo.git("tag", "lightweight", "main~")
+				repo.git("tag", "--annotate", "--message", "annotated", "annotated", "other")
+			},
+			inPlace: true,
+		},
+		{
+			name: "fetch a remote branch",
+			change: func(repo gitRepo) {
+				remoteCommit := strings.TrimSpace(repo.git("commit-tree", "-p", "main", "-m", "remote", "main^{tree}"))
+				repo.git("update-ref", "refs/remotes/origin/main", remoteCommit)
+			},
+			inPlace: true,
+		},
+		{
+			name:    "commit with author-date-order",
+			order:   "author-date-order",
+			change:  func(repo gitRepo) { repo.commitAt("f3", 7) },
+			inPlace: true,
+		},
+		{
+			// git log sorts all commits by their committer dates, which we
+			// don't load
+			name:    "commit with date-order",
+			order:   "date-order",
+			change:  func(repo gitRepo) { repo.commitAt("f3", 7) },
+			inPlace: false,
+		},
+		{
+			name: "fetch more commits than it loads for an update in place",
+			change: func(repo gitRepo) {
+				script := strings.Builder{}
+				for i := range maxCommitsToAddInPlace + 1 {
+					fmt.Fprintf(&script, "commit refs/remotes/origin/main\ncommitter C <c@example.com> %d +0000\ndata 0\n", 1_700_000_000+i)
+					if i == 0 {
+						fmt.Fprintf(&script, "from %s\n", strings.TrimSpace(repo.git("rev-parse", "main")))
+					}
+				}
+				repo.gitWithStdin(script.String(), "fast-import", "--quiet")
+			},
+			inPlace: false,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			loader, repo := newCommitLoaderForGitRepoTest(t)
+			loader.UserConfig().Git.Log.Order = lo.CoalesceOrEmpty(s.order, "topo-order")
+			loader.UserConfig().Git.MainBranches = []string{"main"}
+			setup(repo)
+			opts := CommitLogOptions{
+				RefName:      "HEAD",
+				All:          true,
+				MainBranches: NewMainBranches(loader.Common, loader.cmd),
+				HashPool:     &utils.StringPool{},
+			}
+			_, previous, more, err := loader.LoadCommitLog(opts, 300, nil)
+			assert.NoError(t, err)
+			assert.Nil(t, more)
+
+			s.change(repo)
+
+			// The first batch has all commits if it loads the log afresh
+			_, updated, more, err := loader.LoadCommitLog(opts, 20_000, previous)
+			assert.NoError(t, err)
+			assert.Nil(t, more)
+			_, loaded, _, err := loader.LoadCommitLog(opts, 20_000, nil)
+			assert.NoError(t, err)
+			assert.Equal(t, summarizeCommitsOfAllBranches(loaded.Commits()), summarizeCommitsOfAllBranches(updated.Commits()))
+			assert.Equal(t, loaded.RefHash(), updated.RefHash())
+
+			reused := lo.CountBy(updated.Commits(), func(commit *models.Commit) bool {
+				return slices.Contains(previous.Commits(), commit)
+			})
+			if s.inPlace {
+				assert.Positive(t, reused, "it reuses the commits that didn't change")
+			} else {
+				assert.Zero(t, reused, "it loads the log afresh")
+			}
+		})
+	}
+
+	t.Run("a log that is still loading", func(t *testing.T) {
+		loader, repo := newCommitLoaderForGitRepoTest(t)
+		setup(repo)
+		opts := CommitLogOptions{
+			RefName:      "HEAD",
+			All:          true,
+			MainBranches: NewMainBranches(loader.Common, loader.cmd),
+			HashPool:     &utils.StringPool{},
+		}
+		_, previous, more, err := loader.LoadCommitLog(opts, 2, nil)
+		assert.NoError(t, err)
+		more.Stop()
+
+		repo.commitAt("f3", 7)
+
+		// The commits that it doesn't have yet may be among those that the
+		// log doesn't have anymore, so it loads the log afresh
+		_, updated, more, err := loader.LoadCommitLog(opts, 300, previous)
+		assert.NoError(t, err)
+		assert.Nil(t, more)
+		assert.Equal(t, []string{"f3", "f2", "f1", "o1", "m2", "m1", "base"},
+			lo.Map(updated.Commits(), func(commit *models.Commit, _ int) string { return commit.Name }))
+		assert.False(t, lo.SomeBy(updated.Commits(), func(commit *models.Commit) bool {
+			return slices.Contains(previous.Commits(), commit)
+		}))
+	})
+}
+
+// commitAt makes an empty commit whose author and committer dates are the
+// given number of days after a fixed date
+func (self gitRepo) commitAt(message string, day int, extraArgs ...string) {
+	self.t.Helper()
+	date := fmt.Sprintf("%d +0000", 1_600_000_000+day*86400)
+	cmd := exec.Command("git", append([]string{"commit", "--quiet", "--allow-empty", "--message", message}, extraArgs...)...)
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+	output, err := cmd.CombinedOutput()
+	if !assert.NoError(self.t, err, string(output)) {
+		self.t.FailNow()
+	}
+}
+
+type commitOfAllBranchesSummary struct {
+	name               string
+	decorations        []models.Decoration
+	tags               []string
+	status             models.CommitStatus
+	notOnCurrentBranch bool
+}
+
+func summarizeCommitsOfAllBranches(commits []*models.Commit) []commitOfAllBranchesSummary {
+	return lo.Map(commits, func(commit *models.Commit, _ int) commitOfAllBranchesSummary {
+		return commitOfAllBranchesSummary{
+			name:               commit.Hash() + " " + commit.Name,
+			decorations:        commit.Decorations(),
+			tags:               commit.Tags(),
+			status:             commit.Status,
+			notOnCurrentBranch: commit.NotOnCurrentBranch,
+		}
+	})
 }
