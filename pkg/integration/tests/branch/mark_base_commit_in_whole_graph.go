@@ -44,7 +44,6 @@ var MarkBaseCommitInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 			NavigateToLine(Contains("first on master")).
 			Press(keys.Commits.MarkCommitAsBaseForRebase)
 
-		/* EXPECTED:
 		t.ExpectToast(Equals("Disabled: Only available for commits of the current branch"))
 
 		t.Views().Commits().
@@ -53,15 +52,6 @@ var MarkBaseCommitInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("first on master").IsSelected(),
 				Contains("second on feature").Contains("✓"),
 				Contains("↑↑↑ Will rebase from here ↑↑↑ first on feature"),
-				Contains("base").DoesNotContain("✓"),
-			)
-		ACTUAL: */
-		t.Views().Commits().
-			Lines(
-				Contains("second on master"),
-				Contains("↑↑↑ Will rebase from here ↑↑↑ first on master").IsSelected(),
-				Contains("second on feature").DoesNotContain("✓"),
-				Contains("first on feature").DoesNotContain("✓"),
 				Contains("base").DoesNotContain("✓"),
 			)
 	},
