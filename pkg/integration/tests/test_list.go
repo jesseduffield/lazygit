@@ -97,6 +97,7 @@ var tests = []*components.IntegrationTest{
 	branch.DontWrapLinesOfLog,
 	branch.HashColorsInLog,
 	branch.LoadSubCommitsInBackground,
+	branch.MarkBaseCommitInWholeGraph,
 	branch.MergeFastForward,
 	branch.MergeIntoDetachedHead,
 	branch.MergeNonFastForward,
