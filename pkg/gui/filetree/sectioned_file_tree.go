@@ -18,12 +18,16 @@ const (
 )
 
 // FileIsInSection reports whether the given file has a row in the given section.
+//
+// A file with merge conflicts has a row in the unstaged section only. The two
+// letters of its status say what each side of the merge did to it, not what is
+// staged, and there is no staged half that could be unstaged or shown as a diff.
 func FileIsInSection(file *models.File, section FileTreeSection) bool {
 	switch section {
 	case UnstagedSection:
 		return file.HasUnstagedChanges
 	case StagedSection:
-		return file.HasStagedChanges
+		return file.HasStagedChanges && !file.HasMergeConflicts
 	case NoSection:
 	}
 	return true

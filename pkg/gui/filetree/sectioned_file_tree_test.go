@@ -172,3 +172,23 @@ func TestSectionedFileTreeCollapsesDirectoriesPerSection(t *testing.T) {
 		"staged dir",
 	}, describeItems(tree))
 }
+
+func TestSectionedFileTreeShowsConflictedFilesInUnstagedSectionOnly(t *testing.T) {
+	files := []*models.File{
+		fileWithStatus("both-added", "AA"),
+		fileWithStatus("both-deleted", "DD"),
+		fileWithStatus("both-modified", "UU"),
+		fileWithStatus("deleted-by-us", "DU"),
+		fileWithStatus("staged", "M "),
+	}
+	tree := NewSectionedFileTree(func() []*models.File { return files }, commonWithSections(true), false)
+	tree.SetTree()
+
+	assert.Equal(t, []string{
+		"unstaged both-added",
+		"unstaged both-deleted",
+		"unstaged both-modified",
+		"unstaged deleted-by-us",
+		"staged staged",
+	}, describeItems(tree))
+}

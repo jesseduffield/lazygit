@@ -191,6 +191,28 @@ func TestRenderFileTreeInSections(t *testing.T) {
 `), result)
 }
 
+func TestRenderFileTreeInSectionsWithConflicts(t *testing.T) {
+	oldColorLevel := color.ForceSetColorLevel(terminfo.ColorLevelNone)
+	defer color.ForceSetColorLevel(oldColorLevel)
+
+	tree, common := newSectionedFileTree([]*models.File{
+		fileWithStatus("conflicted", "DU"),
+		fileWithStatus("unstaged", " M"),
+		fileWithStatus("staged", "M "),
+	}, filetree.DisplayAll)
+
+	result := RenderFileTree(tree, nil, false, false, &config.CustomIconsConfig{}, true, common.Tr)
+
+	// While the unstaged section has a conflicted file, its status column is two
+	// wide
+	assert.EqualValues(t, toStringSlice(`
+▼ /
+  DU conflicted
+   M unstaged
+M staged
+`), result)
+}
+
 func TestChangesOnBothSides(t *testing.T) {
 	files := []*models.File{
 		fileWithStatus("unstaged", " M"),

@@ -295,6 +295,7 @@ var tests = []*components.IntegrationTest{
 	conflicts.ResolveNoAutoStage,
 	conflicts.ResolveNonTextualConflicts,
 	conflicts.ResolveWithoutTrailingLf,
+	conflicts.SectionsShowConflictedFilesInUnstagedSection,
 	conflicts.ShowOriginOfEmptyHunkInCherryPick,
 	conflicts.ShowOriginOfEmptyHunkInMerge,
 	conflicts.ShowOriginOfEmptyHunkInRebase,

@@ -39,10 +39,16 @@ func RenderFileTree(
 			otherSection = &sections[1-i]
 		}
 
+		// A conflicted file shows both letters of its status, so while the section
+		// has one, every row gets two columns for the status, to keep the names
+		// aligned.
+		wideStatus := section.Section == filetree.UnstagedSection && section.Root != nil &&
+			section.Root.SomeFile(func(file *models.File) bool { return file.HasMergeConflicts })
+
 		hasChangesOnBothSides := changesOnBothSides(section, otherSection)
 		lines = append(lines, renderAux(section.Root.Raw(), section.CollapsedPaths, -1, -1, func(node *filetree.Node[models.File], treeDepth int, visualDepth int, isCollapsed bool) string {
 			hasUnstagedChanges, hasStagedChanges := hasChangesOnBothSides(node)
-			return getFileLine(isCollapsed, hasUnstagedChanges, hasStagedChanges, section.Section, treeDepth, visualDepth, showNumstat, showFileIcons, submoduleConfigs, node, customIconsConfig, showRootItem, tr)
+			return getFileLine(isCollapsed, hasUnstagedChanges, hasStagedChanges, section.Section, wideStatus, treeDepth, visualDepth, showNumstat, showFileIcons, submoduleConfigs, node, customIconsConfig, showRootItem, tr)
 		})...)
 	}
 	return lines
@@ -182,6 +188,7 @@ func getFileLine(
 	hasUnstagedChanges bool,
 	hasStagedChanges bool,
 	section filetree.FileTreeSection,
+	wideStatus bool,
 	treeDepth int,
 	visualDepth int,
 	showNumstat,
@@ -223,7 +230,7 @@ func getFileLine(
 		// Sprinting the space at the end in the specific style is for the sake of
 		// when a reverse style is used in the theme, which looks ugly if you just
 		// use the default style
-		output += indentation + formatFileStatus(file, nameColor, section) + nameColor.Sprint(" ")
+		output += indentation + formatFileStatus(file, nameColor, section, wideStatus) + nameColor.Sprint(" ")
 	}
 
 	isSubmodule := file != nil && file.IsSubmodule(submoduleConfigs)
@@ -276,12 +283,21 @@ func fileLabel(file *models.File, isSubmodule bool, tr *i18n.TranslationSet) str
 	}
 }
 
-func formatFileStatus(file *models.File, restColor style.TextStyle, section filetree.FileTreeSection) string {
+func formatFileStatus(file *models.File, restColor style.TextStyle, section filetree.FileTreeSection, wideStatus bool) string {
 	// In a section, only the side of the status that the section is about is
-	// shown; the other side is shown on the file's row in the other section.
+	// shown; the other side is shown on the file's row in the other section. A
+	// conflicted file is in the unstaged section only, and its two letters belong
+	// together, so it shows both.
 	switch section {
 	case filetree.UnstagedSection:
-		return theme.UnstagedChangesColor.Sprint(file.ShortStatus[1:2])
+		if file.HasMergeConflicts {
+			break
+		}
+		padding := ""
+		if wideStatus {
+			padding = restColor.Sprint(" ")
+		}
+		return padding + theme.UnstagedChangesColor.Sprint(file.ShortStatus[1:2])
 	case filetree.StagedSection:
 		return style.FgGreen.Sprint(file.ShortStatus[0:1])
 	case filetree.NoSection:
