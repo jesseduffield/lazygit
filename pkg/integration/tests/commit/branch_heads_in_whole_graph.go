@@ -26,9 +26,9 @@ var BranchHeadsInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Commits().
 			Lines(
 				Contains("CI ○ HEAD on top"),
-				Contains("CI ○ * on bottom"),
-				Contains("CI │ ○ on other"),
-				Contains("CI ○─╯ base"),
+				Contains("CI ○ * bottom on bottom"),
+				Contains("CI │ ○ other on other"),
+				Contains("CI ○─╯ master base"),
 			)
 	},
 })

@@ -158,10 +158,12 @@ func GetCommitListDisplayStrings(
 	mergedIntoLocalMainBranch := listCache.merged.get(
 		commits, branches, common.UserConfig().Git.MainBranches)
 
-	// With the whole git graph shown, mark the head commit, so that it can be
-	// told apart from the commits of other branches
+	// With the whole git graph shown, mark the head commit and show the
+	// names of the branches, so that it is clear which commits belong to
+	// which branch
+	showBranchNames := listCache.otherBranches.get(commits)
 	headIdx := -1
-	if listCache.otherBranches.get(commits) {
+	if showBranchNames {
 		headIdx = models.HeadCommitIdx(commits)
 	}
 
@@ -179,6 +181,7 @@ func GetCommitListDisplayStrings(
 			common,
 			commit,
 			unfilteredIdx == headIdx,
+			showBranchNames,
 			branchHeadsToVisualize,
 			mergedIntoLocalMainBranch.Includes(commit.Hash()),
 			hasRebaseUpdateRefsConfig,
@@ -390,6 +393,7 @@ func getCommitCells(
 	common *common.Common,
 	commit *models.Commit,
 	markAsHead bool,
+	showBranchNames bool,
 	branchHeadsToVisualize *set.Set[string],
 	isMergedIntoLocalMainBranch bool,
 	hasRebaseUpdateRefsConfig bool,
@@ -444,6 +448,12 @@ func getCommitCells(
 	} else {
 		if len(commit.Tags()) > 0 {
 			tagString = theme.DiffTerminalColor.SetBold().Sprint(strings.Join(commit.Tags(), " ")) + " "
+		}
+
+		if showBranchNames {
+			if branchNames := branchNamesString(commit.Decorations()); branchNames != "" {
+				tagString = branchNames + " " + tagString
+			}
 		}
 
 		if branchHeadsToVisualize.Includes(commit.Hash()) &&

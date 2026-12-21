@@ -180,6 +180,7 @@ var tests = []*components.IntegrationTest{
 	commit.AmendWhenThereAreConflictsAndContinue,
 	commit.AutoWrapMessage,
 	commit.BranchHeadsInWholeGraph,
+	commit.BranchNamesInWholeGraph,
 	commit.CancelCommitDuringSquashMerge,
 	commit.ChangeLogOrder,
 	commit.Checkout,

@@ -27,7 +27,7 @@ var QuickStartInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 			Lines(
 				Contains("CI ○ HEAD second on feature").IsSelected(),
 				Contains("CI ○ first on feature"),
-				Contains("CI │ ○ on master"),
+				Contains("CI │ ○ master on master"),
 				Contains("CI ○─╯ base"),
 			).
 			Press(keys.Commits.StartInteractiveRebase).
@@ -51,7 +51,7 @@ var QuickStartInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 			Lines(
 				Contains("CI ○ HEAD second on feature"),
 				Contains("CI ○ first on feature"),
-				Contains("CI │ ○ on master"),
+				Contains("CI │ ○ master on master"),
 				Contains("CI ○─╯ base"),
 			)
 	},

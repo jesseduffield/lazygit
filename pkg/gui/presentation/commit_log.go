@@ -90,6 +90,7 @@ func (self *CommitLog) row(commit *models.Commit, graphLine string) string {
 		self.common,
 		commit,
 		false,
+		false,
 		set.New[string](),
 		false,
 		false,
