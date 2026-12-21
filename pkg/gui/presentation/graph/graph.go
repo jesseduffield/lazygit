@@ -585,13 +585,21 @@ func renderPipeSet(
 	}
 
 	// Box drawing characters can't show every combination of lines in a cell,
-	// so the cells that the selected commit's lines run through show only
-	// those lines. The branch drawing symbols can, so they keep the other
-	// lines too.
+	// so the cells that the selected commit's lines run through horizontally
+	// show only those lines. A cell that such a line only runs through
+	// vertically keeps the other lines, because they combine with a vertical
+	// line, and so does the cell of the commit, whose symbol replaces the
+	// lines in it. The branch drawing symbols can show every combination, so
+	// they keep the other lines everywhere.
 	if symbolSet == BoxDrawingSymbols {
 		for _, pipe := range selectedPipes {
+			if pipe.left() == pipe.right() {
+				continue
+			}
 			for i := pipe.left(); i <= pipe.right(); i++ {
-				cells[i].reset()
+				if i != commitPos {
+					cells[i].reset()
+				}
 			}
 		}
 	}

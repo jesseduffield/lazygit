@@ -570,6 +570,115 @@ func TestRenderCommitGraphWithBranchDrawingSymbols(t *testing.T) {
 	}
 }
 
+func TestRenderCommitGraphWithSelectedCommit(t *testing.T) {
+	// A branch merges into the commit that "C" is the child of
+	mergingBranch := []models.NewCommitOpts{
+		{Hash: "C", Parents: []string{"P"}},
+		{Hash: "O", Parents: []string{"P"}},
+		{Hash: "P", Parents: []string{"B"}},
+		{Hash: "B"},
+	}
+	// The line of "B" crosses the line of "A" on its way to "C"
+	crossingLines := []models.NewCommitOpts{
+		{Hash: "P", Parents: []string{"C"}},
+		{Hash: "A", Parents: []string{"Q"}},
+		{Hash: "B", Parents: []string{"C"}},
+		{Hash: "C", Parents: []string{"D"}},
+		{Hash: "D", Parents: []string{"Q"}},
+		{Hash: "Q"},
+	}
+
+	tests := []struct {
+		name          string
+		commitOpts    []models.NewCommitOpts
+		selectedHash  string
+		expectedLines []string
+	}{
+		{
+			name:         "commit that a branch merges into, with the commit above it selected",
+			commitOpts:   mergingBranch,
+			selectedHash: "C",
+			expectedLines: []string{
+				"C ○",
+				"O │ ○",
+				"P ○─╯",
+				"B ○",
+			},
+		},
+		{
+			name:         "commit that crossing lines end in, with the commit above it selected",
+			commitOpts:   crossingLines,
+			selectedHash: "P",
+			expectedLines: []string{
+				"P ○",
+				"A │ ○",
+				"B │ │ ○",
+				"C ○─│─╯",
+				"D ○ │",
+				"Q ○─╯",
+			},
+		},
+		{
+			name:         "commit that crossing lines end in, with the commit of the crossed line selected",
+			commitOpts:   crossingLines,
+			selectedHash: "A",
+			expectedLines: []string{
+				"P ○",
+				"A │ ○",
+				"B │ │ ○",
+				"C ○─│─╯",
+				"D ○ │",
+				"Q ○─╯",
+			},
+		},
+		{
+			name:         "commit that crossing lines end in, with this commit selected",
+			commitOpts:   crossingLines,
+			selectedHash: "C",
+			expectedLines: []string{
+				"P ○",
+				"A │ ○",
+				"B │ │ ○",
+				"C ○─│─╯",
+				"D ○ │",
+				"Q ○─╯",
+			},
+		},
+		{
+			// Box drawing characters can't draw a line over another one, so
+			// only the line of the selected commit is shown where it crosses
+			// another line
+			name:         "commit that crossing lines end in, with the commit of the crossing line selected",
+			commitOpts:   crossingLines,
+			selectedHash: "B",
+			expectedLines: []string{
+				"P ○",
+				"A │ ○",
+				"B │ │ ○",
+				"C ○───╯",
+				"D ○ │",
+				"Q ○─╯",
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			hashPool := &utils.StringPool{}
+
+			getStyle := func(c *models.Commit) *style.TextStyle { return &style.FgDefault }
+			commits := lo.Map(test.commitOpts,
+				func(opts models.NewCommitOpts, _ int) *models.Commit { return models.NewCommit(hashPool, opts) })
+			lines := RenderCommitGraph(commits, hashPool.Add(test.selectedHash), getStyle, BoxDrawingSymbols)
+
+			output := lo.Map(lines, func(line string, i int) string {
+				return strings.TrimSpace(test.commitOpts[i].Hash + " " + utils.Decolorise(line))
+			})
+			assert.Equal(t, test.expectedLines, output)
+		})
+	}
+}
+
 func TestRenderPipeSetWithBranchDrawingSymbols(t *testing.T) {
 	cyan := style.FgCyan
 	red := style.FgRed
