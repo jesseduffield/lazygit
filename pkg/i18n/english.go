@@ -2734,6 +2734,12 @@ keybinding:
 
 gui:
   separateStagedAndUnstagedFiles: false
+
+- The whole git graph (ctrl+L -> 'Show other branches' in the commits view) now shows only the local branches and their upstreams by default, rather than all local and remote branches and all tags; in a repository with many remote branches, that was too much to be useful. If you want to see all of them again, you can do so by adding the following to your config:
+
+git:
+  log:
+    wholeGraphBranches: all
 `,
 		},
 	}

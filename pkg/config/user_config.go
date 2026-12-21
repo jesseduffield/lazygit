@@ -979,7 +979,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				Order:              "topo-order",
 				ShowGraph:          "always",
 				ShowWholeGraph:     false,
-				WholeGraphBranches: "all",
+				WholeGraphBranches: "localAndUpstreams",
 			},
 			LocalBranchSortOrder:         "date",
 			RemoteBranchSortOrder:        "date",

@@ -11,6 +11,7 @@ var HashColorsInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 	Skip:         false,
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().Git.Log.ShowWholeGraph = true
+		cfg.GetUserConfig().Git.Log.WholeGraphBranches = "all"
 	},
 	SetupRepo: func(shell *Shell) {
 		shell.EmptyCommitWithDate("one", "2024-01-01T12:00:00")

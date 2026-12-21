@@ -3880,7 +3880,7 @@
             "all"
           ],
           "description": "Which branches the whole git graph shows besides the checked-out branch.\nOne of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'\n'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the local branches and their upstreams, and 'all' the local and remote branches and the tags.",
-          "default": "all"
+          "default": "localAndUpstreams"
         }
       },
       "additionalProperties": false,

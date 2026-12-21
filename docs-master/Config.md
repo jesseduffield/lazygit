@@ -595,7 +595,7 @@ git:
     # 'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the
     # local branches and their upstreams, and 'all' the local and remote branches
     # and the tags.
-    wholeGraphBranches: all
+    wholeGraphBranches: localAndUpstreams
 
   # How branches are sorted in the local branches view.
   # One of: 'date' (default) | 'recency' | 'alphabetical'
