@@ -45,8 +45,14 @@ var ToggleWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.ExpectPopup().Menu().
 			Title(Equals("Commit Log Options")).
-			Select(Contains("[✓] Show other branches")).
-			Confirm()
+			Lines(
+				Contains("o [✓] Show other branches").IsSelected(),
+				Contains("b     Which other branches to show"),
+				Contains("g     Show git graph"),
+				Contains("s     Commit sort order"),
+				Contains("Cancel"),
+			)
+		t.Views().Menu().Press(config.NewKeybinding("o"))
 
 		// The selected commit is gone, so the head commit gets selected
 		t.Views().Commits().

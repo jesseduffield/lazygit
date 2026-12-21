@@ -1962,6 +1962,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 					"branches": self.wholeGraphBranchesLabel(self.c.UserConfig().Git.Log.WholeGraphBranches),
 				}),
 				Widget:         types.MakeMenuCheckBox(self.context().GetShowWholeGitGraph()),
+				Keys:           menuKey('o'),
 				DisabledReason: self.canShowWholeGitGraph(),
 				OnPress: func() error {
 					self.context().SetShowWholeGitGraph(!self.context().GetShowWholeGitGraph())
@@ -1971,6 +1972,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 			{
 				Label:          self.c.Tr.WhichOtherBranchesToShow,
 				Tooltip:        self.c.Tr.WhichOtherBranchesToShowTooltip,
+				Keys:           menuKey('b'),
 				OpensMenu:      true,
 				DisabledReason: self.canShowWholeGitGraph(),
 				OnPress: func() error {
@@ -1985,6 +1987,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 			{
 				Label:     self.c.Tr.ShowGitGraph,
 				Tooltip:   self.c.Tr.ShowGitGraphTooltip,
+				Keys:      menuKey('g'),
 				OpensMenu: true,
 				OnPress: func() error {
 					return self.openLogSubmenu([]logMenuOption{
@@ -2002,6 +2005,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 			{
 				Label:     self.c.Tr.SortCommits,
 				Tooltip:   self.c.Tr.SortCommitsTooltip,
+				Keys:      menuKey('s'),
 				OpensMenu: true,
 				OnPress: func() error {
 					return self.openLogSubmenu([]logMenuOption{
