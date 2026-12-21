@@ -1011,6 +1011,7 @@ type TranslationSet struct {
 	WhichOtherBranchesToShowTooltip          string
 	ToggleShowInGraph                        string
 	ToggleShowInGraphTooltip                 string
+	ShowUpstreamInGraph                      string
 	CantShowWholeGraphOfLineRange            string
 	ShowGitGraph                             string
 	ShowGitGraphTooltip                      string
@@ -2360,6 +2361,7 @@ func EnglishTranslationSet() *TranslationSet {
 		WhichOtherBranchesToShowTooltip:          "Choose which branches the commit log shows besides the checked-out one, and show them.\n\nThe default can be changed in the config file with the key 'git.log.wholeGraphBranches'.",
 		ToggleShowInGraph:                        "Show/hide in commit graph",
 		ToggleShowInGraphTooltip:                 "Toggle showing the commits of the selected items in the commits panel, also while the whole git graph is off.",
+		ShowUpstreamInGraph:                      "Show {{.upstream}} in commit graph",
 		CantShowWholeGraphOfLineRange:            "Can't show the whole git graph while filtering by a range of lines",
 		ShowGitGraph:                             "Show git graph",
 		ShowGitGraphTooltip:                      "Show or hide the git graph in the commit log.\n\nThe default can be changed in the config file with the key 'git.log.showGraph'.",

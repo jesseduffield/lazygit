@@ -149,6 +149,7 @@ var tests = []*components.IntegrationTest{
 	branch.ShowLongLogWithCommitGraph,
 	branch.ShowRemoteBranchesInCommitGraph,
 	branch.ShowSubCommitsOfBranchSharingCommitsWithHead,
+	branch.ShowUpstreamInCommitGraph,
 	branch.SortLocalBranches,
 	branch.SortLocalBranchesInStackOrder,
 	branch.SortRemoteBranches,

@@ -289,6 +289,20 @@ func (self *BranchesController) viewUpstreamOptions(selectedBranch *models.Branc
 		DisabledReason: disabledReason,
 	}
 
+	upstreamBranch := &models.RemoteBranch{RemoteName: selectedBranch.UpstreamRemote, Name: selectedBranch.UpstreamBranch}
+	showUpstreamInGraphItem := &types.MenuItem{
+		LabelColumns: []string{utils.ResolvePlaceholderString(
+			self.c.Tr.ShowUpstreamInGraph,
+			map[string]string{"upstream": upstream},
+		)},
+		Widget: types.MakeMenuCheckBox(self.c.Model().HandPickedRefs.Includes(upstreamBranch)),
+		OnPress: func() error {
+			self.c.Helpers().HandPickedRefs.Toggle([]models.Ref{upstreamBranch})
+			return nil
+		},
+		Keys: menuKey('e'),
+	}
+
 	unsetUpstreamItem := &types.MenuItem{
 		LabelColumns: []string{self.c.Tr.UnsetUpstream},
 		OnPress: func() error {
@@ -382,6 +396,7 @@ func (self *BranchesController) viewUpstreamOptions(selectedBranch *models.Branc
 
 	if !selectedBranch.RemoteBranchStoredLocally() {
 		viewDivergenceItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.UpstreamNotSetError}
+		showUpstreamInGraphItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.UpstreamNotSetError}
 		upstreamResetItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.UpstreamNotSetError}
 		upstreamRebaseItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.UpstreamNotSetError}
 	}
@@ -389,6 +404,7 @@ func (self *BranchesController) viewUpstreamOptions(selectedBranch *models.Branc
 	options := []*types.MenuItem{
 		viewDivergenceItem,
 		viewDivergenceFromBaseBranchItem,
+		showUpstreamInGraphItem,
 		unsetUpstreamItem,
 		setUpstreamItem,
 		upstreamResetItem,
