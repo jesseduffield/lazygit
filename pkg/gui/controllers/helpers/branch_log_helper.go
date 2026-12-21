@@ -30,7 +30,11 @@ func (self *BranchLogHelper) RenderLog(ref models.Ref, title string, prefix type
 
 	var task types.UpdateTask
 	if log.CustomLogCommand == "" {
-		task = self.CommitLogTask(git_commands.CommitLogOptions{RefName: ref.FullRefName(), RefForPushedStatus: ref}, prefix)
+		task = self.CommitLogTask(git_commands.CommitLogOptions{
+			RefName:            ref.FullRefName(),
+			RefForPushedStatus: ref,
+			FirstParent:        log.FirstParent,
+		}, prefix)
 	} else {
 		cmd := self.c.Git().Branch.BranchLogCmdObj(log, ref.FullRefName()).GetCmd()
 		task = types.NewRunCommandTaskWithPrefix(cmd, prefix)
@@ -64,7 +68,7 @@ func (self *BranchLogHelper) CommitLogTask(opts git_commands.CommitLogOptions, p
 
 	terminalName, terminalVersion := self.c.GocuiGui().Terminal()
 	symbolSet := graph.SymbolSetForStyle(self.c.UserConfig().Gui.CommitGraphStyle, terminalName, terminalVersion)
-	commitLog := presentation.NewCommitLog(self.c.Common, symbolSet, time.Now())
+	commitLog := presentation.NewCommitLog(self.c.Common, symbolSet, time.Now(), opts.FirstParent)
 
 	key := "log of " + opts.RefName
 	if opts.All {

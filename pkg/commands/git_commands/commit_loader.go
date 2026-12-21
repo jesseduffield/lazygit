@@ -71,6 +71,9 @@ type CommitLogOptions struct {
 	RefForPushedStatus   models.Ref // the ref to use for determining pushed/unpushed status
 	// determines if we show the whole git graph i.e. pass the '--all' flag
 	All bool
+	// If true, follow only the first parent of merge commits, as git log
+	// --first-parent does
+	FirstParent bool
 	// If non-empty, show divergence from this ref (left-right log)
 	RefToShowDivergenceFrom string
 	MainBranches            *MainBranches
@@ -605,6 +608,7 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 		Arg(refSpec).
 		Arg("--"+gitLogOrder).
 		ArgIf(opts.All, "--all").
+		ArgIf(opts.FirstParent, "--first-parent").
 		Arg("--oneline").
 		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
 		Arg(decorateFull).

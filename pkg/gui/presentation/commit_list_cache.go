@@ -61,7 +61,7 @@ func (self *graphLayoutCache) pipeSets(commits []*models.Commit, start int, end 
 	} else {
 		layout = graph.NewLayout(func(commit *models.Commit) *style.TextStyle {
 			return authors.AuthorStyle(commit.AuthorName)
-		})
+		}, false)
 		// The layouts of the lists that the panel showed before are of no
 		// further use
 		if len(self.layouts) == 2 {

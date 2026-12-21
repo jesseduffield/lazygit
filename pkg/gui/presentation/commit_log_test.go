@@ -27,7 +27,7 @@ func TestCommitLogRows(t *testing.T) {
 	})
 
 	now := time.Date(2024, 1, 10, 12, 0, 0, 0, time.UTC)
-	commitLog := NewCommitLog(common.NewDummyCommon(), graph.BoxDrawingSymbols, now)
+	commitLog := NewCommitLog(common.NewDummyCommon(), graph.BoxDrawingSymbols, now, false)
 
 	// A row is only final once the commits below it that decide what it looks
 	// like have arrived

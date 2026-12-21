@@ -24,7 +24,10 @@ const defaultCheckpointInterval = 256
 //
 // A Layout isn't safe for concurrent use.
 type Layout struct {
-	getStyle           func(c *models.Commit) *style.TextStyle
+	getStyle func(c *models.Commit) *style.TextStyle
+	// Whether a merge commit has a line only to its first parent, as in the
+	// graph of git log --first-parent
+	firstParentOnly    bool
 	checkpointInterval int
 
 	// The commits that the rows computed so far are for
@@ -53,13 +56,14 @@ type layoutState struct {
 	cut   cutLines
 }
 
-func NewLayout(getStyle func(c *models.Commit) *style.TextStyle) *Layout {
-	return newLayoutWithCheckpointInterval(getStyle, defaultCheckpointInterval)
+func NewLayout(getStyle func(c *models.Commit) *style.TextStyle, firstParentOnly bool) *Layout {
+	return newLayoutWithCheckpointInterval(getStyle, firstParentOnly, defaultCheckpointInterval)
 }
 
-func newLayoutWithCheckpointInterval(getStyle func(c *models.Commit) *style.TextStyle, checkpointInterval int) *Layout {
+func newLayoutWithCheckpointInterval(getStyle func(c *models.Commit) *style.TextStyle, firstParentOnly bool, checkpointInterval int) *Layout {
 	return &Layout{
 		getStyle:           getStyle,
+		firstParentOnly:    firstParentOnly,
 		checkpointInterval: checkpointInterval,
 	}
 }
@@ -124,7 +128,7 @@ func (self *Layout) PipeSets(commits []*models.Commit, start int, end int) [][]P
 			state.cut = state.cut.clone()
 			isLast = false
 		}
-		state.pipes = getNextPipes(state.pipes, commits, row, state.cut, self.getStyle)
+		state.pipes = getNextPipes(state.pipes, commits, row, state.cut, self.getStyle, self.firstParentOnly)
 		if keep {
 			if row%self.checkpointInterval == 0 {
 				self.checkpoints = append(self.checkpoints, layoutState{pipes: state.pipes, cut: state.cut.clone()})

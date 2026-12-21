@@ -276,6 +276,64 @@ func TestRenderCommitGraph(t *testing.T) {
 	}
 }
 
+func TestRenderCommitGraphWithFirstParentOnly(t *testing.T) {
+	tests := []struct {
+		name       string
+		commitOpts []models.NewCommitOpts
+		expected   []string
+	}{
+		{
+			name: "the merged commits aren't in the log",
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "1", Parents: []string{"2"}},
+				{Hash: "2", Parents: []string{"3", "4"}},
+				{Hash: "3", Parents: []string{"5"}},
+				{Hash: "5"},
+			},
+			expected: []string{
+				"1 ○",
+				"2 ◎",
+				"3 ○",
+				"5 ○",
+			},
+		},
+		{
+			name: "the merged commits are in the log because a branch leads to them",
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "1", Parents: []string{"2", "3"}},
+				{Hash: "3", Parents: []string{"4"}},
+				{Hash: "2", Parents: []string{"4"}},
+				{Hash: "4"},
+			},
+			expected: []string{
+				"1 ◎",
+				"3 │ ○",
+				"2 ○ │",
+				"4 ○─╯",
+			},
+		},
+	}
+
+	oldColorLevel := color.ForceSetColorLevel(terminfo.ColorLevelMillions)
+	defer color.ForceSetColorLevel(oldColorLevel)
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			hashPool := &utils.StringPool{}
+
+			getStyle := func(c *models.Commit) *style.TextStyle { return &style.FgDefault }
+			commits := lo.Map(test.commitOpts,
+				func(opts models.NewCommitOpts, _ int) *models.Commit { return models.NewCommit(hashPool, opts) })
+			pipeSets := NewLayout(getStyle, true).PipeSets(commits, 0, len(commits))
+			lines := RenderAux(pipeSets, commits, nil, BoxDrawingSymbols)
+
+			assert.Equal(t, test.expected, lo.Map(lines, func(line string, i int) string {
+				return strings.TrimSpace(commits[i].Hash() + " " + utils.Decolorise(line))
+			}))
+		})
+	}
+}
+
 func TestRenderCommitGraphWithCutLines(t *testing.T) {
 	// The commits a<from> to a<to>, each the parent of the one before
 	chain := func(from int, to int) []string {
@@ -995,7 +1053,7 @@ func TestGetNextPipes(t *testing.T) {
 
 	for _, test := range tests {
 		getStyle := func(c *models.Commit) *style.TextStyle { return &style.FgDefault }
-		pipes := getNextPipes(test.prevPipes, []*models.Commit{test.commit}, 0, cutLines{}, getStyle)
+		pipes := getNextPipes(test.prevPipes, []*models.Commit{test.commit}, 0, cutLines{}, getStyle, false)
 		// rendering cells so that it's easier to see what went wrong
 		actualStr := renderPipeSet(pipes, pool("selected"), nil, test.commit.IsMerge(), BoxDrawingSymbols)
 		expectedStr := renderPipeSet(test.expected, pool("selected"), nil, test.commit.IsMerge(), BoxDrawingSymbols)

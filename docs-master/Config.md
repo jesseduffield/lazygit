@@ -513,6 +513,12 @@ git:
   #   # graph, because a line that wraps breaks up the graph. Only for a
   #   # customLogCommand; the lines of lazygit's own log never wrap.
   #   wrapLines: true
+  #
+  #   # If true, lazygit's own log follows only the first parent of each
+  #   # merge commit, as git log --first-parent does. In the log of a branch
+  #   # that other branches were merged into, it shows the merge commits, but
+  #   # not the commits that they brought in. Not for a customLogCommand.
+  #   firstParent: false
   branchLogs:
     - {}
 
@@ -1373,6 +1379,16 @@ git:
 ```
 
 The same goes for `allBranchesLogs`, the logs of all branches that the status panel shows; there you can also cycle with `a` and `A`.
+
+lazygit's own log can follow only the first parent of each merge commit, as `git log --first-parent` does. This shows the merge commits of a branch, but not the commits that they brought in:
+
+```
+git:
+  branchLogs:
+    - name: graph
+    - name: first parent
+      firstParent: true
+```
 
 ## Launching not in a repository behaviour
 

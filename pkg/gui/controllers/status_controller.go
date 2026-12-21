@@ -176,7 +176,11 @@ func (self *StatusController) showAllBranchLogs() {
 	log, i, n := self.c.Git().Branch.AllBranchesLog()
 	var task types.UpdateTask
 	if log.CustomLogCommand == "" {
-		task = self.c.Helpers().BranchLog.CommitLogTask(git_commands.CommitLogOptions{RefName: "HEAD", All: true}, nil)
+		task = self.c.Helpers().BranchLog.CommitLogTask(git_commands.CommitLogOptions{
+			RefName:     "HEAD",
+			All:         true,
+			FirstParent: log.FirstParent,
+		}, nil)
 	} else {
 		cmdObj := self.c.Git().Branch.AllBranchesLogCmdObj(log)
 		task = types.NewRunCommandTask(cmdObj.GetCmd())

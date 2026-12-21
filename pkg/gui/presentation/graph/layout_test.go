@@ -21,7 +21,7 @@ func allPipeSets(commits []*models.Commit) [][]Pipe {
 	cut := cutLines{}
 	result := make([][]Pipe, 0, len(commits))
 	for row := range commits {
-		pipes = getNextPipes(pipes, commits, row, cut, layoutTestStyle)
+		pipes = getNextPipes(pipes, commits, row, cut, layoutTestStyle, false)
 		result = append(result, pipes)
 	}
 	return result
@@ -41,7 +41,7 @@ func TestLayoutPipeSetsOfRandomWindows(t *testing.T) {
 		commits = commits[:500]
 		expected := allPipeSets(commits)
 
-		layout := newLayoutWithCheckpointInterval(layoutTestStyle, 16)
+		layout := newLayoutWithCheckpointInterval(layoutTestStyle, false, 16)
 		rnd := rand.New(rand.NewSource(1))
 		for range 300 {
 			start := rnd.Intn(len(commits))
@@ -55,7 +55,7 @@ func TestLayoutPipeSetsOfGrowingList(t *testing.T) {
 	for _, allCommits := range layoutTestCommits() {
 		allCommits = allCommits[:600]
 
-		layout := newLayoutWithCheckpointInterval(layoutTestStyle, 16)
+		layout := newLayoutWithCheckpointInterval(layoutTestStyle, false, 16)
 		layout.PipeSets(allCommits[:5], 0, 5)
 		for _, length := range []int{10, 50, 51, 200, 300, 450, 600} {
 			// The list gets longer the way a list of commits does that is loaded
@@ -80,7 +80,7 @@ func TestLayoutMatches(t *testing.T) {
 	hashPool := &utils.StringPool{}
 	commits := generateCommits(hashPool, 300)
 
-	layout := NewLayout(layoutTestStyle)
+	layout := NewLayout(layoutTestStyle, false)
 	assert.False(t, layout.Matches(commits), "a new layout has no commits yet")
 
 	// It keeps the first 50 rows, which depend on the commits up to 100 rows

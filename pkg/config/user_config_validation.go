@@ -135,6 +135,9 @@ func validateBranchLogs(name string, logs []BranchLogConfig) error {
 		if log.CustomLogCommand == "" && log.WrapLines != nil {
 			return fmt.Errorf("%s: 'wrapLines' can only be used with 'customLogCommand'.", name)
 		}
+		if log.CustomLogCommand != "" && log.FirstParent {
+			return fmt.Errorf("%s: 'firstParent' can't be used with 'customLogCommand'.", name)
+		}
 	}
 	return nil
 }

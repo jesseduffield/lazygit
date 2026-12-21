@@ -357,6 +357,12 @@ type GitConfig struct {
 	//   # graph, because a line that wraps breaks up the graph. Only for a
 	//   # customLogCommand; the lines of lazygit's own log never wrap.
 	//   wrapLines: true
+	//
+	//   # If true, lazygit's own log follows only the first parent of each
+	//   # merge commit, as git log --first-parent does. In the log of a branch
+	//   # that other branches were merged into, it shows the merge commits, but
+	//   # not the commits that they brought in. Not for a customLogCommand.
+	//   firstParent: false
 	BranchLogs []BranchLogConfig `yaml:"branchLogs"`
 	// The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. The entries have the same format as those of branchLogs.
 	AllBranchesLogs []BranchLogConfig `yaml:"allBranchesLogs"`
@@ -432,6 +438,8 @@ type BranchLogConfig struct {
 	// Whether long lines of the log wrap. Turn this off for a log with a graph, because a line that wraps breaks up the graph. Only for a customLogCommand; the lines of lazygit's own log never wrap. Default: true
 	// [dev] Pointer to bool so that we can distinguish unset (nil) from false.
 	WrapLines *bool `yaml:"wrapLines,omitempty"`
+	// If true, lazygit's own log follows only the first parent of each merge commit, as git log --first-parent does. In the log of a branch that other branches were merged into, it shows the merge commits, but not the commits that they brought in. Not for a customLogCommand.
+	FirstParent bool `yaml:"firstParent,omitempty"`
 }
 
 func (self *BranchLogConfig) WrapsLines() bool {

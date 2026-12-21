@@ -37,7 +37,10 @@ type CommitLog struct {
 	authorWidth      int
 }
 
-func NewCommitLog(common *common.Common, symbolSet graph.SymbolSet, now time.Time) *CommitLog {
+// NewCommitLog returns a CommitLog. If firstParentOnly is true, the graph has a
+// line from a merge commit only to its first parent, as git log --first-parent
+// follows only the first parent.
+func NewCommitLog(common *common.Common, symbolSet graph.SymbolSet, now time.Time, firstParentOnly bool) *CommitLog {
 	guiConfig := common.UserConfig().Gui
 	return &CommitLog{
 		common:    common,
@@ -45,7 +48,7 @@ func NewCommitLog(common *common.Common, symbolSet graph.SymbolSet, now time.Tim
 		now:       now,
 		layout: graph.NewLayout(func(commit *models.Commit) *style.TextStyle {
 			return authors.AuthorStyle(commit.AuthorName)
-		}),
+		}, firstParentOnly),
 		// The rows can't be measured before they are shown, so measure the
 		// date of the oldest commit there can be, as the commits panel measures
 		// the oldest commit it shows (see getReservedColumnWidths)
