@@ -191,6 +191,25 @@ func TestFileGetStatusFiles(t *testing.T) {
 			},
 		},
 		{
+			testName:            "Unstaged rename",
+			similarityThreshold: 50,
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"status", "--untracked-files=yes", "--porcelain", "-z", "--find-renames=50%"},
+					" R renamed.txt\x00original.txt\x00",
+					nil,
+				),
+			expectedFiles: []*models.File{
+				{
+					Path:               "renamed.txt",
+					PreviousPath:       "original.txt",
+					HasUnstagedChanges: true,
+					Tracked:            true,
+					DisplayString:      " R original.txt -> renamed.txt",
+					ShortStatus:        " R",
+				},
+			},
+		},
+		{
 			testName:            "Directory that git doesn't descend into",
 			similarityThreshold: 50,
 			runner: oscommands.NewFakeRunner(t).
