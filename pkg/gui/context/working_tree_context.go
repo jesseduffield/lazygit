@@ -24,6 +24,28 @@ func (self *WorkingTreeContext) GetDiffMainViewType() types.DiffMainViewType {
 	return types.DiffMainViewTypeStaging
 }
 
+// IndexForGotoBottom goes from the unstaged section to the beginning of the
+// staged one before it goes to the bottom of the list.
+func (self *WorkingTreeContext) IndexForGotoBottom() int {
+	viewModel := self.FileTreeViewModel
+	stagedStart := viewModel.SectionStart(filetree.StagedSection)
+	if viewModel.IsSectioned() && viewModel.GetSelectedLineIdx() < stagedStart && stagedStart < viewModel.Len() {
+		return stagedStart
+	}
+	return viewModel.Len() - 1
+}
+
+// IndexForGotoTop goes from further down in the staged section to its
+// beginning before it goes to the top of the list.
+func (self *WorkingTreeContext) IndexForGotoTop() int {
+	viewModel := self.FileTreeViewModel
+	stagedStart := viewModel.SectionStart(filetree.StagedSection)
+	if viewModel.IsSectioned() && viewModel.GetSelectedLineIdx() > stagedStart {
+		return stagedStart
+	}
+	return 0
+}
+
 func NewWorkingTreeContext(c *ContextCommon) *WorkingTreeContext {
 	viewModel := filetree.NewFileTreeViewModel(
 		func() []*models.File { return c.Model().Files },

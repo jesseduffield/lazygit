@@ -398,6 +398,7 @@ var tests = []*components.IntegrationTest{
 	file.RenamedFiles,
 	file.RenamedFilesNoRootItem,
 	file.SectionsCollapseDirectoriesPerSection,
+	file.SectionsGotoTopAndBottom,
 	file.SectionsHideHeadersWithoutFiles,
 	file.SectionsKeepSelectionInSection,
 	file.SectionsRangeSelectionStaysInSection,
