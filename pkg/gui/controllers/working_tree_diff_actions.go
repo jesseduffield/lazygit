@@ -517,26 +517,39 @@ func (self *WorkingTreeDiffActions) buildPatchOfLineIndices(
 // the index and the working tree, and keeps their unstaged changes. If it can't do this
 // for one of the files, it does nothing, and says why.
 func (self *WorkingTreeDiffActions) DiscardStagedChangesOfFiles(files []*models.File) error {
+	discard, err := self.PrepareDiscardStagedChangesOfFiles(files)
+	if err != nil {
+		return err
+	}
+	return discard()
+}
+
+// PrepareDiscardStagedChangesOfFiles finds out whether all staged changes of the given
+// files can be discarded, and returns what discards them if so. This lets the caller
+// ask first, and only if it can be done.
+func (self *WorkingTreeDiffActions) PrepareDiscardStagedChangesOfFiles(files []*models.File) (func() error, error) {
 	patches := make([]diffLinesPatch, 0, len(files))
 	for _, file := range files {
 		parsedPatch := patch.Parse(self.c.Git().WorkingTree.WorktreeFileDiff(file, git_commands.DiffModePlain, true))
 		p, err := self.buildPatchOfLineIndices(file, parsedPatch, changeLineIndices(parsedPatch), discardStagedDiffLines)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		patches = append(patches, p)
 	}
 
 	if err := self.checkDiscardStagedDiffLines(patches); err != nil {
-		return err
+		return nil, err
 	}
 
-	for _, p := range patches {
-		if err := self.applyDiffLinesPatch(p, discardStagedDiffLines); err != nil {
-			return err
+	return func() error {
+		for _, p := range patches {
+			if err := self.applyDiffLinesPatch(p, discardStagedDiffLines); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	}, nil
 }
 
 // applyDiffLinesPatch applies what buildDiffLinesPatch built for the given action.
