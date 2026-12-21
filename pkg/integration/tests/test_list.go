@@ -684,6 +684,7 @@ var tests = []*components.IntegrationTest{
 	main_view.SearchFollowsTheSelection,
 	main_view.SearchOverACommitLogKeepsTheCurrentMatchOnRefresh,
 	main_view.SearchScrollsToAMatchOffTheEdge,
+	main_view.SectionsLeaveMainViewAfterLastChange,
 	main_view.SectionsTabSelectsRowInOtherSection,
 	main_view.SectionsTabWithoutRowInOtherSection,
 	main_view.SelectBelowALongCommitMessage,

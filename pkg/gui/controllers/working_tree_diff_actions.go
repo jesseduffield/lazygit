@@ -382,18 +382,26 @@ func (self *WorkingTreeDiffActions) applyDiffLinesPatches(
 		actedSideRemains = self.anyFileHasChangesOnSide(acted, action.readsStagedDiff())
 	}
 
-	// Whether the other side has anything decides which pane the work carries on in.
-	// If the lines were staged, they are in the index now, so that side has them. If
-	// they were discarded, the other side was not touched, so the model still
-	// describes it correctly.
-	otherSideHasChanges := action.movesLines() ||
-		self.anyFileHasChangesOnSide(set.New[string](), !action.readsStagedDiff())
+	if self.context().IsSectioned() && !actedSideRemains {
+		// With separate sections for staged and unstaged files, the selected row
+		// leaves its section with the refresh, so there is nothing left to work on in
+		// the main view. Back in the files panel, the selection moves on to the next
+		// row of the section.
+		self.c.Context().Pop()
+	} else {
+		// Whether the other side has anything decides which pane the work carries on in.
+		// If the lines were staged, they are in the index now, so that side has them. If
+		// they were discarded, the other side was not touched, so the model still
+		// describes it correctly.
+		otherSideHasChanges := action.movesLines() ||
+			self.anyFileHasChangesOnSide(set.New[string](), !action.readsStagedDiff())
 
-	// The refresh below queues the re-render of the diff we just changed; this rides it,
-	// so that the selection ends up on the change that took the place of the one acted
-	// on rather than at a position that means nothing any more — and in the pane the
-	// work carries on in, which is not always the one it was in.
-	self.revealSelectionInPaneItLandsIn(pane, firstBufferLine, actedSideRemains, otherSideHasChanges)
+		// The refresh below queues the re-render of the diff we just changed; this rides it,
+		// so that the selection ends up on the change that took the place of the one acted
+		// on rather than at a position that means nothing any more — and in the pane the
+		// work carries on in, which is not always the one it was in.
+		self.revealSelectionInPaneItLandsIn(pane, firstBufferLine, actedSideRemains, otherSideHasChanges)
+	}
 
 	// Block input until the refresh has landed, so that a quick second keypress acts on
 	// the diff as it now is rather than on the one we just changed.
