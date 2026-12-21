@@ -40,6 +40,11 @@ func (self *HandPickedRefsHelper) Toggle(refs []models.Ref) {
 	}
 }
 
+// Remove stops showing the refs named names in the commits panel
+func (self *HandPickedRefsHelper) Remove(names []string) {
+	self.update(nil, names)
+}
+
 // update adds the refs named add to the hand-picked refs, and removes those
 // named remove. It shows the change, and saves it in state.yml right away, so
 // that a later read of the file has it, for example when the user switches to

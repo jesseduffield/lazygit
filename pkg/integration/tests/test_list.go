@@ -251,6 +251,7 @@ var tests = []*components.IntegrationTest{
 	commit.PreserveCommitMessage,
 	commit.PreserveCommitMessageWhitespace,
 	commit.RefsInWholeGraph,
+	commit.RemoveHandPickedRefs,
 	commit.ResetAuthor,
 	commit.ResetAuthorRange,
 	commit.Revert,

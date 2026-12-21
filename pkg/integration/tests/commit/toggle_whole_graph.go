@@ -49,6 +49,7 @@ var ToggleWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 			Lines(
 				Contains("o [✓] Show other branches").IsSelected(),
 				Contains("b     Which other branches to show"),
+				Contains("p     Hand-picked branches and tags (0)"),
 				Contains("g     Show git graph"),
 				Contains("s     Commit sort order"),
 				Contains("Cancel"),
