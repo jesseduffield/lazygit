@@ -72,8 +72,8 @@ func (gui *Gui) RefreshMainView(opts *types.ViewUpdateOpts, context types.Contex
 		mainContext.SetContentIsDiff(types.ContentIsDiff(opts.Task))
 		// A diff is wrapped as the user asks; anything else a main pane shows is prose
 		// or a log, and reads as badly cut off at the edge of the pane as it would
-		// anywhere else.
-		view.Wrap = !mainContext.ContentIsDiff() || gui.c.UserConfig().Gui.WrapLinesInDiffView
+		// anywhere else, unless the render says that its lines mustn't wrap.
+		view.Wrap = !opts.DontWrap && (!mainContext.ContentIsDiff() || gui.c.UserConfig().Gui.WrapLinesInDiffView)
 		// The files named in the diffstat are linked to where their diff begins, over a
 		// render that has both: the panel's own diff, and rows that can be placed in the
 		// files they show. The writer is told here, on the UI thread, since it is asked
@@ -147,6 +147,11 @@ func (gui *Gui) refreshMainViews(opts types.RefreshMainOpts) {
 	}
 
 	gui.setMainPanes(panes)
+
+	gui.State.MainViewLogs = nil
+	if opts.Main != nil {
+		gui.State.MainViewLogs = opts.Main.Logs
+	}
 }
 
 // handOverMainSection carries the content of the main section from the pane that has

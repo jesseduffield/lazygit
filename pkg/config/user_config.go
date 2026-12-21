@@ -341,10 +341,22 @@ type GitConfig struct {
 	FetchAll bool `yaml:"fetchAll"`
 	// If true, lazygit will automatically stage files that used to have merge conflicts but no longer do; and it will also ask you if you want to continue a merge or rebase if you've resolved all conflicts. If false, it won't do either of these things.
 	AutoStageResolvedConflicts bool `yaml:"autoStageResolvedConflicts"`
-	// Command used when displaying the current branch git log in the main window
-	BranchLogCmd string `yaml:"branchLogCmd"`
-	// Commands used to display git log of all branches in the main window, they will be cycled in order of appearance (array of strings)
-	AllBranchesLogCmds []string `yaml:"allBranchesLogCmds"`
+	// The logs that the main window shows for the branch, remote branch or tag that is selected in its panel. With more than one, `|` and `\` cycle through them. Each entry has the following format:
+	// [dev] The following documentation is duplicated from the BranchLogConfig struct below.
+	//
+	//   # A name for the log, shown in the title of the main view.
+	//   name: ""
+	//
+	//   # The command that prints the log. In git.branchLogs, '{{branchName}}'
+	//   # stands for the selected branch, remote branch or tag.
+	//   customLogCommand: ""
+	//
+	//   # Whether long lines of the log wrap. Turn this off for a log with a
+	//   # graph, because a line that wraps breaks up the graph.
+	//   wrapLines: true
+	BranchLogs []BranchLogConfig `yaml:"branchLogs"`
+	// The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. The entries have the same format as those of branchLogs.
+	AllBranchesLogs []BranchLogConfig `yaml:"allBranchesLogs"`
 	// If true, git diffs are rendered with the `--ignore-all-space` flag, which ignores whitespace changes. Can be toggled from within Lazygit with `<ctrl+w>`.
 	IgnoreWhitespaceInDiffView bool `yaml:"ignoreWhitespaceInDiffView"`
 	// The number of lines of context to show around each diff hunk. Can be changed from within Lazygit with the `{` and `}` keys.
@@ -406,6 +418,21 @@ type DiffRendererConfig struct {
 	Command DiffRendererCommandType `yaml:"command"`
 	// Extra arguments (array of strings) passed to the git command. Only applicable if the type is 'rawGit'.
 	Args []string `yaml:"args"`
+}
+
+// [dev] This documentation is duplicated in the GitConfig struct. If you make changes here, make them there too.
+type BranchLogConfig struct {
+	// A name for the log, shown in the title of the main view.
+	Name string `yaml:"name,omitempty"`
+	// The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag.
+	CustomLogCommand string `yaml:"customLogCommand,omitempty"`
+	// Whether long lines of the log wrap. Turn this off for a log with a graph, because a line that wraps breaks up the graph. Default: true
+	// [dev] Pointer to bool so that we can distinguish unset (nil) from false.
+	WrapLines *bool `yaml:"wrapLines,omitempty"`
+}
+
+func (self *BranchLogConfig) WrapsLines() bool {
+	return self.WrapLines == nil || *self.WrapLines
 }
 
 type CommitConfig struct {
@@ -992,8 +1019,8 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 			AutoForwardBranches:          "onlyMainBranches",
 			FetchAll:                     true,
 			AutoStageResolvedConflicts:   true,
-			BranchLogCmd:                 "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --",
-			AllBranchesLogCmds:           []string{"git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"},
+			BranchLogs:                   []BranchLogConfig{{CustomLogCommand: "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --"}},
+			AllBranchesLogs:              []BranchLogConfig{{CustomLogCommand: "git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"}},
 			IgnoreWhitespaceInDiffView:   false,
 			DiffContextSize:              3,
 			RenameSimilarityThreshold:    50,

@@ -24,7 +24,9 @@ type TranslationSet struct {
 	MergingTitle                          string
 	NormalTitle                           string
 	LogTitle                              string
-	LogXOfYTitle                          string
+	TitleWithLogIndex                     string
+	TitleWithLogName                      string
+	TitleWithLogNameAndIndex              string
 	CommitSummary                         string
 	CredentialsUsername                   string
 	CredentialsPassword                   string
@@ -770,6 +772,11 @@ type TranslationSet struct {
 	CycleDiffRenderersReverse             string
 	CycleDiffRenderersReverseTooltip      string
 	CycleDiffRenderersDisabledReason      string
+	CycleLogs                             string
+	CycleLogsTooltip                      string
+	CycleLogsReverse                      string
+	CycleLogsReverseTooltip               string
+	CycleLogsDisabledReason               string
 	SelectedDiffRenderers                 string
 	DefaultDiffRendererName               string
 	ExternalDiffDiffRendererName          string
@@ -1339,7 +1346,9 @@ func EnglishTranslationSet() *TranslationSet {
 		MergingTitle:                         "Main panel (merging)",
 		NormalTitle:                          "Main panel (normal)",
 		LogTitle:                             "Log",
-		LogXOfYTitle:                         "Log (%d of %d)",
+		TitleWithLogIndex:                    "{{.title}} ({{.current}} of {{.total}})",
+		TitleWithLogName:                     "{{.title}} ({{.name}})",
+		TitleWithLogNameAndIndex:             "{{.title}} ({{.name}}, {{.current}} of {{.total}})",
 		CommitSummary:                        "Commit summary",
 		CredentialsUsername:                  "Username",
 		CredentialsPassword:                  "Password",
@@ -2095,6 +2104,11 @@ func EnglishTranslationSet() *TranslationSet {
 		CycleDiffRenderersReverse:        "Cycle diff renderers (reverse)",
 		CycleDiffRenderersReverseTooltip: "Choose the previous renderer in the list of configured diff renderers.",
 		CycleDiffRenderersDisabledReason: "No other diff renderers configured",
+		CycleLogs:                        "Cycle logs",
+		CycleLogsTooltip:                 "Choose the next log in the list of configured logs.",
+		CycleLogsReverse:                 "Cycle logs (reverse)",
+		CycleLogsReverseTooltip:          "Choose the previous log in the list of configured logs.",
+		CycleLogsDisabledReason:          "No other logs configured",
 		SelectedDiffRenderers:            "Diff renderer: {{.name}} ({{.current}} of {{.total}})",
 		DefaultDiffRendererName:          "(default)",
 		ExternalDiffDiffRendererName:     "(external diff)",

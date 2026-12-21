@@ -66,14 +66,18 @@ func (self *GlobalController) GetKeybindings(opts types.KeybindingsOpts) []*type
 			Handler:           opts.Guards.NoPopupPanel(self.cycleDiffRenderers),
 			GetDisabledReason: self.canCycleDiffRenderers,
 			Description:       self.c.Tr.CycleDiffRenderers,
+			DescriptionFunc:   self.cycleDiffRenderersDescription,
 			Tooltip:           self.c.Tr.CycleDiffRenderersTooltip,
+			TooltipFunc:       self.cycleDiffRenderersTooltip,
 		},
 		{
 			Keys:              opts.GetKeys(opts.Config.Universal.CycleDiffRenderersReverse),
 			Handler:           opts.Guards.NoPopupPanel(self.cycleDiffRenderersBackward),
 			GetDisabledReason: self.canCycleDiffRenderers,
 			Description:       self.c.Tr.CycleDiffRenderersReverse,
+			DescriptionFunc:   self.cycleDiffRenderersReverseDescription,
 			Tooltip:           self.c.Tr.CycleDiffRenderersReverseTooltip,
+			TooltipFunc:       self.cycleDiffRenderersReverseTooltip,
 		},
 		{
 			Keys:            opts.GetKeys(opts.Config.Universal.JumpToFile),
@@ -179,15 +183,60 @@ func (self *GlobalController) prevScreenMode() error {
 }
 
 func (self *GlobalController) cycleDiffRenderers() error {
+	if logs := self.mainViewLogs(); logs != nil {
+		logs.Cycle(1)
+		return nil
+	}
+
 	self.c.State().GetDiffRendererConfigManager().CycleDiffRenderers()
 	self.onDiffRenderersChanged()
 	return nil
 }
 
 func (self *GlobalController) cycleDiffRenderersBackward() error {
+	if logs := self.mainViewLogs(); logs != nil {
+		logs.Cycle(-1)
+		return nil
+	}
+
 	self.c.State().GetDiffRendererConfigManager().CycleDiffRenderersBackward()
 	self.onDiffRenderersChanged()
 	return nil
+}
+
+// mainViewLogs returns the logs that the main view shows one of, or nil if it
+// doesn't show a log. The keys for cycling the diff renderers cycle through
+// these logs instead.
+func (self *GlobalController) mainViewLogs() *types.MainViewLogs {
+	return self.c.State().GetRepoState().GetMainViewLogs()
+}
+
+func (self *GlobalController) cycleDiffRenderersDescription() string {
+	if self.mainViewLogs() != nil {
+		return self.c.Tr.CycleLogs
+	}
+	return self.c.Tr.CycleDiffRenderers
+}
+
+func (self *GlobalController) cycleDiffRenderersReverseDescription() string {
+	if self.mainViewLogs() != nil {
+		return self.c.Tr.CycleLogsReverse
+	}
+	return self.c.Tr.CycleDiffRenderersReverse
+}
+
+func (self *GlobalController) cycleDiffRenderersTooltip() string {
+	if self.mainViewLogs() != nil {
+		return self.c.Tr.CycleLogsTooltip
+	}
+	return self.c.Tr.CycleDiffRenderersTooltip
+}
+
+func (self *GlobalController) cycleDiffRenderersReverseTooltip() string {
+	if self.mainViewLogs() != nil {
+		return self.c.Tr.CycleLogsReverseTooltip
+	}
+	return self.c.Tr.CycleDiffRenderersReverseTooltip
 }
 
 // onDiffRenderersChanged re-renders the main view so the newly selected diff renderer
@@ -206,6 +255,15 @@ func (self *GlobalController) onDiffRenderersChanged() {
 }
 
 func (self *GlobalController) canCycleDiffRenderers() *types.DisabledReason {
+	if logs := self.mainViewLogs(); logs != nil {
+		if logs.Count <= 1 {
+			return &types.DisabledReason{
+				Text: self.c.Tr.CycleLogsDisabledReason,
+			}
+		}
+		return nil
+	}
+
 	_, total := self.c.State().GetDiffRendererConfigManager().CurrentDiffRendererIndex()
 	if total <= 1 {
 		return &types.DisabledReason{

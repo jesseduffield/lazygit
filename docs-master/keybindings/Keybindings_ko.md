@@ -271,8 +271,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` e `` | 설정 파일 수정 | 외부 편집기에서 파일 열기. |
 | `` u `` | 업데이트 확인 |  |
 | `` <enter> `` | 최근에 사용한 저장소로 전환 |  |
-| `` a `` | Show/cycle all branch logs |  |
-| `` A `` | Show/cycle all branch logs (reverse) |  |
+| `` a, \| `` | Show/cycle all branch logs |  |
+| `` A, \ `` | Show/cycle all branch logs (reverse) |  |
 | `` 0 `` | Focus main view |  |
 
 ## 서브모듈

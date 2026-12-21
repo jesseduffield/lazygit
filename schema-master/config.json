@@ -3,6 +3,24 @@
   "$id": "https://github.com/jesseduffield/lazygit/pkg/config/user-config",
   "$ref": "#/$defs/UserConfig",
   "$defs": {
+    "BranchLogConfig": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "A name for the log, shown in the title of the main view."
+        },
+        "customLogCommand": {
+          "type": "string",
+          "description": "The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag."
+        },
+        "wrapLines": {
+          "type": "boolean",
+          "description": "Whether long lines of the log wrap. Turn this off for a log with a graph, because a line that wraps breaks up the graph. Default: true"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "ColorPatterns": {
       "additionalProperties": {
         "type": "string"
@@ -440,19 +458,28 @@
           "description": "If true, lazygit will automatically stage files that used to have merge conflicts but no longer do; and it will also ask you if you want to continue a merge or rebase if you've resolved all conflicts. If false, it won't do either of these things.",
           "default": true
         },
-        "branchLogCmd": {
-          "type": "string",
-          "description": "Command used when displaying the current branch git log in the main window",
-          "default": "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --"
-        },
-        "allBranchesLogCmds": {
+        "branchLogs": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/BranchLogConfig"
           },
           "type": "array",
-          "description": "Commands used to display git log of all branches in the main window, they will be cycled in order of appearance (array of strings)",
+          "description": "The logs that the main window shows for the branch, remote branch or tag that is selected in its panel. With more than one, `|` and `\\` cycle through them. Each entry has the following format:\n\n  # A name for the log, shown in the title of the main view.\n  name: \"\"\n\n  # The command that prints the log. In git.branchLogs, '{{branchName}}'\n  # stands for the selected branch, remote branch or tag.\n  customLogCommand: \"\"\n\n  # Whether long lines of the log wrap. Turn this off for a log with a\n  # graph, because a line that wraps breaks up the graph.\n  wrapLines: true",
           "default": [
-            "git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"
+            {
+              "customLogCommand": "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --"
+            }
+          ]
+        },
+        "allBranchesLogs": {
+          "items": {
+            "$ref": "#/$defs/BranchLogConfig"
+          },
+          "type": "array",
+          "description": "The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. The entries have the same format as those of branchLogs.",
+          "default": [
+            {
+              "customLogCommand": "git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"
+            }
           ]
         },
         "ignoreWhitespaceInDiffView": {

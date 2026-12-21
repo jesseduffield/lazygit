@@ -395,8 +395,8 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` e `` | Editar arquivo de configuração | Abrir arquivo no editor externo. |
 | `` u `` | Verificar atualização |  |
 | `` <enter> `` | Mudar para um repositório recente |  |
-| `` a `` | Mostrar/ciclo todos os logs de filiais |  |
-| `` A `` | Show/cycle all branch logs (reverse) |  |
+| `` a, \| `` | Mostrar/ciclo todos os logs de filiais |  |
+| `` A, \ `` | Show/cycle all branch logs (reverse) |  |
 | `` 0 `` | Focar visualização principal |  |
 
 ## Sub-commits

@@ -539,13 +539,14 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
   allBranchesLogCmd: git log --graph --oneline
 `,
 			expected: `git:
-  allBranchesLogCmds:
-    - git log --graph --oneline
+  allBranchesLogs:
+    - customLogCommand: git log --graph --oneline
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Created git.allBranchesLogCmds array containing value of git.allBranchesLogCmd",
 				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
 			},
 		},
 		{
@@ -556,24 +557,29 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
     - git log --graph --oneline --pretty
 `,
 			expected: `git:
-  allBranchesLogCmds:
-    - git log --graph --oneline
-    - git log --graph --oneline --pretty
+  allBranchesLogs:
+    - customLogCommand: git log --graph --oneline
+    - customLogCommand: git log --graph --oneline --pretty
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Prepended git.allBranchesLogCmd value to git.allBranchesLogCmds array",
 				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
 			},
 		},
 		{
-			name: "Only Cmds set have no changes",
+			name: "Only Cmds set",
 			input: `git:
   allBranchesLogCmds:
     - git log
 `,
-			expected:        "",
-			expectedChanges: []string{},
+			expected: `git:
+  allBranchesLogs:
+    - customLogCommand: git log
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'"},
 		},
 		{
 			name: "Removes Empty Cmd When at end of yaml",
@@ -583,11 +589,14 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
   allBranchesLogCmd:
 `,
 			expected: `git:
-  allBranchesLogCmds:
-    - git log --graph --oneline
+  allBranchesLogs:
+    - customLogCommand: git log --graph --oneline
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Removed obsolete git.allBranchesLogCmd"},
+			expectedChanges: []string{
+				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+			},
 		},
 		{
 			name: "Migrates when sequence defined inline",
@@ -596,12 +605,16 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
   allBranchesLogCmd: baz
 `,
 			expected: `git:
-  allBranchesLogCmds: [baz, foo, bar]
+  allBranchesLogs:
+    - customLogCommand: baz
+    - customLogCommand: foo
+    - customLogCommand: bar
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Prepended git.allBranchesLogCmd value to git.allBranchesLogCmds array",
 				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
 			},
 		},
 		{
@@ -613,12 +626,192 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
   foo: bar
 `,
 			expected: `git:
-  allBranchesLogCmds:
-    - git log --graph --oneline
+  allBranchesLogs:
+    - customLogCommand: git log --graph --oneline
   foo: bar
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Removed obsolete git.allBranchesLogCmd"},
+			expectedChanges: []string{
+				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+			},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestAllBranchesLogCmdsMigration(t *testing.T) {
+	scenarios := []struct {
+		name              string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "No git section",
+			input:             "gui:\n  showIcons: true\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "Commands",
+			input: `git:
+  allBranchesLogCmds:
+    - git log --graph --all # mine
+    - git log --graph --all --oneline
+  foo: bar
+`,
+			expected: `git:
+  allBranchesLogs:
+    - customLogCommand: git log --graph --all # mine
+    - customLogCommand: git log --graph --all --oneline
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'"},
+		},
+		{
+			name: "Empty and repeated commands",
+			input: `git:
+  allBranchesLogCmds:
+    - git log --graph --all
+    - ""
+    - git log --graph --all
+    - git log --all
+`,
+			expected: `git:
+  allBranchesLogs:
+    - customLogCommand: git log --graph --all
+    - customLogCommand: git log --all
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'"},
+		},
+		{
+			name: "No commands",
+			input: `git:
+  allBranchesLogCmds: []
+  foo: bar
+`,
+			expected: `git:
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Removed 'git.allBranchesLogCmds', which had no commands"},
+		},
+		{
+			name: "Null",
+			input: `git:
+  allBranchesLogCmds:
+  foo: bar
+`,
+			expected: `git:
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Removed 'git.allBranchesLogCmds', which had no commands"},
+		},
+		{
+			name: "Both keys",
+			input: `git:
+  allBranchesLogCmds:
+    - git log --graph --all
+  allBranchesLogs:
+    - customLogCommand: git log --all
+`,
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestBranchLogCmdMigration(t *testing.T) {
+	scenarios := []struct {
+		name              string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "No git section",
+			input:             "gui:\n  showIcons: true\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "Command",
+			input: `git:
+  branchLogCmd: git log --graph --oneline {{branchName}} -- # mine
+  foo: bar
+`,
+			expected: `git:
+  branchLogs:
+    - customLogCommand: git log --graph --oneline {{branchName}} -- # mine
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'"},
+		},
+		{
+			name: "Quoted command",
+			input: `git:
+  branchLogCmd: "git log --graph --oneline {{branchName}} --"
+`,
+			expected: `git:
+  branchLogs:
+    - customLogCommand: "git log --graph --oneline {{branchName}} --"
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'"},
+		},
+		{
+			name: "Empty command",
+			input: `git:
+  branchLogCmd: ""
+  foo: bar
+`,
+			expected: `git:
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Removed empty 'git.branchLogCmd'"},
+		},
+		{
+			name: "Both keys",
+			input: `git:
+  branchLogCmd: git log --graph {{branchName}} --
+  branchLogs:
+    - customLogCommand: git log {{branchName}} --
+`,
+			expectedDidChange: false,
+			expectedChanges:   []string{},
 		},
 	}
 

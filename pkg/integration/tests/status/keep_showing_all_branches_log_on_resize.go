@@ -1,6 +1,8 @@
 package status
 
 import (
+	"strings"
+
 	"github.com/jesseduffield/lazygit/pkg/config"
 	. "github.com/jesseduffield/lazygit/pkg/integration/components"
 )
@@ -12,14 +14,15 @@ var KeepShowingAllBranchesLogOnResize = NewIntegrationTest(NewIntegrationTestArg
 	Width:        120,
 	Height:       30,
 	SetupConfig: func(cfg *config.AppConfig) {
-		// The log goes through the diff renderer, so this tells which width it
-		// was last rendered for
-		cfg.GetUserConfig().Git.DiffRenderers = []config.DiffRendererConfig{
-			{Command: `sed 's/^/width {{width}}: /'`},
+		// git makes the graph of the diffstat as wide as the main view allows,
+		// so it tells which width the log was last rendered for
+		cfg.GetUserConfig().Git.AllBranchesLogs = []config.BranchLogConfig{
+			{CustomLogCommand: "git log --all --stat"},
 		}
 	},
 	SetupRepo: func(shell *Shell) {
-		shell.EmptyCommit("first commit")
+		shell.CreateFileAndAdd("file", strings.Repeat("line\n", 100))
+		shell.Commit("first commit")
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.Views().Status().
@@ -30,11 +33,11 @@ var KeepShowingAllBranchesLogOnResize = NewIntegrationTest(NewIntegrationTestArg
 		t.Views().Status().
 			Press(keys.Status.AllBranchesLogGraph)
 		t.Views().Main().
-			Content(Contains("width 78: ").Contains("first commit"))
+			ContainsLines(Equals(" file | 100 " + strings.Repeat("+", 65)))
 
 		t.ResizeTerminal(150, 30)
 
 		t.Views().Main().
-			Content(Contains("width 98: ").Contains("first commit"))
+			ContainsLines(Equals(" file | 100 " + strings.Repeat("+", 85)))
 	},
 })

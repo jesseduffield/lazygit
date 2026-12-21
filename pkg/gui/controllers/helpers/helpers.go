@@ -23,6 +23,7 @@ type Helpers struct {
 	Files          *FilesHelper
 	WorkingTree    *WorkingTreeHelper
 	BranchesHelper *BranchesHelper
+	BranchLog      *BranchLogHelper
 	Tags           *TagsHelper
 	MergeAndRebase *MergeAndRebaseHelper
 	MergeConflicts *MergeConflictsHelper
@@ -68,6 +69,7 @@ func NewStubHelpers() *Helpers {
 		Suggestions:          &SuggestionsHelper{},
 		Files:                &FilesHelper{},
 		WorkingTree:          &WorkingTreeHelper{},
+		BranchLog:            &BranchLogHelper{},
 		Tags:                 &TagsHelper{},
 		MergeAndRebase:       &MergeAndRebaseHelper{},
 		MergeConflicts:       &MergeConflictsHelper{},

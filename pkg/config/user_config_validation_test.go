@@ -469,3 +469,57 @@ func TestUserConfigValidate_diffRenderers(t *testing.T) {
 		})
 	}
 }
+
+func TestUserConfigValidate_allBranchesLogs(t *testing.T) {
+	scenarios := []struct {
+		name  string
+		logs  []BranchLogConfig
+		valid bool
+	}{
+		{name: "one log", logs: []BranchLogConfig{{CustomLogCommand: "git log --all"}}, valid: true},
+		{name: "several logs", logs: []BranchLogConfig{{CustomLogCommand: "git log --all"}, {CustomLogCommand: "git log --all --oneline"}}, valid: true},
+		{name: "no logs", logs: []BranchLogConfig{}, valid: false},
+		{name: "log without command", logs: []BranchLogConfig{{CustomLogCommand: "git log --all"}, {}}, valid: false},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			config := GetDefaultConfig()
+			config.Git.AllBranchesLogs = s.logs
+			err := config.Validate()
+
+			if s.valid {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestUserConfigValidate_branchLogs(t *testing.T) {
+	scenarios := []struct {
+		name  string
+		logs  []BranchLogConfig
+		valid bool
+	}{
+		{name: "one log", logs: []BranchLogConfig{{CustomLogCommand: "git log {{branchName}}"}}, valid: true},
+		{name: "several logs", logs: []BranchLogConfig{{CustomLogCommand: "git log {{branchName}}"}, {CustomLogCommand: "git log --oneline {{branchName}}"}}, valid: true},
+		{name: "no logs", logs: []BranchLogConfig{}, valid: false},
+		{name: "log without command", logs: []BranchLogConfig{{CustomLogCommand: "git log {{branchName}}"}, {}}, valid: false},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			config := GetDefaultConfig()
+			config.Git.BranchLogs = s.logs
+			err := config.Validate()
+
+			if s.valid {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+		})
+	}
+}

@@ -39,10 +39,26 @@ type ViewUpdateOpts struct {
 
 	Task UpdateTask
 
+	// The logs that the user can cycle through, if Task renders one of them
+	Logs *MainViewLogs
+
+	// Set this if the lines of the content mustn't wrap, such as those of a
+	// log with a graph
+	DontWrap bool
+
 	// NothingToActOn marks a pane that is being shown only because the layout is
 	// configured to always split the diff: its side of the file holds nothing, so it
 	// is not a pane to leave the focus in.
 	NothingToActOn bool
+}
+
+// MainViewLogs are the logs in the config that the main view can show for what
+// is selected, one at a time. While the main view shows one of them, the keys
+// that cycle the diff renderers cycle through the logs instead.
+type MainViewLogs struct {
+	Count int
+	// Cycle shows the next log, or the previous one if delta is -1
+	Cycle func(delta int)
 }
 
 type RefreshMainOpts struct {

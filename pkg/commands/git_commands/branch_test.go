@@ -236,7 +236,8 @@ func TestBranchGetBranchGraph(t *testing.T) {
 		"log", "--graph", "--color=always", "--abbrev-commit", "--decorate", "--date=relative", "--pretty=medium", "test", "--",
 	}, "", nil)
 	instance := buildBranchCommands(commonDeps{runner: runner})
-	_, err := instance.GetGraph("test")
+	log, _, _ := instance.BranchLog()
+	err := instance.BranchLogCmdObj(log, "test").Run()
 	assert.NoError(t, err)
 }
 
@@ -245,7 +246,8 @@ func TestBranchGetAllBranchGraph(t *testing.T) {
 		"log", "--graph", "--all", "--color=always", "--abbrev-commit", "--decorate", "--date=relative", "--pretty=medium",
 	}, "", nil)
 	instance := buildBranchCommands(commonDeps{runner: runner})
-	err := instance.AllBranchesLogCmdObj().Run()
+	log, _, _ := instance.AllBranchesLog()
+	err := instance.AllBranchesLogCmdObj(log).Run()
 	assert.NoError(t, err)
 }
 

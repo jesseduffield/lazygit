@@ -102,23 +102,20 @@ func (self *TagsController) GetKeybindings(opts types.KeybindingsOpts) []*types.
 func (self *TagsController) GetOnRenderToMain() func() {
 	return func() {
 		self.c.Helpers().Diff.WithDiffModeCheck(func() {
-			var task types.UpdateTask
 			tag := self.context().GetSelected()
 			if tag == nil {
-				task = types.NewRenderStringTask("No tags")
-			} else {
-				cmdObj := self.c.Git().Branch.GetGraphCmdObj(tag.FullRefName())
-				prefix := self.getTagInfo(tag) + "\n\n---\n\n"
-				task = types.NewRunCommandTaskWithPrefix(cmdObj.GetCmd(), types.StaticPrefix(prefix))
+				self.c.RenderToMainViews(types.RefreshMainOpts{
+					Pair: self.c.MainViewPairs().Normal,
+					Main: &types.ViewUpdateOpts{
+						Title: "Tag",
+						Task:  types.NewRenderStringTask("No tags"),
+					},
+				})
+				return
 			}
 
-			self.c.RenderToMainViews(types.RefreshMainOpts{
-				Pair: self.c.MainViewPairs().Normal,
-				Main: &types.ViewUpdateOpts{
-					Title: "Tag",
-					Task:  task,
-				},
-			})
+			prefix := self.getTagInfo(tag) + "\n\n---\n\n"
+			self.c.Helpers().BranchLog.RenderLog(tag.FullRefName(), "Tag", types.StaticPrefix(prefix))
 		})
 	}
 }
