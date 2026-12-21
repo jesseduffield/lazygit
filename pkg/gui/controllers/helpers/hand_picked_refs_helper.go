@@ -45,16 +45,28 @@ func (self *HandPickedRefsHelper) Remove(names []string) {
 	self.update(nil, names)
 }
 
-// update adds the refs named add to the hand-picked refs, and removes those
-// named remove. It shows the change, and saves it in state.yml right away, so
-// that a later read of the file has it, for example when the user switches to
-// another worktree of the repository.
+// update adds the refs named add to the hand-picked refs, removes those named
+// remove, and shows the change
 func (self *HandPickedRefsHelper) update(add []string, remove []string) {
-	self.c.Model().HandPickedRefs = withRefsChanged(self.c.Model().HandPickedRefs, add, remove)
+	self.change(add, remove)
+	self.showChange()
+}
+
+// showChange shows a change of the hand-picked refs in the commits panel and in
+// the panels of the refs
+func (self *HandPickedRefsHelper) showChange() {
 	self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}})
 	self.c.PostRefreshUpdate(self.c.Contexts().Branches)
 	self.c.PostRefreshUpdate(self.c.Contexts().RemoteBranches)
 	self.c.PostRefreshUpdate(self.c.Contexts().Tags)
+}
+
+// change adds the refs named add to the hand-picked refs in the model, and
+// removes those named remove. It saves the change in state.yml right away, so
+// that a later read of the file has it, for example when the user switches to
+// another worktree of the repository.
+func (self *HandPickedRefsHelper) change(add []string, remove []string) {
+	self.c.Model().HandPickedRefs = withRefsChanged(self.c.Model().HandPickedRefs, add, remove)
 
 	gitDir := self.c.Git().RepoPaths.RepoGitDirPath()
 	self.c.UpdateAppState(func(state *config.AppState) {
