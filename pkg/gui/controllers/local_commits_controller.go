@@ -1976,34 +1976,15 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 				Tooltip:   self.c.Tr.ShowGitGraphTooltip,
 				OpensMenu: true,
 				OnPress: func() error {
-					currentValue := self.c.UserConfig().Git.Log.ShowGraph
-					onPress := func(value string) func() error {
-						return func() error {
-							self.c.UserConfig().Git.Log.ShowGraph = value
-							self.c.PostRefreshUpdate(self.c.Contexts().LocalCommits)
-							self.c.PostRefreshUpdate(self.c.Contexts().SubCommits)
-							return nil
-						}
-					}
-					return self.c.Menu(types.CreateMenuOptions{
-						Title: self.c.Tr.LogMenuTitle,
-						Items: []*types.MenuItem{
-							{
-								Label:   "always",
-								OnPress: onPress("always"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "always"),
-							},
-							{
-								Label:   "never",
-								OnPress: onPress("never"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "never"),
-							},
-							{
-								Label:   "when maximised",
-								OnPress: onPress("when-maximised"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "when-maximised"),
-							},
-						},
+					return self.openLogSubmenu([]logMenuOption{
+						{label: "always", value: "always"},
+						{label: "never", value: "never"},
+						{label: "when maximised", value: "when-maximised"},
+					}, self.c.UserConfig().Git.Log.ShowGraph, func(value string) error {
+						self.c.UserConfig().Git.Log.ShowGraph = value
+						self.c.PostRefreshUpdate(self.c.Contexts().LocalCommits)
+						self.c.PostRefreshUpdate(self.c.Contexts().SubCommits)
+						return nil
 					})
 				},
 			},
@@ -2012,44 +1993,45 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 				Tooltip:   self.c.Tr.SortCommitsTooltip,
 				OpensMenu: true,
 				OnPress: func() error {
-					currentValue := self.c.UserConfig().Git.Log.Order
-					onPress := func(value string) func() error {
-						return func() error {
-							self.c.UserConfig().Git.Log.Order = value
-							return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
-								self.c.RefreshFromWorker(
-									types.RefreshOptions{
-										Scope: []types.RefreshableView{types.COMMITS},
-									},
-								)
-								return nil
-							})
-						}
-					}
-
-					return self.c.Menu(types.CreateMenuOptions{
-						Title: self.c.Tr.LogMenuTitle,
-						Items: []*types.MenuItem{
-							{
-								Label:   "topological (topo-order)",
-								OnPress: onPress("topo-order"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "topo-order"),
-							},
-							{
-								Label:   "date-order",
-								OnPress: onPress("date-order"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "date-order"),
-							},
-							{
-								Label:   "author-date-order",
-								OnPress: onPress("author-date-order"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "author-date-order"),
-							},
-						},
+					return self.openLogSubmenu([]logMenuOption{
+						{label: "topological (topo-order)", value: "topo-order"},
+						{label: "date-order", value: "date-order"},
+						{label: "author-date-order", value: "author-date-order"},
+					}, self.c.UserConfig().Git.Log.Order, func(value string) error {
+						self.c.UserConfig().Git.Log.Order = value
+						return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
+							self.c.RefreshFromWorker(
+								types.RefreshOptions{
+									Scope: []types.RefreshableView{types.COMMITS},
+								},
+							)
+							return nil
+						})
 					})
 				},
 			},
 		},
+	})
+}
+
+// logMenuOption is one of the values that a submenu of the log menu offers
+type logMenuOption struct {
+	label string
+	value string
+}
+
+// openLogSubmenu opens a submenu of the log menu that lets the user pick one of
+// options. Its radio buttons show which one is currentValue.
+func (self *LocalCommitsController) openLogSubmenu(options []logMenuOption, currentValue string, onPress func(value string) error) error {
+	return self.c.Menu(types.CreateMenuOptions{
+		Title: self.c.Tr.LogMenuTitle,
+		Items: lo.Map(options, func(option logMenuOption, _ int) *types.MenuItem {
+			return &types.MenuItem{
+				Label:   option.label,
+				OnPress: func() error { return onPress(option.value) },
+				Widget:  types.MakeMenuRadioButton(option.value == currentValue),
+			}
+		}),
 	})
 }
 
