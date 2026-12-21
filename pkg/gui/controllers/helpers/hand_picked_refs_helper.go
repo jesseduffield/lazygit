@@ -49,6 +49,7 @@ func (self *HandPickedRefsHelper) update(add []string, remove []string) {
 	self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}})
 	self.c.PostRefreshUpdate(self.c.Contexts().Branches)
 	self.c.PostRefreshUpdate(self.c.Contexts().RemoteBranches)
+	self.c.PostRefreshUpdate(self.c.Contexts().Tags)
 
 	gitDir := self.c.Git().RepoPaths.RepoGitDirPath()
 	self.c.UpdateAppState(func(state *config.AppState) {

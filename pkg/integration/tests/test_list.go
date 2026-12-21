@@ -944,6 +944,7 @@ var tests = []*components.IntegrationTest{
 	tag.PushMultiple,
 	tag.Reset,
 	tag.ResetToDuplicateNamedBranch,
+	tag.ShowTagsInCommitGraph,
 	ui.Accordion,
 	ui.BackgroundRefreshKeepsScrollPosition,
 	ui.BackgroundRefreshScrollsToConflictedCommit,

@@ -373,6 +373,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` w `` | 新建工作樹 |  |
 | `` d `` | 刪除 | 檢視本機／遠端標籤的刪除選項。 |
 | `` P `` | 推送標籤 | 推送選擇的標籤到遠端。您將在彈窗中選擇一個遠端。 |
+| `` e `` | Show/hide in commit graph | Toggle showing the commits of the selected items in the commits panel, also while the whole git graph is off. |
 | `` g `` | 重設 | 檢視重置選項 (soft/mixed/hard) 用於重置到選擇項。 |
 | `` <ctrl+t> `` | Open external diff tool (git difftool) |  |
 | `` 0 `` | 聚焦主檢視 |  |
