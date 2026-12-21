@@ -10,6 +10,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
@@ -591,6 +592,40 @@ func (self *WorkingTreeDiffActions) revealSelectionInPaneItLandsIn(
 	self.c.GocuiGui().BeginBlockingEvents()
 	self.c.Helpers().DiffLine.RevealSelectionAfterAction(pane, target, firstBufferLine, 0,
 		self.c.GocuiGui().EndBlockingEvents)
+}
+
+// IsSectioned reports whether the files panel has separate sections for staged and
+// unstaged files. The two sides of a file's diff are then rows of their own rather
+// than two panes of the main view.
+func (self *WorkingTreeDiffActions) IsSectioned() bool {
+	return self.context().IsSectioned()
+}
+
+// SelectRowInOtherSection selects the row of the selected file in the other section of
+// the files panel, if the other section has one. The main view then shows the other
+// side of the file's diff, and the focus moves into the pane that shows it.
+func (self *WorkingTreeDiffActions) SelectRowInOtherSection() {
+	files := self.context()
+	node := files.GetSelected()
+	if node == nil {
+		return
+	}
+
+	path := node.GetInternalPath()
+	other := files.SectionOfSide(node.Section != filetree.StagedSection)
+	// The directories of the other section are only expanded if it has the row.
+	hasRow := files.GetRoot(other).Some(func(n *filetree.Node[models.File]) bool {
+		return n.GetInternalPath() == path
+	})
+	if !hasRow {
+		return
+	}
+
+	files.ExpandToPath(path, other)
+	if idx, found := files.GetIndexForPath(path, other); found {
+		files.SetSelection(idx)
+		self.c.PostRefreshUpdate(files)
+	}
 }
 
 // otherPane returns the main pane that isn't the given one.
