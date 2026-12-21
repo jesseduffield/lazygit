@@ -503,7 +503,7 @@ func TestLoadCommitLogOfAllBranches(t *testing.T) {
 	loader := newCommitLoaderForTest(runner)
 	opts := CommitLogOptions{
 		RefName:      "HEAD",
-		All:          true,
+		OtherRefs:    AllBranchesAndTags,
 		MainBranches: NewMainBranches(loader.Common, loader.cmd),
 		HashPool:     &utils.StringPool{},
 	}
@@ -585,7 +585,7 @@ func TestLoadCommitLogOfAllBranches(t *testing.T) {
 	// It doesn't reuse the log of a single ref for a log of all branches, nor
 	// the other way round
 	singleRefOpts := opts
-	singleRefOpts.All = false
+	singleRefOpts.OtherRefs = OtherRefs{}
 	assert.False(t, reusedLog.isReusableFor(singleRefOpts, "topo-order", nil))
 }
 
@@ -618,7 +618,7 @@ func TestLoadCommitLogMarksCommitsOfOtherBranches(t *testing.T) {
 	loader := newCommitLoaderForTest(runner)
 	opts := CommitLogOptions{
 		RefName:      "HEAD",
-		All:          true,
+		OtherRefs:    AllBranchesAndTags,
 		MainBranches: NewMainBranches(loader.Common, loader.cmd),
 		HashPool:     &utils.StringPool{},
 	}
@@ -688,10 +688,10 @@ func TestFirstBatchTruncated(t *testing.T) {
 	assert.True(t, spliced.FirstBatchTruncated())
 }
 
-// TestUpdateLogOfAllBranches runs git in a real repository, and checks that a
-// log of all branches that LoadCommitLog updates in place is the same as one
+// TestUpdateLogOfSeveralRefs runs git in a real repository, and checks that a
+// log of several refs that LoadCommitLog updates in place is the same as one
 // that it loads afresh
-func TestUpdateLogOfAllBranches(t *testing.T) {
+func TestUpdateLogOfSeveralRefs(t *testing.T) {
 	// base - f1 - f2 (feature, checked out)
 	//     \
 	//      m1 - m2 (main)
@@ -712,10 +712,25 @@ func TestUpdateLogOfAllBranches(t *testing.T) {
 		repo.git("checkout", "--quiet", "feature")
 	}
 
+	// A remote branch and a tag, each with a commit that no local branch has
+	addRemoteBranchAndTag := func(repo gitRepo) {
+		repo.t.Helper()
+		remoteCommit := strings.TrimSpace(repo.git("commit-tree", "-p", "main", "-m", "remote", "main^{tree}"))
+		repo.git("update-ref", "refs/remotes/origin/main", remoteCommit)
+		taggedCommit := strings.TrimSpace(repo.git("commit-tree", "-p", "other", "-m", "tagged", "other^{tree}"))
+		repo.git("tag", "--annotate", "--message", "annotated", "annotated", taggedCommit)
+	}
+
 	scenarios := []struct {
-		name   string
-		order  string
-		change func(repo gitRepo)
+		name string
+		// Called after setup, before the log is loaded the first time
+		prepare func(repo gitRepo)
+		order   string
+		// The other refs of the log before and after the change, if they
+		// aren't all branches and tags
+		otherRefsBefore *OtherRefs
+		otherRefsAfter  *OtherRefs
+		change          func(repo gitRepo)
 		// Whether LoadCommitLog updates the log in place, rather than loading
 		// it afresh
 		inPlace bool
@@ -794,6 +809,18 @@ func TestUpdateLogOfAllBranches(t *testing.T) {
 			},
 			inPlace: false,
 		},
+		{
+			name:            "show more kinds of refs",
+			prepare:         addRemoteBranchAndTag,
+			otherRefsBefore: &OtherRefs{LocalBranches: true},
+			inPlace:         true,
+		},
+		{
+			name:           "show fewer kinds of refs",
+			prepare:        addRemoteBranchAndTag,
+			otherRefsAfter: &OtherRefs{LocalBranches: true},
+			inPlace:        true,
+		},
 	}
 
 	for _, s := range scenarios {
@@ -802,17 +829,29 @@ func TestUpdateLogOfAllBranches(t *testing.T) {
 			loader.UserConfig().Git.Log.Order = lo.CoalesceOrEmpty(s.order, "topo-order")
 			loader.UserConfig().Git.MainBranches = []string{"main"}
 			setup(repo)
+			if s.prepare != nil {
+				s.prepare(repo)
+			}
 			opts := CommitLogOptions{
 				RefName:      "HEAD",
-				All:          true,
+				OtherRefs:    AllBranchesAndTags,
 				MainBranches: NewMainBranches(loader.Common, loader.cmd),
 				HashPool:     &utils.StringPool{},
 			}
-			_, previous, more, err := loader.LoadCommitLog(opts, 300, nil)
+			previousOpts := opts
+			if s.otherRefsBefore != nil {
+				previousOpts.OtherRefs = *s.otherRefsBefore
+			}
+			if s.otherRefsAfter != nil {
+				opts.OtherRefs = *s.otherRefsAfter
+			}
+			_, previous, more, err := loader.LoadCommitLog(previousOpts, 300, nil)
 			assert.NoError(t, err)
 			assert.Nil(t, more)
 
-			s.change(repo)
+			if s.change != nil {
+				s.change(repo)
+			}
 
 			// The first batch has all commits if it loads the log afresh
 			_, updated, more, err := loader.LoadCommitLog(opts, 20_000, previous)
@@ -839,7 +878,7 @@ func TestUpdateLogOfAllBranches(t *testing.T) {
 		setup(repo)
 		opts := CommitLogOptions{
 			RefName:      "HEAD",
-			All:          true,
+			OtherRefs:    AllBranchesAndTags,
 			MainBranches: NewMainBranches(loader.Common, loader.cmd),
 			HashPool:     &utils.StringPool{},
 		}

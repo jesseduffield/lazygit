@@ -63,15 +63,14 @@ type CommitLogOptions struct {
 	// If not nil, log only the commits that change this range of lines of
 	// the file at FilterPath, as `git log -L` does. The range is a range of
 	// lines in the version of the file at RefName. git log -L can't start
-	// from more than one commit, so All must be false.
+	// from more than one commit, so OtherRefs must be empty.
 	FilterLines          *models.LineRange
 	FilterAuthor         string
 	IncludeRebaseCommits bool
 	RefName              string     // e.g. "HEAD" or "my_branch"
 	RefForPushedStatus   models.Ref // the ref to use for determining pushed/unpushed status
-	// Whether to log the commits of all branches and tags too, not only those
-	// of RefName (see allRefsArgs)
-	All bool
+	// The refs whose commits the log shows besides those of RefName
+	OtherRefs OtherRefs
 	// If true, follow only the first parent of merge commits, as git log
 	// --first-parent does
 	FirstParent bool
@@ -489,11 +488,7 @@ func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches 
 		return nil
 	}
 
-	if opts.All {
-		return self.getReachableHashes(stop, append([]string{opts.RefName}, allRefsArgs...), mainBranches)
-	}
-
-	return self.getReachableHashes(stop, []string{opts.RefName}, mainBranches)
+	return self.getReachableHashes(stop, append([]string{opts.RefName}, opts.OtherRefs.args()...), mainBranches)
 }
 
 // getUnpushedHashes returns the hashes of the commits of the log of opts that
@@ -502,7 +497,7 @@ func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches 
 // are computed from it (see commitStatus). Closing stop terminates git; stop
 // may be nil.
 //
-// A log of all branches has no single upstream. There, a commit is unpushed if
+// A log of several refs has no single upstream. There, a commit is unpushed if
 // it is on a local branch that has an upstream, and on none of these
 // upstreams. As in the log of a single branch, the commits of a branch without
 // an upstream are never unpushed.
@@ -511,7 +506,7 @@ func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches 
 		return nil
 	}
 
-	if opts.All {
+	if !opts.OtherRefs.IsEmpty() {
 		branches, upstreams := self.getLocalBranchesWithUpstreams()
 		if len(branches) == 0 {
 			return set.New[string]()
@@ -526,7 +521,7 @@ func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches 
 // hasUnpushedHashes returns whether the commits of the log of opts can be
 // unpushed, rather than only merged or pushed
 func hasUnpushedHashes(opts CommitLogOptions) bool {
-	return opts.All || opts.RefForPushedStatus != nil
+	return !opts.OtherRefs.IsEmpty() || opts.RefForPushedStatus != nil
 }
 
 // getLocalBranchesWithUpstreams returns the full names of the local branches
@@ -608,7 +603,7 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 	cmdArgs := cmd.
 		Arg(refSpec).
 		Arg("--"+gitLogOrder).
-		ArgIf(opts.All, allRefsArgs...).
+		Arg(opts.OtherRefs.args()...).
 		ArgIf(opts.FirstParent, "--first-parent").
 		Arg("--oneline").
 		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
@@ -629,11 +624,54 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 	return self.cmd.New(cmdArgs).DontLog()
 }
 
-// The refs whose commits a log with CommitLogOptions.All shows besides those of
-// RefName. Unlike --all, they leave out the refs that aren't branches or tags,
-// such as the stash, notes, and the prefetched remote branches of git
-// maintenance.
-var allRefsArgs = []string{"--branches", "--remotes", "--tags"}
+// OtherRefs says which refs a log shows the commits of besides those of its
+// RefName. A log whose OtherRefs aren't empty is a log of several refs.
+type OtherRefs struct {
+	LocalBranches  bool
+	RemoteBranches bool
+	Tags           bool
+}
+
+// AllBranchesAndTags are the other refs of a log of all local and remote
+// branches and of all tags. Unlike --all, they leave out the refs that aren't
+// branches or tags, such as the stash, notes, and the prefetched remote
+// branches of git maintenance.
+var AllBranchesAndTags = OtherRefs{LocalBranches: true, RemoteBranches: true, Tags: true}
+
+// IsEmpty returns whether the log shows the commits of its RefName only
+func (self OtherRefs) IsEmpty() bool {
+	return !self.LocalBranches && !self.RemoteBranches && !self.Tags
+}
+
+// A kind of refs whose commits a log can show
+type refKind struct {
+	// The argument that makes git log and git rev-list start at these refs
+	arg string
+	// The prefix of their full names
+	prefix string
+}
+
+// kinds returns the kinds of refs whose commits the log shows, in the order in
+// which git log gets them
+func (self OtherRefs) kinds() []refKind {
+	var result []refKind
+	if self.LocalBranches {
+		result = append(result, refKind{arg: "--branches", prefix: "refs/heads/"})
+	}
+	if self.RemoteBranches {
+		result = append(result, refKind{arg: "--remotes", prefix: "refs/remotes/"})
+	}
+	if self.Tags {
+		result = append(result, refKind{arg: "--tags", prefix: "refs/tags/"})
+	}
+	return result
+}
+
+// args returns the arguments that make git log and git rev-list start at the
+// refs
+func (self OtherRefs) args() []string {
+	return lo.Map(self.kinds(), func(kind refKind, _ int) string { return kind.arg })
+}
 
 const (
 	prettyFormatFields = `%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s`

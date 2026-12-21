@@ -947,7 +947,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 			IncludeRebaseCommits: true,
 			RefName:              refName,
 			RefForPushedStatus:   checkedOutRef,
-			All:                  captured.showWholeGitGraph,
+			OtherRefs:            lo.Ternary(captured.showWholeGitGraph, git_commands.AllBranchesAndTags, git_commands.OtherRefs{}),
 			MainBranches:         captured.mainBranches,
 			HashPool:             captured.hashPool,
 		},

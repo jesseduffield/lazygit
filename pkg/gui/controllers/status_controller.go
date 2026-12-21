@@ -178,7 +178,7 @@ func (self *StatusController) showAllBranchLogs() {
 	if log.CustomLogCommand == "" {
 		task = self.c.Helpers().BranchLog.CommitLogTask(git_commands.CommitLogOptions{
 			RefName:     "HEAD",
-			All:         true,
+			OtherRefs:   git_commands.AllBranchesAndTags,
 			FirstParent: log.FirstParent,
 		}, nil)
 	} else {
