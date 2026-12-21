@@ -402,6 +402,8 @@ var tests = []*components.IntegrationTest{
 	file.SectionsKeepSelectionInSection,
 	file.SectionsRangeSelectionStaysInSection,
 	file.SectionsShowStagedAndUnstagedFiles,
+	file.SectionsStageAllAndUnstageAll,
+	file.SectionsStageAndUnstage,
 	file.SectionsStatusFilter,
 	file.StageAllWithoutChangedFiles,
 	file.StageChildrenRangeSelect,

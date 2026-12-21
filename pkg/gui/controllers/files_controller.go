@@ -51,6 +51,7 @@ func (self *FilesController) GetKeybindings(opts types.KeybindingsOpts) []*types
 			Handler:           self.withItems(self.press),
 			GetDisabledReason: self.require(self.itemsSelected(self.canStageSelection)),
 			Description:       self.c.Tr.Stage,
+			DescriptionFunc:   self.descriptionForSection(self.c.Tr.Stage, self.c.Tr.Unstage),
 			Tooltip:           self.c.Tr.StageTooltip,
 			DisplayOnScreen:   true,
 		},
@@ -139,6 +140,7 @@ func (self *FilesController) GetKeybindings(opts types.KeybindingsOpts) []*types
 			Handler:           self.toggleStagedAll,
 			GetDisabledReason: self.require(self.anyFilesDisplayed, self.canStageAll),
 			Description:       self.c.Tr.ToggleStagedAll,
+			DescriptionFunc:   self.descriptionForSection(self.c.Tr.ToggleStagedAll, self.c.Tr.UnstageAll),
 			Tooltip:           self.c.Tr.ToggleStagedAllTooltip,
 		},
 		{
@@ -569,6 +571,11 @@ func (self *FilesController) optimisticChange(nodes []*filetree.FileNode, optimi
 	}
 
 	if rerender {
+		// A file whose status changed may have to move to the other section,
+		// which only a rebuild of the trees does.
+		if self.context().IsSectioned() {
+			self.context().FileTreeViewModel.SetTree()
+		}
 		self.c.PostRefreshUpdate(self.c.Contexts().Files)
 	}
 
@@ -583,7 +590,8 @@ func (self *FilesController) optimisticChange(nodes []*filetree.FileNode, optimi
 //
 // If any node has unstaged changes we stage the nodes that have them (staging
 // already-staged deleted files/folders would fail); otherwise we unstage all
-// the nodes.
+// the nodes. With sections, the section decides instead: the nodes of the
+// unstaged section are staged, and those of the staged section are unstaged.
 func (self *FilesController) toggleStaged(
 	nodes []*filetree.FileNode,
 	stageAction string,
@@ -601,7 +609,16 @@ func (self *FilesController) toggleStaged(
 
 	nodes = normalisedSelectedNodes(nodes)
 
-	unstagedNodes := filterNodesHaveUnstagedChanges(nodes, self.c.Model().Submodules)
+	// A range never spans both sections
+	section := filetree.NoSection
+	if len(nodes) > 0 {
+		section = nodes[0].Section
+	}
+
+	var unstagedNodes []*filetree.FileNode
+	if section != filetree.StagedSection {
+		unstagedNodes = filterNodesHaveUnstagedChanges(nodes, self.c.Model().Submodules)
+	}
 
 	// Staging a submodule that only has dirty or untracked content (no new
 	// commit) is a no-op: the parent repo can't stage that content. When that's
@@ -629,8 +646,9 @@ func (self *FilesController) toggleStaged(
 	}
 
 	// If there's nothing staged to unstage either, then the only thing we acted
-	// on was an unstageable submodule and nothing happened, so say why.
-	if !someNodesHaveStagedChanges(nodes) {
+	// on was an unstageable submodule and nothing happened, so say why. In the
+	// unstaged section, this is so even if there is something staged.
+	if section == filetree.UnstagedSection || !someNodesHaveStagedChanges(nodes) {
 		return errors.New(self.c.Tr.NothingToStageForSubmodule)
 	}
 
@@ -724,6 +742,17 @@ func (self *FilesController) press(nodes []*filetree.FileNode) error {
 func (self *FilesController) pathsForDiff(node *filetree.FileNode) []string {
 	return diffPathsForNode(
 		node.Raw(), self.context().GetRoot(node.Section).Raw(), self.c.Model().Files, self.context().IsFiltering())
+}
+
+// descriptionForSection describes a command that stages in the unstaged section
+// and unstages in the staged one.
+func (self *FilesController) descriptionForSection(stage string, unstage string) func() string {
+	return func() string {
+		if self.selectedSection() == filetree.StagedSection {
+			return unstage
+		}
+		return stage
+	}
 }
 
 // selectedSection returns the section of the files panel that the selection is
@@ -901,6 +930,12 @@ func (self *FilesController) canStageSelection(nodes []*filetree.FileNode) *type
 // canStageAll disables staging all files when that would stage an embedded
 // repository.
 func (self *FilesController) canStageAll() *types.DisabledReason {
+	// In the staged section, this unstages everything, which a nested
+	// repository doesn't get in the way of.
+	if self.selectedSection() == filetree.StagedSection {
+		return nil
+	}
+
 	var nestedRepository *models.File
 	switch self.stageAllScope() {
 	case stageAllVisibleFiles:

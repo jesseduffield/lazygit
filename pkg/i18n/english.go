@@ -53,6 +53,8 @@ type TranslationSet struct {
 	GlobalTitle                           string
 	Execute                               string
 	Stage                                 string
+	Unstage                               string
+	UnstageAll                            string
 	StageTooltip                          string
 	ToggleStagedAll                       string
 	ToggleStagedAllTooltip                string
@@ -1376,6 +1378,8 @@ func EnglishTranslationSet() *TranslationSet {
 		StatusTitle:                          "Status",
 		Execute:                              "Execute",
 		Stage:                                "Stage",
+		Unstage:                              "Unstage",
+		UnstageAll:                           "Unstage all",
 		StageTooltip:                         "Toggle staged for selected file.",
 		ToggleStagedAll:                      "Stage all",
 		ToggleStagedAllTooltip:               "Toggle staged/unstaged for all files in working tree.",
