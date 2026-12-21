@@ -3879,7 +3879,7 @@
             "localAndRemote",
             "all"
           ],
-          "description": "Which branches the whole git graph shows besides the checked-out branch.\nOne of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'\n'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the local branches and their upstreams, and 'all' the local and remote branches and the tags.",
+          "description": "Which branches the whole git graph shows besides the checked-out branch.\nOne of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'\n'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the local branches and their upstreams, and 'all' the local and remote branches and the tags.\n\nCan be changed from within Lazygit with `Log menu -\u003e Which other branches to show` (`\u003cctrl+l\u003e` in the commits window by default).",
           "default": "localAndUpstreams"
         }
       },

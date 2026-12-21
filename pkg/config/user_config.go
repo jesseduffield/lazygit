@@ -489,6 +489,8 @@ type LogConfig struct {
 	// Which branches the whole git graph shows besides the checked-out branch.
 	// One of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'
 	// 'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the local branches and their upstreams, and 'all' the local and remote branches and the tags.
+	//
+	// Can be changed from within Lazygit with `Log menu -> Which other branches to show` (`<ctrl+l>` in the commits window by default).
 	WholeGraphBranches string `yaml:"wholeGraphBranches" jsonschema:"enum=upstream,enum=local,enum=localAndUpstreams,enum=localAndRemote,enum=all"`
 }
 

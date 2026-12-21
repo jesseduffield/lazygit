@@ -1969,6 +1969,20 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 				},
 			},
 			{
+				Label:          self.c.Tr.WhichOtherBranchesToShow,
+				Tooltip:        self.c.Tr.WhichOtherBranchesToShowTooltip,
+				OpensMenu:      true,
+				DisabledReason: self.canShowWholeGitGraph(),
+				OnPress: func() error {
+					return self.openLogSubmenu(self.wholeGraphBranchesOptions(), self.c.UserConfig().Git.Log.WholeGraphBranches,
+						func(value string) error {
+							self.c.UserConfig().Git.Log.WholeGraphBranches = value
+							self.context().SetShowWholeGitGraph(true)
+							return self.reloadCommits()
+						})
+				},
+			},
+			{
 				Label:     self.c.Tr.ShowGitGraph,
 				Tooltip:   self.c.Tr.ShowGitGraphTooltip,
 				OpensMenu: true,

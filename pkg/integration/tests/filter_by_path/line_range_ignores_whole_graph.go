@@ -35,6 +35,8 @@ var LineRangeIgnoresWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 			Title(Equals("Commit Log Options")).
 			Select(Contains("Show other branches")).
 			Tooltip(Contains("Disabled: Can't show the whole git graph while filtering by a range of lines")).
+			Select(Contains("Which other branches to show")).
+			Tooltip(Contains("Disabled: Can't show the whole git graph while filtering by a range of lines")).
 			Cancel()
 	},
 })

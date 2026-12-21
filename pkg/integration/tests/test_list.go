@@ -188,6 +188,7 @@ var tests = []*components.IntegrationTest{
 	commit.CheckoutFileFromCommit,
 	commit.CheckoutFileFromRangeSelectionOfCommits,
 	commit.CheckoutFileWithLocalModifications,
+	commit.ChooseBranchesOfWholeGraph,
 	commit.ClearCommitMessage,
 	commit.Commit,
 	commit.CommitAllWithNestedRepository,

@@ -595,6 +595,9 @@ git:
     # 'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the
     # local branches and their upstreams, and 'all' the local and remote branches
     # and the tags.
+    #
+    # Can be changed from within Lazygit with `Log menu -> Which other branches to
+    # show` (`<ctrl+l>` in the commits window by default).
     wholeGraphBranches: localAndUpstreams
 
   # How branches are sorted in the local branches view.
