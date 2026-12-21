@@ -620,6 +620,10 @@ type TranslationSet struct {
 	DiscardAllChanges                     string
 	DiscardUnstagedChanges                string
 	DiscardOnlyStagedChanges              string
+	DiscardUnstagedInSectionPrompt        string
+	DiscardStagedInSectionPrompt          string
+	DiscardUnstagedInSectionTooltip       string
+	DiscardStagedInSectionTooltip         string
 	DiscardAllChangesToAllFiles           string
 	DiscardAnyUnstagedChanges             string
 	DiscardUntrackedFiles                 string
@@ -1953,6 +1957,10 @@ func EnglishTranslationSet() *TranslationSet {
 		DiscardAllChanges:                    "Discard all changes",
 		DiscardUnstagedChanges:               "Discard only unstaged changes",
 		DiscardOnlyStagedChanges:             "Discard only staged changes",
+		DiscardUnstagedInSectionPrompt:       "Are you sure you want to discard the unstaged changes in '{{.path}}'? This can't be undone.",
+		DiscardStagedInSectionPrompt:         "Are you sure you want to discard the staged changes in '{{.path}}' from both the index and the working tree? This can't be undone.",
+		DiscardUnstagedInSectionTooltip:      "Discard the unstaged changes of the selected items.",
+		DiscardStagedInSectionTooltip:        "Discard the staged changes of the selected items, from both the index and the working tree.",
 		DiscardAllChangesToAllFiles:          "Nuke working tree",
 		DiscardAnyUnstagedChanges:            "Discard unstaged changes",
 		DiscardUntrackedFiles:                "Discard untracked files",

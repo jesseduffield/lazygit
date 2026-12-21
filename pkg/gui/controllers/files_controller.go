@@ -156,8 +156,10 @@ func (self *FilesController) GetKeybindings(opts types.KeybindingsOpts) []*types
 			GetDisabledReason: self.require(self.itemsSelected(self.canRemove)),
 			Description:       self.c.Tr.Discard,
 			Tooltip:           self.c.Tr.DiscardFileChangesTooltip,
-			OpensMenu:         true,
-			DisplayOnScreen:   true,
+			TooltipFunc:       self.discardTooltip,
+			// With sections, it asks for confirmation instead
+			OpensMenu:       !self.c.UserConfig().Gui.SeparateStagedAndUnstagedFiles,
+			DisplayOnScreen: true,
 		},
 		{
 			Keys:        opts.GetKeys(opts.Config.Commits.ViewResetOptions),
@@ -1940,6 +1942,10 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 		}
 	}
 
+	if section := selectedNodes[0].Section; section != filetree.NoSection {
+		return self.discardInSection(selectedNodes, section)
+	}
+
 	discardAllChangesItem := types.MenuItem{
 		Label: self.c.Tr.DiscardAllChanges,
 		OnPress: func() error {
@@ -2038,6 +2044,105 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 	}
 
 	return self.c.Menu(types.CreateMenuOptions{Title: self.c.Tr.DiscardChangesTitle, Items: menuItems})
+}
+
+// discardTooltip describes what d does: with sections, it discards the changes of the
+// selected rows' side, and without them, it opens a menu.
+func (self *FilesController) discardTooltip() string {
+	switch self.selectedSection() {
+	case filetree.UnstagedSection:
+		return self.c.Tr.DiscardUnstagedInSectionTooltip
+	case filetree.StagedSection:
+		return self.c.Tr.DiscardStagedInSectionTooltip
+	case filetree.NoSection:
+	}
+	return self.c.Tr.DiscardFileChangesTooltip
+}
+
+// discardInSection discards the changes of the selected rows' side, after asking. In
+// the unstaged section, these are the unstaged changes; a conflicted file has nothing
+// else, so all of its changes are discarded, as "Discard all changes" does without
+// sections. In the staged section, these are the staged changes, from both the index and
+// the working tree; if that isn't possible for one of the files, it says so instead of
+// asking.
+func (self *FilesController) discardInSection(selectedNodes []*filetree.FileNode, section filetree.FileTreeSection) error {
+	var prompt string
+	var discard func() error
+	if section == filetree.StagedSection {
+		discardStaged, err := self.diffActions.PrepareDiscardStagedChangesOfFiles(filesWithStagedChangesToDiscard(selectedNodes))
+		if err != nil {
+			return err
+		}
+		prompt = self.c.Tr.DiscardStagedInSectionPrompt
+		discard = func() error {
+			self.c.LogAction(self.c.Tr.Actions.DiscardAllStagedChangesInFile)
+			return discardStaged()
+		}
+	} else {
+		prompt = self.c.Tr.DiscardUnstagedInSectionPrompt
+		discard = func() error {
+			self.c.LogAction(self.c.Tr.Actions.DiscardAllUnstagedChangesInFile)
+			for _, node := range selectedNodes {
+				err := node.ForEachFile(func(file *models.File) error {
+					if file.HasMergeConflicts {
+						return self.c.Git().WorkingTree.DiscardAllFileChanges(file)
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+			}
+			nodes := lo.Map(selectedNodes, func(n *filetree.FileNode, _ int) git_commands.IFileNode {
+				return nodeWithoutConflicts{n}
+			})
+			return self.c.Git().WorkingTree.DiscardUnstagedDirChanges(nodes)
+		}
+	}
+
+	self.c.Confirm(types.ConfirmOpts{
+		Title: self.c.Tr.DiscardChangesTitle,
+		Prompt: utils.ResolvePlaceholderString(prompt,
+			map[string]string{"path": self.formattedPaths(selectedNodes)}),
+		HandleConfirm: func() error {
+			return self.confirmDiscardingNestedRepositories(selectedNodes, func() error {
+				if err := discard(); err != nil {
+					return err
+				}
+				if self.context().IsSelectingRange() {
+					self.context().CancelRangeSelect()
+				}
+				self.c.Refresh(types.RefreshOptions{
+					Scope: []types.RefreshableView{types.FILES, types.WORKTREES},
+					Then:  self.c.Helpers().MergeAndRebase.AbortSquashMergeIfNoChangesAreLeft,
+				})
+				return nil
+			})
+		},
+	})
+	return nil
+}
+
+// nodeWithoutConflicts is a node of the files panel with its conflicted files left
+// out, for discarding the unstaged changes of the others with git checkout, which
+// refuses for a conflicted file.
+type nodeWithoutConflicts struct {
+	git_commands.IFileNode
+}
+
+func (self nodeWithoutConflicts) ForEachFile(cb func(*models.File) error) error {
+	return self.IFileNode.ForEachFile(func(file *models.File) error {
+		if file.HasMergeConflicts {
+			return nil
+		}
+		return cb(file)
+	})
+}
+
+func (self nodeWithoutConflicts) GetFilePathsMatching(test func(*models.File) bool) []string {
+	return self.IFileNode.GetFilePathsMatching(func(file *models.File) bool {
+		return !file.HasMergeConflicts && test(file)
+	})
 }
 
 // filesWithStagedChangesToDiscard returns the files under the given nodes that have
