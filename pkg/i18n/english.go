@@ -1000,7 +1000,12 @@ type TranslationSet struct {
 	OpenLogMenu                              string
 	OpenLogMenuTooltip                       string
 	LogMenuTitle                             string
-	ToggleShowGitGraphAll                    string
+	ShowOtherBranches                        string
+	OtherBranchesUpstream                    string
+	OtherBranchesLocal                       string
+	OtherBranchesLocalAndUpstreams           string
+	OtherBranchesLocalAndRemote              string
+	OtherBranchesAll                         string
 	CantShowWholeGraphOfLineRange            string
 	ShowGitGraph                             string
 	ShowGitGraphTooltip                      string
@@ -2339,7 +2344,12 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenLogMenu:                              "View log options",
 		OpenLogMenuTooltip:                       "View options for commit log e.g. changing sort order, hiding the git graph, showing the whole git graph.",
 		LogMenuTitle:                             "Commit Log Options",
-		ToggleShowGitGraphAll:                    "Toggle show whole git graph (all branches and tags)",
+		ShowOtherBranches:                        "Show other branches ({{.branches}})",
+		OtherBranchesUpstream:                    "upstream of the checked-out branch",
+		OtherBranchesLocal:                       "local branches",
+		OtherBranchesLocalAndUpstreams:           "local branches and their upstreams",
+		OtherBranchesLocalAndRemote:              "local and remote branches",
+		OtherBranchesAll:                         "all branches and tags",
 		CantShowWholeGraphOfLineRange:            "Can't show the whole git graph while filtering by a range of lines",
 		ShowGitGraph:                             "Show git graph",
 		ShowGitGraphTooltip:                      "Show or hide the git graph in the commit log.\n\nThe default can be changed in the config file with the key 'git.log.showGraph'.",

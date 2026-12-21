@@ -585,10 +585,17 @@ git:
     # (`<ctrl+l>` in the commits window by default).
     showGraph: always
 
-    # displays the whole git graph by default in the commits view: the commits of
-    # all local and remote branches and of all tags, not only those of the
+    # Displays the whole git graph by default in the commits view: the commits of
+    # the branches that 'wholeGraphBranches' names, not only those of the
     # checked-out branch
     showWholeGraph: false
+
+    # Which branches the whole git graph shows besides the checked-out branch.
+    # One of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'
+    # 'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the
+    # local branches and their upstreams, and 'all' the local and remote branches
+    # and the tags.
+    wholeGraphBranches: all
 
   # How branches are sorted in the local branches view.
   # One of: 'date' (default) | 'recency' | 'alphabetical'

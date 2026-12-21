@@ -273,6 +273,8 @@ var tests = []*components.IntegrationTest{
 	commit.StagedWithoutHooks,
 	commit.ToggleWholeGraph,
 	commit.Unstaged,
+	commit.WholeGraphOfLocalBranchesAndUpstreams,
+	commit.WholeGraphOfUpstream,
 	config.CustomCommandsInPerRepoConfig,
 	config.IgnoreTrackedConfigInParentDir,
 	config.IgnoreTrackedConfigInParentDirOnReload,

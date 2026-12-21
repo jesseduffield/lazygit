@@ -1958,7 +1958,9 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 		Title: self.c.Tr.LogMenuTitle,
 		Items: []*types.MenuItem{
 			{
-				Label:          self.c.Tr.ToggleShowGitGraphAll,
+				Label: utils.ResolvePlaceholderString(self.c.Tr.ShowOtherBranches, map[string]string{
+					"branches": self.wholeGraphBranchesLabel(self.c.UserConfig().Git.Log.WholeGraphBranches),
+				}),
 				Widget:         types.MakeMenuCheckBox(self.context().GetShowWholeGitGraph()),
 				DisabledReason: self.canShowWholeGitGraph(),
 				OnPress: func() error {
@@ -2013,6 +2015,27 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 			},
 		},
 	})
+}
+
+// wholeGraphBranchesOptions returns the values of git.log.wholeGraphBranches,
+// with their labels
+func (self *LocalCommitsController) wholeGraphBranchesOptions() []logMenuOption {
+	return []logMenuOption{
+		{label: self.c.Tr.OtherBranchesUpstream, value: "upstream"},
+		{label: self.c.Tr.OtherBranchesLocal, value: "local"},
+		{label: self.c.Tr.OtherBranchesLocalAndUpstreams, value: "localAndUpstreams"},
+		{label: self.c.Tr.OtherBranchesLocalAndRemote, value: "localAndRemote"},
+		{label: self.c.Tr.OtherBranchesAll, value: "all"},
+	}
+}
+
+// wholeGraphBranchesLabel returns the label of a value of
+// git.log.wholeGraphBranches
+func (self *LocalCommitsController) wholeGraphBranchesLabel(value string) string {
+	option, _ := lo.Find(self.wholeGraphBranchesOptions(), func(option logMenuOption) bool {
+		return option.value == value
+	})
+	return option.label
 }
 
 // logMenuOption is one of the values that a submenu of the log menu offers

@@ -54,6 +54,10 @@ func (config *UserConfig) Validate() error {
 		[]string{"always", "never", "when-maximised"}); err != nil {
 		return err
 	}
+	if err := validateEnum("git.log.wholeGraphBranches", config.Git.Log.WholeGraphBranches,
+		[]string{"upstream", "local", "localAndUpstreams", "localAndRemote", "all"}); err != nil {
+		return err
+	}
 	if err := validateDiffRenderers(config.Git.DiffRenderers); err != nil {
 		return err
 	}

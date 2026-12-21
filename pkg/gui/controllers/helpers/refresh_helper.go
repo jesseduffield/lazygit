@@ -843,6 +843,7 @@ type capturedCommitState struct {
 	commitLog            *git_commands.CommitLog
 	subCommitLog         *git_commands.CommitLog
 	showWholeGitGraph    bool
+	wholeGraphBranches   string
 	filterPath           string
 	filterLines          *models.LineRange
 	filterAuthor         string
@@ -866,6 +867,7 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 		commitLog:            self.c.Model().CommitLog,
 		subCommitLog:         self.c.Model().SubCommitLog,
 		showWholeGitGraph:    showWholeGitGraph,
+		wholeGraphBranches:   self.c.UserConfig().Git.Log.WholeGraphBranches,
 		filterPath:           self.c.Modes().Filtering.GetPath(),
 		filterLines:          filterLines,
 		filterAuthor:         self.c.Modes().Filtering.GetAuthor(),
@@ -931,11 +933,36 @@ func (self *RefreshHelper) determineCheckedOutRef(env refreshEnv) models.Ref {
 	return nil
 }
 
+// otherRefsOfWholeGraph returns the refs whose commits the whole git graph shows
+// besides those of checkedOutRef, for the given git.log.wholeGraphBranches
+// config
+func otherRefsOfWholeGraph(branches string, checkedOutRef models.Ref) git_commands.OtherRefs {
+	switch branches {
+	case "upstream":
+		if checkedOutRef == nil {
+			return git_commands.OtherRefs{}
+		}
+		return git_commands.OtherRefs{UpstreamOf: checkedOutRef.FullRefName()}
+	case "local":
+		return git_commands.OtherRefs{LocalBranches: true}
+	case "localAndUpstreams":
+		return git_commands.OtherRefs{LocalBranches: true, UpstreamsOfLocalBranches: true}
+	case "localAndRemote":
+		return git_commands.OtherRefs{LocalBranches: true, RemoteBranches: true}
+	default:
+		return git_commands.AllBranchesAndTags
+	}
+}
+
 func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSelection types.CommitSelectionBehavior, env refreshEnv) error {
 	// Whatever it loads would be replaced by what we load now
 	self.localCommits.background.cancel(captured.load)
 
 	checkedOutRef := self.determineCheckedOutRef(env)
+	otherRefs := git_commands.OtherRefs{}
+	if captured.showWholeGitGraph {
+		otherRefs = otherRefsOfWholeGraph(captured.wholeGraphBranches, checkedOutRef)
+	}
 	refName, bisectInfo := self.refForLog(env)
 	firstBatchSize := self.firstBatchSizeForLog(refName, bisectInfo, env)
 	loadStart := time.Now()
@@ -947,7 +974,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 			IncludeRebaseCommits: true,
 			RefName:              refName,
 			RefForPushedStatus:   checkedOutRef,
-			OtherRefs:            lo.Ternary(captured.showWholeGitGraph, git_commands.AllBranchesAndTags, git_commands.OtherRefs{}),
+			OtherRefs:            otherRefs,
 			MainBranches:         captured.mainBranches,
 			HashPool:             captured.hashPool,
 		},
