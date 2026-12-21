@@ -90,7 +90,7 @@ func TestLoadCommitLog(t *testing.T) {
 	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
-	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 	unpushedArgs := []string{"rev-list", "refs/heads/main", "^main@{u}"}
 
 	hashPool := &utils.StringPool{}
@@ -127,8 +127,8 @@ func TestLoadCommitLog(t *testing.T) {
 	firstCommits, firstLog := getCommits(oscommands.NewFakeRunner(t).
 		ExpectGitArgs(headArgs, a+"\nrefs/heads/main\n", nil).
 		ExpectGitArgs(headArgs, a+"\nrefs/heads/main\n", nil).
-		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\n", nil).
-		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\n", nil).
+		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\x00\n", nil).
+		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\x00\n", nil).
 		ExpectGitArgs(unpushedArgs, a+"\n", nil).
 		ExpectGitArgs(logArgs, strings.Join([]string{
 			logLine(a, b, "HEAD -> refs/heads/main", "third"),
@@ -147,8 +147,8 @@ func TestLoadCommitLog(t *testing.T) {
 	secondCommits, secondLog := getCommits(oscommands.NewFakeRunner(t).
 		ExpectGitArgs(headArgs, a+"\nrefs/heads/main\n", nil).
 		ExpectGitArgs(headArgs, a+"\nrefs/heads/main\n", nil).
-		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\nrefs/tags/v1\x00"+b+"\x00\n", nil).
-		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\nrefs/tags/v1\x00"+b+"\x00\n", nil).
+		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\x00\nrefs/tags/v1\x00"+b+"\x00\x00\n", nil).
+		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\x00\nrefs/tags/v1\x00"+b+"\x00\x00\n", nil).
 		ExpectGitArgs(unpushedArgs, "", nil).
 		ExpectGitArgs(decorationArgs, logLine(b, c, "tag: refs/tags/v1", "second"), nil),
 		firstLog)
@@ -168,8 +168,8 @@ func TestLoadCommitLog(t *testing.T) {
 	thirdCommits, _ := getCommits(oscommands.NewFakeRunner(t).
 		ExpectGitArgs(headArgs, n+"\nrefs/heads/main\n", nil).
 		ExpectGitArgs(headArgs, n+"\nrefs/heads/main\n", nil).
-		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+n+"\x00\nrefs/tags/v1\x00"+b+"\x00\n", nil).
-		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+n+"\x00\nrefs/tags/v1\x00"+b+"\x00\n", nil).
+		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+n+"\x00\x00\nrefs/tags/v1\x00"+b+"\x00\x00\n", nil).
+		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+n+"\x00\x00\nrefs/tags/v1\x00"+b+"\x00\x00\n", nil).
 		ExpectGitArgs(unpushedArgs, n+"\n", nil).
 		ExpectGitArgs(logArgs, strings.Join([]string{
 			logLine(n, a, "HEAD -> refs/heads/main", "fourth"),
@@ -194,7 +194,7 @@ func TestLoadCommitLogOfABranch(t *testing.T) {
 	logArgs := []string{"log", "refs/heads/feature", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
-	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 
 	hashPool := &utils.StringPool{}
 	getCommits := func(runner *oscommands.FakeCmdObjRunner, previous *CommitLog) ([]*models.Commit, *CommitLog) {
@@ -210,7 +210,7 @@ func TestLoadCommitLogOfABranch(t *testing.T) {
 		return commits, log
 	}
 	refsRunner := func(head string, feature string) *oscommands.FakeCmdObjRunner {
-		refs := "refs/heads/main\x00" + head + "\x00\nrefs/heads/feature\x00" + feature + "\x00\n"
+		refs := "refs/heads/main\x00" + head + "\x00\x00\nrefs/heads/feature\x00" + feature + "\x00\x00\n"
 		return oscommands.NewFakeRunner(t).
 			ExpectGitArgs(headArgs, head+"\nrefs/heads/main\n", nil).
 			ExpectGitArgs(headArgs, head+"\nrefs/heads/main\n", nil).
@@ -263,7 +263,7 @@ func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 	}
 	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
-	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 
 	hashPool := &utils.StringPool{}
 	getCommits := func(runner *oscommands.FakeCmdObjRunner, refName string, previous ...*CommitLog) ([]*models.Commit, *CommitLog) {
@@ -279,7 +279,7 @@ func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 		return commits, log
 	}
 	refsRunner := func(head string, feature string) *oscommands.FakeCmdObjRunner {
-		refs := "refs/heads/main\x00" + head + "\x00\nrefs/heads/feature\x00" + feature + "\x00\n"
+		refs := "refs/heads/main\x00" + head + "\x00\x00\nrefs/heads/feature\x00" + feature + "\x00\x00\n"
 		return oscommands.NewFakeRunner(t).
 			ExpectGitArgs(headArgs, head+"\nrefs/heads/main\n", nil).
 			ExpectGitArgs(headArgs, head+"\nrefs/heads/main\n", nil).
@@ -395,7 +395,7 @@ func TestDivergenceLog(t *testing.T) {
 func TestContinueLog(t *testing.T) {
 	hashes, lines := linearLog(5)
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
-	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 	logArgs := func(ref string, extra ...string) []string {
 		return slices.Concat([]string{"log", ref, "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40"},
 			extra, []string{"--no-show-signature", "--"})
@@ -480,7 +480,7 @@ func TestLoadCommitLogOfAllBranches(t *testing.T) {
 	hashes, lines := linearLog(3)
 	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
-	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
 	resolveHeadArgs := []string{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"}
 	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^" + hashes[0]}
@@ -488,8 +488,8 @@ func TestLoadCommitLogOfAllBranches(t *testing.T) {
 	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 
 	head := hashes[0] + "\nrefs/heads/main\n"
-	refs := "refs/heads/main\x00" + hashes[0] + "\x00\n"
-	movedRefs := refs + "refs/heads/other\x00" + hashes[1] + "\x00\n"
+	refs := "refs/heads/main\x00" + hashes[0] + "\x00\x00\n"
+	movedRefs := refs + "refs/heads/other\x00" + hashes[1] + "\x00\x00\n"
 
 	runner := oscommands.NewFakeRunner(t).
 		ExpectGitArgs(headArgs, head, nil).
@@ -604,7 +604,7 @@ func TestLoadCommitLogMarksCommitsOfOtherBranches(t *testing.T) {
 	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^" + onBranch}
 
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
-	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 
 	runner := oscommands.NewFakeRunner(t).
 		ExpectGitArgs(headArgs, onBranch+"\nrefs/heads/main\n", nil).
@@ -644,7 +644,7 @@ func TestFirstBatchTruncated(t *testing.T) {
 	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
-	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
+	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 
 	hashPool := &utils.StringPool{}
 	loadLog := func(runner *oscommands.FakeCmdObjRunner, head string, previous *CommitLog) (*CommitLog, *CommitLogContinuation) {
@@ -720,6 +720,17 @@ func TestUpdateLogOfSeveralRefs(t *testing.T) {
 		taggedCommit := strings.TrimSpace(repo.git("commit-tree", "-p", "other", "-m", "tagged", "other^{tree}"))
 		repo.git("tag", "--annotate", "--message", "annotated", "annotated", taggedCommit)
 	}
+
+	// A remote branch origin/<branch> with a commit on top of branch
+	addRemoteBranch := func(repo gitRepo, branch string) {
+		repo.t.Helper()
+		if !strings.Contains(repo.git("remote"), "origin") {
+			repo.git("remote", "add", "origin", "https://example.com/repo.git")
+		}
+		remoteCommit := strings.TrimSpace(repo.git("commit-tree", "-p", branch, "-m", "remote "+branch, branch+"^{tree}"))
+		repo.git("update-ref", "refs/remotes/origin/"+branch, remoteCommit)
+	}
+	localBranchesAndUpstreams := &OtherRefs{LocalBranches: true, UpstreamsOfLocalBranches: true}
 
 	scenarios := []struct {
 		name string
@@ -820,6 +831,26 @@ func TestUpdateLogOfSeveralRefs(t *testing.T) {
 			prepare:        addRemoteBranchAndTag,
 			otherRefsAfter: &OtherRefs{LocalBranches: true},
 			inPlace:        true,
+		},
+		{
+			name:            "set an upstream",
+			prepare:         func(repo gitRepo) { addRemoteBranch(repo, "other") },
+			otherRefsBefore: localBranchesAndUpstreams,
+			otherRefsAfter:  localBranchesAndUpstreams,
+			change: func(repo gitRepo) {
+				repo.git("branch", "--quiet", "--set-upstream-to=origin/other", "other")
+			},
+			inPlace: true,
+		},
+		{
+			name: "show the upstream of the checked-out branch",
+			prepare: func(repo gitRepo) {
+				addRemoteBranch(repo, "feature")
+				repo.git("branch", "--quiet", "--set-upstream-to=origin/feature", "feature")
+			},
+			otherRefsBefore: &OtherRefs{LocalBranches: true},
+			otherRefsAfter:  &OtherRefs{LocalBranches: true, UpstreamOf: "refs/heads/feature"},
+			inPlace:         true,
 		},
 	}
 

@@ -71,6 +71,9 @@ type CommitLogOptions struct {
 	RefForPushedStatus   models.Ref // the ref to use for determining pushed/unpushed status
 	// The refs whose commits the log shows besides those of RefName
 	OtherRefs OtherRefs
+	// The full names of the refs that OtherRefs names one by one, as the
+	// loader found them (see refTargets.refNames)
+	refNames []string
 	// If true, follow only the first parent of merge commits, as git log
 	// --first-parent does
 	FirstParent bool
@@ -488,7 +491,7 @@ func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches 
 		return nil
 	}
 
-	return self.getReachableHashes(stop, append([]string{opts.RefName}, opts.OtherRefs.args()...), mainBranches)
+	return self.getReachableHashes(stop, append([]string{opts.RefName}, opts.OtherRefs.args()...), opts.refNames, mainBranches)
 }
 
 // getUnpushedHashes returns the hashes of the commits of the log of opts that
@@ -511,10 +514,10 @@ func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches 
 		if len(branches) == 0 {
 			return set.New[string]()
 		}
-		return self.getReachableHashes(stop, branches, append(upstreams, mainBranches...))
+		return self.getReachableHashes(stop, branches, nil, append(upstreams, mainBranches...))
 	}
 
-	return self.getReachableHashes(stop, []string{opts.RefForPushedStatus.FullRefName()},
+	return self.getReachableHashes(stop, []string{opts.RefForPushedStatus.FullRefName()}, nil,
 		append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
 }
 
@@ -556,18 +559,20 @@ func (self *CommitLoader) getLocalBranchesWithUpstreams() ([]string, []string) {
 }
 
 // getReachableHashes returns the hashes of the commits that are reachable from
-// any of refNames but not from any of notRefNames. Closing stop terminates git,
-// and the result is then of no use; stop may be nil.
-func (self *CommitLoader) getReachableHashes(stop <-chan struct{}, refNames []string, notRefNames []string) *set.Set[string] {
+// any of refNames and stdinRefNames but not from any of notRefNames. git gets
+// stdinRefNames on its standard input (see withRefNamesOnStdin). Closing stop
+// terminates git, and the result is then of no use; stop may be nil.
+func (self *CommitLoader) getReachableHashes(stop <-chan struct{}, refNames []string, stdinRefNames []string, notRefNames []string) *set.Set[string] {
 	hashes := set.New[string]()
-	err := self.cmd.New(
+	err := withRefNamesOnStdin(self.cmd.New(
 		NewGitCmd("rev-list").
 			Arg(refNames...).
+			ArgIf(len(stdinRefNames) > 0, refNamesOnStdinArgs...).
 			Arg(lo.Map(notRefNames, func(name string, _ int) string {
 				return "^" + name
 			})...).
 			ToArgv(),
-	).
+	), stdinRefNames).
 		TerminateWhenClosed(stop).
 		DontLog().
 		RunAndProcessLines(func(line string) (bool, error) {
@@ -604,6 +609,7 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 		Arg(refSpec).
 		Arg("--"+gitLogOrder).
 		Arg(opts.OtherRefs.args()...).
+		ArgIf(len(opts.refNames) > 0, refNamesOnStdinArgs...).
 		ArgIf(opts.FirstParent, "--first-parent").
 		Arg("--oneline").
 		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
@@ -621,7 +627,24 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 		ArgIf(filterByPath, opts.FilterPath).
 		ToArgv()
 
-	return self.cmd.New(cmdArgs).DontLog()
+	return withRefNamesOnStdin(self.cmd.New(cmdArgs), opts.refNames).DontLog()
+}
+
+// The arguments that make git log and git rev-list read more refs to start at
+// from their standard input (see withRefNamesOnStdin). git reads them where it
+// gets --stdin, so they come after the refs before it on the command line.
+// It ignores those that don't exist; one may have been deleted since we listed
+// it.
+var refNamesOnStdinArgs = []string{"--stdin", "--ignore-missing"}
+
+// withRefNamesOnStdin passes refNames to cmdObj, which runs git log or git
+// rev-list with refNamesOnStdinArgs, on its standard input. There may be too
+// many of them for the command line on Windows.
+func withRefNamesOnStdin(cmdObj *oscommands.CmdObj, refNames []string) *oscommands.CmdObj {
+	if len(refNames) == 0 {
+		return cmdObj
+	}
+	return cmdObj.SetStdin(strings.Join(refNames, "\n"))
 }
 
 // OtherRefs says which refs a log shows the commits of besides those of its
@@ -630,6 +653,10 @@ type OtherRefs struct {
 	LocalBranches  bool
 	RemoteBranches bool
 	Tags           bool
+	// The full name of a branch whose upstream the log shows, or ""
+	UpstreamOf string
+	// Whether the log shows the upstreams of all local branches
+	UpstreamsOfLocalBranches bool
 }
 
 // AllBranchesAndTags are the other refs of a log of all local and remote
@@ -640,7 +667,14 @@ var AllBranchesAndTags = OtherRefs{LocalBranches: true, RemoteBranches: true, Ta
 
 // IsEmpty returns whether the log shows the commits of its RefName only
 func (self OtherRefs) IsEmpty() bool {
-	return !self.LocalBranches && !self.RemoteBranches && !self.Tags
+	return !self.LocalBranches && !self.RemoteBranches && !self.Tags && !self.namesRefs()
+}
+
+// namesRefs returns whether the log shows the commits of refs that it names one
+// by one, rather than by their kinds. The loader has to find out their names
+// (see refTargets.refNames).
+func (self OtherRefs) namesRefs() bool {
+	return self.UpstreamOf != "" || self.UpstreamsOfLocalBranches
 }
 
 // A kind of refs whose commits a log can show

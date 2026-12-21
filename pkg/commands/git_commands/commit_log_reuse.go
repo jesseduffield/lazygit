@@ -151,6 +151,9 @@ type refTargets struct {
 	headRef string
 	// The commit that each ref points to; for a tag, the commit that it tags
 	refs map[string]string
+	// The full name of the upstream of each local branch that has one, also
+	// if the upstream doesn't exist
+	upstreams map[string]string
 }
 
 // target returns the commit that refName points to. refName is HEAD, the full
@@ -166,7 +169,31 @@ func (self *refTargets) target(refName string) string {
 }
 
 func (self *refTargets) equal(other *refTargets) bool {
-	return self.head == other.head && self.headRef == other.headRef && maps.Equal(self.refs, other.refs)
+	return self.head == other.head && self.headRef == other.headRef && maps.Equal(self.refs, other.refs) &&
+		maps.Equal(self.upstreams, other.upstreams)
+}
+
+// refNames returns the full names of the refs that otherRefs names one by one
+// rather than by their kinds, in the order in which the log gets them. It
+// leaves out those that don't exist.
+func (self *refTargets) refNames(otherRefs OtherRefs) []string {
+	var result []string
+	addUpstreamOf := func(branch string) {
+		if upstream, ok := self.upstreams[branch]; ok {
+			if _, exists := self.refs[upstream]; exists {
+				result = append(result, upstream)
+			}
+		}
+	}
+	if otherRefs.UpstreamOf != "" {
+		addUpstreamOf(otherRefs.UpstreamOf)
+	}
+	if otherRefs.UpstreamsOfLocalBranches {
+		for _, branch := range slices.Sorted(maps.Keys(self.upstreams)) {
+			addUpstreamOf(branch)
+		}
+	}
+	return lo.Uniq(result)
 }
 
 // changedCommits returns the commits whose decorations may differ between
@@ -206,24 +233,28 @@ func (self *CommitLoader) getRefTargets() (*refTargets, error) {
 	}
 
 	refsOutput, _, err := self.cmd.New(
-		NewGitCmd("for-each-ref").Arg("--format=%(refname)%00%(objectname)%00%(*objectname)").ToArgv(),
+		NewGitCmd("for-each-ref").Arg("--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)").ToArgv(),
 	).DontLog().RunWithOutputs()
 	if err != nil {
 		return nil, err
 	}
 	refs := map[string]string{}
+	upstreams := map[string]string{}
 	for _, line := range utils.SplitLines(refsOutput) {
 		fields := strings.Split(line, "\x00")
-		if len(fields) != 3 {
+		if len(fields) != 4 {
 			continue
 		}
 		refs[fields[0]] = fields[1]
 		if fields[2] != "" {
 			refs[fields[0]] = fields[2]
 		}
+		if fields[3] != "" {
+			upstreams[fields[0]] = fields[3]
+		}
 	}
 
-	return &refTargets{head: headLines[0], headRef: headLines[1], refs: refs}, nil
+	return &refTargets{head: headLines[0], headRef: headLines[1], refs: refs, upstreams: upstreams}, nil
 }
 
 // How far down the commits that it loaded before LoadCommitLog looks for a
@@ -269,11 +300,14 @@ func (self *CommitLoader) LoadCommitLog(
 	// its ancestors, or not all of them
 	reusable := opts.FilterPath == "" && opts.FilterAuthor == "" && opts.RefToShowDivergenceFrom == ""
 	var refTargetsBefore *refTargets
-	if reusable {
+	if reusable || opts.OtherRefs.namesRefs() {
 		var err error
 		refTargetsBefore, err = self.getRefTargets()
 		// For example, HEAD doesn't point to a commit yet
-		reusable = err == nil
+		reusable = reusable && err == nil
+	}
+	if refTargetsBefore != nil {
+		opts.refNames = refTargetsBefore.refNames(opts.OtherRefs)
 	}
 	if !reusable {
 		previous = nil
@@ -304,7 +338,7 @@ func (self *CommitLoader) LoadCommitLog(
 	wg.Go(utils.SafeFunc(func() {
 		log.unmergedHashes = self.getUnmergedHashes(opts, mainBranches, nil)
 		if len(mainBranches) > 0 && opts.RefToShowDivergenceFrom != "" {
-			log.remoteUnmergedHashes = self.getReachableHashes(nil, []string{opts.RefToShowDivergenceFrom}, mainBranches)
+			log.remoteUnmergedHashes = self.getReachableHashes(nil, []string{opts.RefToShowDivergenceFrom}, nil, mainBranches)
 		}
 	}))
 	if !opts.OtherRefs.IsEmpty() && len(previous) > 0 && previous[0].opts.OtherRefs == opts.OtherRefs &&
@@ -316,7 +350,7 @@ func (self *CommitLoader) LoadCommitLog(
 	} else if !opts.OtherRefs.IsEmpty() {
 		wg.Go(utils.SafeFunc(func() {
 			log.refHash = self.resolveRef(opts.RefName)
-			log.otherBranchesHashes = self.getReachableHashes(nil, opts.OtherRefs.args(), []string{lo.CoalesceOrEmpty(log.refHash, opts.RefName)})
+			log.otherBranchesHashes = self.getReachableHashes(nil, opts.OtherRefs.args(), opts.refNames, []string{lo.CoalesceOrEmpty(log.refHash, opts.RefName)})
 		}))
 	}
 	log.unpushedHashes = self.getUnpushedHashes(opts, mainBranches, nil)
