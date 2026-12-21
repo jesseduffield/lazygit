@@ -62,6 +62,11 @@ type Commit struct {
 	Status     CommitStatus
 	Action     todo.TodoCommand
 	Divergence Divergence // set to DivergenceNone unless we are showing the divergence view
+
+	// In a log of all branches, whether the ref that the log is for (usually
+	// HEAD) can't reach the commit. A rebase of the current branch can't
+	// change such a commit.
+	NotOnCurrentBranch bool
 }
 
 type rareCommitFields struct {
@@ -100,6 +105,9 @@ type NewCommitOpts struct {
 	Divergence    Divergence
 	Parents       []string
 	PatchFile     string
+
+	// See Commit.NotOnCurrentBranch
+	NotOnCurrentBranch bool
 }
 
 func NewCommit(hashPool *utils.StringPool, opts NewCommitOpts) *Commit {
@@ -124,6 +132,8 @@ func NewCommit(hashPool *utils.StringPool, opts NewCommitOpts) *Commit {
 		Divergence:    opts.Divergence,
 		parents:       lo.Map(opts.Parents, func(s string, _ int) *string { return hashPool.Add(s) }),
 		rare:          rare,
+
+		NotOnCurrentBranch: opts.NotOnCurrentBranch,
 	}
 }
 
@@ -281,12 +291,16 @@ func (c *Commit) IsPendingRevert() bool {
 }
 
 func IsHeadCommit(commits []*Commit, index int) bool {
-	return !commits[index].IsTODO() && (index == 0 || commits[index-1].IsTODO())
+	return HeadCommitIdx(commits) == index
 }
 
+// HeadCommitIdx returns the index of the commit that the ref of the log points
+// to (HEAD, usually), or -1 if it isn't among the commits. It is the first
+// commit that is neither a rebase todo nor a commit of another branch, because
+// git log lists the children of a commit before the commit.
 func HeadCommitIdx(commits []*Commit) int {
 	for index, commit := range commits {
-		if !commit.IsTODO() {
+		if !commit.IsTODO() && !commit.NotOnCurrentBranch {
 			return index
 		}
 	}

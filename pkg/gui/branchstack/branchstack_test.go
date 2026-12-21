@@ -15,6 +15,9 @@ func TestBranchesBelow(t *testing.T) {
 	commit := func(hash string, status models.CommitStatus, parents ...string) *models.Commit {
 		return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hash, Status: status, Parents: parents})
 	}
+	commitOfOtherBranch := func(hash string, status models.CommitStatus) *models.Commit {
+		return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hash, Status: status, NotOnCurrentBranch: true})
+	}
 	todoCommit := func(hash string) *models.Commit {
 		return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hash, Action: todo.Pick, Status: models.StatusRebasing})
 	}
@@ -43,6 +46,18 @@ func TestBranchesBelow(t *testing.T) {
 			},
 			branches: []*models.Branch{current, branch("first", "c1"), branch("second", "c2"), branch("master", "m1")},
 			expected: []string{"second", "first"},
+		},
+		{
+			testName: "branches whose tips are commits of other branches in the whole git graph",
+			commits: []*models.Commit{
+				commitOfOtherBranch("o2", models.StatusUnpushed),
+				commit("c3", models.StatusUnpushed),
+				commitOfOtherBranch("o1", models.StatusPushed),
+				commit("c1", models.StatusUnpushed),
+				commit("m1", models.StatusMerged),
+			},
+			branches: []*models.Branch{current, branch("first", "c1"), branch("other", "o1"), branch("other2", "o2")},
+			expected: []string{"first"},
 		},
 		{
 			testName: "branch pointing at the same commit as the current one",

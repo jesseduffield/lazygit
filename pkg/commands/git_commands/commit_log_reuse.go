@@ -38,6 +38,10 @@ type CommitLog struct {
 	unpushedHashes       *set.Set[string]
 	remoteUnmergedHashes *set.Set[string]
 
+	// In a log of all branches, the commits that the ref of the log can't
+	// reach; nil in other logs
+	otherBranchesHashes *set.Set[string]
+
 	// What the refs pointed to when the commits got their decorations, or nil
 	// if we don't know, because a ref changed while they were loaded
 	refTargets *refTargets
@@ -90,6 +94,18 @@ func (self *CommitLog) setStatuses(commits []*models.Commit) {
 	}
 	setCommitStatuses(self.unpushedHashes, self.remoteUnmergedHashes, commits[:localStart])
 	setCommitStatuses(self.unpushedHashes, self.unmergedHashes, commits[localStart:])
+}
+
+// markCommitsOfOtherBranches sets NotOnCurrentBranch for those of commits,
+// which are commits of the log, that the ref of the log can't reach
+func (self *CommitLog) markCommitsOfOtherBranches(commits []*models.Commit) {
+	if self.otherBranchesHashes == nil {
+		return
+	}
+
+	for _, commit := range commits {
+		commit.NotOnCurrentBranch = self.otherBranchesHashes.Includes(commit.Hash())
+	}
 }
 
 // isReusableFor reports whether LoadCommitLog can reuse the commits of the log
@@ -259,6 +275,11 @@ func (self *CommitLoader) LoadCommitLog(
 			log.remoteUnmergedHashes = self.getReachableHashes(nil, []string{opts.RefToShowDivergenceFrom}, mainBranches)
 		}
 	}))
+	if opts.All {
+		wg.Go(utils.SafeFunc(func() {
+			log.otherBranchesHashes = self.getReachableHashes(nil, allRefsArgs, []string{opts.RefName})
+		}))
+	}
 	log.unpushedHashes = self.getUnpushedHashes(opts, mainBranches, nil)
 	wg.Wait()
 	if logErr != nil {
@@ -270,6 +291,7 @@ func (self *CommitLoader) LoadCommitLog(
 	log.firstBatchDuration = loaded.firstBatchDuration
 
 	log.setStatuses(log.commits[:loaded.reusedFrom])
+	log.markCommitsOfOtherBranches(log.commits[:loaded.reusedFrom])
 	if loaded.reusedFrom < len(log.commits) {
 		updated, err := self.updateReusedCommits(opts.HashPool, log.commits[loaded.reusedFrom:], loaded.reusedLog, log, refTargetsBefore)
 		if err != nil {
@@ -560,6 +582,7 @@ func (self *CommitLogContinuation) Continue(stop <-chan struct{}, onBatch func(*
 		}
 
 		current.setStatuses(batch)
+		current.markCommitsOfOtherBranches(batch)
 		next := current
 		next.commits = append(current.commits, batch...)
 		next.truncated = status == batchMore

@@ -462,7 +462,10 @@ func getCommitCells(
 	} else if isMarkedBaseCommit {
 		rebaseFromHere := style.FgYellow.Sprint(common.Tr.MarkedCommitMarker)
 		mark = fmt.Sprintf("%s ", rebaseFromHere)
-	} else if !willBeRebased {
+	} else if !willBeRebased &&
+		// A rebase of the current branch leaves the commits of other branches
+		// in the whole git graph alone
+		!commit.NotOnCurrentBranch {
 		willBeRebased := style.FgYellow.Sprint("✓")
 		mark = fmt.Sprintf("%s ", willBeRebased)
 	}

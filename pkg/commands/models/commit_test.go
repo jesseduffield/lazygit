@@ -30,6 +30,24 @@ func TestHeadCommitIdx(t *testing.T) {
 			expected: 2,
 		},
 		{
+			name: "first commit of the current branch in a log of all branches",
+			commits: []*Commit{
+				makeTestCommitOfOtherBranch("a"),
+				makeTestCommit("b"),
+				makeTestCommitOfOtherBranch("c"),
+				makeTestCommit("d"),
+			},
+			expected: 1,
+		},
+		{
+			name: "only commits of other branches",
+			commits: []*Commit{
+				makeTestCommitOfOtherBranch("a"),
+				makeTestCommitOfOtherBranch("b"),
+			},
+			expected: -1,
+		},
+		{
 			name:     "no commits",
 			commits:  nil,
 			expected: -1,
@@ -61,6 +79,18 @@ func TestIsHeadCommit(t *testing.T) {
 	assert.False(t, IsHeadCommit(commits, 0))
 	assert.True(t, IsHeadCommit(commits, 1))
 	assert.False(t, IsHeadCommit(commits, 2))
+
+	commits = []*Commit{
+		makeTestTodoCommit(todo.Pick),
+		makeTestCommitOfOtherBranch("a"),
+		makeTestCommit("b"),
+		makeTestCommit("c"),
+	}
+
+	assert.False(t, IsHeadCommit(commits, 0))
+	assert.False(t, IsHeadCommit(commits, 1))
+	assert.True(t, IsHeadCommit(commits, 2))
+	assert.False(t, IsHeadCommit(commits, 3))
 }
 
 func makeTestCommits(hashes ...string) []*Commit {
@@ -74,6 +104,10 @@ func makeTestCommits(hashes ...string) []*Commit {
 
 func makeTestCommit(hash string) *Commit {
 	return NewCommit(&utils.StringPool{}, NewCommitOpts{Hash: hash})
+}
+
+func makeTestCommitOfOtherBranch(hash string) *Commit {
+	return NewCommit(&utils.StringPool{}, NewCommitOpts{Hash: hash, NotOnCurrentBranch: true})
 }
 
 func makeTestTodoCommit(action todo.TodoCommand) *Commit {

@@ -364,6 +364,7 @@ type TranslationSet struct {
 	ShowCommitMessageTooltip              string
 	CommitMessageOverlayTitle             string
 	OnlyAvailableForCommits               string
+	OnlyForCommitsOfCurrentBranch         string
 	FindingOriginOfLineStatus             string
 	LineAddedInThisDiff                   string
 	SelectDeletedOrContextLine            string
@@ -1687,6 +1688,7 @@ func EnglishTranslationSet() *TranslationSet {
 		ShowCommitMessageTooltip:             "Show the whole message of the commit in a popup over the diff, without scrolling the diff or changing its selection. While the popup is open, move the mouse over a commit in a list of commits to show that commit's message instead.",
 		CommitMessageOverlayTitle:            "Commit message",
 		OnlyAvailableForCommits:              "Only available for commits",
+		OnlyForCommitsOfCurrentBranch:        "Only available for commits of the current branch",
 		FindingOriginOfLineStatus:            "Finding origin of line",
 		LineAddedInThisDiff:                  "This line was added in the diff shown here",
 		SelectDeletedOrContextLine:           "Select a deleted line or a context line",

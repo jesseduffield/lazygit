@@ -37,8 +37,10 @@ func indexForGotoBottomInCommits(
 
 	stops := []int{}
 
-	if headIdx := models.HeadCommitIdx(commits); headIdx > 0 {
-		stops = append(stops, headIdx-1)
+	if _, firstCommitIdx, found := lo.FindIndexOf(commits, func(c *models.Commit) bool {
+		return !c.IsTODO()
+	}); found && firstCommitIdx > 0 {
+		stops = append(stops, firstCommitIdx-1)
 	}
 
 	tipsOfBranchesBelow := set.NewFromSlice(lo.Map(branchesBelow, func(branch *models.Branch, _ int) string {
