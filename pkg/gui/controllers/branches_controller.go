@@ -156,6 +156,13 @@ func (self *BranchesController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Description:       self.c.Tr.NewTag,
 		},
 		{
+			Keys:              opts.GetKeys(opts.Config.Branches.ToggleShowInGraph),
+			Handler:           self.withItems(self.toggleShowInGraph),
+			GetDisabledReason: self.require(self.itemRangeSelected(self.branchesAreReal)),
+			Description:       self.c.Tr.ToggleShowInGraph,
+			Tooltip:           self.c.Tr.ToggleShowInGraphTooltip,
+		},
+		{
 			Keys:        opts.GetKeys(opts.Config.Branches.SortOrder),
 			Handler:     self.createSortMenu,
 			Description: self.c.Tr.SortOrder,
@@ -662,6 +669,11 @@ func (self *BranchesController) fastForward(branches []*models.Branch) error {
 
 func (self *BranchesController) createTag(branch *models.Branch) error {
 	return self.c.Helpers().Tags.OpenCreateTagPrompt(branch.FullRefName(), func() {})
+}
+
+func (self *BranchesController) toggleShowInGraph(branches []*models.Branch) error {
+	self.c.Helpers().HandPickedRefs.Toggle(lo.Map(branches, func(branch *models.Branch, _ int) models.Ref { return branch }))
+	return nil
 }
 
 func (self *BranchesController) createSortMenu() error {

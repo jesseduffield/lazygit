@@ -844,6 +844,7 @@ type capturedCommitState struct {
 	subCommitLog         *git_commands.CommitLog
 	showWholeGitGraph    bool
 	wholeGraphBranches   string
+	handPickedRefs       []string
 	filterPath           string
 	filterLines          *models.LineRange
 	filterAuthor         string
@@ -861,6 +862,10 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 	filterLines := self.c.Modes().Filtering.GetLines()
 	// git log -L can't start from more than one commit
 	showWholeGitGraph := self.c.Contexts().LocalCommits.GetShowWholeGitGraph() && filterLines == nil
+	var handPickedRefs []string
+	if filterLines == nil {
+		handPickedRefs = self.c.Model().HandPickedRefs
+	}
 
 	return capturedCommitState{
 		load:                 self.localCommits.loads.start(),
@@ -868,6 +873,7 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 		subCommitLog:         self.c.Model().SubCommitLog,
 		showWholeGitGraph:    showWholeGitGraph,
 		wholeGraphBranches:   self.c.UserConfig().Git.Log.WholeGraphBranches,
+		handPickedRefs:       handPickedRefs,
 		filterPath:           self.c.Modes().Filtering.GetPath(),
 		filterLines:          filterLines,
 		filterAuthor:         self.c.Modes().Filtering.GetAuthor(),
@@ -963,6 +969,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	if captured.showWholeGitGraph {
 		otherRefs = otherRefsOfWholeGraph(captured.wholeGraphBranches, checkedOutRef)
 	}
+	otherRefs.Refs = captured.handPickedRefs
 	refName, bisectInfo := self.refForLog(env)
 	firstBatchSize := self.firstBatchSizeForLog(refName, bisectInfo, env)
 	loadStart := time.Now()
@@ -1018,10 +1025,11 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		}
 
 		// The commits of other branches can be above the head commit in the
-		// whole git graph, so select the head commit when the panel first
-		// shows the commits of a repo. Turning on the whole git graph later
-		// keeps the selected commit; it is still in the graph.
-		firstLoadOfWholeGraph := captured.showWholeGitGraph &&
+		// whole git graph, or with hand-picked refs, so select the head commit
+		// when the panel first shows the commits of a repo. Turning on the
+		// whole git graph later keeps the selected commit; it is still in the
+		// graph.
+		firstLoadOfSeveralRefs := !otherRefs.IsEmpty() &&
 			self.localCommits.loadedInRepoGeneration != env.generation
 
 		self.localCommits.pendingSelection.drop()
@@ -1044,7 +1052,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		case types.KeepCommitSelectionByHash:
 			if jumpToCommitIdx != nil {
 				self.c.Contexts().LocalCommits.SetSelection(*jumpToCommitIdx)
-			} else if firstLoadOfWholeGraph && commitJump == nil {
+			} else if firstLoadOfSeveralRefs && commitJump == nil {
 				self.selectHeadCommit(commits, commitLog.RefHash(), more != nil)
 			} else if selectionRanges != nil {
 				idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commits, selectionRanges)

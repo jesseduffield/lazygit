@@ -875,6 +875,7 @@ keybinding:
     fetchRemote: f
     addForkRemote: F
     sortOrder: s
+    toggleShowInGraph: e
   commits:
     squashDown: s
     renameCommit: r

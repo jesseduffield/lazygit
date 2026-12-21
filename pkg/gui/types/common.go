@@ -1,6 +1,8 @@
 package types
 
 import (
+	"slices"
+
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
@@ -398,6 +400,16 @@ func (self *MenuItem) ID() string {
 	return self.Label
 }
 
+// HandPickedRefs are the sorted full names of the refs whose commits the user
+// picked for the commits panel to show (see HandPickedRefsHelper)
+type HandPickedRefs []string
+
+// Includes returns whether the user picked ref
+func (self HandPickedRefs) Includes(ref models.Ref) bool {
+	_, found := slices.BinarySearch(self, ref.FullRefName())
+	return found
+}
+
 type Model struct {
 	CommitFiles     []*models.CommitFile
 	Files           []*models.File
@@ -435,6 +447,9 @@ type Model struct {
 	// Name of the currently checked out branch. This will be set even when
 	// we're on a detached head because we're rebasing or bisecting.
 	CheckedOutBranch string
+
+	// The list is replaced when it changes, never modified
+	HandPickedRefs HandPickedRefs
 
 	MainBranches *git_commands.MainBranches
 

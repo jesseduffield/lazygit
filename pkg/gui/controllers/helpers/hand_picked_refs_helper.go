@@ -1,0 +1,71 @@
+package helpers
+
+import (
+	"slices"
+
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/config"
+	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/samber/lo"
+)
+
+// HandPickedRefsHelper manages the refs whose commits the user picked for the
+// commits panel to show, in addition to those of the checked-out branch, and
+// whether or not the whole git graph is shown. They are kept in state.yml for
+// each repository, and shared by its worktrees.
+type HandPickedRefsHelper struct {
+	c *HelperCommon
+}
+
+func NewHandPickedRefsHelper(c *HelperCommon) *HandPickedRefsHelper {
+	return &HandPickedRefsHelper{
+		c: c,
+	}
+}
+
+// LoadHandPickedRefs returns the hand-picked refs of the repository whose git
+// directory is gitDir, as appState has them
+func LoadHandPickedRefs(appState *config.AppState, gitDir string) types.HandPickedRefs {
+	return withRefsChanged(appState.HandPickedRefs[gitDir], nil, nil)
+}
+
+// Toggle picks refs for the commits panel, or, if all of them are picked
+// already, stops showing them there
+func (self *HandPickedRefsHelper) Toggle(refs []models.Ref) {
+	names := lo.Map(refs, func(ref models.Ref, _ int) string { return ref.FullRefName() })
+	if lo.EveryBy(refs, self.c.Model().HandPickedRefs.Includes) {
+		self.update(nil, names)
+	} else {
+		self.update(names, nil)
+	}
+}
+
+// update adds the refs named add to the hand-picked refs, and removes those
+// named remove. It shows the change, and saves it in state.yml right away, so
+// that a later read of the file has it, for example when the user switches to
+// another worktree of the repository.
+func (self *HandPickedRefsHelper) update(add []string, remove []string) {
+	self.c.Model().HandPickedRefs = withRefsChanged(self.c.Model().HandPickedRefs, add, remove)
+	self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}})
+
+	gitDir := self.c.Git().RepoPaths.RepoGitDirPath()
+	self.c.UpdateAppState(func(state *config.AppState) {
+		refs := withRefsChanged(state.HandPickedRefs[gitDir], add, remove)
+		if len(refs) == 0 {
+			delete(state.HandPickedRefs, gitDir)
+			return
+		}
+		if state.HandPickedRefs == nil {
+			state.HandPickedRefs = map[string][]string{}
+		}
+		state.HandPickedRefs[gitDir] = refs
+	})
+}
+
+// withRefsChanged returns the sorted names of refs, without those of remove,
+// and with those of add. It doesn't modify refs; others may still use it.
+func withRefsChanged(refs []string, add []string, remove []string) []string {
+	result := lo.Uniq(slices.Concat(lo.Without(refs, remove...), add))
+	slices.Sort(result)
+	return result
+}

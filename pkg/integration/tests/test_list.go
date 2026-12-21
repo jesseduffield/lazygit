@@ -138,6 +138,7 @@ var tests = []*components.IntegrationTest{
 	branch.SelectCommitsOfCurrentBranchInWholeGraph,
 	branch.SelectHeadCommitAfterCheckoutInWholeGraph,
 	branch.SetUpstream,
+	branch.ShowBranchesInCommitGraph,
 	branch.ShowDivergenceFromBaseBranch,
 	branch.ShowDivergenceFromUpstream,
 	branch.ShowDivergenceFromUpstreamNoDivergence,

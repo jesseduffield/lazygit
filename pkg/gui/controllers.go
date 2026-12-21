@@ -155,6 +155,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 		Worktree:             worktreeHelper,
 		SubCommits:           subCommitsHelper,
 		CommitMessageOverlay: helpers.NewCommitMessageOverlayHelper(helperCommon),
+		HandPickedRefs:       helpers.NewHandPickedRefsHelper(helperCommon),
 	}
 
 	gui.CustomCommandsClient = custom_commands.NewClient(

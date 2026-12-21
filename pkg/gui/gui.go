@@ -743,6 +743,7 @@ func (gui *Gui) resetState(startArgs appTypes.StartArgs) types.Context {
 			HashPool:              &utils.StringPool{},
 			PullRequests:          gui.loadCachedPullRequests(),
 			PullRequestsMap:       make(map[string]*models.GithubPullRequest),
+			HandPickedRefs:        helpers.LoadHandPickedRefs(gui.c.ReadAppState(), gui.git.RepoPaths.RepoGitDirPath()),
 		},
 		Modes: &types.Modes{
 			Filtering:        filtering.New(startArgs.FilterPath, "", worktreePath),

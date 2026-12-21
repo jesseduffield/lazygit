@@ -254,6 +254,10 @@ type AppState struct {
 	// The git directories of the repositories for which the user doesn't want
 	// lazygit to offer writing a commit-graph
 	DontOfferCommitGraph []string
+
+	// For the git directory of each repository, the sorted full names of the
+	// refs whose commits the user picked for the commits panel to show
+	HandPickedRefs map[string][]string
 }
 
 // UpdatesState is what lazygit remembers about updates
