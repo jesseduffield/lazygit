@@ -193,6 +193,11 @@ func (self *refTargets) refNames(otherRefs OtherRefs) []string {
 			addUpstreamOf(branch)
 		}
 	}
+	for _, name := range otherRefs.Refs {
+		if _, exists := self.refs[name]; exists {
+			result = append(result, name)
+		}
+	}
 	return lo.Uniq(result)
 }
 
@@ -341,7 +346,7 @@ func (self *CommitLoader) LoadCommitLog(
 			log.remoteUnmergedHashes = self.getReachableHashes(nil, []string{opts.RefToShowDivergenceFrom}, nil, mainBranches)
 		}
 	}))
-	if !opts.OtherRefs.IsEmpty() && len(previous) > 0 && previous[0].opts.OtherRefs == opts.OtherRefs &&
+	if !opts.OtherRefs.IsEmpty() && len(previous) > 0 && previous[0].opts.OtherRefs.equal(opts.OtherRefs) &&
 		previous[0].refTargets.equal(refTargetsBefore) {
 		// The previous log is one of the same refs, and none of them moved
 		// since it was loaded
@@ -494,7 +499,7 @@ const maxCommitsToAddInPlace = 10_000
 // commits of previous, an earlier log of several refs, and those that it
 // doesn't have. It returns false if it can't make it this way.
 func (self *CommitLoader) reuseLogOfSeveralRefs(opts CommitLogOptions, previous *CommitLog, refTargets *refTargets) (loadedLog, bool) {
-	if previous.opts.OtherRefs == opts.OtherRefs && previous.refTargets.equal(refTargets) {
+	if previous.opts.OtherRefs.equal(opts.OtherRefs) && previous.refTargets.equal(refTargets) {
 		// The log depends on nothing else
 		return loadedLog{
 			commits:   previous.commits,
