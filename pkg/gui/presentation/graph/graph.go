@@ -151,7 +151,7 @@ func RenderAux(pipeSets [][]Pipe, commits []*models.Commit, selectedCommitHashPt
 				if k > 0 {
 					prevCommit = commits[k-1]
 				}
-				line := renderPipeSet(pipeSet, selectedCommitHashPtr, prevCommit, symbolSet)
+				line := renderPipeSet(pipeSet, selectedCommitHashPtr, prevCommit, commits[k].IsMerge(), symbolSet)
 				innerLines = append(innerLines, line)
 			}
 			chunks[i] = innerLines
@@ -490,14 +490,13 @@ func renderPipeSet(
 	pipes []Pipe,
 	selectedCommitHashPtr *string,
 	prevCommit *models.Commit,
+	isMerge bool,
 	symbolSet SymbolSet,
 ) string {
 	maxPos := int16(0)
 	commitPos := int16(0)
-	startCount := 0
 	for _, pipe := range pipes {
 		if pipe.kind == STARTS {
-			startCount++
 			commitPos = pipe.fromPos
 		} else if pipe.kind == TERMINATES {
 			commitPos = pipe.toPos
@@ -507,7 +506,6 @@ func renderPipeSet(
 			maxPos = pipe.right()
 		}
 	}
-	isMerge := startCount > 1
 
 	cells := lo.Map(lo.Range(int(maxPos)+1), func(i int, _ int) *Cell {
 		return &Cell{cellType: CONNECTION, style: &style.FgDefault}
