@@ -35,7 +35,12 @@ var ShowBranchesInCommitGraph = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("prototype"),
 			).
 			NavigateToLine(Contains("prototype")).
-			Press(keys.Branches.ToggleShowInGraph)
+			Press(keys.Branches.ToggleShowInGraph).
+			Lines(
+				Contains("master").DoesNotContain("◉"),
+				Contains("other").DoesNotContain("◉"),
+				Contains("◉").Contains("prototype").IsSelected(),
+			)
 
 		t.Views().Commits().
 			Lines(
@@ -49,7 +54,12 @@ var ShowBranchesInCommitGraph = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Branches().
 			NavigateToLine(Contains("other")).
 			Press(keys.Universal.RangeSelectDown).
-			Press(keys.Branches.ToggleShowInGraph)
+			Press(keys.Branches.ToggleShowInGraph).
+			Lines(
+				Contains("master").DoesNotContain("◉"),
+				Contains("◉").Contains("other").IsSelected(),
+				Contains("◉").Contains("prototype").IsSelected(),
+			)
 
 		t.Views().Commits().
 			Lines(
@@ -62,7 +72,12 @@ var ShowBranchesInCommitGraph = NewIntegrationTest(NewIntegrationTestArgs{
 
 		// Both of them are shown now
 		t.Views().Branches().
-			Press(keys.Branches.ToggleShowInGraph)
+			Press(keys.Branches.ToggleShowInGraph).
+			Lines(
+				Contains("master").DoesNotContain("◉"),
+				Contains("other").DoesNotContain("◉").IsSelected(),
+				Contains("prototype").DoesNotContain("◉").IsSelected(),
+			)
 
 		t.Views().Commits().
 			Lines(

@@ -47,6 +47,7 @@ func (self *HandPickedRefsHelper) Toggle(refs []models.Ref) {
 func (self *HandPickedRefsHelper) update(add []string, remove []string) {
 	self.c.Model().HandPickedRefs = withRefsChanged(self.c.Model().HandPickedRefs, add, remove)
 	self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}})
+	self.c.PostRefreshUpdate(self.c.Contexts().Branches)
 
 	gitDir := self.c.Git().RepoPaths.RepoGitDirPath()
 	self.c.UpdateAppState(func(state *config.AppState) {
