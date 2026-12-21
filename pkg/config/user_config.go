@@ -981,7 +981,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 			FileTreeSortOrder:                   "mixed",
 			FileTreeSortCaseSensitive:           true,
 			ShowNumstatInFilesView:              false,
-			SeparateStagedAndUnstagedFiles:      false,
+			SeparateStagedAndUnstagedFiles:      true,
 			ShowRandomTip:                       true,
 			ShowIcons:                           false,
 			NerdFontsVersion:                    "",

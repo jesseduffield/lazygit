@@ -278,7 +278,7 @@ gui:
   # both sections.
   # The main view then shows only the changes of the selected row's section, so
   # 'splitDiff' doesn't apply to the Files view.
-  separateStagedAndUnstagedFiles: false
+  separateStagedAndUnstagedFiles: true
 
   # If true, show a random tip in the command log when Lazygit starts
   showRandomTip: true

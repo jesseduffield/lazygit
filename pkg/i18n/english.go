@@ -2710,6 +2710,11 @@ keybinding:
   universal:
     confirmInEditor: [<alt+enter>, <ctrl+s>]
 `,
+			"0.69.0": `- The files panel now shows the files with unstaged changes and the files with staged changes in two separate sections. A file that has both appears in both sections, and the main view shows only the changes of the selected row's section. If you prefer the single list of files, you can get it back by adding the following to your config:
+
+gui:
+  separateStagedAndUnstagedFiles: false
+`,
 		},
 	}
 }

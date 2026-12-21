@@ -1219,7 +1219,7 @@
         "separateStagedAndUnstagedFiles": {
           "type": "boolean",
           "description": "If true, the Files view shows the files with unstaged changes and the files with staged changes in two separate sections. A file that has both appears in both sections.\nThe main view then shows only the changes of the selected row's section, so 'splitDiff' doesn't apply to the Files view.",
-          "default": false
+          "default": true
         },
         "showRandomTip": {
           "type": "boolean",

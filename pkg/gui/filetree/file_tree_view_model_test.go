@@ -11,6 +11,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// commonWithoutSections returns a Common with the default config, except that the
+// files panel doesn't have separate sections for staged and unstaged files.
+func commonWithoutSections() *common.Common {
+	userConfig := config.GetDefaultConfig()
+	userConfig.Gui.SeparateStagedAndUnstagedFiles = false
+	return common.NewDummyCommonWithUserConfig(userConfig)
+}
+
 func TestSetStatusFilterPreservingSelection(t *testing.T) {
 	files := []*models.File{
 		{Path: "file1"},
@@ -19,7 +27,7 @@ func TestSetStatusFilterPreservingSelection(t *testing.T) {
 	}
 	viewModel := NewFileTreeViewModel(
 		func() []*models.File { return files },
-		common.NewDummyCommon(),
+		commonWithoutSections(),
 		false,
 	)
 	viewModel.SetTree()
@@ -56,6 +64,7 @@ func TestSetTreeSelectsNewFileWhenSelectedRenameSplits(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			userConfig := config.GetDefaultConfig()
 			userConfig.Gui.ShowRootItemInFileTree = s.showRootItem
+			userConfig.Gui.SeparateStagedAndUnstagedFiles = false
 			cmn := common.NewDummyCommonWithUserConfig(userConfig)
 
 			files := []*models.File{
@@ -103,6 +112,7 @@ func TestSetTreeFollowsRenameIntoCollapsedDir(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			userConfig := config.GetDefaultConfig()
 			userConfig.Gui.ShowRootItemInFileTree = s.showRootItem
+			userConfig.Gui.SeparateStagedAndUnstagedFiles = false
 			cmn := common.NewDummyCommonWithUserConfig(userConfig)
 
 			files := []*models.File{
@@ -185,7 +195,7 @@ func TestSetTreeKeepsSelectionAcrossCompressionChanges(t *testing.T) {
 	for _, s := range scenarios {
 		t.Run(s.name, func(t *testing.T) {
 			files := toFiles(s.filesBefore)
-			cmn := common.NewDummyCommon()
+			cmn := commonWithoutSections()
 			viewModel := NewFileTreeViewModel(
 				func() []*models.File { return files },
 				cmn,

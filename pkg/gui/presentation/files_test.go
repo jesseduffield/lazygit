@@ -136,6 +136,7 @@ M  file1
 		t.Run(s.name, func(t *testing.T) {
 			common := common.NewDummyCommon()
 			common.UserConfig().Gui.ShowRootItemInFileTree = s.showRootItem
+			common.UserConfig().Gui.SeparateStagedAndUnstagedFiles = false
 			viewModel := filetree.NewSectionedFileTree(func() []*models.File { return s.files }, common, true)
 			viewModel.SetTree()
 			for _, path := range s.collapsedPaths {
