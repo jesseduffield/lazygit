@@ -60,6 +60,18 @@ func (self *HandPickedRefsHelper) Forget(names []string) {
 	self.change(nil, names)
 }
 
+// Reload reads the hand-picked refs from state.yml again, and shows them if
+// they changed. Another lazygit instance may have changed them, for example one
+// in another worktree of the repository.
+func (self *HandPickedRefsHelper) Reload() {
+	refs := LoadHandPickedRefs(self.c.ReadAppState(), self.c.Git().RepoPaths.RepoGitDirPath())
+	if slices.Equal(refs, self.c.Model().HandPickedRefs) {
+		return
+	}
+	self.c.Model().HandPickedRefs = refs
+	self.showChange()
+}
+
 // update adds the refs named add to the hand-picked refs, removes those named
 // remove, and shows the change
 func (self *HandPickedRefsHelper) update(add []string, remove []string) {

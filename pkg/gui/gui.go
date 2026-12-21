@@ -446,6 +446,7 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 
 			// Another lazygit instance may have changed the sizes of the side panels
 			gui.loadSidePanelSizes()
+			gui.helpers.HandPickedRefs.Reload()
 
 			oldConfig := gui.Config.GetUserConfig()
 			reloadErr, didChange := gui.Config.ReloadChangedUserConfigFiles()
@@ -712,6 +713,9 @@ func (gui *Gui) resetState(startArgs appTypes.StartArgs) types.Context {
 	if state := gui.RepoStateMap[Repo(worktreePath)]; state != nil {
 		gui.State = state
 		gui.State.ViewsSetup = false
+
+		// Another worktree of the repo may have changed them while it was shown
+		gui.State.Model.HandPickedRefs = helpers.LoadHandPickedRefs(gui.c.ReadAppState(), gui.git.RepoPaths.RepoGitDirPath())
 
 		// The repo we're switching to may have a per-repo config with a different
 		// side panel layout, so re-apply it to this repo's contexts.
