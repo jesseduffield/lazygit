@@ -1965,13 +1965,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 				DisabledReason: self.canShowWholeGitGraph(),
 				OnPress: func() error {
 					self.context().SetShowWholeGitGraph(!self.context().GetShowWholeGitGraph())
-
-					return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
-						self.c.RefreshFromWorker(
-							types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}},
-						)
-						return nil
-					})
+					return self.reloadCommits()
 				},
 			},
 			{
@@ -2002,18 +1996,22 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 						{label: "author-date-order", value: "author-date-order"},
 					}, self.c.UserConfig().Git.Log.Order, func(value string) error {
 						self.c.UserConfig().Git.Log.Order = value
-						return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
-							self.c.RefreshFromWorker(
-								types.RefreshOptions{
-									Scope: []types.RefreshableView{types.COMMITS},
-								},
-							)
-							return nil
-						})
+						return self.reloadCommits()
 					})
 				},
 			},
 		},
+	})
+}
+
+// reloadCommits loads the commits again for an option of the log menu that
+// changes which commits the log has
+func (self *LocalCommitsController) reloadCommits() error {
+	return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
+		self.c.RefreshFromWorker(
+			types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}},
+		)
+		return nil
 	})
 }
 
