@@ -34,10 +34,22 @@ func NewWorkingTreeContext(c *ContextCommon) *WorkingTreeContext {
 	getDisplayStrings := func(_ int, _ int) [][]string {
 		showFileIcons := icons.IsIconEnabled() && c.UserConfig().Gui.ShowFileIcons
 		showNumstat := c.UserConfig().Gui.ShowNumstatInFilesView
-		lines := presentation.RenderFileTree(viewModel, c.Model().Submodules, showFileIcons, showNumstat, &c.UserConfig().Gui.CustomIcons, c.UserConfig().Gui.ShowRootItemInFileTree, c.Tr)
+		lines := presentation.RenderFileTree(viewModel.SectionedFileTree, c.Model().Submodules, showFileIcons, showNumstat, &c.UserConfig().Gui.CustomIcons, c.UserConfig().Gui.ShowRootItemInFileTree, c.Tr)
 		return lo.Map(lines, func(line string, _ int) []string {
 			return []string{line}
 		})
+	}
+
+	getNonModelItems := func() []*NonModelItem {
+		// With no files at all, which is common, the two headers would be the only
+		// thing in the panel, so they are left out.
+		if !viewModel.IsSectioned() || viewModel.Len() == 0 {
+			return nil
+		}
+		return []*NonModelItem{
+			{Index: 0, Content: formatListSectionHeader(c.Tr.UnstagedChanges)},
+			{Index: viewModel.SectionStart(filetree.StagedSection), Content: formatListSectionHeader(c.Tr.StagedChanges)},
+		}
 	}
 
 	ctx := &WorkingTreeContext{
@@ -53,6 +65,7 @@ func NewWorkingTreeContext(c *ContextCommon) *WorkingTreeContext {
 			ListRenderer: ListRenderer{
 				list:              viewModel,
 				getDisplayStrings: getDisplayStrings,
+				getNonModelItems:  getNonModelItems,
 			},
 			c: c,
 		},

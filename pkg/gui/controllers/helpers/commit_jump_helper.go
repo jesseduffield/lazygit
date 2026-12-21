@@ -229,7 +229,7 @@ func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place c
 func (self *CommitJumpHelper) showMergeConflict(place context.JumpHistoryEntry) {
 	file := self.fileInFilesPanel(place.Line.Path)
 	if file != nil {
-		self.selectFileInFilesPanel(file)
+		self.selectFileInFilesPanel(file, sideToShow(file, false))
 	}
 	self.c.Context().Push(self.c.Contexts().Files, types.OnFocusOpts{})
 	if file == nil || !file.HasInlineMergeConflicts {
@@ -259,7 +259,7 @@ func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntr
 	}
 
 	staged := sideToShow(file, place.Diff == context.JumpDiffOfStagedChanges)
-	self.selectFileInFilesPanel(file)
+	self.selectFileInFilesPanel(file, staged)
 	// The staged changes are in the lower pane, whether or not the upper one
 	// shows anything
 	pane := self.c.Contexts().Normal
@@ -291,13 +291,16 @@ func (self *CommitJumpHelper) fileInFilesPanel(absolutePath string) *models.File
 	return self.c.Contexts().Files.FileTreeViewModel.GetFile(path)
 }
 
-// selectFileInFilesPanel selects file in the files panel. It must be called on
+// selectFileInFilesPanel selects file in the files panel. With sections, it
+// selects the file's row in the section of its staged changes if staged is
+// true, or else in the section of its unstaged changes. It must be called on
 // the UI thread.
-func (self *CommitJumpHelper) selectFileInFilesPanel(file *models.File) {
+func (self *CommitJumpHelper) selectFileInFilesPanel(file *models.File, staged bool) {
 	files := self.c.Contexts().Files
+	section := files.SectionOfSide(staged)
 	internalPath := filetree.InternalTreePathForFilePath(file.Path, self.c.UserConfig().Gui.ShowRootItemInFileTree)
-	files.FileTreeViewModel.ExpandToPath(internalPath)
-	if idx, found := files.FileTreeViewModel.GetIndexForPath(internalPath); found {
+	files.FileTreeViewModel.ExpandToPath(internalPath, section)
+	if idx, found := files.FileTreeViewModel.GetIndexForPath(internalPath, section); found {
 		files.FileTreeViewModel.SetSelection(idx)
 	}
 }

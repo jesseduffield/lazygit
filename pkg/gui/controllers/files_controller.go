@@ -243,7 +243,7 @@ func (self *FilesController) GetOnClick() func(opts gocui.ViewMouseBindingOpts) 
 			return nil
 		}
 
-		self.context().FileTreeViewModel.ToggleCollapsed(node.GetInternalPath())
+		self.context().FileTreeViewModel.ToggleCollapsed(node.GetInternalPath(), node.Section)
 		self.c.PostRefreshUpdate(self.context())
 
 		return nil
@@ -439,6 +439,16 @@ func (self *FilesController) renderWorkingTreeDiff(node *filetree.FileNode) {
 	alwaysSplit := self.c.UserConfig().Gui.SplitDiff == "always"
 	showStaged := node.GetHasStagedChanges() || alwaysSplit
 	showUnstaged := node.GetHasUnstagedChanges() || alwaysSplit || !showStaged
+
+	// A row of a section stands for one side of its files, so only that side is
+	// shown, in the pane where it is shown without sections.
+	switch node.Section {
+	case filetree.UnstagedSection:
+		showUnstaged, showStaged = true, false
+	case filetree.StagedSection:
+		showUnstaged, showStaged = false, true
+	case filetree.NoSection:
+	}
 
 	// While the main view is focused to act on this diff, it may have to be git's own
 	// rather than the diff renderer's; both panes have to agree about that.
@@ -713,7 +723,17 @@ func (self *FilesController) press(nodes []*filetree.FileNode) error {
 
 func (self *FilesController) pathsForDiff(node *filetree.FileNode) []string {
 	return diffPathsForNode(
-		node.Raw(), self.context().GetRoot().Raw(), self.c.Model().Files, self.context().IsFiltering())
+		node.Raw(), self.context().GetRoot(node.Section).Raw(), self.c.Model().Files, self.context().IsFiltering())
+}
+
+// selectedSection returns the section of the files panel that the selection is
+// in, or NoSection if the panel has no sections or nothing is selected.
+func (self *FilesController) selectedSection() filetree.FileTreeSection {
+	node := self.context().GetSelected()
+	if node == nil {
+		return filetree.NoSection
+	}
+	return node.Section
 }
 
 // unstageFilteredFiles unstages only the visible (filtered) files from the
@@ -884,7 +904,7 @@ func (self *FilesController) canStageAll() *types.DisabledReason {
 	var nestedRepository *models.File
 	switch self.stageAllScope() {
 	case stageAllVisibleFiles:
-		nestedRepository = self.context().FileTreeViewModel.GetRoot().FindFirstFileBy(self.c.Helpers().WorkingTree.IsEmbeddedRepository)
+		nestedRepository = self.context().FileTreeViewModel.GetRoot(self.selectedSection()).FindFirstFileBy(self.c.Helpers().WorkingTree.IsEmbeddedRepository)
 	case stageAllTrackedFiles:
 		// A nested repository is never tracked
 		return nil
@@ -1053,7 +1073,7 @@ func (self *FilesController) stageAllScope() stageAllScope {
 }
 
 func (self *FilesController) toggleStagedAllWithLock() error {
-	root := self.context().FileTreeViewModel.GetRoot()
+	root := self.context().FileTreeViewModel.GetRoot(self.selectedSection())
 
 	stage := func(unstagedNodes []*filetree.FileNode) error {
 		switch self.stageAllScope() {
@@ -1614,7 +1634,7 @@ func (self *FilesController) handleToggleDirCollapsed() error {
 		return nil
 	}
 
-	self.context().FileTreeViewModel.ToggleCollapsed(node.GetInternalPath())
+	self.context().FileTreeViewModel.ToggleCollapsed(node.GetInternalPath(), node.Section)
 
 	self.c.PostRefreshUpdate(self.c.Contexts().Files)
 
