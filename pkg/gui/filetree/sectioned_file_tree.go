@@ -114,6 +114,16 @@ func (self *SectionedFileTree) SectionStart(section FileTreeSection) int {
 	return 0
 }
 
+// SectionBounds returns the first and last index of the section that the item
+// at the given index is in.
+func (self *SectionedFileTree) SectionBounds(index int) (int, int) {
+	firstLen := self.first.Len()
+	if index < firstLen {
+		return 0, firstLen - 1
+	}
+	return firstLen, firstLen + self.second.Len() - 1
+}
+
 func (self *SectionedFileTree) InTreeMode() bool {
 	return self.first.InTreeMode()
 }

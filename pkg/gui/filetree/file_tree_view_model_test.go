@@ -341,3 +341,65 @@ func TestSetTreeKeepsSelectionInSection(t *testing.T) {
 		})
 	}
 }
+
+func TestRangeSelectionStaysInSection(t *testing.T) {
+	files := []*models.File{
+		fileWithStatus("a", " M"),
+		fileWithStatus("b", " M"),
+		fileWithStatus("c", "M "),
+		fileWithStatus("d", "M "),
+	}
+	viewModel := NewFileTreeViewModel(func() []*models.File { return files }, commonWithSections(true), false)
+	viewModel.SetTree()
+
+	selectionRange := func() []int {
+		start, end := viewModel.GetSelectionRange()
+		return []int{start, end}
+	}
+
+	// A sticky range from the last row of the unstaged section can't go down
+	viewModel.SetSelection(1)
+	viewModel.ToggleStickyRange()
+	viewModel.MoveSelectedLine(1)
+	assert.Equal(t, []int{1, 1}, selectionRange())
+	viewModel.MoveSelectedLine(-1)
+	assert.Equal(t, []int{0, 1}, selectionRange())
+
+	// A non-sticky range from the first row of the staged section can't go up
+	viewModel.SetSelection(2)
+	viewModel.ExpandNonStickyRange(-1)
+	assert.Equal(t, []int{2, 2}, selectionRange())
+	viewModel.ExpandNonStickyRange(1)
+	assert.Equal(t, []int{2, 3}, selectionRange())
+}
+
+func TestRangeSelectionShrinksWhenSectionsChange(t *testing.T) {
+	files := []*models.File{
+		fileWithStatus("a", " M"),
+		fileWithStatus("b", " M"),
+		fileWithStatus("c", "M "),
+		fileWithStatus("d", "M "),
+		fileWithStatus("e", "M "),
+	}
+	viewModel := NewFileTreeViewModel(func() []*models.File { return files }, commonWithSections(true), false)
+	viewModel.SetTree()
+	viewModel.SetSelection(2)
+	viewModel.ToggleStickyRange()
+	viewModel.MoveSelectedLine(2)
+
+	// The unstaged section grows and the staged one shrinks, so that the start
+	// of the range is in the unstaged section, while the selected index stays
+	// where it is
+	files = []*models.File{
+		fileWithStatus("a", " M"),
+		fileWithStatus("b", " M"),
+		fileWithStatus("bb", " M"),
+		fileWithStatus("d", "M "),
+		fileWithStatus("e", "M "),
+	}
+	viewModel.SetTree()
+
+	start, end := viewModel.GetSelectionRange()
+	assert.True(t, viewModel.IsSelectingRange())
+	assert.Equal(t, []int{3, 4}, []int{start, end})
+}

@@ -24,6 +24,7 @@ type FileTreeViewModel struct {
 func NewFileTreeViewModel(getFiles func() []*models.File, common *common.Common, showTree bool) *FileTreeViewModel {
 	fileTree := NewSectionedFileTree(getFiles, common, showTree)
 	listCursor := traits.NewListCursor(fileTree.Len)
+	listCursor.SetRangeBounds(fileTree.SectionBounds)
 	return &FileTreeViewModel{
 		SectionedFileTree: fileTree,
 		IListCursor:       listCursor,
