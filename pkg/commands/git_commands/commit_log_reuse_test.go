@@ -475,7 +475,7 @@ func TestContinueLog(t *testing.T) {
 
 func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	hashes, lines := linearLog(3)
-	logArgs := []string{"log", "HEAD", "--topo-order", "--all", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 
 	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
 

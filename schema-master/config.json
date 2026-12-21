@@ -4073,7 +4073,7 @@
         },
         "showWholeGraph": {
           "type": "boolean",
-          "description": "displays the whole git graph by default in the commits view (equivalent to passing the `--all` argument to `git log`)",
+          "description": "displays the whole git graph by default in the commits view: the commits of all local and remote branches and of all tags, not only those of the checked-out branch",
           "default": false
         }
       },
