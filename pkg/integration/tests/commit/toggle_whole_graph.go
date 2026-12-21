@@ -30,7 +30,7 @@ var ToggleWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.ExpectPopup().Menu().
 			Title(Equals("Commit Log Options")).
-			Select(Contains("Toggle show whole git graph")).
+			Select(Contains("[ ] Toggle show whole git graph")).
 			Confirm()
 
 		t.Views().Commits().
@@ -45,7 +45,7 @@ var ToggleWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.ExpectPopup().Menu().
 			Title(Equals("Commit Log Options")).
-			Select(Contains("Toggle show whole git graph")).
+			Select(Contains("[✓] Toggle show whole git graph")).
 			Confirm()
 
 		// The selected commit is gone, so the head commit gets selected

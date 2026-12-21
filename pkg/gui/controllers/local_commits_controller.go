@@ -1959,6 +1959,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 		Items: []*types.MenuItem{
 			{
 				Label:          self.c.Tr.ToggleShowGitGraphAll,
+				Widget:         types.MakeMenuCheckBox(self.context().GetShowWholeGitGraph()),
 				DisabledReason: self.canShowWholeGitGraph(),
 				OnPress: func() error {
 					self.context().SetShowWholeGitGraph(!self.context().GetShowWholeGitGraph())
