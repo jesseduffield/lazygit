@@ -275,7 +275,23 @@ func (self *LocalCommitsController) commitDragDestination(viewIndex int) commits
 	} else if state.maxDestination.isAbove(destination) {
 		destination = state.maxDestination
 	}
-	if destination.leavesInPlace(updateRefBranches, state.startIndex, state.endIndex) {
+
+	// With the whole git graph shown, the commits of other branches can be
+	// between those of the current branch. The dragged commits can only go
+	// between the commits of the current branch, so dropping them above a
+	// commit of another branch drops them above the next commit of the
+	// current branch.
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	branchDestination := commitsDestination{
+		index:           branchCommits.IndexOf(destination.index),
+		updateRefsAbove: destination.updateRefsAbove,
+	}
+	if branchCommits.ListIndex(branchDestination.index) != destination.index {
+		branchDestination.updateRefsAbove = 0
+		destination = commitsDestination{index: branchCommits.ListIndex(branchDestination.index)}
+	}
+	if branchDestination.leavesInPlace(self.updateRefBranchesOfCurrentBranch(branchCommits),
+		branchCommits.IndexOf(state.startIndex), branchCommits.IndexOf(state.endIndex)) {
 		return noCommitsDestination
 	}
 	return destination
@@ -340,13 +356,15 @@ func (self *LocalCommitsController) handleCommitDragRelease(gocui.ViewMouseBindi
 		startIndex+state.rangeStartOffset,
 		state.rangeSelectMode,
 	)
-	updateRefBranches := self.context().UpdateRefBranches()
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	updateRefBranches := self.updateRefBranchesOfCurrentBranch(branchCommits)
 	// If the model was refreshed during the drag, the destination moves along
 	// with the dragged commits.
 	destination := state.destination
-	destination.index += startIndex - state.startIndex
+	destination.index = branchCommits.IndexOf(destination.index + startIndex - state.startIndex)
 	self.startMovingCommitsIndicator(state.destination)
-	if err := self.move(selectedCommits, startIndex, endIndex, destination, updateRefBranches,
+	if err := self.move(selectedCommits, branchCommits,
+		branchCommits.IndexOf(startIndex), branchCommits.IndexOf(endIndex), destination, updateRefBranches,
 		func() error { self.stopMovingCommitsIndicator(); return nil }); err != nil {
 		self.stopMovingCommitsIndicator()
 		return err
@@ -1333,31 +1351,52 @@ func moveCommitsToArgs(
 }
 
 func (self *LocalCommitsController) moveDown(selectedCommits []*models.Commit, startIdx int, endIdx int) error {
-	updateRefBranches := self.context().UpdateRefBranches()
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	updateRefBranches := self.updateRefBranchesOfCurrentBranch(branchCommits)
+	startIdx, endIdx = branchCommits.IndexOf(startIdx), branchCommits.IndexOf(endIdx)
 	destination := commitsDestination{index: endIdx + 2}
 	if len(updateRefBranchesAt(updateRefBranches, endIdx+1)) > 0 {
 		// The commit below is the head of branches of a stack. Move to the end
 		// of these branches, past their update-ref todos only.
 		destination = destinationBelowUpdateRefs(updateRefBranches, endIdx+1)
 	}
-	return self.move(selectedCommits, startIdx, endIdx, destination, updateRefBranches, nil)
+	return self.move(selectedCommits, branchCommits, startIdx, endIdx, destination, updateRefBranches, nil)
 }
 
 func (self *LocalCommitsController) moveUp(selectedCommits []*models.Commit, startIdx int, endIdx int) error {
-	updateRefBranches := self.context().UpdateRefBranches()
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	updateRefBranches := self.updateRefBranchesOfCurrentBranch(branchCommits)
+	startIdx, endIdx = branchCommits.IndexOf(startIdx), branchCommits.IndexOf(endIdx)
 	destination := destinationBelowUpdateRefs(updateRefBranches, startIdx-1)
 	if len(updateRefBranchesAt(updateRefBranches, startIdx)) > 0 {
 		// The topmost commit is the head of branches of a stack. Move to the
 		// beginning of the branch above, past their update-ref todos only.
 		destination = commitsDestination{index: startIdx}
 	}
-	return self.move(selectedCommits, startIdx, endIdx, destination, updateRefBranches, nil)
+	return self.move(selectedCommits, branchCommits, startIdx, endIdx, destination, updateRefBranches, nil)
 }
 
-// move moves the commits from startIdx to endIdx to the given destination.
-// updateRefBranches is the result of LocalCommitsContext.UpdateRefBranches.
+// updateRefBranchesOfCurrentBranch returns the result of
+// LocalCommitsContext.UpdateRefBranches for the given commits of the current
+// branch
+func (self *LocalCommitsController) updateRefBranchesOfCurrentBranch(branchCommits *models.CurrentBranchCommits) [][]string {
+	updateRefBranches := self.context().UpdateRefBranches()
+	if updateRefBranches == nil {
+		return nil
+	}
+	return lo.Map(branchCommits.Commits, func(_ *models.Commit, i int) []string {
+		return updateRefBranchesAt(updateRefBranches, branchCommits.ListIndex(i))
+	})
+}
+
+// move moves the commits from startIdx to endIdx to the given destination. The
+// indices are indices into the commits of the current branch, branchCommits,
+// and updateRefBranches is the result of updateRefBranchesOfCurrentBranch for
+// them. With the whole git graph shown, the commits of other branches can be
+// between them in the list.
 func (self *LocalCommitsController) move(
 	selectedCommits []*models.Commit,
+	branchCommits *models.CurrentBranchCommits,
 	startIdx int,
 	endIdx int,
 	destination commitsDestination,
@@ -1388,8 +1427,10 @@ func (self *LocalCommitsController) move(
 		return nil
 	}
 
-	commits := self.c.Model().Commits
+	commits := branchCommits.Commits
 	destinationIdx, branchesAbove := moveCommitsToArgs(updateRefBranches, startIdx, endIdx, destination)
+	selectedIdx, rangeStartIdx, rangeSelectMode := self.context().GetSelectionRangeAndMode()
+	selectedIdx, rangeStartIdx = branchCommits.IndexOf(selectedIdx), branchCommits.IndexOf(rangeStartIdx)
 	return self.c.WithWaitingStatusBlockingInput(types.WaitingStatusOpts{
 		Message:              self.c.Tr.MovingStatus,
 		HideWorkingTreeState: true,
@@ -1405,10 +1446,17 @@ func (self *LocalCommitsController) move(
 				BatchUIUpdates:  true,
 				CommitSelection: types.KeepCommitSelectionIndex,
 				// Move the selection to follow the moved commit, in Then so it
-				// lands in the same frame as the refreshed commit list.
+				// lands in the same frame as the refreshed commit list. The
+				// rebased commits may be elsewhere in the list now, if it has
+				// commits of other branches, but they keep their position
+				// among the commits of the current branch.
 				Then: func() error {
 					if err == nil {
-						self.context().MoveSelection(offset)
+						newBranchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+						listIndex := func(idx int) int {
+							return newBranchCommits.ListIndex(max(0, min(idx+offset, len(newBranchCommits.Commits)-1)))
+						}
+						self.context().SetSelectionRangeAndMode(listIndex(selectedIdx), listIndex(rangeStartIdx), rangeSelectMode)
 						self.context().HandleFocus(types.OnFocusOpts{})
 					}
 					if onComplete != nil {
@@ -1810,11 +1858,17 @@ func (self *LocalCommitsController) squashAllFixupsInCurrentBranch() error {
 }
 
 func (self *LocalCommitsController) squashFixupsImpl(commit *models.Commit, rebaseStartIdx int) error {
-	selectionOffset := countSquashableCommitsAbove(self.c.Model().Commits, self.context().GetSelectedLineIdx(), rebaseStartIdx)
 	// The squashed fixups above the selection are removed, so the selection moves
-	// up by that many rows to stay on the same commit. Compute the target as an
-	// absolute index now, on the current list.
-	targetIdx := self.context().GetSelectedLineIdx() - selectionOffset
+	// up by that many commits of the current branch to stay on the same commit.
+	// Compute the target as an absolute index among these commits now, on the
+	// current list. The commits of other branches don't change, so if one of
+	// them is selected, it stays selected anyway.
+	selectedCommit := self.context().GetSelected()
+	adjustSelection := selectedCommit != nil && !selectedCommit.NotOnCurrentBranch
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	selectedIdx := branchCommits.IndexOf(self.context().GetSelectedLineIdx())
+	selectionOffset := countSquashableCommitsAbove(branchCommits.Commits, selectedIdx, branchCommits.IndexOf(rebaseStartIdx))
+	targetIdx := selectedIdx - selectionOffset
 	return self.c.WithWaitingStatusBlockingInput(types.WaitingStatusOpts{
 		Message:              self.c.Tr.SquashingStatus,
 		HideWorkingTreeState: true,
@@ -1829,8 +1883,9 @@ func (self *LocalCommitsController) squashFixupsImpl(commit *models.Commit, reba
 				// list is shorter, so a relative move from the (clamped) old index
 				// could overshoot. PostRefreshUpdate repaints the moved selection.
 				Then: func() error {
-					if err == nil {
-						self.context().SetSelectedLineIdx(targetIdx)
+					if err == nil && adjustSelection {
+						newBranchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+						self.context().SetSelectedLineIdx(newBranchCommits.ListIndex(max(0, min(targetIdx, len(newBranchCommits.Commits)-1))))
 						self.c.PostRefreshUpdate(self.context())
 					}
 					return nil
@@ -2073,7 +2128,8 @@ func (self *LocalCommitsController) canSquashOrFixup(selectedCommits []*models.C
 }
 
 func (self *LocalCommitsController) canMoveDown(selectedCommits []*models.Commit, startIdx int, endIdx int) *types.DisabledReason {
-	if endIdx >= len(self.c.Model().Commits)-1 {
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	if branchCommits.IndexOf(endIdx) >= len(branchCommits.Commits)-1 {
 		return &types.DisabledReason{Text: self.c.Tr.CannotMoveAnyFurther}
 	}
 
@@ -2089,7 +2145,7 @@ func (self *LocalCommitsController) canMoveDown(selectedCommits []*models.Commit
 }
 
 func (self *LocalCommitsController) canMoveUp(selectedCommits []*models.Commit, startIdx int, endIdx int) *types.DisabledReason {
-	if startIdx == 0 {
+	if models.NewCurrentBranchCommits(self.c.Model().Commits).IndexOf(startIdx) == 0 {
 		return &types.DisabledReason{Text: self.c.Tr.CannotMoveAnyFurther}
 	}
 

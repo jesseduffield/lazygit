@@ -33,7 +33,7 @@ var QuickStartInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 			Press(keys.Commits.StartInteractiveRebase).
 			Lines(
 				Contains("─── Pending rebase todos"),
-				Contains("pick").Contains("second on feature"),
+				Contains("pick").Contains("second on feature").IsSelected(),
 				Contains("pick").Contains("first on feature"),
 				Contains("─── Commits"),
 				Contains("second on feature"),

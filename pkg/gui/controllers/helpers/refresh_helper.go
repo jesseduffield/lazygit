@@ -1020,12 +1020,24 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 						commitJump.onSelected(idx)
 						jumpLanded = true
 					}
-				} else if more != nil {
-					// The selected commits may be among those that are still
-					// to come
-					self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, selectionRanges, commitJump)
-				} else if commitJump != nil {
-					commitJump.onMissing()
+				} else {
+					if selectionRange, ok := lo.Find(selectionRanges, func(selectionRange *localCommitSelectionRange) bool {
+						return selectionRange.onCurrentBranch
+					}); ok {
+						// A rebase rewrote the selected commits, so select
+						// the ones at their place. With the whole git graph
+						// shown, the current branch can be elsewhere in the
+						// list now, but its commits keep their order.
+						selectedIdx, rangeStartIdx := selectionRange.atSamePlaceInCurrentBranch(commits)
+						self.c.Contexts().LocalCommits.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selectionRange.mode)
+					}
+					if more != nil {
+						// The selected commits may be among those that are
+						// still to come
+						self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, selectionRanges, commitJump)
+					} else if commitJump != nil {
+						commitJump.onMissing()
+					}
 				}
 			}
 		case types.KeepCommitSelectionIndex:
@@ -1065,6 +1077,23 @@ type localCommitSelectionRange struct {
 	rangeStartHash   string
 	rangeStartIsTODO bool
 	mode             traits.RangeSelectMode
+
+	// Whether the selected commits are commits of the current branch, and
+	// where they are among these commits (see models.CurrentBranchCommits)
+	onCurrentBranch     bool
+	selectedBranchIdx   int
+	rangeStartBranchIdx int
+}
+
+// atSamePlaceInCurrentBranch returns the indices of the commits in commits that
+// are where the selected commits were among the commits of the current branch.
+// Only valid if onCurrentBranch is true.
+func (self *localCommitSelectionRange) atSamePlaceInCurrentBranch(commits []*models.Commit) (int, int) {
+	branchCommits := models.NewCurrentBranchCommits(commits)
+	listIndex := func(idx int) int {
+		return branchCommits.ListIndex(max(0, min(idx, len(branchCommits.Commits)-1)))
+	}
+	return listIndex(self.selectedBranchIdx), listIndex(self.rangeStartBranchIdx)
 }
 
 func captureLocalCommitSelectionRange(
@@ -1077,12 +1106,17 @@ func captureLocalCommitSelectionRange(
 		return nil
 	}
 
+	branchCommits := models.NewCurrentBranchCommits(commits)
 	return &localCommitSelectionRange{
 		selectedHash:     commits[selectedIdx].Hash(),
 		selectedIsTODO:   commits[selectedIdx].IsTODO(),
 		rangeStartHash:   commits[rangeStartIdx].Hash(),
 		rangeStartIsTODO: commits[rangeStartIdx].IsTODO(),
 		mode:             mode,
+
+		onCurrentBranch:     !commits[selectedIdx].NotOnCurrentBranch && !commits[rangeStartIdx].NotOnCurrentBranch,
+		selectedBranchIdx:   branchCommits.IndexOf(selectedIdx),
+		rangeStartBranchIdx: branchCommits.IndexOf(rangeStartIdx),
 	}
 }
 
@@ -1091,9 +1125,9 @@ func findLocalCommitSelectionRange(
 	selectionRange *localCommitSelectionRange,
 ) (int, int, bool) {
 	selectedIdx, foundSelected := findCommitByHashPreferringTODOStatus(
-		commits, selectionRange.selectedHash, selectionRange.selectedIsTODO)
+		commits, selectionRange.selectedHash, selectionRange.selectedIsTODO, selectionRange.onCurrentBranch)
 	rangeStartIdx, foundRangeStart := findCommitByHashPreferringTODOStatus(
-		commits, selectionRange.rangeStartHash, selectionRange.rangeStartIsTODO)
+		commits, selectionRange.rangeStartHash, selectionRange.rangeStartIsTODO, selectionRange.onCurrentBranch)
 	if !foundSelected || !foundRangeStart {
 		return 0, 0, false
 	}
@@ -1125,21 +1159,30 @@ func findFirstLocalCommitSelectionRange(
 // only one commit has the hash, it is returned regardless of its TODO status,
 // so that a selected commit which turned into a TODO entry across the refresh is
 // still found (e.g. when starting an interactive rebase that stops to edit it).
-func findCommitByHashPreferringTODOStatus(commits []*models.Commit, hash string, isTODO bool) (int, bool) {
-	fallbackIdx := -1
+//
+// If onCurrentBranch is true, a commit of the current branch comes first,
+// whatever its TODO status. With the whole git graph shown during a rebase,
+// the branch that is being rebased still points at the old commits, so the
+// list has them too, but as commits of another branch.
+func findCommitByHashPreferringTODOStatus(commits []*models.Commit, hash string, isTODO bool, onCurrentBranch bool) (int, bool) {
+	bestIdx, bestScore := -1, -1
 	for idx, commit := range commits {
 		if commit.Hash() != hash {
 			continue
 		}
-		if commit.IsTODO() == isTODO {
-			return idx, true
+		score := 0
+		if onCurrentBranch && !commit.NotOnCurrentBranch {
+			score += 2
 		}
-		if fallbackIdx == -1 {
-			fallbackIdx = idx
+		if commit.IsTODO() == isTODO {
+			score++
+		}
+		if score > bestScore {
+			bestIdx, bestScore = idx, score
 		}
 	}
 
-	return fallbackIdx, fallbackIdx != -1
+	return bestIdx, bestIdx != -1
 }
 
 func hasRestorableCommitHash(commits []*models.Commit, idx int) bool {
