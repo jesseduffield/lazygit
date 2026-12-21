@@ -722,6 +722,7 @@ func (self *BranchesController) rename(branch *models.Branch) error {
 				if err := self.c.Git().Branch.Rename(branch.Name, helpers.SanitizedBranchName(newBranchName)); err != nil {
 					return err
 				}
+				self.c.Helpers().HandPickedRefs.RenameBranch(branch.Name, helpers.SanitizedBranchName(newBranchName))
 
 				// need to find where the branch is now so that we can re-select it. That means we need to
 				// refetch the branches and then find our branch. The branches model update is bounced

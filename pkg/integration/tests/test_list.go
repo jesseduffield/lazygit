@@ -128,6 +128,7 @@ var tests = []*components.IntegrationTest{
 	branch.RebaseOntoBaseBranch,
 	branch.RebaseToUpstream,
 	branch.Rename,
+	branch.RenameHandPickedBranch,
 	branch.Reset,
 	branch.ResetToDuplicateNamedTag,
 	branch.ResetToDuplicateNamedUpstream,

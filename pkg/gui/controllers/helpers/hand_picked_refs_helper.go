@@ -45,6 +45,15 @@ func (self *HandPickedRefsHelper) Remove(names []string) {
 	self.update(nil, names)
 }
 
+// RenameBranch keeps a hand-picked branch hand-picked after lazygit renamed it
+// from oldName to newName
+func (self *HandPickedRefsHelper) RenameBranch(oldName string, newName string) {
+	oldBranch := &models.Branch{Name: oldName}
+	if self.c.Model().HandPickedRefs.Includes(oldBranch) {
+		self.change([]string{(&models.Branch{Name: newName}).FullRefName()}, []string{oldBranch.FullRefName()})
+	}
+}
+
 // Forget removes the refs named names, which don't exist anymore, from the
 // hand-picked refs. The commits panel didn't show their commits anyway.
 func (self *HandPickedRefsHelper) Forget(names []string) {
