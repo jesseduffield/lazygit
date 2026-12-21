@@ -1127,10 +1127,11 @@ func TestLoadCommitLogOfGivenRefs(t *testing.T) {
 	}
 	expected := []string{"m1", "t1", "o1", "base"}
 
-	commits, _, more, err := loader.LoadCommitLog(opts, 300, nil)
+	commits, log, more, err := loader.LoadCommitLog(opts, 300, nil)
 	assert.NoError(t, err)
 	assert.Nil(t, more)
 	assert.Equal(t, expected, names(commits))
+	assert.Equal(t, []string{"refs/heads/missing"}, log.MissingRefs())
 
 	var streamed []*models.Commit
 	err = loader.StreamCommits(opts, nil, func(commit *models.Commit) bool {

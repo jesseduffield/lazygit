@@ -96,6 +96,7 @@ var tests = []*components.IntegrationTest{
 	branch.DetachedHead,
 	branch.DetachedHeadHashAndSubject,
 	branch.DontWrapLinesOfLog,
+	branch.ForgetDeletedHandPickedBranch,
 	branch.HashColorsInLog,
 	branch.LoadSubCommitsInBackground,
 	branch.MarkBaseCommitInWholeGraph,

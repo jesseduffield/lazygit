@@ -33,6 +33,7 @@ type RefreshHelper struct {
 	worktreeHelper       *WorktreeHelper
 	searchHelper         *SearchHelper
 	commitGraphHelper    *CommitGraphHelper
+	handPickedRefsHelper *HandPickedRefsHelper
 
 	// The commits panel. The sequence of its loads includes those of only the
 	// commits of a rebase.
@@ -84,6 +85,7 @@ func NewRefreshHelper(
 	worktreeHelper *WorktreeHelper,
 	searchHelper *SearchHelper,
 	commitGraphHelper *CommitGraphHelper,
+	handPickedRefsHelper *HandPickedRefsHelper,
 ) *RefreshHelper {
 	return &RefreshHelper{
 		c:                    c,
@@ -93,6 +95,7 @@ func NewRefreshHelper(
 		worktreeHelper:       worktreeHelper,
 		searchHelper:         searchHelper,
 		commitGraphHelper:    commitGraphHelper,
+		handPickedRefsHelper: handPickedRefsHelper,
 		localCommits:         newCommitList(c, commitsPanel{c}),
 		subCommits:           newCommitList(c, subCommitsPanel{c}),
 	}
@@ -1033,6 +1036,11 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 			self.localCommits.loadedInRepoGeneration != env.generation
 
 		self.localCommits.pendingSelection.drop()
+		if missingRefs := commitLog.MissingRefs(); len(missingRefs) > 0 {
+			// Otherwise a ref of the same name that is created later would
+			// show up in the commits panel
+			self.handPickedRefsHelper.Forget(missingRefs)
+		}
 		self.c.Model().BisectInfo = bisectInfo
 		self.c.Model().Commits = commits
 		self.c.Model().CommitLog = commitLog

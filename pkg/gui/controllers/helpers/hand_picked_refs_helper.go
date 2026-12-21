@@ -45,6 +45,12 @@ func (self *HandPickedRefsHelper) Remove(names []string) {
 	self.update(nil, names)
 }
 
+// Forget removes the refs named names, which don't exist anymore, from the
+// hand-picked refs. The commits panel didn't show their commits anyway.
+func (self *HandPickedRefsHelper) Forget(names []string) {
+	self.change(nil, names)
+}
+
 // update adds the refs named add to the hand-picked refs, removes those named
 // remove, and shows the change
 func (self *HandPickedRefsHelper) update(add []string, remove []string) {

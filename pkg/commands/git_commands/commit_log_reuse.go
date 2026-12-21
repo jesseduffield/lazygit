@@ -48,6 +48,10 @@ type CommitLog struct {
 	// What the refs pointed to when the commits got their decorations, or nil
 	// if we don't know, because a ref changed while they were loaded
 	refTargets *refTargets
+
+	// The refs of opts.OtherRefs.Refs that didn't exist when the log was
+	// loaded
+	missingRefs []string
 }
 
 // CommitCount returns the number of commits in the log
@@ -97,6 +101,12 @@ func (self *CommitLog) setStatuses(commits []*models.Commit) {
 	}
 	setCommitStatuses(self.unpushedHashes, self.remoteUnmergedHashes, commits[:localStart])
 	setCommitStatuses(self.unpushedHashes, self.unmergedHashes, commits[localStart:])
+}
+
+// MissingRefs returns the refs of the Refs of the OtherRefs of the log that
+// didn't exist when it was loaded. The log doesn't show their commits.
+func (self *CommitLog) MissingRefs() []string {
+	return self.missingRefs
 }
 
 // RefHash returns the commit that the ref of a log of several refs pointed to
@@ -334,6 +344,12 @@ func (self *CommitLoader) LoadCommitLog(
 	})
 
 	log := &CommitLog{opts: opts, order: order}
+	if refTargetsBefore != nil {
+		log.missingRefs = lo.Reject(opts.OtherRefs.Refs, func(name string, _ int) bool {
+			_, exists := refTargetsBefore.refs[name]
+			return exists
+		})
+	}
 	var loaded loadedLog
 	var logErr error
 	wg := sync.WaitGroup{}
