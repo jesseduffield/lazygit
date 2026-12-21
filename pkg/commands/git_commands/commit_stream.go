@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -50,18 +51,15 @@ func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream
 		done:   make(chan struct{}),
 		stopCh: make(chan struct{}),
 	}
-	showDivergence := opts.RefToShowDivergenceFrom != ""
 	cmdObjs := []*oscommands.CmdObj{self.getLogCmd(opts)}
-	if showDivergence {
+	if opts.RefToShowDivergenceFrom != "" {
 		cmdObjs = []*oscommands.CmdObj{self.getLogCmd(opts, "--right-only"), self.getLogCmd(opts, "--left-only")}
 	}
 
 	go utils.Safe(func() {
 		defer close(stream.done)
 		for _, cmdObj := range cmdObjs {
-			stream.err = streamCommits(cmdObj.TerminateWhenClosed(stream.stopCh), opts.FilterPath, opts.FilterLines != nil, func(line string) (*models.Commit, bool) {
-				return self.extractCommitFromLine(opts.HashPool, line, showDivergence), false
-			}, stream.add)
+			stream.err = self.streamLog(cmdObj, opts, stream.stopCh, stream.add)
 			if stream.err != nil || isClosed(stream.stopCh) {
 				return
 			}
@@ -69,6 +67,47 @@ func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream
 	})
 
 	return stream
+}
+
+// StreamCommits runs the git log of opts, and calls onCommit for each commit as
+// soon as git outputs it, until onCommit returns true. The commits have the
+// statuses that LoadCommitLog gives them. Closing stop terminates git, also
+// before it has output anything, and the rev-lists for the statuses. It can't
+// show a divergence.
+func (self *CommitLoader) StreamCommits(opts CommitLogOptions, stop <-chan struct{}, onCommit func(*models.Commit) bool) error {
+	// Find out the statuses while git log starts, which may take a while too
+	var unmergedHashes, unpushedHashes *set.Set[string]
+	statusesKnown := make(chan struct{})
+	go utils.Safe(func() {
+		defer close(statusesKnown)
+
+		var mainBranches []string
+		if opts.MainBranches != nil {
+			mainBranches = opts.MainBranches.Get()
+		}
+		wg := sync.WaitGroup{}
+		wg.Go(utils.SafeFunc(func() {
+			unmergedHashes = self.getUnmergedHashes(opts, mainBranches, stop)
+		}))
+		unpushedHashes = self.getUnpushedHashes(opts, mainBranches, stop)
+		wg.Wait()
+	})
+
+	return self.streamLog(self.getLogCmd(opts), opts, stop, func(commit *models.Commit) bool {
+		<-statusesKnown
+		commit.Status = commitStatus(commit.Hash(), unpushedHashes, unmergedHashes)
+		return onCommit(commit)
+	})
+}
+
+// streamLog runs cmdObj, a git log that getLogCmd made for opts, and calls
+// onCommit for each commit as soon as git outputs it, until onCommit returns
+// true. Closing stop terminates git, also before it has output anything.
+func (self *CommitLoader) streamLog(cmdObj *oscommands.CmdObj, opts CommitLogOptions, stop <-chan struct{}, onCommit func(*models.Commit) bool) error {
+	showDivergence := opts.RefToShowDivergenceFrom != ""
+	return streamCommits(cmdObj.TerminateWhenClosed(stop), opts.FilterPath, opts.FilterLines != nil, func(line string) (*models.Commit, bool) {
+		return self.extractCommitFromLine(opts.HashPool, line, showDivergence), false
+	}, onCommit)
 }
 
 // add adds a commit that git output. It returns whether git is to stop.

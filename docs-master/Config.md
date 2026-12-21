@@ -504,20 +504,29 @@ git:
   #   name: ""
   #
   #   # The command that prints the log. In git.branchLogs, '{{branchName}}'
-  #   # stands for the selected branch, remote branch or tag.
+  #   # stands for the selected branch, remote branch or tag. Without a
+  #   # command, lazygit shows the log itself, with the commit graph of the
+  #   # commits panel.
   #   customLogCommand: ""
   #
   #   # Whether long lines of the log wrap. Turn this off for a log with a
-  #   # graph, because a line that wraps breaks up the graph.
+  #   # graph, because a line that wraps breaks up the graph. Only for a
+  #   # customLogCommand; the lines of lazygit's own log never wrap.
   #   wrapLines: true
+  #
+  #   # If true, lazygit's own log follows only the first parent of each
+  #   # merge commit, as git log --first-parent does. In the log of a branch
+  #   # that other branches were merged into, it shows the merge commits, but
+  #   # not the commits that they brought in. Not for a customLogCommand.
+  #   firstParent: false
   branchLogs:
-    - customLogCommand: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
+    - {}
 
   # The logs of all branches that the status panel shows in the main window; they
   # are cycled in order of appearance. The entries have the same format as those
   # of branchLogs.
   allBranchesLogs:
-    - customLogCommand: git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium
+    - {}
 
   # If true, git diffs are rendered with the `--ignore-all-space` flag, which
   # ignores whitespace changes. Can be toggled from within Lazygit with
@@ -1346,7 +1355,7 @@ This would produce something like: `firstlast/2025/4/`
 
 ## Custom git log command
 
-You can override the `git log` command that's used to render the log of the selected branch like so:
+The main view shows the log of the selected branch as lazygit draws it, with the commit graph and the columns of the commits panel. You can show the output of a `git log` command of your own instead, like so:
 
 ```
 git:
@@ -1358,7 +1367,28 @@ Result:
 
 ![](https://i.imgur.com/Nibq35B.png)
 
-If you add more than one entry to `branchLogs`, you can cycle through them with `|` and `\` in the main view. The same goes for `allBranchesLogs`, the logs of all branches that the status panel shows; there you can also cycle with `a` and `A`.
+If you add more than one entry to `branchLogs`, you can cycle through them with `|` and `\` in the main view. An entry without a `customLogCommand` stands for lazygit's own log:
+
+```
+git:
+  branchLogs:
+    - name: graph
+    - name: messages
+      customLogCommand: "git log --graph --color=always --decorate --date=relative --pretty=medium {{branchName}} --"
+      wrapLines: false
+```
+
+The same goes for `allBranchesLogs`, the logs of all branches that the status panel shows; there you can also cycle with `a` and `A`.
+
+lazygit's own log can follow only the first parent of each merge commit, as `git log --first-parent` does. This shows the merge commits of a branch, but not the commits that they brought in:
+
+```
+git:
+  branchLogs:
+    - name: graph
+    - name: first parent
+      firstParent: true
+```
 
 ## Launching not in a repository behaviour
 

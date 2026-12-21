@@ -71,6 +71,9 @@ type CommitLogOptions struct {
 	RefForPushedStatus   models.Ref // the ref to use for determining pushed/unpushed status
 	// determines if we show the whole git graph i.e. pass the '--all' flag
 	All bool
+	// If true, follow only the first parent of merge commits, as git log
+	// --first-parent does
+	FirstParent bool
 	// If non-empty, show divergence from this ref (left-right log)
 	RefToShowDivergenceFrom string
 	MainBranches            *MainBranches
@@ -478,29 +481,31 @@ func commitStatus(hash string, unpushedCommitHashes *set.Set[string], unmergedCo
 
 // getUnmergedHashes returns the hashes of the commits of the log of opts that
 // aren't on any of mainBranches, or nil if there are no main branches. The
-// statuses of the commits are computed from it (see commitStatus).
-func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches []string) *set.Set[string] {
+// statuses of the commits are computed from it (see commitStatus). Closing
+// stop terminates git; stop may be nil.
+func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches []string, stop <-chan struct{}) *set.Set[string] {
 	if len(mainBranches) == 0 {
 		return nil
 	}
 
 	if opts.All {
-		return self.getReachableHashes([]string{"--all"}, mainBranches)
+		return self.getReachableHashes(stop, []string{"--all"}, mainBranches)
 	}
 
-	return self.getReachableHashes([]string{opts.RefName}, mainBranches)
+	return self.getReachableHashes(stop, []string{opts.RefName}, mainBranches)
 }
 
 // getUnpushedHashes returns the hashes of the commits of the log of opts that
 // aren't on the upstream of opts.RefForPushedStatus or on any of mainBranches,
 // or nil if hasUnpushedHashes is false for opts. The statuses of the commits
-// are computed from it (see commitStatus).
+// are computed from it (see commitStatus). Closing stop terminates git; stop
+// may be nil.
 //
 // A log of all branches has no single upstream. There, a commit is unpushed if
 // it is on a local branch that has an upstream, and on none of these
 // upstreams. As in the log of a single branch, the commits of a branch without
 // an upstream are never unpushed.
-func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches []string) *set.Set[string] {
+func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches []string, stop <-chan struct{}) *set.Set[string] {
 	if !hasUnpushedHashes(opts) {
 		return nil
 	}
@@ -510,10 +515,10 @@ func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches 
 		if len(branches) == 0 {
 			return set.New[string]()
 		}
-		return self.getReachableHashes(branches, append(upstreams, mainBranches...))
+		return self.getReachableHashes(stop, branches, append(upstreams, mainBranches...))
 	}
 
-	return self.getReachableHashes([]string{opts.RefForPushedStatus.FullRefName()},
+	return self.getReachableHashes(stop, []string{opts.RefForPushedStatus.FullRefName()},
 		append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
 }
 
@@ -555,9 +560,11 @@ func (self *CommitLoader) getLocalBranchesWithUpstreams() ([]string, []string) {
 }
 
 // getReachableHashes returns the hashes of the commits that are reachable from
-// any of refNames but not from any of notRefNames
-func (self *CommitLoader) getReachableHashes(refNames []string, notRefNames []string) *set.Set[string] {
-	output, _, err := self.cmd.New(
+// any of refNames but not from any of notRefNames. Closing stop terminates git,
+// and the result is then of no use; stop may be nil.
+func (self *CommitLoader) getReachableHashes(stop <-chan struct{}, refNames []string, notRefNames []string) *set.Set[string] {
+	hashes := set.New[string]()
+	err := self.cmd.New(
 		NewGitCmd("rev-list").
 			Arg(refNames...).
 			Arg(lo.Map(notRefNames, func(name string, _ int) string {
@@ -565,13 +572,17 @@ func (self *CommitLoader) getReachableHashes(refNames []string, notRefNames []st
 			})...).
 			ToArgv(),
 	).
+		TerminateWhenClosed(stop).
 		DontLog().
-		RunWithOutputs()
+		RunAndProcessLines(func(line string) (bool, error) {
+			hashes.Add(line)
+			return false, nil
+		})
 	if err != nil {
 		return set.New[string]()
 	}
 
-	return set.NewFromSlice(utils.SplitLines(output))
+	return hashes
 }
 
 // getLogCmd gets the git log. extraArgs are more options for it.
@@ -597,6 +608,7 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 		Arg(refSpec).
 		Arg("--"+gitLogOrder).
 		ArgIf(opts.All, "--all").
+		ArgIf(opts.FirstParent, "--first-parent").
 		Arg("--oneline").
 		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
 		Arg(decorateFull).

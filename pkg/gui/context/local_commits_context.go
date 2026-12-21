@@ -639,15 +639,8 @@ func shouldShowGraph(c *ContextCommon) bool {
 }
 
 func commitGraphSymbolSet(c *ContextCommon) graph.SymbolSet {
-	switch c.UserConfig().Gui.CommitGraphStyle {
-	case "detailed":
-		return graph.BranchDrawingSymbols
-	case "auto":
-		if graph.TerminalDrawsBranchDrawingSymbols(c.GocuiGui().Terminal()) {
-			return graph.BranchDrawingSymbols
-		}
-	}
-	return graph.BoxDrawingSymbols
+	terminalName, terminalVersion := c.GocuiGui().Terminal()
+	return graph.SymbolSetForStyle(c.UserConfig().Gui.CommitGraphStyle, terminalName, terminalVersion)
 }
 
 // searchModelCommits returns the matches of searchStr in the commits from index

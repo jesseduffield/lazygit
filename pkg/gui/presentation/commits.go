@@ -167,7 +167,7 @@ func GetCommitListDisplayStrings(
 		if isMarkedBaseCommit {
 			willBeRebased = true
 		}
-		lines = append(lines, displayCommit(
+		lines = append(lines, getCommitCells(
 			common,
 			commit,
 			branchHeadsToVisualize,
@@ -185,8 +185,7 @@ func GetCommitListDisplayStrings(
 			fullDescription,
 			bisectStatus,
 			bisectInfo,
-			reservedWidths,
-		))
+		).columns(reservedWidths))
 	}
 	return lines
 }
@@ -353,7 +352,32 @@ func getActionText(commit *models.Commit) string {
 	return text
 }
 
-func displayCommit(
+// The cells of a commit's row in a list of commits, before they are padded to
+// the widths of their columns
+type commitCells struct {
+	divergence  string
+	hash        string
+	bisect      string
+	description string
+	action      string
+	author      string
+	// The graph, followed by marks, tags or a branch head, and the subject
+	message string
+}
+
+func (self commitCells) columns(reservedWidths reservedColumnWidths) []string {
+	return []string{
+		self.divergence,
+		utils.WithPadding(self.hash, reservedWidths.hash, utils.AlignLeft),
+		utils.WithPadding(self.bisect, reservedWidths.bisect, utils.AlignLeft),
+		utils.WithPadding(self.description, reservedWidths.description, utils.AlignLeft),
+		utils.WithPadding(self.action, reservedWidths.action, utils.AlignLeft),
+		self.author,
+		self.message,
+	}
+}
+
+func getCommitCells(
 	common *common.Common,
 	commit *models.Commit,
 	branchHeadsToVisualize *set.Set[string],
@@ -371,8 +395,7 @@ func displayCommit(
 	fullDescription bool,
 	bisectStatus BisectStatus,
 	bisectInfo *git_commands.BisectInfo,
-	reservedWidths reservedColumnWidths,
-) []string {
+) commitCells {
 	bisectString := ""
 	if bisectText := getBisectStatusText(bisectStatus, bisectInfo); bisectText != "" {
 		bisectString = getBisectStatusColor(bisectStatus).Sprint(bisectText)
@@ -450,19 +473,15 @@ func displayCommit(
 	}
 	author := authors.AuthorWithLength(commit.AuthorName, authorLength)
 
-	cols := make([]string, 0, 7)
-	cols = append(
-		cols,
-		divergenceString,
-		utils.WithPadding(hashString, reservedWidths.hash, utils.AlignLeft),
-		utils.WithPadding(bisectString, reservedWidths.bisect, utils.AlignLeft),
-		utils.WithPadding(descriptionString, reservedWidths.description, utils.AlignLeft),
-		utils.WithPadding(actionString, reservedWidths.action, utils.AlignLeft),
-		author,
-		graphLine+mark+tagString+theme.DefaultTextColor.Sprint(name),
-	)
-
-	return cols
+	return commitCells{
+		divergence:  divergenceString,
+		hash:        hashString,
+		bisect:      bisectString,
+		description: descriptionString,
+		action:      actionString,
+		author:      author,
+		message:     graphLine + mark + tagString + theme.DefaultTextColor.Sprint(name),
+	}
 }
 
 func getBisectStatusColor(status BisectStatus) style.TextStyle {

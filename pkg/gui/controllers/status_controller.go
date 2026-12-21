@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/constants"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
@@ -173,8 +174,17 @@ func (self *StatusController) editConfig() error {
 
 func (self *StatusController) showAllBranchLogs() {
 	log, i, n := self.c.Git().Branch.AllBranchesLog()
-	cmdObj := self.c.Git().Branch.AllBranchesLogCmdObj(log)
-	task := types.NewRunCommandTask(cmdObj.GetCmd())
+	var task types.UpdateTask
+	if log.CustomLogCommand == "" {
+		task = self.c.Helpers().BranchLog.CommitLogTask(git_commands.CommitLogOptions{
+			RefName:     "HEAD",
+			All:         true,
+			FirstParent: log.FirstParent,
+		}, nil)
+	} else {
+		cmdObj := self.c.Git().Branch.AllBranchesLogCmdObj(log)
+		task = types.NewRunCommandTask(cmdObj.GetCmd())
+	}
 
 	self.c.RenderToMainViews(types.RefreshMainOpts{
 		Pair: self.c.MainViewPairs().Normal,

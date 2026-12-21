@@ -541,12 +541,14 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
 			expected: `git:
   allBranchesLogs:
     - customLogCommand: git log --graph --oneline
+    - {}
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Created git.allBranchesLogCmds array containing value of git.allBranchesLogCmd",
 				"Removed obsolete git.allBranchesLogCmd",
 				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
 			},
 		},
 		{
@@ -560,12 +562,14 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
   allBranchesLogs:
     - customLogCommand: git log --graph --oneline
     - customLogCommand: git log --graph --oneline --pretty
+    - {}
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Prepended git.allBranchesLogCmd value to git.allBranchesLogCmds array",
 				"Removed obsolete git.allBranchesLogCmd",
 				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
 			},
 		},
 		{
@@ -577,9 +581,10 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
 			expected: `git:
   allBranchesLogs:
     - customLogCommand: git log
+    - {}
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'"},
+			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'", "Added lazygit's own log to 'git.allBranchesLogs'"},
 		},
 		{
 			name: "Removes Empty Cmd When at end of yaml",
@@ -591,11 +596,13 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
 			expected: `git:
   allBranchesLogs:
     - customLogCommand: git log --graph --oneline
+    - {}
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Removed obsolete git.allBranchesLogCmd",
 				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
 			},
 		},
 		{
@@ -609,12 +616,14 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
     - customLogCommand: baz
     - customLogCommand: foo
     - customLogCommand: bar
+    - {}
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Prepended git.allBranchesLogCmd value to git.allBranchesLogCmds array",
 				"Removed obsolete git.allBranchesLogCmd",
 				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
 			},
 		},
 		{
@@ -628,12 +637,14 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
 			expected: `git:
   allBranchesLogs:
     - customLogCommand: git log --graph --oneline
+    - {}
   foo: bar
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Removed obsolete git.allBranchesLogCmd",
 				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
 			},
 		},
 	}
@@ -678,10 +689,11 @@ func TestAllBranchesLogCmdsMigration(t *testing.T) {
   allBranchesLogs:
     - customLogCommand: git log --graph --all # mine
     - customLogCommand: git log --graph --all --oneline
+    - {}
   foo: bar
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'"},
+			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'", "Added lazygit's own log to 'git.allBranchesLogs'"},
 		},
 		{
 			name: "Empty and repeated commands",
@@ -696,9 +708,10 @@ func TestAllBranchesLogCmdsMigration(t *testing.T) {
   allBranchesLogs:
     - customLogCommand: git log --graph --all
     - customLogCommand: git log --all
+    - {}
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'"},
+			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'", "Added lazygit's own log to 'git.allBranchesLogs'"},
 		},
 		{
 			name: "No commands",
@@ -774,10 +787,11 @@ func TestBranchLogCmdMigration(t *testing.T) {
 			expected: `git:
   branchLogs:
     - customLogCommand: git log --graph --oneline {{branchName}} -- # mine
+    - {}
   foo: bar
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'"},
+			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'", "Added lazygit's own log to 'git.branchLogs'"},
 		},
 		{
 			name: "Quoted command",
@@ -787,9 +801,10 @@ func TestBranchLogCmdMigration(t *testing.T) {
 			expected: `git:
   branchLogs:
     - customLogCommand: "git log --graph --oneline {{branchName}} --"
+    - {}
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'"},
+			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'", "Added lazygit's own log to 'git.branchLogs'"},
 		},
 		{
 			name: "Empty command",

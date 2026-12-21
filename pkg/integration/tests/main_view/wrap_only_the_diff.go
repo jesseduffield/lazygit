@@ -15,6 +15,10 @@ var WrapOnlyTheDiff = NewIntegrationTest(NewIntegrationTestArgs{
 	Skip:         false,
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().Gui.WrapLinesInDiffView = false
+		// lazygit's own log never wraps
+		cfg.GetUserConfig().Git.BranchLogs = []config.BranchLogConfig{
+			{CustomLogCommand: "git log {{branchName}} --"},
+		}
 	},
 	SetupRepo: func(shell *Shell) {
 		shell.CreateFileAndAdd("file1", "one\n")

@@ -4,6 +4,7 @@ import (
 	"os/exec"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 )
 
 type MainContextPair struct {
@@ -161,6 +162,24 @@ func NewRunDiffRendererTask(cmd *exec.Cmd) *RunDiffRendererTask {
 func NewRunDiffRendererTaskWithPrefix(cmd *exec.Cmd, prefix Prefix) *RunDiffRendererTask {
 	return &RunDiffRendererTask{Cmd: cmd, Prefix: prefix}
 }
+
+// RenderCommitLogTask renders a log of commits that lazygit lays out itself.
+// Its commits are read from git on the task's goroutine, and laid out into rows
+// on the UI thread.
+type RenderCommitLogTask struct {
+	// StreamCommits runs git log, and calls onCommit for each commit as git
+	// outputs it, until onCommit returns true. Closing stop terminates git.
+	StreamCommits func(stop <-chan struct{}, onCommit func(*models.Commit) bool) error
+	// LayOutRows adds commits that git has output, and returns the rows that
+	// can be shown now; if logEnded is true, all rows that are left.
+	LayOutRows func(commits []*models.Commit, logEnded bool) []string
+	// Names the log, so that a re-render of the same log can be told from a
+	// render of another one
+	Key    string
+	Prefix Prefix
+}
+
+func (t *RenderCommitLogTask) IsUpdateTask() {}
 
 // NewMainViewDiffTask returns the task for rendering a diff into a main view. A diff
 // normally goes through the diff renderer, however the render arranges to feed it. A

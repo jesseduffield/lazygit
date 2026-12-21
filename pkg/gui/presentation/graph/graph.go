@@ -41,6 +41,13 @@ const (
 // The number of rows below a row whose commits decide what the row looks like
 const lookahead = cutLineLength - arrowLength
 
+// FinalRowCount returns how many rows of the graph of numCommits commits look
+// the same however many commits are appended to them: those that have all the
+// commits below them that decide what they look like
+func FinalRowCount(numCommits int) int {
+	return max(0, numCommits-lookahead)
+}
+
 // The lines that were cut and are still to come back, by the commit they lead
 // to
 type cutLines map[*string][]cutLine
@@ -117,7 +124,7 @@ func GetPipeSets(commits []*models.Commit, getStyle func(c *models.Commit) *styl
 		return nil
 	}
 
-	return NewLayout(getStyle).PipeSets(commits, 0, len(commits))
+	return NewLayout(getStyle, false).PipeSets(commits, 0, len(commits))
 }
 
 func RenderAux(pipeSets [][]Pipe, commits []*models.Commit, selectedCommitHashPtr *string, symbolSet SymbolSet) []string {
@@ -144,7 +151,7 @@ func RenderAux(pipeSets [][]Pipe, commits []*models.Commit, selectedCommitHashPt
 				if k > 0 {
 					prevCommit = commits[k-1]
 				}
-				line := renderPipeSet(pipeSet, selectedCommitHashPtr, prevCommit, symbolSet)
+				line := renderPipeSet(pipeSet, selectedCommitHashPtr, prevCommit, commits[k].IsMerge(), symbolSet)
 				innerLines = append(innerLines, line)
 			}
 			chunks[i] = innerLines
@@ -160,7 +167,9 @@ func RenderAux(pipeSets [][]Pipe, commits []*models.Commit, selectedCommitHashPt
 // getNextPipes returns the pipes of the row of commits[row], given those of the
 // row above it. It cuts the lines that lead to commits far below, and lets them
 // come back shortly above those commits; cut holds the lines that it cut and
-// that are still to come back, and getNextPipes updates it.
+// that are still to come back, and getNextPipes updates it. If firstParentOnly
+// is true, a merge commit has a line only to its first parent, as in the graph
+// of git log --first-parent.
 //
 // An arrow is hard to see if another line runs through its cell. So if that
 // would happen to a down arrow in the next row, getNextPipes ends the line in
@@ -173,16 +182,17 @@ func getNextPipes(
 	row int,
 	cut cutLines,
 	getStyle func(c *models.Commit) *style.TextStyle,
+	firstParentOnly bool,
 ) []Pipe {
 	// If lines that lead to the commit arrowLength-1 rows below are still to
 	// come back, the row above postponed them
 	postponed := cut.returningTo(commits, row+arrowLength-1)
 	due := cut.returningTo(commits, row+arrowLength)
-	pipes := layoutRow(prevPipes, commits, row, nil, slices.Concat(postponed, due), getStyle)
+	pipes := layoutRow(prevPipes, commits, row, nil, slices.Concat(postponed, due), getStyle, firstParentOnly)
 
 	var cutEarly []Pipe
 	if slices.ContainsFunc(pipes, func(pipe Pipe) bool { return isCutIn(commits, row+1, pipe) }) {
-		next := layoutRow(pipes, commits, row+1, nil, cut.returningTo(commits, row+1+arrowLength), getStyle)
+		next := layoutRow(pipes, commits, row+1, nil, cut.returningTo(commits, row+1+arrowLength), getStyle, firstParentOnly)
 		cutEarly = lo.Filter(next, func(pipe Pipe, _ int) bool {
 			return pipe.kind == ARROW_DOWN && isRunThrough(next, pipe)
 		})
@@ -196,7 +206,7 @@ func getNextPipes(
 		if !postpone {
 			returning = slices.Concat(postponed, due)
 		}
-		moved := layoutRow(prevPipes, commits, row, cutEarly, returning, getStyle)
+		moved := layoutRow(prevPipes, commits, row, cutEarly, returning, getStyle, firstParentOnly)
 
 		cutEarlyStill := lo.Filter(cutEarly, func(pipe Pipe, _ int) bool {
 			return !isRunThrough(moved, findPipe(moved, ARROW_DOWN, pipe.fromHash, pipe.toHash))
@@ -204,7 +214,7 @@ func getNextPipes(
 		postponeStill := false
 		if postpone {
 			next := layoutRow(moved, commits, row+1, nil,
-				slices.Concat(due, cut.returningTo(commits, row+1+arrowLength)), getStyle)
+				slices.Concat(due, cut.returningTo(commits, row+1+arrowLength)), getStyle, firstParentOnly)
 			postponeStill = !isRunThrough(next, findPipe(next, ARROW_UP, due[0].fromHash, due[0].toHash))
 		}
 
@@ -258,7 +268,8 @@ func isRunThrough(pipes []Pipe, arrow Pipe) bool {
 
 // layoutRow returns the pipes of the row of commits[row], given those of the
 // row above it. Besides the lines that isCutIn says, it cuts those of cutEarly;
-// the returning lines come back in this row.
+// the returning lines come back in this row. For firstParentOnly, see
+// getNextPipes.
 func layoutRow(
 	prevPipes []Pipe,
 	commits []*models.Commit,
@@ -266,6 +277,7 @@ func layoutRow(
 	cutEarly []Pipe,
 	returning []returningLine,
 	getStyle func(c *models.Commit) *style.TextStyle,
+	firstParentOnly bool,
 ) []Pipe {
 	commit := commits[row]
 
@@ -398,7 +410,7 @@ func layoutRow(
 		}
 	}
 
-	if commit.IsMerge() {
+	if commit.IsMerge() && !firstParentOnly {
 		for _, parent := range commit.ParentPtrs()[1:] {
 			availablePos := getNextAvailablePosForNewPipe()
 			// need to act as if continuing pipes are going to continue on the same line.
@@ -483,14 +495,13 @@ func renderPipeSet(
 	pipes []Pipe,
 	selectedCommitHashPtr *string,
 	prevCommit *models.Commit,
+	isMerge bool,
 	symbolSet SymbolSet,
 ) string {
 	maxPos := int16(0)
 	commitPos := int16(0)
-	startCount := 0
 	for _, pipe := range pipes {
 		if pipe.kind == STARTS {
-			startCount++
 			commitPos = pipe.fromPos
 		} else if pipe.kind == TERMINATES {
 			commitPos = pipe.toPos
@@ -500,7 +511,6 @@ func renderPipeSet(
 			maxPos = pipe.right()
 		}
 	}
-	isMerge := startCount > 1
 
 	cells := lo.Map(lo.Range(int(maxPos)+1), func(i int, _ int) *Cell {
 		return &Cell{cellType: CONNECTION, style: &style.FgDefault}
