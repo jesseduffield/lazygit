@@ -76,7 +76,7 @@ func (gui *Gui) createMenu(opts types.CreateMenuOptions) error {
 	gui.State.Contexts.Menu.SetFilterAsYouType(opts.FilterAsYouType)
 	gui.State.Contexts.Menu.SetOnCancel(opts.OnCancel)
 	gui.State.Contexts.Menu.SetCloseKeys(opts.CloseKeys)
-	gui.State.Contexts.Menu.SetSelection(0)
+	gui.State.Contexts.Menu.SetSelection(opts.SelectedIdx)
 
 	gui.Views.MenuFilter.ClearTextArea()
 	gui.Views.MenuFilter.RenderTextArea()

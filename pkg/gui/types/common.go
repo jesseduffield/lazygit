@@ -264,6 +264,8 @@ type CreateMenuOptions struct {
 	// true, the menu isn't created. For menus that lazygit opens on its own,
 	// to check whether they would get in the user's way by then.
 	Skip func() bool
+	// The index of the item that is selected when the menu opens
+	SelectedIdx int
 }
 
 type CreatePopupPanelOpts struct {
