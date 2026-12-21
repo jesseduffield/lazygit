@@ -84,8 +84,8 @@ func logLine(hash string, parents string, decoration string, subject string) str
 }
 
 func TestLoadCommitLog(t *testing.T) {
-	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature", "--"}
-	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature"}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
 	unpushedArgs := []string{"rev-list", "refs/heads/main", "^main@{u}"}
@@ -128,7 +128,7 @@ func TestLoadCommitLog(t *testing.T) {
 		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\n", nil).
 		ExpectGitArgs(unpushedArgs, a+"\n", nil).
 		ExpectGitArgs(logArgs, strings.Join([]string{
-			logLine(a, b, "HEAD -> main", "third"),
+			logLine(a, b, "HEAD -> refs/heads/main", "third"),
 			logLine(b, c, "", "second"),
 			logLine(c, "", "", "first"),
 		}, "\n"), nil),
@@ -147,7 +147,7 @@ func TestLoadCommitLog(t *testing.T) {
 		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\nrefs/tags/v1\x00"+b+"\x00\n", nil).
 		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+a+"\x00\nrefs/tags/v1\x00"+b+"\x00\n", nil).
 		ExpectGitArgs(unpushedArgs, "", nil).
-		ExpectGitArgs(decorationArgs, logLine(b, c, "tag: v1", "second"), nil),
+		ExpectGitArgs(decorationArgs, logLine(b, c, "tag: refs/tags/v1", "second"), nil),
 		firstLog)
 	assert.Equal(t, []commitSummary{
 		{hash: a, status: models.StatusPushed},
@@ -169,9 +169,9 @@ func TestLoadCommitLog(t *testing.T) {
 		ExpectGitArgs(refsArgs, "refs/heads/main\x00"+n+"\x00\nrefs/tags/v1\x00"+b+"\x00\n", nil).
 		ExpectGitArgs(unpushedArgs, n+"\n", nil).
 		ExpectGitArgs(logArgs, strings.Join([]string{
-			logLine(n, a, "HEAD -> main", "fourth"),
+			logLine(n, a, "HEAD -> refs/heads/main", "fourth"),
 			logLine(a, b, "", "third"),
-			logLine(b, c, "tag: v1", "second"),
+			logLine(b, c, "tag: refs/tags/v1", "second"),
 			logLine(c, "", "", "first"),
 		}, "\n"), nil).
 		// The decorations of the commits that main pointed to before and after
@@ -188,8 +188,8 @@ func TestLoadCommitLog(t *testing.T) {
 }
 
 func TestLoadCommitLogOfABranch(t *testing.T) {
-	logArgs := []string{"log", "refs/heads/feature", "--topo-order", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature", "--"}
-	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature"}
+	logArgs := []string{"log", "refs/heads/feature", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
 
@@ -256,9 +256,9 @@ func TestLoadCommitLogOfABranch(t *testing.T) {
 
 func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 	logArgs := func(refName string) []string {
-		return []string{"log", refName, "--topo-order", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature", "--"}
+		return []string{"log", refName, "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 	}
-	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
 
@@ -291,7 +291,7 @@ func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 
 	headCommits, headLog := getCommits(refsRunner(a, a).
 		ExpectGitArgs(logArgs("HEAD"), strings.Join([]string{
-			logLine(a, b, "HEAD -> main, feature", "third"),
+			logLine(a, b, "HEAD -> refs/heads/main, refs/heads/feature", "third"),
 			logLine(b, c, "", "second"),
 			logLine(c, "", "", "first"),
 		}, "\n"), nil),
@@ -309,12 +309,12 @@ func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 	featureCommits, featureLog := getCommits(refsRunner(a, f).
 		ExpectGitArgs(logArgs("refs/heads/feature"), strings.Join([]string{
 			logLine(f, a, "feature", "fourth"),
-			logLine(a, b, "HEAD -> main", "third"),
+			logLine(a, b, "HEAD -> refs/heads/main", "third"),
 			logLine(b, c, "", "second"),
 			logLine(c, "", "", "first"),
 		}, "\n"), nil).
 		ExpectGitArgs(decorationArgs, strings.Join([]string{
-			logLine(a, b, "HEAD -> main", "third"),
+			logLine(a, b, "HEAD -> refs/heads/main", "third"),
 			logLine(f, a, "feature", "fourth"),
 		}, "\n"), nil),
 		"refs/heads/feature", nil, headLog)
@@ -327,7 +327,7 @@ func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 	headCommits, _ = getCommits(refsRunner(f, f).
 		ExpectGitArgs(decorationArgs, strings.Join([]string{
 			logLine(a, b, "", "third"),
-			logLine(f, a, "HEAD -> main, feature", "fourth"),
+			logLine(f, a, "HEAD -> refs/heads/main, refs/heads/feature", "fourth"),
 		}, "\n"), nil),
 		"HEAD", headLog, featureLog)
 	assert.Equal(t, []string{f, a, b, c}, commitHashes(headCommits))
@@ -337,7 +337,7 @@ func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 func TestDivergenceLog(t *testing.T) {
 	logArgs := func(side string) []string {
 		return []string{
-			"log", "refs/heads/main...refs/remotes/origin/main", "--topo-order", "--oneline", prettyFormat,
+			"log", "refs/heads/main...refs/remotes/origin/main", "--topo-order", "--oneline", prettyFormat, decorateFull,
 			"--abbrev=40", "--no-show-signature", "--left-right", side, "--",
 		}
 	}
@@ -394,7 +394,7 @@ func TestContinueLog(t *testing.T) {
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
 	logArgs := func(ref string, extra ...string) []string {
-		return slices.Concat([]string{"log", ref, "--topo-order", "--oneline", prettyFormat, "--abbrev=40"},
+		return slices.Concat([]string{"log", ref, "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40"},
 			extra, []string{"--no-show-signature", "--"})
 	}
 
@@ -475,7 +475,7 @@ func TestContinueLog(t *testing.T) {
 
 func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	hashes, lines := linearLog(3)
-	logArgs := []string{"log", "HEAD", "--topo-order", "--all", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature", "--"}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--all", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 
 	// It doesn't ask git what the refs point to, because it can't reuse the
 	// commits of the log anyway
@@ -503,8 +503,8 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 func TestFirstBatchTruncated(t *testing.T) {
 	hashes, lines := linearLog(5)
 	n := strings.Repeat("n", 40)
-	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature", "--"}
-	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, "--abbrev=40", "--no-show-signature"}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}
 

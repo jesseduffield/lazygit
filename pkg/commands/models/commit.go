@@ -65,8 +65,8 @@ type Commit struct {
 }
 
 type rareCommitFields struct {
-	tags      []string
-	extraInfo string // something like 'HEAD -> master, tag: v0.15.2'
+	tags        []string
+	decorations []Decoration
 
 	// When filtering by path, the paths that were changed in this commit; nil
 	// when not filtering by path.
@@ -93,7 +93,7 @@ type NewCommitOpts struct {
 	Action        todo.TodoCommand
 	ActionFlag    string
 	Tags          []string
-	ExtraInfo     string
+	Decorations   []Decoration
 	AuthorName    string
 	AuthorEmail   string
 	UnixTimestamp int64
@@ -104,12 +104,12 @@ type NewCommitOpts struct {
 
 func NewCommit(hashPool *utils.StringPool, opts NewCommitOpts) *Commit {
 	var rare *rareCommitFields
-	if len(opts.Tags) > 0 || opts.ExtraInfo != "" || opts.ActionFlag != "" || opts.PatchFile != "" {
+	if len(opts.Tags) > 0 || len(opts.Decorations) > 0 || opts.ActionFlag != "" || opts.PatchFile != "" {
 		rare = &rareCommitFields{
-			tags:       opts.Tags,
-			extraInfo:  opts.ExtraInfo,
-			actionFlag: opts.ActionFlag,
-			patchFile:  opts.PatchFile,
+			tags:        opts.Tags,
+			decorations: opts.Decorations,
+			actionFlag:  opts.ActionFlag,
+			patchFile:   opts.PatchFile,
 		}
 	}
 
@@ -134,11 +134,17 @@ func (c *Commit) Tags() []string {
 	return c.rare.tags
 }
 
-func (c *Commit) ExtraInfo() string {
+func (c *Commit) Decorations() []Decoration {
 	if c.rare == nil {
-		return ""
+		return nil
 	}
-	return c.rare.extraInfo
+	return c.rare.decorations
+}
+
+// ExtraInfo returns the decorations of the commit as git log shows them, e.g.
+// "(HEAD -> master, tag: v0.15.2)"
+func (c *Commit) ExtraInfo() string {
+	return DecorationsText(c.Decorations())
 }
 
 func (c *Commit) FilterPaths() []string {
@@ -173,8 +179,8 @@ func (c *Commit) SetTags(tags []string) {
 	c.updateRare(func(rare *rareCommitFields) { rare.tags = tags })
 }
 
-func (c *Commit) SetExtraInfo(extraInfo string) {
-	c.updateRare(func(rare *rareCommitFields) { rare.extraInfo = extraInfo })
+func (c *Commit) SetDecorations(decorations []Decoration) {
+	c.updateRare(func(rare *rareCommitFields) { rare.decorations = decorations })
 }
 
 func (c *Commit) SetFilterPaths(filterPaths []string) {

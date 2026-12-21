@@ -196,6 +196,8 @@ var tests = []*components.IntegrationTest{
 	commit.CreateAmendCommit,
 	commit.CreateFixupCommitInBranchStack,
 	commit.CreateTag,
+	commit.DecorationColors,
+	commit.DecorationsWithLogDecorateFull,
 	commit.DirectoryDiffWithRenamedFiles,
 	commit.DisableCopyCommitMessageBody,
 	commit.DiscardOldFileChanges,
