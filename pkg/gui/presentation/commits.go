@@ -143,11 +143,12 @@ func GetCommitListDisplayStrings(
 	//
 	// If there are other branches pointing to the current head commit, we only
 	// want to show the marker if the rebase.updateRefs config is on.
+	headHash := branchstack.TopHashOfCurrentBranch(commits)
 	branchHeadsToVisualize := set.NewFromSlice(lo.FilterMap(branches,
 		func(b *models.Branch, index int) (string, bool) {
 			return b.CommitHash,
 				branchstack.IsStackBranch(b, currentBranchName, common.UserConfig().Git.MainBranches) &&
-					(hasRebaseUpdateRefsConfig || b.CommitHash != commits[0].Hash())
+					(hasRebaseUpdateRefsConfig || b.CommitHash != headHash)
 		}))
 
 	reservedWidths := getReservedColumnWidths(
@@ -440,6 +441,9 @@ func getCommitCells(
 			// Don't show branch head on commits that are already merged to a
 			// main branch, be it its remote branch or the local one
 			commit.Status != models.StatusMerged && !isMergedIntoLocalMainBranch &&
+			// Nor on the commits of other branches in the whole git graph;
+			// they aren't stacked below the current branch
+			!commit.NotOnCurrentBranch &&
 			// Don't show branch head on a "pick" todo if the rebase.updateRefs config is on
 			!(commit.IsTODO() && hasRebaseUpdateRefsConfig) {
 			tagString = style.FgCyan.SetBold().Sprint(
