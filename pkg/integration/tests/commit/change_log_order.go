@@ -26,9 +26,9 @@ var ChangeLogOrder = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Commits().
 			Focus().
 			Lines(
-				Contains("second on other").IsSelected(),
+				Contains("second on other"),
 				Contains("first on other"),
-				Contains("on master"),
+				Contains("on master").IsSelected(),
 				Contains("base"),
 			).
 			Press(keys.Commits.OpenLogMenu)
@@ -45,8 +45,8 @@ var ChangeLogOrder = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Commits().
 			Lines(
-				Contains("second on other").IsSelected(),
-				Contains("on master"),
+				Contains("second on other"),
+				Contains("on master").IsSelected(),
 				Contains("first on other"),
 				Contains("base"),
 			)

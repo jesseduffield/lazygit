@@ -25,7 +25,7 @@ var QuickStartInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Commits().
 			Focus().
 			Lines(
-				Contains("CI ○ second on feature").IsSelected(),
+				Contains("CI ○ HEAD second on feature").IsSelected(),
 				Contains("CI ○ first on feature"),
 				Contains("CI │ ○ on master"),
 				Contains("CI ○─╯ base"),
@@ -49,7 +49,7 @@ var QuickStartInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 		// branch onto master
 		t.Views().Commits().
 			Lines(
-				Contains("CI ○ second on feature"),
+				Contains("CI ○ HEAD second on feature"),
 				Contains("CI ○ first on feature"),
 				Contains("CI │ ○ on master"),
 				Contains("CI ○─╯ base"),

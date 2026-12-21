@@ -201,7 +201,7 @@ func TestGetCommitListDisplayStrings(t *testing.T) {
 			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 			expected: formatExpected(`
 		hash0 commit0
-		hash1 commit1
+		hash1 HEAD commit1
 		hash2 commit2
 						`),
 		},
@@ -229,7 +229,7 @@ func TestGetCommitListDisplayStrings(t *testing.T) {
 			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 			expected: formatExpected(`
 		hash0 commit0
-		hash1 commit1
+		hash1 HEAD commit1
 		hash2 * commit2
 		hash3 commit3
 						`),
@@ -773,4 +773,22 @@ func TestCommitListCacheCommitsMergedIntoLocalMainBranch(t *testing.T) {
 	assert.Equal(t, []string{"b"}, cache.merged.get(commits, branches, mainBranches).ToSlice())
 
 	assert.Equal(t, []string{}, cache.merged.get(commits, branches, []string{"main"}).ToSlice())
+}
+
+func TestCommitListCacheCommitsOfOtherBranches(t *testing.T) {
+	hashPool := &utils.StringPool{}
+	allCommits := []*models.Commit{
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a"}),
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "b"}),
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "c", NotOnCurrentBranch: true}),
+	}
+
+	cache := NewCommitListCache()
+	assert.False(t, cache.otherBranches.get(allCommits[:2]))
+
+	// More commits appended to the same list
+	assert.True(t, cache.otherBranches.get(allCommits))
+
+	// A different list
+	assert.False(t, cache.otherBranches.get([]*models.Commit{models.NewCommit(hashPool, models.NewCommitOpts{Hash: "d"})}))
 }

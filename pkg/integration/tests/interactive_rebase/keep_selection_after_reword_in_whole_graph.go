@@ -25,8 +25,8 @@ var KeepSelectionAfterRewordInWholeGraph = NewIntegrationTest(NewIntegrationTest
 		t.Views().Commits().
 			Focus().
 			Lines(
-				Contains("on master").IsSelected(),
-				Contains("second on feature"),
+				Contains("on master"),
+				Contains("second on feature").IsSelected(),
 				Contains("first on feature"),
 				Contains("base"),
 			).

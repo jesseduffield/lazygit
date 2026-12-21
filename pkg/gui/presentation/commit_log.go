@@ -89,6 +89,7 @@ func (self *CommitLog) row(commit *models.Commit, graphLine string) string {
 	cells := getCommitCells(
 		self.common,
 		commit,
+		false,
 		set.New[string](),
 		false,
 		false,

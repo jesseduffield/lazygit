@@ -25,10 +25,11 @@ var BuildPatchFromCommitOfOtherBranchInWholeGraph = NewIntegrationTest(NewIntegr
 		t.Views().Commits().
 			Focus().
 			Lines(
-				Contains("on master").IsSelected(),
-				Contains("on feature"),
+				Contains("on master"),
+				Contains("on feature").IsSelected(),
 				Contains("base"),
 			).
+			NavigateToLine(Contains("on master")).
 			PressEnter()
 
 		t.Views().CommitFiles().

@@ -25,7 +25,7 @@ var BranchHeadsInWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.Views().Commits().
 			Lines(
-				Contains("CI ○ on top"),
+				Contains("CI ○ HEAD on top"),
 				Contains("CI ○ * on bottom"),
 				Contains("CI │ ○ on other"),
 				Contains("CI ○─╯ base"),

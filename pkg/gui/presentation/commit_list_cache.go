@@ -10,6 +10,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/authors"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/graph"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
+	"github.com/samber/lo"
 )
 
 // CommitListCache keeps what a panel that shows commits computes from its
@@ -23,9 +24,10 @@ import (
 // A CommitListCache must only be used on the UI thread, which is where lists
 // are rendered.
 type CommitListCache struct {
-	graph  graphLayoutCache
-	widths columnWidthsCache
-	merged mergedCommitsCache
+	graph         graphLayoutCache
+	widths        columnWidthsCache
+	merged        mergedCommitsCache
+	otherBranches otherBranchesCache
 }
 
 func NewCommitListCache() *CommitListCache {
@@ -104,6 +106,32 @@ func (self *columnWidthsCache) get(
 	self.hashLength = hashLength
 	self.bisectInfo = bisectInfo
 	return self.widths
+}
+
+// otherBranchesCache keeps whether the list that a panel shows has commits of
+// other branches (see models.Commit.NotOnCurrentBranch)
+type otherBranchesCache struct {
+	found bool
+
+	// The commits that were looked at
+	commits []*models.Commit
+}
+
+// get returns whether commits has commits of other branches. If commits
+// starts with the commits that it looked at last time, it looks only at the
+// ones after them.
+func (self *otherBranchesCache) get(commits []*models.Commit) bool {
+	checked := self.commits
+	if !extendsList(commits, checked) {
+		self.found = false
+		checked = nil
+	}
+
+	if !self.found {
+		self.found = lo.SomeBy(commits[len(checked):], func(commit *models.Commit) bool { return commit.NotOnCurrentBranch })
+	}
+	self.commits = commits
+	return self.found
 }
 
 // mergedCommitsCache keeps which commits of the list that a panel shows a

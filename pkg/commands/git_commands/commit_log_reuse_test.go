@@ -478,12 +478,14 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 
 	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
-	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^HEAD"}
+	resolveHeadArgs := []string{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"}
+	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^" + hashes[0]}
 
 	// It doesn't ask git what the refs point to, because it can't reuse the
 	// commits of the log anyway
 	runner := oscommands.NewFakeRunner(t).
 		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(resolveHeadArgs, hashes[0]+"\n", nil).
 		ExpectGitArgs(otherBranchesArgs, "", nil).
 		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
 	loader := newCommitLoaderForTest(runner)
@@ -501,6 +503,7 @@ func TestLoadCommitLogThatCantReuseCommits(t *testing.T) {
 	// Nor does it reuse them
 	runner.
 		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(resolveHeadArgs, hashes[0]+"\n", nil).
 		ExpectGitArgs(otherBranchesArgs, "", nil).
 		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
 	commits, _, _, err = loader.LoadCommitLog(opts, 300, log)
@@ -520,10 +523,12 @@ func TestLoadCommitLogMarksCommitsOfOtherBranches(t *testing.T) {
 	}
 	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
 	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
-	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^HEAD"}
+	resolveHeadArgs := []string{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"}
+	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^" + onBranch}
 
 	runner := oscommands.NewFakeRunner(t).
 		ExpectGitArgs(branchesArgs, "", nil).
+		ExpectGitArgs(resolveHeadArgs, onBranch+"\n", nil).
 		ExpectGitArgs(otherBranchesArgs, onOtherBranch+"\n", nil).
 		ExpectGitArgs(logArgs, strings.Join(lines, "\n"), nil)
 	loader := newCommitLoaderForTest(runner)
@@ -541,6 +546,7 @@ func TestLoadCommitLogMarksCommitsOfOtherBranches(t *testing.T) {
 	commits, log, more, err := loader.LoadCommitLog(opts, 2, nil)
 	assert.NoError(t, err)
 	assert.Equal(t, []bool{true, false}, notOnCurrentBranch(commits))
+	assert.Equal(t, onBranch, log.RefHash())
 
 	err = more.Continue(make(chan struct{}), func(extended *CommitLog) { log = extended })
 	assert.NoError(t, err)

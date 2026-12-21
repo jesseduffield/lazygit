@@ -41,6 +41,9 @@ type CommitLog struct {
 	// In a log of all branches, the commits that the ref of the log can't
 	// reach; nil in other logs
 	otherBranchesHashes *set.Set[string]
+	// In a log of all branches, the commit that the ref of the log pointed
+	// to; empty in other logs, or if git couldn't tell
+	refHash string
 
 	// What the refs pointed to when the commits got their decorations, or nil
 	// if we don't know, because a ref changed while they were loaded
@@ -96,6 +99,14 @@ func (self *CommitLog) setStatuses(commits []*models.Commit) {
 	setCommitStatuses(self.unpushedHashes, self.unmergedHashes, commits[localStart:])
 }
 
+// RefHash returns the commit that the ref of a log of all branches pointed to
+// when the log was loaded, or "" for other logs. The commits of other branches
+// are those that this commit can't reach. The commit may not be among the
+// commits of the log yet, if more are still to come.
+func (self *CommitLog) RefHash() string {
+	return self.refHash
+}
+
 // markCommitsOfOtherBranches sets NotOnCurrentBranch for those of commits,
 // which are commits of the log, that the ref of the log can't reach
 func (self *CommitLog) markCommitsOfOtherBranches(commits []*models.Commit) {
@@ -106,6 +117,18 @@ func (self *CommitLog) markCommitsOfOtherBranches(commits []*models.Commit) {
 	for _, commit := range commits {
 		commit.NotOnCurrentBranch = self.otherBranchesHashes.Includes(commit.Hash())
 	}
+}
+
+// resolveRef returns the commit that refName points to, or "" if git can't
+// tell, for example because HEAD doesn't point to a commit yet
+func (self *CommitLoader) resolveRef(refName string) string {
+	output, err := self.cmd.New(
+		NewGitCmd("rev-parse").Arg("--verify", "--quiet", refName+"^{commit}").ToArgv(),
+	).DontLog().RunWithOutput()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(output)
 }
 
 // isReusableFor reports whether LoadCommitLog can reuse the commits of the log
@@ -277,7 +300,8 @@ func (self *CommitLoader) LoadCommitLog(
 	}))
 	if opts.All {
 		wg.Go(utils.SafeFunc(func() {
-			log.otherBranchesHashes = self.getReachableHashes(nil, allRefsArgs, []string{opts.RefName})
+			log.refHash = self.resolveRef(opts.RefName)
+			log.otherBranchesHashes = self.getReachableHashes(nil, allRefsArgs, []string{lo.CoalesceOrEmpty(log.refHash, opts.RefName)})
 		}))
 	}
 	log.unpushedHashes = self.getUnpushedHashes(opts, mainBranches, nil)

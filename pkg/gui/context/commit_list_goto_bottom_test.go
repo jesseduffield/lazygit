@@ -65,6 +65,20 @@ func TestIndexForGotoBottomInCommits(t *testing.T) {
 		commit("m1", models.StatusMerged),
 	}
 
+	commitOfOtherBranch := func(hash string, status models.CommitStatus) *models.Commit {
+		return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hash, Status: status, NotOnCurrentBranch: true})
+	}
+	wholeGraphCommits := []*models.Commit{
+		commitOfOtherBranch("o2", models.StatusUnpushed),
+		// A commit of the main branch that the current branch doesn't have
+		commitOfOtherBranch("m3", models.StatusMerged),
+		commit("c2", models.StatusUnpushed),
+		commit("c1", models.StatusPushed),
+		commitOfOtherBranch("o1", models.StatusPushed),
+		commit("m2", models.StatusMerged),
+		commit("m1", models.StatusMerged),
+	}
+
 	divergenceCommits := []*models.Commit{
 		divergentCommit("r2", models.DivergenceRight),
 		divergentCommit("r1", models.DivergenceRight),
@@ -192,6 +206,30 @@ func TestIndexForGotoBottomInCommits(t *testing.T) {
 			},
 			branchesBelow: []*models.Branch{},
 			expected:      4,
+		},
+		{
+			testName:    "goes to the head commit first in the whole git graph",
+			selectedIdx: 0,
+			commits:     wholeGraphCommits,
+			expected:    2,
+		},
+		{
+			testName:    "goes from the head commit to the beginning of the branch in the whole git graph",
+			selectedIdx: 2,
+			commits:     wholeGraphCommits,
+			expected:    3,
+		},
+		{
+			testName:    "goes from the beginning of the branch to the bottom in the whole git graph",
+			selectedIdx: 3,
+			commits:     wholeGraphCommits,
+			expected:    6,
+		},
+		{
+			testName:    "goes to the beginning of the branch first in the whole git graph if the head commit is at the top",
+			selectedIdx: 0,
+			commits:     wholeGraphCommits[2:],
+			expected:    1,
 		},
 		{
 			testName:    "goes to the beginning of the remote commits of a divergence view",
