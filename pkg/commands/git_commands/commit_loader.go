@@ -476,10 +476,90 @@ func commitStatus(hash string, unpushedCommitHashes *set.Set[string], unmergedCo
 	return models.StatusMerged
 }
 
-func (self *CommitLoader) getReachableHashes(refName string, notRefNames []string) *set.Set[string] {
+// getUnmergedHashes returns the hashes of the commits of the log of opts that
+// aren't on any of mainBranches, or nil if there are no main branches. The
+// statuses of the commits are computed from it (see commitStatus).
+func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches []string) *set.Set[string] {
+	if len(mainBranches) == 0 {
+		return nil
+	}
+
+	if opts.All {
+		return self.getReachableHashes([]string{"--all"}, mainBranches)
+	}
+
+	return self.getReachableHashes([]string{opts.RefName}, mainBranches)
+}
+
+// getUnpushedHashes returns the hashes of the commits of the log of opts that
+// aren't on the upstream of opts.RefForPushedStatus or on any of mainBranches,
+// or nil if hasUnpushedHashes is false for opts. The statuses of the commits
+// are computed from it (see commitStatus).
+//
+// A log of all branches has no single upstream. There, a commit is unpushed if
+// it is on a local branch that has an upstream, and on none of these
+// upstreams. As in the log of a single branch, the commits of a branch without
+// an upstream are never unpushed.
+func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches []string) *set.Set[string] {
+	if !hasUnpushedHashes(opts) {
+		return nil
+	}
+
+	if opts.All {
+		branches, upstreams := self.getLocalBranchesWithUpstreams()
+		if len(branches) == 0 {
+			return set.New[string]()
+		}
+		return self.getReachableHashes(branches, append(upstreams, mainBranches...))
+	}
+
+	return self.getReachableHashes([]string{opts.RefForPushedStatus.FullRefName()},
+		append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
+}
+
+// hasUnpushedHashes returns whether the commits of the log of opts can be
+// unpushed, rather than only merged or pushed
+func hasUnpushedHashes(opts CommitLogOptions) bool {
+	return opts.All || opts.RefForPushedStatus != nil
+}
+
+// getLocalBranchesWithUpstreams returns the full names of the local branches
+// whose upstream exists, and the full names of these upstreams
+func (self *CommitLoader) getLocalBranchesWithUpstreams() ([]string, []string) {
+	output, err := self.cmd.New(
+		NewGitCmd("for-each-ref").
+			Arg("--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes").
+			ToArgv(),
+	).
+		DontLog().
+		RunWithOutput()
+	if err != nil {
+		return nil, nil
+	}
+
+	lines := utils.SplitLines(output)
+	existingRefs := set.NewFromSlice(lo.Map(lines, func(line string, _ int) string {
+		refName, _, _ := strings.Cut(line, "\x00")
+		return refName
+	}))
+
+	var branches, upstreams []string
+	for _, line := range lines {
+		refName, upstream, _ := strings.Cut(line, "\x00")
+		if upstream != "" && existingRefs.Includes(upstream) {
+			branches = append(branches, refName)
+			upstreams = append(upstreams, upstream)
+		}
+	}
+	return branches, upstreams
+}
+
+// getReachableHashes returns the hashes of the commits that are reachable from
+// any of refNames but not from any of notRefNames
+func (self *CommitLoader) getReachableHashes(refNames []string, notRefNames []string) *set.Set[string] {
 	output, _, err := self.cmd.New(
 		NewGitCmd("rev-list").
-			Arg(refName).
+			Arg(refNames...).
 			Arg(lo.Map(notRefNames, func(name string, _ int) string {
 				return "^" + name
 			})...).

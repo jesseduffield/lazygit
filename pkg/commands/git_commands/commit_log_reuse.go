@@ -100,7 +100,7 @@ func (self *CommitLog) isReusableFor(opts CommitLogOptions, order string, mainBr
 		// The statuses of the commits were computed from the same kinds of
 		// sets
 		(self.unmergedHashes == nil) == (len(mainBranches) == 0) &&
-		(self.unpushedHashes == nil) == (opts.RefForPushedStatus == nil)
+		(self.unpushedHashes != nil) == hasUnpushedHashes(opts)
 }
 
 // What HEAD and the refs point to. The decorations of a commit (%D) depend on
@@ -254,17 +254,12 @@ func (self *CommitLoader) LoadCommitLog(
 		loaded, logErr = self.loadOrReuseLog(opts, firstBatchSize, previous, refTargetsBefore)
 	}))
 	wg.Go(utils.SafeFunc(func() {
-		if len(mainBranches) > 0 {
-			log.unmergedHashes = self.getReachableHashes(opts.RefName, mainBranches)
-			if opts.RefToShowDivergenceFrom != "" {
-				log.remoteUnmergedHashes = self.getReachableHashes(opts.RefToShowDivergenceFrom, mainBranches)
-			}
+		log.unmergedHashes = self.getUnmergedHashes(opts, mainBranches)
+		if len(mainBranches) > 0 && opts.RefToShowDivergenceFrom != "" {
+			log.remoteUnmergedHashes = self.getReachableHashes([]string{opts.RefToShowDivergenceFrom}, mainBranches)
 		}
 	}))
-	if opts.RefForPushedStatus != nil {
-		log.unpushedHashes = self.getReachableHashes(opts.RefForPushedStatus.FullRefName(),
-			append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
-	}
+	log.unpushedHashes = self.getUnpushedHashes(opts, mainBranches)
 	wg.Wait()
 	if logErr != nil {
 		return nil, nil, nil, logErr
