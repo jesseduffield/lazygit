@@ -971,6 +971,9 @@ type TranslationSet struct {
 	DecreaseContextInDiffView                string
 	DecreaseContextInDiffViewTooltip         string
 	DiffContextSizeChanged                   string
+	ToggleWholeFileInDiffView                string
+	ToggleWholeFileInDiffViewTooltip         string
+	ShowingWholeFilesInDiffView              string
 	IncreaseRenameSimilarityThreshold        string
 	IncreaseRenameSimilarityThresholdTooltip string
 	DecreaseRenameSimilarityThreshold        string
@@ -2306,6 +2309,9 @@ func EnglishTranslationSet() *TranslationSet {
 		DecreaseContextInDiffView:                "Decrease diff context size",
 		DecreaseContextInDiffViewTooltip:         "Decrease the amount of the context shown around changes in the diff view.\n\nThe default can be changed in the config file with the key 'git.diffContextSize'.",
 		DiffContextSizeChanged:                   "Changed diff context size to %d",
+		ToggleWholeFileInDiffView:                "Toggle whole-file context",
+		ToggleWholeFileInDiffViewTooltip:         "Toggle whether the diff view shows the whole file around each change, instead of as many lines as the diff context size.",
+		ShowingWholeFilesInDiffView:              "Showing whole files",
 		IncreaseRenameSimilarityThresholdTooltip: "Increase the similarity threshold for a deletion and addition pair to be treated as a rename.\n\nThe default can be changed in the config file with the key 'git.renameSimilarityThreshold'.",
 		IncreaseRenameSimilarityThreshold:        "Increase rename similarity threshold",
 		DecreaseRenameSimilarityThresholdTooltip: "Decrease the similarity threshold for a deletion and addition pair to be treated as a rename.\n\nThe default can be changed in the config file with the key 'git.renameSimilarityThreshold'.",

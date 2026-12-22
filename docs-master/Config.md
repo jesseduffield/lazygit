@@ -541,7 +541,8 @@ git:
   ignoreWhitespaceInDiffView: false
 
   # The number of lines of context to show around each diff hunk. Can be changed
-  # from within Lazygit with the `{` and `}` keys.
+  # from within Lazygit with the `{` and `}` keys. The `&` key toggles between
+  # this and showing whole files.
   diffContextSize: 3
 
   # The threshold for considering a file to be renamed, in percent. Can be changed
@@ -810,6 +811,7 @@ keybinding:
     toggleWhitespaceInDiffView: <ctrl+w>
     increaseContextInDiffView: '}'
     decreaseContextInDiffView: '{'
+    toggleWholeFileInDiffView: '&'
     increaseRenameSimilarityThreshold: )
     decreaseRenameSimilarityThreshold: (
     openDiffTool: <ctrl+t>

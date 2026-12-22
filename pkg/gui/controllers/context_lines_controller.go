@@ -38,6 +38,12 @@ func (self *ContextLinesController) GetKeybindings(opts types.KeybindingsOpts) [
 			Description: self.c.Tr.DecreaseContextInDiffView,
 			Tooltip:     self.c.Tr.DecreaseContextInDiffViewTooltip,
 		},
+		{
+			Keys:        opts.GetKeys(opts.Config.Universal.ToggleWholeFileInDiffView),
+			Handler:     self.ToggleWholeFile,
+			Description: self.c.Tr.ToggleWholeFileInDiffView,
+			Tooltip:     self.c.Tr.ToggleWholeFileInDiffViewTooltip,
+		},
 	}
 
 	return bindings
@@ -57,8 +63,18 @@ func (self *ContextLinesController) Decrease() error {
 	return self.applyChange()
 }
 
+func (self *ContextLinesController) ToggleWholeFile() error {
+	self.c.State().GetDiffContextSizeManager().ToggleWholeFile()
+	return self.applyChange()
+}
+
 func (self *ContextLinesController) applyChange() error {
-	self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, self.c.State().GetDiffContextSizeManager().Size()))
+	manager := self.c.State().GetDiffContextSizeManager()
+	if manager.ShowsWholeFile() {
+		self.c.Toast(self.c.Tr.ShowingWholeFilesInDiffView)
+	} else {
+		self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, manager.Size()))
+	}
 
 	currentContext := self.c.Context().CurrentSide()
 	// The diff is about to be rendered again with more or less context around

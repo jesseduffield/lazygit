@@ -489,7 +489,7 @@
         },
         "diffContextSize": {
           "type": "integer",
-          "description": "The number of lines of context to show around each diff hunk. Can be changed from within Lazygit with the `{` and `}` keys.",
+          "description": "The number of lines of context to show around each diff hunk. Can be changed from within Lazygit with the `{` and `}` keys. The `\u0026` key toggles between this and showing whole files.",
           "default": 3
         },
         "renameSimilarityThreshold": {
@@ -3979,6 +3979,20 @@
             }
           ],
           "default": "{"
+        },
+        "toggleWholeFileInDiffView": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u0026"
         },
         "increaseRenameSimilarityThreshold": {
           "oneOf": [
