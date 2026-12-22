@@ -6,7 +6,7 @@ import (
 )
 
 var DecorationColors = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "The expanded commits panel shows the decorations of commits in the colors of git log",
+	Description:  "The commits panel shows the tags of commits, and the expanded commits panel all their decorations, in the colors of git log",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig:  func(cfg *config.AppConfig) {},
@@ -21,6 +21,13 @@ var DecorationColors = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Commits().
 			Focus().
+			Lines(
+				Contains("○ v1 one"),
+			).
+			/* EXPECTED:
+			ContainsColoredText(yellow, "v1").
+			ACTUAL: */
+			ContainsColoredText("#800080", "v1").
 			Press(keys.Universal.NextScreenMode).
 			Lines(
 				Contains("○ (HEAD -> master, tag: v1, origin/master, other) one"),
