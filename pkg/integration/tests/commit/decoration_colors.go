@@ -24,10 +24,7 @@ var DecorationColors = NewIntegrationTest(NewIntegrationTestArgs{
 			Lines(
 				Contains("○ v1 one"),
 			).
-			/* EXPECTED:
 			ContainsColoredText(yellow, "v1").
-			ACTUAL: */
-			ContainsColoredText("#800080", "v1").
 			Press(keys.Universal.NextScreenMode).
 			Lines(
 				Contains("○ (HEAD -> master, tag: v1, origin/master, other) one"),
