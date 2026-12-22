@@ -169,13 +169,13 @@ func TestMigrationOfMovedKeys(t *testing.T) {
 			name: "Move worktree keybinding into the universal section",
 			input: `keybinding:
   universal:
-    quit: q
+    edit: e
   worktrees:
     viewWorktreeOptions: w
 `,
 			expected: `keybinding:
   universal:
-    quit: q
+    edit: e
     newWorktree: w
 `,
 			expectedDidChange: true,
@@ -254,7 +254,7 @@ func TestMigrateNullKeybindingsToDisabled(t *testing.T) {
 			name: "No change needed",
 			input: `keybinding:
   universal:
-    quit: q
+    edit: e
 `,
 			expectedDidChange: false,
 			expectedChanges:   []string{},
@@ -263,32 +263,32 @@ func TestMigrateNullKeybindingsToDisabled(t *testing.T) {
 			name: "Change one",
 			input: `keybinding:
   universal:
-    quit: null
+    edit: null
 `,
 			expected: `keybinding:
   universal:
-    quit: <disabled>
+    edit: <disabled>
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.quit'"},
+			expectedChanges:   []string{"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.edit'"},
 		},
 		{
 			name: "Change several",
 			input: `keybinding:
   universal:
-    quit: null
+    edit: null
     return: <esc>
     new: null
 `,
 			expected: `keybinding:
   universal:
-    quit: <disabled>
+    edit: <disabled>
     return: <esc>
     new: <disabled>
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
-				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.quit'",
+				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.edit'",
 				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.new'",
 			},
 		},
