@@ -2,7 +2,8 @@ package config
 
 import (
 	"math"
-	"sync/atomic"
+
+	"github.com/sasha-s/go-deadlock"
 )
 
 // wholeFileContextSize is the context size that shows whole files. Unless a
@@ -20,90 +21,136 @@ const wholeFileContextSize = 1 << 29
 // DiffOptionsManager holds the diff options that can be changed while lazygit runs:
 // the number of context lines, the similarity threshold for detecting renames, and
 // whether whitespace changes are ignored. They start out as git.diffContextSize,
-// git.renameSimilarityThreshold and git.ignoreWhitespaceInDiffView. Changes go into
-// the loaded user config, so they last until it is reloaded. Whether whole files
-// are shown is kept here, so it lasts until lazygit quits.
+// git.renameSimilarityThreshold and git.ignoreWhitespaceInDiffView, and go back to
+// those values whenever the user config is loaded again (see ResetToConfig).
+// Whether whole files are shown isn't part of the user config, so it lasts until
+// lazygit quits.
 type DiffOptionsManager struct {
-	getUserConfig func() *UserConfig
+	// Keys change the options on the UI thread, while the git commands that read
+	// them also run on worker goroutines.
+	mutex deadlock.Mutex
 
-	// Diffs are built on worker goroutines too, while this is toggled on the UI
-	// thread.
-	showWholeFile atomic.Bool
+	contextSize               uint64
+	showWholeFile             bool
+	renameSimilarityThreshold int
+	ignoreWhitespace          bool
 }
 
-func NewDiffOptionsManager(getUserConfig func() *UserConfig) *DiffOptionsManager {
-	return &DiffOptionsManager{getUserConfig: getUserConfig}
+func NewDiffOptionsManager(userConfig *UserConfig) *DiffOptionsManager {
+	self := &DiffOptionsManager{}
+	self.ResetToConfig(userConfig)
+	return self
+}
+
+// ResetToConfig sets the options to the values that userConfig gives them. Call it
+// whenever the user config is loaded, so that the changes made while lazygit runs
+// last until then.
+func (self *DiffOptionsManager) ResetToConfig(userConfig *UserConfig) {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	self.contextSize = userConfig.Git.DiffContextSize
+	self.renameSimilarityThreshold = userConfig.Git.RenameSimilarityThreshold
+	self.ignoreWhitespace = userConfig.Git.IgnoreWhitespaceInDiffView
 }
 
 // ContextSize returns the number of context lines to show around each change.
 func (self *DiffOptionsManager) ContextSize() uint64 {
-	if self.showWholeFile.Load() {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	if self.showWholeFile {
 		return wholeFileContextSize
 	}
-	return self.getUserConfig().Git.DiffContextSize
+	return self.contextSize
 }
 
 func (self *DiffOptionsManager) ShowsWholeFile() bool {
-	return self.showWholeFile.Load()
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	return self.showWholeFile
 }
 
 // ToggleWholeFile switches between showing whole files and showing the size that
 // IncreaseContextSize and DecreaseContextSize set.
 func (self *DiffOptionsManager) ToggleWholeFile() {
-	self.showWholeFile.Store(!self.showWholeFile.Load())
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	self.showWholeFile = !self.showWholeFile
 }
 
 // IncreaseContextSize shows one more line of context. While whole files are shown,
 // it only goes back to the size from before, so that the next call changes that
 // size.
 func (self *DiffOptionsManager) IncreaseContextSize() {
-	if self.showWholeFile.Swap(false) {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	if self.showWholeFile {
+		self.showWholeFile = false
 		return
 	}
-	if self.getUserConfig().Git.DiffContextSize < math.MaxUint64 {
-		self.getUserConfig().Git.DiffContextSize++
+	if self.contextSize < math.MaxUint64 {
+		self.contextSize++
 	}
 }
 
 // DecreaseContextSize shows one line of context less. While whole files are shown,
 // it only goes back to the size from before, like IncreaseContextSize.
 func (self *DiffOptionsManager) DecreaseContextSize() {
-	if self.showWholeFile.Swap(false) {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	if self.showWholeFile {
+		self.showWholeFile = false
 		return
 	}
-	if self.getUserConfig().Git.DiffContextSize > 0 {
-		self.getUserConfig().Git.DiffContextSize--
+	if self.contextSize > 0 {
+		self.contextSize--
 	}
 }
 
 // RenameSimilarityThreshold returns how similar, in percent, a deleted and an added
 // file must be for git to treat them as a rename.
 func (self *DiffOptionsManager) RenameSimilarityThreshold() int {
-	return self.getUserConfig().Git.RenameSimilarityThreshold
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	return self.renameSimilarityThreshold
 }
 
 func (self *DiffOptionsManager) IncreaseRenameSimilarityThreshold() {
-	old_size := self.getUserConfig().Git.RenameSimilarityThreshold
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
 
-	if old_size < 100 {
-		self.getUserConfig().Git.RenameSimilarityThreshold = min(100, old_size+5)
+	if self.renameSimilarityThreshold < 100 {
+		self.renameSimilarityThreshold = min(100, self.renameSimilarityThreshold+5)
 	}
 }
 
 func (self *DiffOptionsManager) DecreaseRenameSimilarityThreshold() {
-	old_size := self.getUserConfig().Git.RenameSimilarityThreshold
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
 
-	if old_size > 5 {
-		self.getUserConfig().Git.RenameSimilarityThreshold = max(5, old_size-5)
+	if self.renameSimilarityThreshold > 5 {
+		self.renameSimilarityThreshold = max(5, self.renameSimilarityThreshold-5)
 	}
 }
 
 // IgnoresWhitespace returns whether diffs leave out changes that only touch
 // whitespace.
 func (self *DiffOptionsManager) IgnoresWhitespace() bool {
-	return self.getUserConfig().Git.IgnoreWhitespaceInDiffView
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	return self.ignoreWhitespace
 }
 
 func (self *DiffOptionsManager) ToggleIgnoreWhitespace() {
-	self.getUserConfig().Git.IgnoreWhitespaceInDiffView = !self.getUserConfig().Git.IgnoreWhitespaceInDiffView
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+
+	self.ignoreWhitespace = !self.ignoreWhitespace
 }
