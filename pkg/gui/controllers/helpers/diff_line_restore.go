@@ -449,9 +449,10 @@ func (self *DiffLineHelper) installDiffLineRestore(
 
 // nearbyDiffLines collects the lines of view's rendered diff as candidates for a
 // restore to land on, ordered by proximity to the anchor line — the anchor itself
-// first, then outward, preferring at-or-below on ties — each tagged with the screen
-// row it is on. A restore lands on the first of them its re-render still has, so this
-// order makes it land as near as possible to where the user was.
+// first (or the line below it, for a hunk header), then outward, preferring
+// at-or-below on ties — each tagged with the screen row it is on. A restore lands on
+// the first of them its re-render still has, so this order makes it land as near as
+// possible to where the user was.
 //
 // The walk covers the whole diff rather than stopping at the change lines on either
 // side of the anchor, which a context-size change always keeps: ignoring whitespace
@@ -465,6 +466,14 @@ func (self *DiffLineHelper) nearbyDiffLines(view *gocui.View, anchorViewLine int
 	resolved := self.resolveDiffLines(diffLineContents(view))
 	if anchor >= len(resolved) {
 		return nil
+	}
+	// A hunk's header names the lines that the hunk covers, so a change of the
+	// context size takes it out of the diff. The loading re-render is only searched
+	// for the first candidate, so if that is a header that is gone, the re-render
+	// can't be shown until all of it has loaded. The line below it is the hunk's
+	// first, which survives such a change, so start from that one.
+	if line := resolved[anchor]; line.ok && line.info.Type == types.DiffLineHunkHeader && anchor+1 < len(resolved) {
+		anchor++
 	}
 	rows := screenRows(view, len(resolved))
 
