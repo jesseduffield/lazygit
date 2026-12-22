@@ -2,13 +2,34 @@ package git_commands
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
-	"github.com/jesseduffield/lazygit/pkg/gocui"
+
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/gocui"
 )
+
+var svnRevisionSuffix = regexp.MustCompile(`@\d+$`)
+
+// svnAuthFailurePattern matches the messages svn/git-svn print when the user
+// needs to authenticate (or the cached credentials are no longer valid).
+var svnAuthFailurePattern = regexp.MustCompile(`(?i)(authorization failed|authentication failed|not authorized|cound not authenticate|E170001|E215004)`)
+
+// statusCacheTTL bounds how often the (slow) svn list network calls run for a
+// given ref type.
+const statusCacheTTL = 60 * time.Second
+
+// svnStatusCheck tracks an in-flight CheckBranchStatus run so that concurrent
+// callers for the same ref type share one set of svn lsit calls.
+type svnStatusCheck struct {
+	done chan struct {}
+	statuses map[string]models.SvnBranchStatus
+	allOK bool
+	err error
+}
 
 // SvnRefMapping represents a path mapping in the git-svn configuration.
 // e.g. branches = branches/proj1/*:refs/remotes/git-svn/branches/*
@@ -22,89 +43,203 @@ type SvnRefMapping struct {
 type SvnCommands struct {
 	*GitCommon
 	cmd oscommands.ICmdObjBuilder
-	// Cache SVN ref mappings to avoid repeatedly parsing git config
+	// Cache SVN config lookups to avoid repeatedly parsing git config. The
+	// lookups happen on branch/tag/remote worker goroutines, so all cache
+	// access must be protected by cacheMutex.
+	cacheMutex                sync.Mutex
+	svnRemoteNamesCache       []string
+	svnRemoteNamesCacheExpiry time.Time
 	svnRefMappingsCache *[]SvnRefMapping
-	svnUrlCache string
-	svnUrlCacheExpiry time.Time
+	svnRefMappingsCacheExpiry time.Time
+	svnUrlCache               string
+	svnUrlCacheExpiry         time.Time
+	svnRemoteNameCache        string
+	svnRemoteNameCacheExpiry  time.Time
+	// authHintMutex/lastAuthHint throttle the "authentication failed" toast so
+	// a failing background check doesn't spam it on every refresh.
+	authHintMutex sync.Mutex
+	lastAuthHint  time.Time
 	// CheckBranchStatus result cache (keyed by refType), expires after 60s,
 	// to avoid issuing svn list network requests on every UI refresh.
-	// branches and tag called from different worker goroutines;
-	// Document Go map read/write triggers an unrecoverable fatal error,
-	// so a mutex is required.
 	statusCache         map[string]map[string]models.SvnBranchStatus
 	statusCacheExpiry   map[string]time.Time
-	statusCacheMutex    sync.Mutex
+	// statusCacheAllOK records whether every svn list call for this refType
+	// succeeded. PruneStaleRefs must not delete refs when a call failed: a
+	// partially reachable server would otherwise make valid refs look stale.
+	statusCacheAllOK map[string]bool
+	statusCacheMutex sync.Mutex
+	// statusInFlight merges concurrent checks for the same refType so that a
+	// slow svn list isn't issued more than once. Guarded by statusCacheMutex.
+	statusInFlight map[string]*svnStatusCheck
+	// statusCacheGen is bumped by InvalidateStatusCache so that a check that
+	// started before a fetch finished doesn't cache its now-stale result.
+	statusCacheGen uint64
+	// upstreamCache avoids running `git log` once per branch on every refresh.
+	// Cleared by InvalidateStatusCache, which runs after git svn fetch.
+	upstreamCache      map[string]svnUpstreamCacheEntry
+	upstreamCacheMutex sync.Mutex
+	// aheadBehindCache avoids running `git rev-list --left-right --count` for
+	// every branch on every refresh. Keyed by branch name, its commit hash and
+	// the upstream ref; cleared after git svn fetch (when upstreams advance).
+	aheadBehindCache      map[string]svnAheadBehind
+	aheadBehindCacheMutex sync.Mutex
+}
+
+type svnUpstreamCacheEntry struct {
+	remote string
+	branch string
+	err    error
+}
+
+type svnAheadBehind struct {
+	ahead  string
+	behind string
 }
 
 func NewSvnCommands(gitCommon *GitCommon, cmd oscommands.ICmdObjBuilder) *SvnCommands {
 	return &SvnCommands{
 		GitCommon: gitCommon,
 		cmd: cmd,
-		statusCache: make(map[string]map[string]models.SvnBranchStatus),
+		statusCache:       make(map[string]map[string]models.SvnBranchStatus),
 		statusCacheExpiry: make(map[string]time.Time),
+		statusCacheAllOK:  make(map[string]bool),
+		statusInFlight:    make(map[string]*svnStatusCheck),
+		upstreamCache:     make(map[string]svnUpstreamCacheEntry),
+		aheadBehindCache:  make(map[string]svnAheadBehind),
 	}
 }
 
-// GetSvnRemoteName extracts the actual SVN remote name from ref mappings.
-// e.g. returns "svn" when RefsPath is "refs/remotes/svn/trunk".
-// Code must not hardcode "git-svn" because the svn-remote name can be arbitrary.
-func (self *SvnCommands) GetSvnRemoteName() string {
-	mappings, err := self.GetSvnRefMappings()
-	if err != nil || len(mappings) == 0 {
-		return "svn"
+// GetSvnRemoteNames returns all configured svn-remote names. git svn allows
+// arbitrary names (git svn init --prefix or a hand-written config) and more
+// than one remote.
+func (self *SvnCommands) GetSvnRemoteNames() []string {
+	self.cacheMutex.Lock()
+	if self.svnRemoteNamesCache != nil && time.Now().Before(self.svnRemoteNamesCacheExpiry) {
+		names := self.svnRemoteNamesCache
+		self.cacheMutex.Unlock()
+		return names
 	}
+	self.cacheMutex.Unlock()
 
-	for _, m := range mappings {
-		parts := strings.SplitN(m.RefsPath, "/", 4)
-		if len(parts) >= 3 && parts[0] == "refs" && parts[1] == "remotes" {
-			return parts[2]
+	names := []string{}
+	output, err := self.cmd.New(
+		NewGitCmd("config").Arg("--get-regexp", `^svn-remote\..*\.url$`).ToArgv(),
+	).DontLog().RunWithOutput()
+	if err == nil {
+		for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) == 0 {
+				continue
+			}
+			key := fields[0]
+			candidate := strings.TrimSuffix(strings.TrimPrefix(key, "svn-remote."), ".url")
+			if candidate != "" && strings.HasPrefix(key, "svn-remote.") && strings.HasSuffix(key, ".url") {
+				names = append(names, candidate)
+			}
 		}
 	}
-	return "svn"
+
+	self.cacheMutex.Lock()
+	self.svnRemoteNamesCache = names
+	self.svnRemoteNamesCacheExpiry = time.Now().Add(60 * time.Second)
+	self.cacheMutex.Unlock()
+	return names
+}
+
+// IsSvnRemote reports whether name is one of the configured svn-remotes.
+func (self *SvnCommands) IsSvnRemote(name string) bool {
+	for _, n := range self.GetSvnRemoteNames() {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// GetSvnRemoteName return the primary (first configured) svn-remote name. It
+// must not be hardcoded: git svn allows an arbitrary name. Cached briefly so
+// that editing .git/config at runtime takes effect without restarting.
+func (self *SvnCommands) GetSvnRemoteName() string {
+	self.cacheMutex.Lock()
+	if self.svnRemoteNameCache != "" && time.Now().Before(self.svnRemoteNameCacheExpiry) {
+		name := self.svnRemoteNameCache
+		self.cacheMutex.Unlock()
+		return name
+	}
+	self.cacheMutex.Unlock()
+
+	name := "svn"
+	if names := self.GetSvnRemoteNames(); len(names) > 0 {
+		name = names[0]
+	}
+
+	self.cacheMutex.Lock()
+	self.svnRemoteNameCache = name
+	self.svnRemoteNameCacheExpiry = time.Now().Add(60 * time.Second)
+	self.cacheMutex.Unlock()
+	return name
 }
 
 // GetSvnUrl retrieves the SVN repository URL from git config.
 // Returns e.g. https://svn.example.com/repo
 // Result is cached for 60 seconds.
 func (self *SvnCommands) GetSvnUrl() (string, error) {
+	self.cacheMutex.Lock()
 	if self.svnUrlCache != "" && time.Now().Before(self.svnUrlCacheExpiry) {
-		return self.svnUrlCache, nil
+		url := self.svnUrlCache
+		self.cacheMutex.Unlock()
+		return url, nil
 	}
+	self.cacheMutex.Unlock()
 
+	remoteName := self.GetSvnRemoteName()
 	output, err := self.cmd.New(
-		NewGitCmd("config").Arg("--get", "svn-remote.svn.url").ToArgv(),
+		NewGitCmd("config").Arg("--get", "svn-remote."+remoteName+".url").ToArgv(),
 	).DontLog().RunWithOutput()
 	if err != nil {
 		return "", err
 	}
-	self.svnUrlCache = strings.TrimSuffix(strings.TrimSpace(output), "/")
+	url := strings.TrimSuffix(strings.TrimSpace(output), "/")
+
+	self.cacheMutex.Lock()
+	self.svnUrlCache = url
 	self.svnUrlCacheExpiry = time.Now().Add(60 * time.Second)
-	return self.svnUrlCache, nil
+	self.cacheMutex.Unlock()
+	return url, nil
 }
 
 // GetSvnRefMappings parses the svn-remote.svn config and returns refs path
 // prefixes for trunk/branches/tags. This is the core method for identifying
 // SVN tags and handles non-standard tag directory names (e.g. "release/proj1").
 // Example config:
+//
 //    [svn-remote "svn"]
 //          url = https://svn.example.com/repo
 //          fetch = trunk/proj1:refs/remotes/git-svn/trunk
 //          branches = branches/proj1/*:refs/remotes/git-svn/branches/*
 //          tags = release/proj1/*:refs/remotes/git-svn/tags/*
+//
 // Returns:
+//
 //      {SvnPath: "trunk/proj1", RefsPath: "refs/remotes/git-svn/trunk", Type: "trunk"}
 //      {SvnPath: "branches/proj1/*", RefsPath: "refs/remotes/git-svn/branches", Type: "branches"}
 //      {SvnPath: "release/proj1/*", RefsPath: "refs/remotes/git-svn/tags", Type: "tags"}
 func (self *SvnCommands) GetSvnRefMappings() ([]SvnRefMapping, error) {
-	if self.svnRefMappingsCache != nil {
-		return *self.svnRefMappingsCache, nil
+	self.cacheMutex.Lock()
+	if self.svnRefMappingsCache != nil && time.Now().Before(self.svnRefMappingsCacheExpiry) {
+		mappings := *self.svnRefMappingsCache
+		self.cacheMutex.Unlock()
+		return mappings, nil
 	}
+	self.cacheMutex.Unlock()
 
+	remoteName := self.GetSvnRemoteName()
+	configPrefix := "svn-remote." + remoteName + "."
 	mappings := []SvnRefMapping{}
 
 	// 1. fetch (trunk) - format: trunk/proj1:refs/remotes/git-svn/trunk
 	fetchVal, err := self.cmd.New(
-		NewGitCmd("config").Arg("--get", "svn-remote.svn.fetch").ToArgv(),
+		NewGitCmd("config").Arg("--get", configPrefix+"fetch").ToArgv(),
 	).DontLog().RunWithOutput()
 	if err == nil && strings.TrimSpace(fetchVal) != "" {
 		mappings = append(mappings, self.parseSvnRefMapping(strings.TrimSpace(fetchVal), "trunk")...)
@@ -112,7 +247,7 @@ func (self *SvnCommands) GetSvnRefMappings() ([]SvnRefMapping, error) {
 
 	// 2. branches (possibly multiple groups) - git config --get-all
 	branchesOutput, _ := self.cmd.New(
-		NewGitCmd("config").Arg("--get-all", "svn-remote.svn.branches").ToArgv(),
+		NewGitCmd("config").Arg("--get-all", configPrefix+"branches").ToArgv(),
 	).DontLog().RunWithOutput()
 	for _, line := range strings.Split(strings.TrimSpace(branchesOutput), "\n") {
 		if line := strings.TrimSpace(line); line != "" {
@@ -122,7 +257,7 @@ func (self *SvnCommands) GetSvnRefMappings() ([]SvnRefMapping, error) {
 
 	// 3. tags (possibly multiple groups)
 	tagsOutput, _ := self.cmd.New(
-		NewGitCmd("config").Arg("--get-all", "svn-remote.svn.tags").ToArgv(),
+		NewGitCmd("config").Arg("--get-all", configPrefix+"tags").ToArgv(),
 	).DontLog().RunWithOutput()
 	for _, line := range strings.Split(strings.TrimSpace(tagsOutput), "\n") {
 		if line := strings.TrimSpace(line); line != "" {
@@ -130,7 +265,10 @@ func (self *SvnCommands) GetSvnRefMappings() ([]SvnRefMapping, error) {
 		}
 	}
 
+	self.cacheMutex.Lock()
 	self.svnRefMappingsCache = &mappings
+	self.svnRefMappingsCacheExpiry = time.Now().Add(60 * time.Second)
+	self.cacheMutex.Unlock()
 	return mappings, nil
 }
 
@@ -138,12 +276,17 @@ func (self *SvnCommands) GetSvnRefMappings() ([]SvnRefMapping, error) {
 // Input format: "branches/proj1/*:refs/remotes/git-svn/branches/*"
 // Output: SvnPath="branches/proj1*", RefsPath="refs/remotes/git-svn/branches", Type="branches"
 func (self *SvnCommands) parseSvnRefMapping(line, defaultType string) []SvnRefMapping {
-	parts := strings.Split(line, ":")
-	if len(parts) != 2 {
+	// Split on the last colon: refs paths never contain one, while an SVN
+	// path could.
+	inx := strings.LastIndex(line, ":")
+	if inx < 0 {
 		return nil
 	}
-	svnPath := strings.TrimSpace(parts[0])
-	refsPath := strings.TrimSpace(parts[1])
+	svnPath := strings.TrimSpace(line[:idx])
+	refsPath := strings.TrimSpace(line[idx+1:])
+	if svnPath == "" || refsPath == "" {
+		return nil
+	}
 
 	// Strip trailing /* wildcard
 	svnPathBase := strings.TrimSuffix(svnPath, "/*")
@@ -174,8 +317,26 @@ func (self *SvnCommands) GetTagsRefsPaths() ([]string, error) {
 
 // GetSvnUpstream derives the SVN remote branch corresponding to local branch
 // via the git-svn-id in the commit message. Used in BranchLoader.Load() to
-// backfill upstream information.
+// backfill upstream information. Results are cached for the lifetime of the
+// current SVN state (cleared after fetch) so a branch refresh doesn't spawn one
+// `git log` per branch every time.
 func (self *SvnCommands) GetSvnUpstream(branchName string) (string, string, error) {
+	self.upstreamCacheMutex.Lock()
+	if entry, ok := self.upstreamCache[branchName]; ok {
+		self.upstreamCacheMutex.Unlock()
+		return entry.remote, entry.branch, entry.err
+	}
+	self.upstreamCacheMutex.Unlock()
+
+	remote, branch, err := self.getSvnUpstreamUncached(branchName)
+
+	self.upstreamCacheMutex.Lock()
+	self.upstreamCache[branchName] = svnUpstreamCacheEntry{remote: remote, branch: branch, err: err}
+	self.upstreamCacheMutex.Unlock()
+	return remote, branch, err
+}
+
+func (self *SvnCommands) getSvnUpstreamUncached(branchName string) (string, string, error) {
 	output, err := self.cmd.New(
 		NewGitCmd("log").
 		Arg("--grep=git-svn-id").
@@ -198,11 +359,24 @@ func (self *SvnCommands) GetSvnUpstream(branchName string) (string, string, erro
 		return "", "", err
 	}
 
+	mappings, err := self.GetSvnRefMappings()
+	if err != nil {
+		return "", "", err
+	}
+
 	svnRootUrl = strings.TrimSuffix(svnRootUrl, "/")
 	relPath := strings.TrimPrefix(svnCommitUrl, svnRootUrl)
 	relPath = strings.TrimPrefix(relPath, "/")
-	if relPath == ""  {
-		return "", "", nil
+	if relPath == ""  || strings.Contains(relPath, "://"){
+	  // The commit's URL doesn't start with the currently configured url
+		// (e.g. the url was changed, or rewriteRoot is in play). Fall back to
+		// matching a configured mapping path as a suffix of the URL so that
+		// upstream detection still works.
+		relPath = matchSvnMappingSuffix(svnCommitUrl, mappings)
+		if relPath == "" {
+			self.GitCommon.Log.Debugf("could not map git-svn-id url %s to a configured svn-remote path", svnCommitUrl)
+			return "", "", nil
+		}
 	}
 
 	mappings, err := self.GetSvnRefMappings()
@@ -229,6 +403,70 @@ func (self *SvnCommands) GetSvnUpstream(branchName string) (string, string, erro
 	return "", "", nil
 }
 
+// GetSvnAheadBehind returns the ahead/behind counts of a local branch relative
+// to its SVN upstream ref. Results are cached per (branch, commit hash,
+// upstream ref) and cleared after fetch, so a refresh doesn't spawn one
+// `git rev-list` per branch every time.
+func (self *SvnCommands) GetSvnAheadBehind(branchRef, branchSha, upstreamRef string) (string, string, error) {
+	key := branchRef + "\x00" + branchSha + "\x00" + upstreamRef
+
+	self.aheadBehindCacheMutex.Lock()
+	if cached, ok := self.aheadBehindCache[key]; ok {
+		self.aheadBehindCacheMutex.Unlock()
+		return cached.ahead, cached.behind, nil
+	}
+	self.aheadBehindCacheMutex.Unlock()
+
+	revOutput, err := self.cmd.New(
+    NewGitCmd("rev-list").
+		Arg("--left-right").
+		Arg("--count").
+		Arg(fmt.Sprintf("%s...%s", branchRef, upstreamRef)).
+		ToArgv(),
+	).DontLog().RunWithOutput()
+	if err != nil {
+		return "", "", err
+	}
+
+	parts := string.Split(strings.TrimSpace(revOutput), "\t")
+	if len(parts) != 2 {
+		return "", "", err
+	}
+	result := svnAheadBehind{ahead: strings.TrimSpace(parts[0]), behind: strings.TrimSpace(parts[1])}
+
+	self.aheadBehindCacheMutex.Lock()
+	self.aheadBehindCache[key] = result
+	self.aheadBehindCacheMutex.Unlock()
+	return cached.ahead, cached.behind, nil
+}
+
+// matchSvnMappingSuffix finds the configured mapping whose SVN path appears as
+// a path segment suffix of commitUrl and returns the path from that segment on.
+// Returns "" if no mapping matches.
+func matchSvnMappingSuffix(commitUrl string, mappings []SvnRefMapping) string {
+	best := ""
+	for _, m := range mappings {
+		svnPath := strings.Trim(m.svnPath, "/")
+		if svnPath == "" {
+			continue
+		}
+		needle := "/" + svnPath
+		idx := strings.Index(commitUrl, needle)
+		if idx < 0 {
+			continue
+		}
+		end := idx + len(needle)
+		if end < len(commitUrl) && commitUrl[end] != '/' {
+			continue
+		}
+		candidate := commitUrl[idx+1:]
+		if len(candidate) > len(best) {
+			best = candidate
+		}
+	}
+	return best
+}
+
 func (self *SvnCommands) parseSvnIdLine(commitMessage string) (string, bool) {
 	for _, line := range strings.Split(commitMessage, "\n") {
 		line = strings.TrimSpace(line)
@@ -236,11 +474,7 @@ func (self *SvnCommands) parseSvnIdLine(commitMessage string) (string, bool) {
 			rest := strings.TrimPrefix(line, "git-svn-id: ")
 			parts := strings.SplitN(rest, " ", 2)
 			urlWithRev := parts[0]
-			atIdx := strings.LastIndex(urlWithRev, "@")
-			if atIdx > 0 {
-				return urlWithRev[:atIdx], true
-			}
-			return urlWithRev, true
+			return svnRevisionSuffix.ReplaceAllString(urlWithRev, ""), true
 		}
 	}
 	return "", false
@@ -249,9 +483,9 @@ func (self *SvnCommands) parseSvnIdLine(commitMessage string) (string, bool) {
 // CreateBranch creates a branch in the SVN repository using git svn branch.
 // branchName depends on the --branches config at clone time.
 // e.g. if clone specified --branches=branches/proj1, input "xxx" creates branches/proj1/xxx
-func (self *SvnCommands) CreateBranch(branchName string) error {
+func (self *SvnCommands) CreateBranch(task gocui.Task, branchName string) error {
 	cmdArgs := NewGitCmd("svn").Arg("branch").Arg("-m").Arg(fmt.Sprintf("Create branch %s", branchName)).Arg(branchName).ToArgv()
-	return self.cmd.New(cmdArgs).Run()
+	return self.cmd.New(cmdArgs).PromptOnCredentialRequest(task).Run()
 }
 
 // DeleteServerBranch deletes a branch from the SVN server.
@@ -267,8 +501,15 @@ func (self *SvnCommands) DeleteServerBranch(task gocui.Task, branchName string) 
 	if err != nil {
 		return err
 	}
+	// This is user-initiated, so don't pass --non-interactive: svn must be
+	// able to ask for credentials, which PromptOnCredentialRequest turns into
+	// an in-app prompt.
 	cmdArgs := []string{"svn", "delete", fmt.Sprintf("%s/%s", svnUrl, fullSvnPath), "-m", fmt.Sprintf("Delete branch %s", branchName)}
-	return self.cmd.New(cmdArgs).PromptOnCredentialRequest(task).Run()
+	err = self.cmd.New(cmdArgs).PromptOnCredentialRequest(task).Run()
+	if err == nil {
+		self.InvalidateStatusCache()
+	}
+	return err
 }
 
 // resolveSvnBranchPath maps a RemoteBranch.Name (ref relative path after

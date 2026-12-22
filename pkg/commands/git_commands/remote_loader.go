@@ -28,11 +28,14 @@ func (self *RemoteLoader) GetRemotes() []*models.Remote {
 	// go-git 的 repo.Remotes() 不包含 svn-remote，但 git for-each-ref 已经扫描到了
 	// refs/remotes/<svn-remote-name>/*，需要手动注入使其显示在 UI 中
 	if self.GitCommon != nil && self.GitCommon.IsSvnRepo() {
-		svnRemoteName := self.GitCommon.Svn.GetSvnRemoteName()
-			remotes = append(remotes, &models.Remote{
-				Name: svnRemoteName,
-				Urls: []string{"(git-svn)"},
-			})
+		for _, svnRemoteName := range self.GitCommon.Svn.GetSvnRemoteNames() {
+			if !slices.ContainsFunc(remotes, func(r *models.Remote) bool { return r.Name == svnRemoteName}) {
+				remotes = append(remotes, &models.Remote{
+					Name: svnRemoteName,
+					Urls: []string{"(git-svn)"},
+				})
+			}
+		}
 	}
 
 	// now lets sort our remotes by name alphabetically
@@ -188,7 +191,7 @@ func (self *RemoteLoader) getRemoteBranches() ([]*models.RemoteBranch, error) {
 func (self *RemoteLoader) isTagRef(refName string, tagsPaths []string, svnRemoteName string) bool {
 	for _, path := range tagsPaths {
 		fullRef := "refs/remotes/" + svnRemoteName + "/" + refName
-		if strings.HasPrefix(fullRef, path) {
+		if fullRef == path || strings.HasPrefix(fullRef, path+"/") {
 			return true
 		}
 	}

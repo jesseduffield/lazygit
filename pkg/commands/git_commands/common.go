@@ -19,16 +19,11 @@ type GitCommon struct {
 	diffRendererConfigManager *config.DiffRendererConfigManager
 	IsGitSvnRepo bool
 	Svn         *SvnCommands
-	// indexLock serializes index-writing git commands (git add, git reset, etc.)
-	// with git svn operations (fetch, rebase, dcommit) that internally call
-	// git update-index and take index.lock.
-	// For non-SVN repos the lock is uncontended (nanosecond overhead).
-	// For SVN repos: all git svn operations and staging commands take the lock
-	// with Lock() (blocking wait). If a background fetch is running, staging
-	// blocks on the UI thread until the fetch finishes (the fetch's "Fetching"
-	// spinner is visible). The caller (press/toggleStagedAll) pauses background
-	// refreshes for the duration to prevent a racing git status from
-	// overwriting the optimistic render with the stale pre-add state.
+	// indexLock serializes lazygit's own short index-writing commands
+	// (git add, git reset, etc.). Long-running git svn operations do not take
+	// it: holding it across a network fetch would block staging on the UI
+	// thread for the whole fetch. Transient index.lock contention with git svn
+	// is handled by git_cmd_obj_runner's lock-error retry instead.
 	indexLock sync.Mutex
 }
 
@@ -36,6 +31,22 @@ func (self *GitCommon) detectGitSvnRepo() {
 	if self.Common != nil && !self.Common.UserConfig().Git.EnableGitSvnCompat {
 		self.IsGitSvnRepo = false
 		return
+	}
+
+	// Prefer the config: it also covers repos that were initialized with
+	// `git svn init` but not fetched yet, and linked worktrees (whose git dir
+	// doesn't contain the svn directory, which lives in the common dir).
+	if self.cmd != nil {
+		output, err := self.cmd.New(
+			NewGitCmd("config").Arg("--get-regexp", `^svn-remote\..*\.url$`).ToArgv(),
+		).DontLog().RunwithOutput()
+		if err == nil && strings.TrimSpace(output) != "" {
+			self.IsGitSvnRepo = true
+			if self.Common != nil {
+				self.Common.Log.Info("Detected Git-SVN repository (found svn-remote config)")
+			}
+			return
+		}
 	}
 
 	if self.repoPaths == nil {
@@ -80,8 +91,8 @@ func (self *GitCommon) IsSvnRepo() bool {
 	return self.IsGitSvnRepo
 }
 
-// IndexLock returns the mutex used to serialize index-writing commands
-// (git add/reset) with background git svn fetch.
+// IndexLock returns the mutex that serializes lazygit's own short
+// index-writing commands (git add/reset).
 func (self *GitCommon) IndexLock() *sync.Mutex {
 	return &self.indexLock
 }

@@ -153,24 +153,23 @@ func (self *BranchLoader) Load(reflogCommits []*models.Commit,
 				
 				// 计算 ahead/behind （使状态指示器显示✓，而非?)
 				upstreamRef := fmt.Sprintf("refs/remotes/%s/%s", remote, upstreamBranch)
-				revOutput, revErr := self.cmd.New(
-					NewGitCmd("rev-list").
-					Arg("--left-right").
-					Arg("--count").
-					Arg(fmt.Sprintf("%s...%s", branch.FullRefName(), upstreamRef)).
-					ToArgv(),
-				).DontLog().RunWithOutput()
+				ahead, behind, revErr := self.svn.GetSvnAheadBehind(branch.FullRefName(), branch.CommitHash, upstreamRef)
 				if revErr == nil {
-					parts := strings.Split(strings.TrimSpace(revOutput), "\t")
-					if len(parts) == 2 {
-						branch.AheadForPull = strings.TrimSpace(parts[0])
-						branch.BehindForPull = strings.TrimSpace(parts[1])
+					if ahead != "" && behind != "" {
+						branch.AheadForPull = ahead
+						branch.BehindForPull = behind
 						branch.AheadForPush = branch.AheadForPull
 						branch.BehindForPush = branch.BehindForPull
+
 					}
 				} else {
-					// 远程引用不存在（已被删除），标记为 gone
-					branch.UpstreamGone = true
+					// Only mark the upstream as gone if the ref really does not
+					// exist; a rev-list failure can have other causes.
+					if _, verifyErr := self.cmd.New(
+					NewGitCmd("rev-parse").Arg("--verify", "--quiet", upstreamRef).ToArgv(),
+					).DontLog().RunWithOutput(); verifyErr != nil {
+						branch.UpstreamGone = true
+					}
 				}
 			}
 		}
