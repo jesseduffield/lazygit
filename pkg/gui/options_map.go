@@ -17,7 +17,8 @@ import (
 )
 
 type OptionsMapMgr struct {
-	c *helpers.HelperCommon
+	c                 *helpers.HelperCommon
+	userKeyPrecedence *userKeyPrecedence
 }
 
 func (gui *Gui) renderContextOptionsMap() {
@@ -25,7 +26,7 @@ func (gui *Gui) renderContextOptionsMap() {
 	if gui.integrationTest != nil && gui.integrationTest.IsDemo() {
 		return
 	}
-	mgr := OptionsMapMgr{c: gui.c}
+	mgr := OptionsMapMgr{c: gui.c, userKeyPrecedence: gui.userKeyPrecedence}
 	if gui.helpers.SidePanelResize.IsActive() {
 		mgr.renderOptions(theme.OptionsFgColor.Sprint(gui.c.Tr.SidePanelResizeHint))
 		return
@@ -43,6 +44,16 @@ func (self *OptionsMapMgr) renderContextOptionsMap() {
 
 	currentContextBindings := currentContext.GetKeybindings(self.c.KeybindingsOpts())
 	globalBindings := self.c.Contexts().Global.GetKeybindings(self.c.KeybindingsOpts())
+
+	// Nil before the first resetKeybindings
+	if self.userKeyPrecedence != nil {
+		// removeKeysTakenByUser needs the view of each binding
+		for _, binding := range currentContextBindings {
+			binding.ViewName = currentContext.GetViewName()
+		}
+		self.userKeyPrecedence.removeKeysTakenByUser(currentContextBindings)
+		self.userKeyPrecedence.removeKeysTakenByUser(globalBindings)
+	}
 
 	currentContextKeys := set.NewFromSlice(
 		lo.FlatMap(currentContextBindings, func(binding *types.Binding, _ int) []gocui.Key {

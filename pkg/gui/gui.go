@@ -72,6 +72,11 @@ type Gui struct {
 	// this is the state of the GUI for the current repo
 	State *GuiRepoState
 
+	// The keys that the user assigned to bindings, as of the last
+	// resetKeybindings, for the options view to know which keys other
+	// bindings lose to them
+	userKeyPrecedence *userKeyPrecedence
+
 	diffRendererConfig *config.DiffRendererConfigManager
 
 	diffOptionsManager *config.DiffOptionsManager

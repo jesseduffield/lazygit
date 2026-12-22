@@ -346,6 +346,7 @@ func (gui *Gui) GetInitialKeybindingsWithCustomCommands() ([]*types.Binding, []*
 		for _, binding := range bindings {
 			binding.ViewName = viewName
 		}
+		gui.newUserKeyPrecedence(bindings).removeKeysTakenByUser(bindings)
 		return bindings, nil
 	}
 
@@ -354,8 +355,11 @@ func (gui *Gui) GetInitialKeybindingsWithCustomCommands() ([]*types.Binding, []*
 	if err != nil {
 		log.Fatal(err)
 	}
-	// prepending because we want to give our custom keybindings precedence over default keybindings
+	// Prepending, so that a custom command takes precedence over a builtin
+	// command that the user assigned the same key to. Over the default keys of
+	// builtin commands, removeKeysTakenByUser gives it precedence.
 	bindings = append(customBindings, bindings...)
+	gui.newUserKeyPrecedence(bindings).removeKeysTakenByUser(bindings)
 	return bindings, mouseBindings
 }
 
@@ -363,6 +367,7 @@ func (gui *Gui) resetKeybindings() {
 	gui.g.DeleteAllKeybindings()
 
 	bindings, mouseBindings := gui.GetInitialKeybindingsWithCustomCommands()
+	gui.userKeyPrecedence = gui.newUserKeyPrecedence(bindings)
 
 	for _, binding := range bindings {
 		gui.SetKeybinding(binding)
