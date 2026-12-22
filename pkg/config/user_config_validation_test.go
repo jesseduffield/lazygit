@@ -336,6 +336,18 @@ func TestUserConfigValidate_enums(t *testing.T) {
 	}
 }
 
+func TestUserConfigValidate_keybindingErrorMessages(t *testing.T) {
+	config := GetDefaultConfig()
+	config.Keybinding.Universal.Quit = Keybinding{"q", "invalid_key"}
+	assert.ErrorContains(t, config.Validate(),
+		"Unrecognized key 'invalid_key' for keybinding 'Universal.Quit[1]'")
+
+	config = GetDefaultConfig()
+	config.Keybinding.Universal.JumpToBlock[1] = Keybinding{"invalid_key"}
+	assert.ErrorContains(t, config.Validate(),
+		"Unrecognized key 'invalid_key' for keybinding 'Universal.JumpToBlock[1][0]'")
+}
+
 func TestUserConfigValidate_spinnerFrames(t *testing.T) {
 	scenarios := []struct {
 		name   string
