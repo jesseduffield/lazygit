@@ -1440,3 +1440,24 @@ func TestDefaultLogOrderMigration(t *testing.T) {
 		})
 	}
 }
+
+func TestKeybindingListReplacesDefaultKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	assert.NoError(t, os.WriteFile(path, []byte("keybinding:\n"+
+		"  universal:\n"+
+		"    prevItem: [i, <up>]\n"+
+		"    nextItem: [k, <down>]\n"), 0o644))
+
+	userConfig, err := loadUserConfigWithDefaults([]*ConfigFile{
+		{Path: path, Policy: ConfigFilePolicyErrorIfMissing},
+	}, true)
+	assert.NoError(t, err)
+
+	universal := userConfig.Keybinding.Universal
+	assert.Equal(t,
+		/* EXPECTED:
+		[]Keybinding{{"i", "<up>"}, {"k", "<down>"}},
+		ACTUAL: */
+		[]Keybinding{{"i", "<up>", "k"}, {"k", "<down>", "j"}},
+		[]Keybinding{universal.PrevItem, universal.NextItem})
+}
