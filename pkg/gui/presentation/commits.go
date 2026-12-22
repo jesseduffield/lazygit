@@ -447,7 +447,7 @@ func getCommitCells(
 		}
 	} else {
 		if len(commit.Tags()) > 0 {
-			tagString = theme.DiffTerminalColor.SetBold().Sprint(strings.Join(commit.Tags(), " ")) + " "
+			tagString = decorationTagStyle.Sprint(strings.Join(commit.Tags(), " ")) + " "
 		}
 
 		if showBranchNames {
