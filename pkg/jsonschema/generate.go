@@ -314,7 +314,7 @@ func setDefaultVals(rootSchema, schema *jsonschema.Schema, defaults any) {
 // shows them.
 func withYamlKeys(value any) any {
 	t := reflect.TypeOf(value)
-	if (t.Kind() != reflect.Slice && t.Kind() != reflect.Map) || t.Elem().Kind() != reflect.Struct {
+	if (t.Kind() != reflect.Slice && t.Kind() != reflect.Map) || !isStructType(t.Elem()) {
 		return value
 	}
 
@@ -360,5 +360,11 @@ func isZeroValue(v any) bool {
 }
 
 func isStruct(v any) bool {
-	return reflect.TypeOf(v).Kind() == reflect.Struct
+	return isStructType(reflect.TypeOf(v))
+}
+
+// A struct that has a MarshalYAML method is a single value in the config file,
+// not a group of settings, so it doesn't count.
+func isStructType(t reflect.Type) bool {
+	return t.Kind() == reflect.Struct && !t.Implements(reflect.TypeFor[yaml.Marshaler]())
 }
