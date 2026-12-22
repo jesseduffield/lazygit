@@ -227,7 +227,10 @@ func (self *CommitJumpHelper) goToPlaceOfJumpHistory(list types.Context, place c
 // doesn't have the conflict of the hunk any more, the view selects its first
 // conflict. It must be called on the UI thread.
 func (self *CommitJumpHelper) showMergeConflict(place context.JumpHistoryEntry) {
-	file := self.selectFileInFilesPanel(place.Line.Path)
+	file := self.fileInFilesPanel(place.Line.Path)
+	if file != nil {
+		self.selectFileInFilesPanel(file, sideToShow(file, false))
+	}
 	self.c.Context().Push(self.c.Contexts().Files, types.OnFocusOpts{})
 	if file == nil || !file.HasInlineMergeConflicts {
 		return
@@ -249,16 +252,14 @@ func (self *CommitJumpHelper) showMergeConflict(place context.JumpHistoryEntry) 
 // must be called on the UI thread.
 func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntry) {
 	files := self.c.Contexts().Files
-	file := self.selectFileInFilesPanel(place.Line.Path)
+	file := self.fileInFilesPanel(place.Line.Path)
 	if file == nil {
 		self.c.Context().Push(files, types.OnFocusOpts{})
 		return
 	}
 
-	staged := place.Diff == context.JumpDiffOfStagedChanges
-	if staged && !file.HasStagedChanges || !staged && !file.HasUnstagedChanges {
-		staged = !staged
-	}
+	staged := sideToShow(file, place.Diff == context.JumpDiffOfStagedChanges)
+	self.selectFileInFilesPanel(file, staged)
 	// The staged changes are in the lower pane, whether or not the upper one
 	// shows anything
 	pane := self.c.Contexts().Normal
@@ -273,23 +274,35 @@ func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntr
 	files.HandleRenderToMain()
 }
 
-// selectFileInFilesPanel selects the file at absolutePath in the files panel,
-// and returns it. It returns nil if the panel doesn't have the file. It must be
-// called on the UI thread.
-func (self *CommitJumpHelper) selectFileInFilesPanel(absolutePath string) *models.File {
-	files := self.c.Contexts().Files
-	path := repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), absolutePath)
-	file := files.FileTreeViewModel.GetFile(path)
-	if file == nil {
-		return nil
+// sideToShow returns whether to show the staged changes of file rather than
+// its unstaged ones, given whether the staged ones are wanted: if the file has
+// no changes on the wanted side any more, the other side is shown.
+func sideToShow(file *models.File, staged bool) bool {
+	if staged && !file.HasStagedChanges || !staged && !file.HasUnstagedChanges {
+		return !staged
 	}
+	return staged
+}
 
-	internalPath := filetree.InternalTreePathForFilePath(path, self.c.UserConfig().Gui.ShowRootItemInFileTree)
-	files.FileTreeViewModel.ExpandToPath(internalPath)
-	if idx, found := files.FileTreeViewModel.GetIndexForPath(internalPath); found {
+// fileInFilesPanel returns the file at absolutePath, or nil if the files panel
+// doesn't have it. It must be called on the UI thread.
+func (self *CommitJumpHelper) fileInFilesPanel(absolutePath string) *models.File {
+	path := repoRelativePath(self.c.Git().RepoPaths.WorktreePath(), absolutePath)
+	return self.c.Contexts().Files.FileTreeViewModel.GetFile(path)
+}
+
+// selectFileInFilesPanel selects file in the files panel. With sections, it
+// selects the file's row in the section of its staged changes if staged is
+// true, or else in the section of its unstaged changes. It must be called on
+// the UI thread.
+func (self *CommitJumpHelper) selectFileInFilesPanel(file *models.File, staged bool) {
+	files := self.c.Contexts().Files
+	section := files.SectionOfSide(staged)
+	internalPath := filetree.InternalTreePathForFilePath(file.Path, self.c.UserConfig().Gui.ShowRootItemInFileTree)
+	files.FileTreeViewModel.ExpandToPath(internalPath, section)
+	if idx, found := files.FileTreeViewModel.GetIndexForPath(internalPath, section); found {
 		files.FileTreeViewModel.SetSelection(idx)
 	}
-	return file
 }
 
 // selectCommitsWhenLoaded selects the commits of the one of selections whose

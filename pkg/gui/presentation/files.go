@@ -2,8 +2,10 @@ package presentation
 
 import (
 	"strings"
+	"sync"
 
 	"github.com/gookit/color"
+	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/config"
@@ -21,7 +23,7 @@ const (
 )
 
 func RenderFileTree(
-	tree filetree.IFileTree,
+	tree *filetree.SectionedFileTree,
 	submoduleConfigs []*models.SubmoduleConfig,
 	showFileIcons bool,
 	showNumstat bool,
@@ -29,12 +31,82 @@ func RenderFileTree(
 	showRootItem bool,
 	tr *i18n.TranslationSet,
 ) []string {
-	collapsedPaths := tree.CollapsedPaths()
-	return renderAux(tree.GetRoot().Raw(), collapsedPaths, -1, -1, func(node *filetree.Node[models.File], treeDepth int, visualDepth int, isCollapsed bool) string {
-		fileNode := filetree.NewFileNode(node)
+	sections := tree.Sections()
+	lines := make([]string, 0, tree.Len())
+	for i, section := range sections {
+		var otherSection *filetree.FileTreeSectionInfo
+		if len(sections) == 2 {
+			otherSection = &sections[1-i]
+		}
 
-		return getFileLine(isCollapsed, fileNode.GetHasUnstagedChanges(), fileNode.GetHasStagedChanges(), treeDepth, visualDepth, showNumstat, showFileIcons, submoduleConfigs, node, customIconsConfig, showRootItem, tr)
-	})
+		// A conflicted file shows both letters of its status, so while the section
+		// has one, every row gets two columns for the status, to keep the names
+		// aligned.
+		wideStatus := section.Section == filetree.UnstagedSection && section.Root != nil &&
+			section.Root.SomeFile(func(file *models.File) bool { return file.HasMergeConflicts })
+
+		hasChangesOnBothSides := changesOnBothSides(section, otherSection)
+		lines = append(lines, renderAux(section.Root.Raw(), section.CollapsedPaths, -1, -1, func(node *filetree.Node[models.File], treeDepth int, visualDepth int, isCollapsed bool) string {
+			hasUnstagedChanges, hasStagedChanges := hasChangesOnBothSides(node)
+			return getFileLine(isCollapsed, hasUnstagedChanges, hasStagedChanges, section.Section, wideStatus, treeDepth, visualDepth, showNumstat, showFileIcons, submoduleConfigs, node, customIconsConfig, showRootItem, tr)
+		})...)
+	}
+	return lines
+}
+
+// changesOnBothSides returns a function that tells whether a row of the given
+// section stands for unstaged changes, staged changes, or both, which decides
+// its color.
+//
+// Without sections, this is what the files of the row have. In a section, a row
+// stands for the changes of the section's side, and also for those of the other
+// side if its path has a row in the other section too, even if a filter hides
+// that section. For a directory, this is the case if it contains such a file, or
+// if the other section has files in it.
+func changesOnBothSides(
+	section filetree.FileTreeSectionInfo, otherSection *filetree.FileTreeSectionInfo,
+) func(node *filetree.Node[models.File]) (bool, bool) {
+	if otherSection == nil {
+		return func(node *filetree.Node[models.File]) (bool, bool) {
+			fileNode := filetree.NewFileNode(node)
+			return fileNode.GetHasUnstagedChanges(), fileNode.GetHasStagedChanges()
+		}
+	}
+
+	// Only needed for directories, and costly in a working tree with many files,
+	// so it is only computed for the first one.
+	otherDirPaths := sync.OnceValue(func() *set.Set[string] { return dirPathsOf(otherSection.Root) })
+
+	return func(node *filetree.Node[models.File]) (bool, bool) {
+		inOtherSection := node.SomeFile(func(file *models.File) bool {
+			return filetree.FileIsInSection(file, otherSection.Section)
+		}) || (!node.IsFile() && otherDirPaths().Includes(node.GetInternalPath()))
+		hasUnstagedChanges := section.Section == filetree.UnstagedSection || inOtherSection
+		hasStagedChanges := section.Section == filetree.StagedSection || inOtherSection
+		return hasUnstagedChanges, hasStagedChanges
+	}
+}
+
+// dirPathsOf returns the internal paths of all the directories that contain the
+// files under the given node.
+func dirPathsOf(root *filetree.FileNode) *set.Set[string] {
+	paths := set.New[string]()
+	if root == nil {
+		return paths
+	}
+
+	for _, leaf := range root.GetLeaves() {
+		path := leaf.GetInternalPath()
+		for i := strings.LastIndex(path, "/"); i >= 0; i = strings.LastIndex(path, "/") {
+			path = path[:i]
+			if paths.Includes(path) {
+				// So are all the directories above it
+				break
+			}
+			paths.Add(path)
+		}
+	}
+	return paths
 }
 
 func RenderCommitFileTree(
@@ -115,6 +187,8 @@ func getFileLine(
 	isCollapsed bool,
 	hasUnstagedChanges bool,
 	hasStagedChanges bool,
+	section filetree.FileTreeSection,
+	wideStatus bool,
 	treeDepth int,
 	visualDepth int,
 	showNumstat,
@@ -156,7 +230,7 @@ func getFileLine(
 		// Sprinting the space at the end in the specific style is for the sake of
 		// when a reverse style is used in the theme, which looks ugly if you just
 		// use the default style
-		output += indentation + formatFileStatus(file, nameColor) + nameColor.Sprint(" ")
+		output += indentation + formatFileStatus(file, nameColor, section, wideStatus) + nameColor.Sprint(" ")
 	}
 
 	isSubmodule := file != nil && file.IsSubmodule(submoduleConfigs)
@@ -209,7 +283,26 @@ func fileLabel(file *models.File, isSubmodule bool, tr *i18n.TranslationSet) str
 	}
 }
 
-func formatFileStatus(file *models.File, restColor style.TextStyle) string {
+func formatFileStatus(file *models.File, restColor style.TextStyle, section filetree.FileTreeSection, wideStatus bool) string {
+	// In a section, only the side of the status that the section is about is
+	// shown; the other side is shown on the file's row in the other section. A
+	// conflicted file is in the unstaged section only, and its two letters belong
+	// together, so it shows both.
+	switch section {
+	case filetree.UnstagedSection:
+		if file.HasMergeConflicts {
+			break
+		}
+		padding := ""
+		if wideStatus {
+			padding = restColor.Sprint(" ")
+		}
+		return padding + theme.UnstagedChangesColor.Sprint(file.ShortStatus[1:2])
+	case filetree.StagedSection:
+		return style.FgGreen.Sprint(file.ShortStatus[0:1])
+	case filetree.NoSection:
+	}
+
 	firstChar := file.ShortStatus[0:1]
 	firstCharCl := style.FgGreen
 	switch firstChar {

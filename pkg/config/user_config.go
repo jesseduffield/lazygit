@@ -164,6 +164,9 @@ type GuiConfig struct {
 	FileTreeSortCaseSensitive bool `yaml:"fileTreeSortCaseSensitive"`
 	// If true, show the number of lines changed per file in the Files view
 	ShowNumstatInFilesView bool `yaml:"showNumstatInFilesView"`
+	// If true, the Files view shows the files with unstaged changes and the files with staged changes in two separate sections. A file that has both appears in both sections.
+	// The main view then shows only the changes of the selected row's section, so 'splitDiff' doesn't apply to the Files view.
+	SeparateStagedAndUnstagedFiles bool `yaml:"separateStagedAndUnstagedFiles"`
 	// If true, show a random tip in the command log when Lazygit starts
 	ShowRandomTip bool `yaml:"showRandomTip"`
 	// If true, show the command log
@@ -978,6 +981,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 			FileTreeSortOrder:                   "mixed",
 			FileTreeSortCaseSensitive:           true,
 			ShowNumstatInFilesView:              false,
+			SeparateStagedAndUnstagedFiles:      true,
 			ShowRandomTip:                       true,
 			ShowIcons:                           false,
 			NerdFontsVersion:                    "",

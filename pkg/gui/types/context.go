@@ -361,6 +361,7 @@ type IListContext interface {
 	SetNeedRerenderVisibleLines()
 
 	IndexForGotoBottom() int
+	IndexForGotoTop() int
 }
 
 type IViewTrait interface {

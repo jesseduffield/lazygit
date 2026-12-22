@@ -318,6 +318,13 @@ func (self *MainViewController) Context() types.Context {
 }
 
 func (self *MainViewController) togglePanel() error {
+	// With separate sections for staged and unstaged files, the other side of a
+	// file's diff is the file's row in the other section of the files panel.
+	if actions, ok := self.diffSource().(*WorkingTreeDiffActions); ok && actions.IsSectioned() {
+		actions.SelectRowInOtherSection()
+		return nil
+	}
+
 	if !self.otherContext.GetView().Visible {
 		return nil
 	}

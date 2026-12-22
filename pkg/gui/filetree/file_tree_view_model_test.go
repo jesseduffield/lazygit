@@ -1,6 +1,7 @@
 package filetree
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
@@ -10,6 +11,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// commonWithoutSections returns a Common with the default config, except that the
+// files panel doesn't have separate sections for staged and unstaged files.
+func commonWithoutSections() *common.Common {
+	userConfig := config.GetDefaultConfig()
+	userConfig.Gui.SeparateStagedAndUnstagedFiles = false
+	return common.NewDummyCommonWithUserConfig(userConfig)
+}
+
 func TestSetStatusFilterPreservingSelection(t *testing.T) {
 	files := []*models.File{
 		{Path: "file1"},
@@ -18,7 +27,7 @@ func TestSetStatusFilterPreservingSelection(t *testing.T) {
 	}
 	viewModel := NewFileTreeViewModel(
 		func() []*models.File { return files },
-		common.NewDummyCommon(),
+		commonWithoutSections(),
 		false,
 	)
 	viewModel.SetTree()
@@ -55,6 +64,7 @@ func TestSetTreeSelectsNewFileWhenSelectedRenameSplits(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			userConfig := config.GetDefaultConfig()
 			userConfig.Gui.ShowRootItemInFileTree = s.showRootItem
+			userConfig.Gui.SeparateStagedAndUnstagedFiles = false
 			cmn := common.NewDummyCommonWithUserConfig(userConfig)
 
 			files := []*models.File{
@@ -63,7 +73,7 @@ func TestSetTreeSelectsNewFileWhenSelectedRenameSplits(t *testing.T) {
 			}
 			viewModel := NewFileTreeViewModel(func() []*models.File { return files }, cmn, true)
 			viewModel.SetTree()
-			idx, found := viewModel.GetIndexForPath(InternalTreePathForFilePath("dir/new.go", s.showRootItem))
+			idx, found := viewModel.GetIndexForPath(InternalTreePathForFilePath("dir/new.go", s.showRootItem), NoSection)
 			assert.True(t, found)
 			viewModel.SetSelection(idx)
 
@@ -102,6 +112,7 @@ func TestSetTreeFollowsRenameIntoCollapsedDir(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			userConfig := config.GetDefaultConfig()
 			userConfig.Gui.ShowRootItemInFileTree = s.showRootItem
+			userConfig.Gui.SeparateStagedAndUnstagedFiles = false
 			cmn := common.NewDummyCommonWithUserConfig(userConfig)
 
 			files := []*models.File{
@@ -111,8 +122,8 @@ func TestSetTreeFollowsRenameIntoCollapsedDir(t *testing.T) {
 			}
 			viewModel := NewFileTreeViewModel(func() []*models.File { return files }, cmn, true)
 			viewModel.SetTree()
-			viewModel.ToggleCollapsed(InternalTreePathForFilePath("a", s.showRootItem))
-			idx, found := viewModel.GetIndexForPath(InternalTreePathForFilePath("old.go", s.showRootItem))
+			viewModel.ToggleCollapsed(InternalTreePathForFilePath("a", s.showRootItem), NoSection)
+			idx, found := viewModel.GetIndexForPath(InternalTreePathForFilePath("old.go", s.showRootItem), NoSection)
 			assert.True(t, found)
 			viewModel.SetSelection(idx)
 
@@ -184,7 +195,7 @@ func TestSetTreeKeepsSelectionAcrossCompressionChanges(t *testing.T) {
 	for _, s := range scenarios {
 		t.Run(s.name, func(t *testing.T) {
 			files := toFiles(s.filesBefore)
-			cmn := common.NewDummyCommon()
+			cmn := commonWithoutSections()
 			viewModel := NewFileTreeViewModel(
 				func() []*models.File { return files },
 				cmn,
@@ -192,7 +203,7 @@ func TestSetTreeKeepsSelectionAcrossCompressionChanges(t *testing.T) {
 			)
 			viewModel.SetTree()
 			showRootItem := cmn.UserConfig().Gui.ShowRootItemInFileTree
-			idx, found := viewModel.GetIndexForPath(InternalTreePathForFilePath(s.selectedPath, showRootItem))
+			idx, found := viewModel.GetIndexForPath(InternalTreePathForFilePath(s.selectedPath, showRootItem), NoSection)
 			assert.True(t, found)
 			viewModel.SetSelection(idx)
 
@@ -202,4 +213,203 @@ func TestSetTreeKeepsSelectionAcrossCompressionChanges(t *testing.T) {
 			assert.Equal(t, s.expectedPath, viewModel.GetSelectedPath())
 		})
 	}
+}
+
+func TestSetTreeKeepsSelectionInSection(t *testing.T) {
+	scenarios := []struct {
+		name              string
+		sectionedBefore   bool
+		filesBefore       []*models.File
+		selectedPath      string
+		selectedSection   FileTreeSection
+		sectionedAfter    bool
+		filesAfter        []*models.File
+		expectedSelection string
+	}{
+		{
+			name:            "the next file of the section takes the place of a file that left it",
+			sectionedBefore: true,
+			filesBefore: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", " M"),
+				fileWithStatus("c", " M"),
+				fileWithStatus("d", "M "),
+			},
+			selectedPath:    "b",
+			selectedSection: UnstagedSection,
+			sectionedAfter:  true,
+			filesAfter: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", "M "),
+				fileWithStatus("c", " M"),
+				fileWithStatus("d", "M "),
+			},
+			expectedSelection: "unstaged c",
+		},
+		{
+			name:            "the file before takes the place of the last file of the section",
+			sectionedBefore: true,
+			filesBefore: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", " M"),
+				fileWithStatus("c", " M"),
+				fileWithStatus("d", "M "),
+			},
+			selectedPath:    "c",
+			selectedSection: UnstagedSection,
+			sectionedAfter:  true,
+			filesAfter: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", " M"),
+				fileWithStatus("c", "M "),
+				fileWithStatus("d", "M "),
+			},
+			expectedSelection: "unstaged b",
+		},
+		{
+			name:            "the selection follows the only file of the section into the other section",
+			sectionedBefore: true,
+			filesBefore: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", "M "),
+			},
+			selectedPath:    "a",
+			selectedSection: UnstagedSection,
+			sectionedAfter:  true,
+			filesAfter: []*models.File{
+				fileWithStatus("a", "M "),
+				fileWithStatus("b", "M "),
+			},
+			expectedSelection: "staged a",
+		},
+		{
+			name:            "a file stays selected in its section when the other section gets it too",
+			sectionedBefore: true,
+			filesBefore: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", "M "),
+			},
+			selectedPath:    "b",
+			selectedSection: StagedSection,
+			sectionedAfter:  true,
+			filesAfter: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", "MM"),
+			},
+			expectedSelection: "staged b",
+		},
+		{
+			name:            "turning sections on selects the first row of the selected file",
+			sectionedBefore: false,
+			filesBefore: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", "MM"),
+			},
+			selectedPath:    "b",
+			selectedSection: NoSection,
+			sectionedAfter:  true,
+			filesAfter: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", "MM"),
+			},
+			expectedSelection: "unstaged b",
+		},
+		{
+			name:            "turning sections off keeps the selected file",
+			sectionedBefore: true,
+			filesBefore: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", "MM"),
+			},
+			selectedPath:    "b",
+			selectedSection: StagedSection,
+			sectionedAfter:  false,
+			filesAfter: []*models.File{
+				fileWithStatus("a", " M"),
+				fileWithStatus("b", "MM"),
+			},
+			expectedSelection: "none b",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			cmn := commonWithSections(s.sectionedBefore)
+			files := s.filesBefore
+			viewModel := NewFileTreeViewModel(func() []*models.File { return files }, cmn, false)
+			viewModel.SetTree()
+			idx, found := viewModel.GetIndexForPath(s.selectedPath, s.selectedSection)
+			assert.True(t, found)
+			viewModel.SetSelection(idx)
+
+			cmn.UserConfig().Gui.SeparateStagedAndUnstagedFiles = s.sectionedAfter
+			files = s.filesAfter
+			viewModel.SetTree()
+
+			selected := viewModel.GetSelected()
+			assert.Equal(t, s.expectedSelection, fmt.Sprintf("%s %s", sectionName(selected.Section), selected.GetPath()))
+		})
+	}
+}
+
+func TestRangeSelectionStaysInSection(t *testing.T) {
+	files := []*models.File{
+		fileWithStatus("a", " M"),
+		fileWithStatus("b", " M"),
+		fileWithStatus("c", "M "),
+		fileWithStatus("d", "M "),
+	}
+	viewModel := NewFileTreeViewModel(func() []*models.File { return files }, commonWithSections(true), false)
+	viewModel.SetTree()
+
+	selectionRange := func() []int {
+		start, end := viewModel.GetSelectionRange()
+		return []int{start, end}
+	}
+
+	// A sticky range from the last row of the unstaged section can't go down
+	viewModel.SetSelection(1)
+	viewModel.ToggleStickyRange()
+	viewModel.MoveSelectedLine(1)
+	assert.Equal(t, []int{1, 1}, selectionRange())
+	viewModel.MoveSelectedLine(-1)
+	assert.Equal(t, []int{0, 1}, selectionRange())
+
+	// A non-sticky range from the first row of the staged section can't go up
+	viewModel.SetSelection(2)
+	viewModel.ExpandNonStickyRange(-1)
+	assert.Equal(t, []int{2, 2}, selectionRange())
+	viewModel.ExpandNonStickyRange(1)
+	assert.Equal(t, []int{2, 3}, selectionRange())
+}
+
+func TestRangeSelectionShrinksWhenSectionsChange(t *testing.T) {
+	files := []*models.File{
+		fileWithStatus("a", " M"),
+		fileWithStatus("b", " M"),
+		fileWithStatus("c", "M "),
+		fileWithStatus("d", "M "),
+		fileWithStatus("e", "M "),
+	}
+	viewModel := NewFileTreeViewModel(func() []*models.File { return files }, commonWithSections(true), false)
+	viewModel.SetTree()
+	viewModel.SetSelection(2)
+	viewModel.ToggleStickyRange()
+	viewModel.MoveSelectedLine(2)
+
+	// The unstaged section grows and the staged one shrinks, so that the start
+	// of the range is in the unstaged section, while the selected index stays
+	// where it is
+	files = []*models.File{
+		fileWithStatus("a", " M"),
+		fileWithStatus("b", " M"),
+		fileWithStatus("bb", " M"),
+		fileWithStatus("d", "M "),
+		fileWithStatus("e", "M "),
+	}
+	viewModel.SetTree()
+
+	start, end := viewModel.GetSelectionRange()
+	assert.True(t, viewModel.IsSelectingRange())
+	assert.Equal(t, []int{3, 4}, []int{start, end})
 }

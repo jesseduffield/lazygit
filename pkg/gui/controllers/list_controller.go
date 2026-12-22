@@ -227,7 +227,9 @@ func (self *ListController) handlePageChange(delta int) error {
 }
 
 func (self *ListController) HandleGotoTop() error {
-	return self.handleLineChange(-self.context.GetList().Len())
+	topIdx := self.context.IndexForGotoTop()
+	change := topIdx - self.context.GetList().GetSelectedLineIdx()
+	return self.handleLineChange(change)
 }
 
 func (self *ListController) HandleGotoBottom() error {

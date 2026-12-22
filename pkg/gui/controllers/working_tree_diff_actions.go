@@ -10,6 +10,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
@@ -381,18 +382,26 @@ func (self *WorkingTreeDiffActions) applyDiffLinesPatches(
 		actedSideRemains = self.anyFileHasChangesOnSide(acted, action.readsStagedDiff())
 	}
 
-	// Whether the other side has anything decides which pane the work carries on in.
-	// If the lines were staged, they are in the index now, so that side has them. If
-	// they were discarded, the other side was not touched, so the model still
-	// describes it correctly.
-	otherSideHasChanges := action.movesLines() ||
-		self.anyFileHasChangesOnSide(set.New[string](), !action.readsStagedDiff())
+	if self.context().IsSectioned() && !actedSideRemains {
+		// With separate sections for staged and unstaged files, the selected row
+		// leaves its section with the refresh, so there is nothing left to work on in
+		// the main view. Back in the files panel, the selection moves on to the next
+		// row of the section.
+		self.c.Context().Pop()
+	} else {
+		// Whether the other side has anything decides which pane the work carries on in.
+		// If the lines were staged, they are in the index now, so that side has them. If
+		// they were discarded, the other side was not touched, so the model still
+		// describes it correctly.
+		otherSideHasChanges := action.movesLines() ||
+			self.anyFileHasChangesOnSide(set.New[string](), !action.readsStagedDiff())
 
-	// The refresh below queues the re-render of the diff we just changed; this rides it,
-	// so that the selection ends up on the change that took the place of the one acted
-	// on rather than at a position that means nothing any more — and in the pane the
-	// work carries on in, which is not always the one it was in.
-	self.revealSelectionInPaneItLandsIn(pane, firstBufferLine, actedSideRemains, otherSideHasChanges)
+		// The refresh below queues the re-render of the diff we just changed; this rides it,
+		// so that the selection ends up on the change that took the place of the one acted
+		// on rather than at a position that means nothing any more — and in the pane the
+		// work carries on in, which is not always the one it was in.
+		self.revealSelectionInPaneItLandsIn(pane, firstBufferLine, actedSideRemains, otherSideHasChanges)
+	}
 
 	// Block input until the refresh has landed, so that a quick second keypress acts on
 	// the diff as it now is rather than on the one we just changed.
@@ -508,26 +517,39 @@ func (self *WorkingTreeDiffActions) buildPatchOfLineIndices(
 // the index and the working tree, and keeps their unstaged changes. If it can't do this
 // for one of the files, it does nothing, and says why.
 func (self *WorkingTreeDiffActions) DiscardStagedChangesOfFiles(files []*models.File) error {
+	discard, err := self.PrepareDiscardStagedChangesOfFiles(files)
+	if err != nil {
+		return err
+	}
+	return discard()
+}
+
+// PrepareDiscardStagedChangesOfFiles finds out whether all staged changes of the given
+// files can be discarded, and returns what discards them if so. This lets the caller
+// ask first, and only if it can be done.
+func (self *WorkingTreeDiffActions) PrepareDiscardStagedChangesOfFiles(files []*models.File) (func() error, error) {
 	patches := make([]diffLinesPatch, 0, len(files))
 	for _, file := range files {
 		parsedPatch := patch.Parse(self.c.Git().WorkingTree.WorktreeFileDiff(file, git_commands.DiffModePlain, true))
 		p, err := self.buildPatchOfLineIndices(file, parsedPatch, changeLineIndices(parsedPatch), discardStagedDiffLines)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		patches = append(patches, p)
 	}
 
 	if err := self.checkDiscardStagedDiffLines(patches); err != nil {
-		return err
+		return nil, err
 	}
 
-	for _, p := range patches {
-		if err := self.applyDiffLinesPatch(p, discardStagedDiffLines); err != nil {
-			return err
+	return func() error {
+		for _, p := range patches {
+			if err := self.applyDiffLinesPatch(p, discardStagedDiffLines); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	}, nil
 }
 
 // applyDiffLinesPatch applies what buildDiffLinesPatch built for the given action.
@@ -591,6 +613,40 @@ func (self *WorkingTreeDiffActions) revealSelectionInPaneItLandsIn(
 	self.c.GocuiGui().BeginBlockingEvents()
 	self.c.Helpers().DiffLine.RevealSelectionAfterAction(pane, target, firstBufferLine, 0,
 		self.c.GocuiGui().EndBlockingEvents)
+}
+
+// IsSectioned reports whether the files panel has separate sections for staged and
+// unstaged files. The two sides of a file's diff are then rows of their own rather
+// than two panes of the main view.
+func (self *WorkingTreeDiffActions) IsSectioned() bool {
+	return self.context().IsSectioned()
+}
+
+// SelectRowInOtherSection selects the row of the selected file in the other section of
+// the files panel, if the other section has one. The main view then shows the other
+// side of the file's diff, and the focus moves into the pane that shows it.
+func (self *WorkingTreeDiffActions) SelectRowInOtherSection() {
+	files := self.context()
+	node := files.GetSelected()
+	if node == nil {
+		return
+	}
+
+	path := node.GetInternalPath()
+	other := files.SectionOfSide(node.Section != filetree.StagedSection)
+	// The directories of the other section are only expanded if it has the row.
+	hasRow := files.GetRoot(other).Some(func(n *filetree.Node[models.File]) bool {
+		return n.GetInternalPath() == path
+	})
+	if !hasRow {
+		return
+	}
+
+	files.ExpandToPath(path, other)
+	if idx, found := files.GetIndexForPath(path, other); found {
+		files.SetSelection(idx)
+		self.c.PostRefreshUpdate(files)
+	}
 }
 
 // otherPane returns the main pane that isn't the given one.
