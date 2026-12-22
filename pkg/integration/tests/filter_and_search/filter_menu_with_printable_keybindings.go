@@ -10,21 +10,21 @@ var FilterMenuWithPrintableKeybindings = NewIntegrationTest(NewIntegrationTestAr
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(cfg *config.AppConfig) {
-		cfg.GetUserConfig().Keybinding.Universal.ConfirmMenu = config.Keybinding{"x"}
-		cfg.GetUserConfig().Keybinding.Universal.Return = config.Keybinding{"q"}
-		cfg.GetUserConfig().Keybinding.Universal.PrevItem = config.Keybinding{"k"}
-		cfg.GetUserConfig().Keybinding.Universal.NextItem = config.Keybinding{"j"}
-		cfg.GetUserConfig().Keybinding.Universal.PrevPage = config.Keybinding{"u"}
-		cfg.GetUserConfig().Keybinding.Universal.NextPage = config.Keybinding{"d"}
-		cfg.GetUserConfig().Keybinding.Universal.GotoTop = config.Keybinding{"g"}
-		cfg.GetUserConfig().Keybinding.Universal.GotoBottom = config.Keybinding{"G"}
+		cfg.GetUserConfig().Keybinding.Universal.ConfirmMenu = config.NewKeybinding("x")
+		cfg.GetUserConfig().Keybinding.Universal.Return = config.NewKeybinding("q")
+		cfg.GetUserConfig().Keybinding.Universal.PrevItem = config.NewKeybinding("k")
+		cfg.GetUserConfig().Keybinding.Universal.NextItem = config.NewKeybinding("j")
+		cfg.GetUserConfig().Keybinding.Universal.PrevPage = config.NewKeybinding("u")
+		cfg.GetUserConfig().Keybinding.Universal.NextPage = config.NewKeybinding("d")
+		cfg.GetUserConfig().Keybinding.Universal.GotoTop = config.NewKeybinding("g")
+		cfg.GetUserConfig().Keybinding.Universal.GotoBottom = config.NewKeybinding("G")
 	},
 	SetupRepo: func(shell *Shell) {},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		navigates := func(forward string, back string) {
-			t.GlobalPress(config.Keybinding{forward})
+			t.GlobalPress(config.NewKeybinding(forward))
 			t.Views().Menu().SelectedLineIdxAtLeast(2)
-			t.GlobalPress(config.Keybinding{back})
+			t.GlobalPress(config.NewKeybinding(back))
 			t.Views().Menu().SelectedLineIdx(1)
 		}
 
@@ -39,12 +39,12 @@ var FilterMenuWithPrintableKeybindings = NewIntegrationTest(NewIntegrationTestAr
 		// Once there is one, they are all filter text. It takes a key that isn't a
 		// navigation key to get there.
 		t.ExpectPopup().Menu().Filter("a")
-		t.GlobalPress(config.Keybinding{"j"})
-		t.GlobalPress(config.Keybinding{"k"})
-		t.GlobalPress(config.Keybinding{"d"})
-		t.GlobalPress(config.Keybinding{"u"})
+		t.GlobalPress(config.NewKeybinding("j"))
+		t.GlobalPress(config.NewKeybinding("k"))
+		t.GlobalPress(config.NewKeybinding("d"))
+		t.GlobalPress(config.NewKeybinding("u"))
 		t.Views().MenuFilter().Content(Equals("ajkdu"))
-		t.GlobalPress(config.Keybinding{"<c-u>"})
+		t.GlobalPress(config.NewKeybinding("<c-u>"))
 
 		// The menu is still navigable, because the physical keys drive it whatever
 		// the configuration says
@@ -54,13 +54,13 @@ var FilterMenuWithPrintableKeybindings = NewIntegrationTest(NewIntegrationTestAr
 
 		// And so are confirming and cancelling. Escape gives up the filter first.
 		t.ExpectPopup().Menu().Filter("Toggle whitespace")
-		t.GlobalPress(config.Keybinding{"<esc>"})
+		t.GlobalPress(config.NewKeybinding("<esc>"))
 		t.Views().MenuFilter().IsInvisible()
 		t.Views().Menu().IsFocused().SelectedLine(Contains("Toggle whitespace"))
 
 		t.ExpectPopup().Menu().Filter("Toggle whitespace")
 		t.Views().Menu().SelectedLine(Contains("Toggle whitespace"))
-		t.GlobalPress(config.Keybinding{"<enter>"})
+		t.GlobalPress(config.NewKeybinding("<enter>"))
 		t.Views().Files().IsFocused()
 	},
 })

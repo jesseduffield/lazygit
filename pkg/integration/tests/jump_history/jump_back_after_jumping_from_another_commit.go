@@ -69,7 +69,7 @@ var JumpBackAfterJumpingFromAnotherCommit = NewIntegrationTest(NewIntegrationTes
 			SelectedLines(
 				Contains("-seven"),
 			).
-			Press(config.Keybinding{"<alt+b>"})
+			Press(config.NewKeybinding("<alt+b>"))
 
 		t.Views().Commits().
 			SelectedLine(Contains("03"))

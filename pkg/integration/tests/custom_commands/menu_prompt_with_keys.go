@@ -15,7 +15,7 @@ var MenuPromptWithKeys = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"a"},
+				Key:     config.NewKeybinding("a"),
 				Context: "files",
 				Command: `echo {{.Form.Choice | quote}} > result.txt`,
 				Prompts: []config.CustomCommandPrompt{
@@ -28,19 +28,19 @@ var MenuPromptWithKeys = NewIntegrationTest(NewIntegrationTestArgs{
 								Name:        "first",
 								Description: "First option",
 								Value:       "FIRST",
-								Key:         config.Keybinding{"1"},
+								Key:         config.NewKeybinding("1"),
 							},
 							{
 								Name:        "second",
 								Description: "Second option",
 								Value:       "SECOND",
-								Key:         config.Keybinding{"H"},
+								Key:         config.NewKeybinding("H"),
 							},
 							{
 								Name:        "third",
 								Description: "Third option",
 								Value:       "THIRD",
-								Key:         config.Keybinding{"3"},
+								Key:         config.NewKeybinding("3"),
 							},
 						},
 					},
@@ -51,14 +51,14 @@ var MenuPromptWithKeys = NewIntegrationTest(NewIntegrationTestArgs{
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.Views().Files().
 			IsFocused().
-			Press(config.Keybinding{"a"})
+			Press(config.NewKeybinding("a"))
 
 		t.ExpectPopup().Menu().
 			Title(Equals("Choose an option"))
 
 		// 'H' is normally a navigation key (ScrollLeft), so this tests that menu item
 		// keybindings have proper precedence over non-essential navigation keys
-		t.Views().Menu().Press(config.Keybinding{"H"})
+		t.Views().Menu().Press(config.NewKeybinding("H"))
 
 		t.FileSystem().FileContent("result.txt", Equals("SECOND\n"))
 	},

@@ -18,42 +18,42 @@ func TestKeybindingUnmarshalYAML(t *testing.T) {
 		{
 			name:     "scalar string",
 			input:    `q`,
-			expected: Keybinding{"q"},
+			expected: NewKeybinding("q"),
 		},
 		{
 			name:     "scalar with special characters",
 			input:    `<esc>`,
-			expected: Keybinding{"<esc>"},
+			expected: NewKeybinding("<esc>"),
 		},
 		{
 			name:     "sequence with one element",
 			input:    `[q]`,
-			expected: Keybinding{"q"},
+			expected: NewKeybinding("q"),
 		},
 		{
 			name:     "sequence with multiple elements",
 			input:    `["q", "<esc>"]`,
-			expected: Keybinding{"q", "<esc>"},
+			expected: NewKeybinding("q", "<esc>"),
 		},
 		{
 			name:     "empty sequence",
 			input:    `[]`,
-			expected: Keybinding{},
+			expected: Keybinding{Keys: []string{}},
 		},
 		{
 			name:     "scalar <disabled> decodes to empty",
 			input:    `<disabled>`,
-			expected: Keybinding{},
+			expected: Keybinding{Keys: []string{}},
 		},
 		{
 			name:     "scalar empty string decodes to empty",
 			input:    `""`,
-			expected: Keybinding{},
+			expected: Keybinding{Keys: []string{}},
 		},
 		{
 			name:     "<disabled> entries are filtered out of a sequence",
 			input:    `["q", "<disabled>", "<esc>"]`,
-			expected: Keybinding{"q", "<esc>"},
+			expected: NewKeybinding("q", "<esc>"),
 		},
 		{
 			name:    "mapping is rejected",
@@ -84,12 +84,12 @@ func TestKeybindingMarshalYAML(t *testing.T) {
 	}{
 		{
 			name:     "single key emits a scalar",
-			input:    Keybinding{"q"},
+			input:    NewKeybinding("q"),
 			expected: "q\n",
 		},
 		{
 			name:     "multiple keys emit a flow sequence",
-			input:    Keybinding{"q", "<esc>"},
+			input:    NewKeybinding("q", "<esc>"),
 			expected: "[q, <esc>]\n",
 		},
 		{
@@ -116,12 +116,12 @@ func TestKeybindingMarshalJSON(t *testing.T) {
 	}{
 		{
 			name:     "single key emits a string",
-			input:    Keybinding{"q"},
+			input:    NewKeybinding("q"),
 			expected: `"q"`,
 		},
 		{
 			name:     "multiple keys emit an array",
-			input:    Keybinding{"q", "esc"},
+			input:    NewKeybinding("q", "esc"),
 			expected: `["q","esc"]`,
 		},
 	}
@@ -137,9 +137,9 @@ func TestKeybindingMarshalJSON(t *testing.T) {
 
 func TestKeybindingYAMLRoundTrip(t *testing.T) {
 	scenarios := []Keybinding{
-		{"q"},
-		{"q", "<esc>"},
-		{"<ctrl+c>", "<ctrl+d>", "<esc>"},
+		NewKeybinding("q"),
+		NewKeybinding("q", "<esc>"),
+		NewKeybinding("<ctrl+c>", "<ctrl+d>", "<esc>"),
 	}
 	for _, original := range scenarios {
 		out, err := yaml.Marshal(original)
@@ -159,17 +159,17 @@ func TestKeybindingConfigYAMLAcceptsBothForms(t *testing.T) {
 		{
 			name:     "scalar form",
 			yaml:     "quit: q\n",
-			expected: Keybinding{"q"},
+			expected: NewKeybinding("q"),
 		},
 		{
 			name:     "sequence form",
 			yaml:     "quit: [q, <esc>]\n",
-			expected: Keybinding{"q", "<esc>"},
+			expected: NewKeybinding("q", "<esc>"),
 		},
 		{
 			name:     "block sequence form",
 			yaml:     "quit:\n  - q\n  - <esc>\n",
-			expected: Keybinding{"q", "<esc>"},
+			expected: NewKeybinding("q", "<esc>"),
 		},
 	}
 	for _, s := range scenarios {
@@ -192,6 +192,6 @@ jumpToBlock:
 `
 	var cfg KeybindingUniversalConfig
 	assert.NoError(t, yaml.Unmarshal([]byte(yamlInput), &cfg))
-	expected := []Keybinding{{"1"}, {"2", "@"}, {"3"}, {"4"}, {"5"}}
+	expected := []Keybinding{NewKeybinding("1"), NewKeybinding("2", "@"), NewKeybinding("3"), NewKeybinding("4"), NewKeybinding("5")}
 	assert.Equal(t, expected, cfg.JumpToBlock)
 }

@@ -13,29 +13,29 @@ var CustomCommandsSubmenuWithSpecialKeybindings = NewIntegrationTest(NewIntegrat
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:         config.Keybinding{"x"},
+				Key:         config.NewKeybinding("x"),
 				Description: "My Custom Commands",
 				CommandMenu: []config.CustomCommand{
 					{
-						Key:     config.Keybinding{"j"},
+						Key:     config.NewKeybinding("j"),
 						Context: "global",
 						Command: "echo j",
 						Output:  "popup",
 					},
 					{
-						Key:     config.Keybinding{"H"},
+						Key:     config.NewKeybinding("H"),
 						Context: "global",
 						Command: "echo H",
 						Output:  "popup",
 					},
 					{
-						Key:     config.Keybinding{"y"},
+						Key:     config.NewKeybinding("y"),
 						Context: "global",
 						Command: "echo y",
 						Output:  "popup",
 					},
 					{
-						Key:     config.Keybinding{"<down>"},
+						Key:     config.NewKeybinding("<down>"),
 						Context: "global",
 						Command: "echo down",
 						Output:  "popup",
@@ -43,13 +43,13 @@ var CustomCommandsSubmenuWithSpecialKeybindings = NewIntegrationTest(NewIntegrat
 				},
 			},
 		}
-		cfg.GetUserConfig().Keybinding.Universal.ConfirmMenu = config.Keybinding{"y"}
+		cfg.GetUserConfig().Keybinding.Universal.ConfirmMenu = config.NewKeybinding("y")
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.Views().Files().
 			Focus().
 			IsEmpty().
-			Press(config.Keybinding{"x"}).
+			Press(config.NewKeybinding("x")).
 			Tap(func() {
 				t.ExpectPopup().Menu().
 					Title(Equals("My Custom Commands")).
@@ -59,14 +59,14 @@ var CustomCommandsSubmenuWithSpecialKeybindings = NewIntegrationTest(NewIntegrat
 						Contains("  echo y"),
 						Contains("  echo down"),
 					)
-				t.GlobalPress(config.Keybinding{"j"})
+				t.GlobalPress(config.NewKeybinding("j"))
 				t.ExpectPopup().Alert().Title(Equals("echo j")).Content(Equals("j")).Confirm()
 			}).
-			Press(config.Keybinding{"x"}).
+			Press(config.NewKeybinding("x")).
 			Tap(func() {
 				t.ExpectPopup().Menu().
 					Title(Equals("My Custom Commands"))
-				t.GlobalPress(config.Keybinding{"H"})
+				t.GlobalPress(config.NewKeybinding("H"))
 				t.ExpectPopup().Alert().Title(Equals("echo H")).Content(Equals("H")).Confirm()
 			})
 	},

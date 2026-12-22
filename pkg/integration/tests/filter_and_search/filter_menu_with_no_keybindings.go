@@ -10,7 +10,7 @@ var FilterMenuWithNoKeybindings = NewIntegrationTest(NewIntegrationTestArgs{
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(cfg *config.AppConfig) {
-		cfg.GetUserConfig().Keybinding.Universal.ToggleWhitespaceInDiffView = nil
+		cfg.GetUserConfig().Keybinding.Universal.ToggleWhitespaceInDiffView = config.Keybinding{}
 	},
 	SetupRepo: func(shell *Shell) {
 	},

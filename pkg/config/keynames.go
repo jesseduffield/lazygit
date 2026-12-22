@@ -207,7 +207,7 @@ func GetValidatedKeyBindingKey(label string) gocui.Key {
 }
 
 func GetValidatedKeyBindingKeys(labels Keybinding) []gocui.Key {
-	return lo.FilterMap(labels, func(label string, _ int) (gocui.Key, bool) {
+	return lo.FilterMap(labels.Keys, func(label string, _ int) (gocui.Key, bool) {
 		k := GetValidatedKeyBindingKey(label)
 		return k, k.IsSet()
 	})

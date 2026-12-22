@@ -17,17 +17,17 @@ var SelectedSubmodule = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"X"},
+				Key:     config.NewKeybinding("X"),
 				Context: "submodules",
 				Command: "printf '%s' '{{ .SelectedSubmodule.Path }}' > file.txt",
 			},
 			{
-				Key:     config.Keybinding{"U"},
+				Key:     config.NewKeybinding("U"),
 				Context: "submodules",
 				Command: "printf '%s' '{{ .SelectedSubmodule.Url }}' > file.txt",
 			},
 			{
-				Key:     config.Keybinding{"N"},
+				Key:     config.NewKeybinding("N"),
 				Context: "submodules",
 				Command: "printf '%s' '{{ .SelectedSubmodule.Name }}' > file.txt",
 			},
@@ -40,13 +40,13 @@ var SelectedSubmodule = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("submodule").IsSelected(),
 			)
 
-		t.Views().Submodules().Press(config.Keybinding{"X"})
+		t.Views().Submodules().Press(config.NewKeybinding("X"))
 		t.FileSystem().FileContent("file.txt", Equals("path/submodule"))
 
-		t.Views().Submodules().Press(config.Keybinding{"U"})
+		t.Views().Submodules().Press(config.NewKeybinding("U"))
 		t.FileSystem().FileContent("file.txt", Equals("../submodule"))
 
-		t.Views().Submodules().Press(config.Keybinding{"N"})
+		t.Views().Submodules().Press(config.NewKeybinding("N"))
 		t.FileSystem().FileContent("file.txt", Equals("submodule"))
 	},
 })
