@@ -326,6 +326,8 @@ func (self *FilesController) nestedRepositoryDescription(file *models.File) stri
 	switch {
 	case file.IsWorktree:
 		return utils.ResolvePlaceholderString(self.c.Tr.WorktreeInsideRepoDescription, placeholders)
+	case file.IsSubmodule(self.c.Model().Submodules):
+		return utils.ResolvePlaceholderString(self.c.Tr.UntrackedSubmoduleDescription, placeholders)
 	case file.DirectoryKind == models.RemovedSubmodule:
 		return utils.ResolvePlaceholderString(self.c.Tr.RemovedSubmoduleDescription, placeholders)
 	default:
@@ -850,8 +852,8 @@ func (self *FilesController) conflictNeedsResolutionDialog(file *models.File) bo
 
 // canStageSelection disables staging when a multiple selection includes a file
 // with a conflict that must be resolved through a dialog; those have to be
-// resolved one at a time. It also disables it when the selection includes a
-// nested repository.
+// resolved one at a time. It also disables it when the selection includes an
+// embedded repository.
 func (self *FilesController) canStageSelection(nodes []*filetree.FileNode) *types.DisabledReason {
 	if len(nodes) > 1 {
 		for _, node := range nodes {
@@ -868,7 +870,7 @@ func (self *FilesController) canStageSelection(nodes []*filetree.FileNode) *type
 	}
 
 	for _, node := range nodes {
-		if nestedRepository := node.FindFirstFileBy((*models.File).IsNestedRepository); nestedRepository != nil {
+		if nestedRepository := node.FindFirstFileBy(self.c.Helpers().WorkingTree.IsEmbeddedRepository); nestedRepository != nil {
 			return self.c.Helpers().WorkingTree.CantStageNestedRepository(nestedRepository)
 		}
 	}
@@ -876,18 +878,18 @@ func (self *FilesController) canStageSelection(nodes []*filetree.FileNode) *type
 	return nil
 }
 
-// canStageAll disables staging all files when that would stage a nested
+// canStageAll disables staging all files when that would stage an embedded
 // repository.
 func (self *FilesController) canStageAll() *types.DisabledReason {
 	var nestedRepository *models.File
 	switch self.stageAllScope() {
 	case stageAllVisibleFiles:
-		nestedRepository = self.context().FileTreeViewModel.GetRoot().FindFirstFileBy((*models.File).IsNestedRepository)
+		nestedRepository = self.context().FileTreeViewModel.GetRoot().FindFirstFileBy(self.c.Helpers().WorkingTree.IsEmbeddedRepository)
 	case stageAllTrackedFiles:
 		// A nested repository is never tracked
 		return nil
 	default:
-		nestedRepository, _ = lo.Find(self.c.Model().Files, (*models.File).IsNestedRepository)
+		nestedRepository, _ = lo.Find(self.c.Model().Files, self.c.Helpers().WorkingTree.IsEmbeddedRepository)
 	}
 
 	if nestedRepository != nil {
@@ -1771,7 +1773,8 @@ func fileHasStageableUnstagedChanges(file *models.File, submodules []*models.Sub
 // submodules that have dirty or untracked content but no new commit: the
 // parent repo can't stage that content. If a regular file (or a submodule with
 // a stageable new commit) is among them, staging does something, so this
-// returns false.
+// returns false. The same goes for a submodule whose directory is untracked:
+// staging it adds the submodule to the index.
 func (self *FilesController) stagingWouldBeNoOp(nodes []*filetree.FileNode) (bool, error) {
 	submodules := self.c.Model().Submodules
 
@@ -1779,7 +1782,7 @@ func (self *FilesController) stagingWouldBeNoOp(nodes []*filetree.FileNode) (boo
 	hasOtherStageableChanges := false
 	for _, node := range nodes {
 		_ = node.ForEachFile(func(file *models.File) error {
-			if file.IsSubmodule(submodules) {
+			if file.IsSubmodule(submodules) && file.ShortStatus != "??" {
 				submodulePaths = append(submodulePaths, file.Path)
 			} else if file.HasUnstagedChanges {
 				hasOtherStageableChanges = true

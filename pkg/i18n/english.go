@@ -110,6 +110,7 @@ type TranslationSet struct {
 	NestedRepositoryLabel                 string
 	WorktreeLabel                         string
 	RemovedSubmoduleDescription           string
+	UntrackedSubmoduleDescription         string
 	NestedRepositoryDescription           string
 	NestedRepositoryDiscardHint           string
 	NestedRepositoryDiscardWarning        string
@@ -1407,6 +1408,7 @@ func EnglishTranslationSet() *TranslationSet {
 		NestedRepositoryLabel:                "nested repository",
 		WorktreeLabel:                        "worktree",
 		RemovedSubmoduleDescription:          "'{{.path}}' is left over from a submodule that this repository no longer has. A commit that you pulled or checked out probably removed it. Git leaves the files of a removed submodule behind, so they show up as an untracked directory.\n\nIf you don't need them any more, press {{.discardKey}} to discard the directory. This also discards any uncommitted changes in it; see the status below. The submodule's commits stay in its git directory, so checking out an older commit that still has the submodule keeps working.",
+		UntrackedSubmoduleDescription:        "'{{.path}}' is a submodule that .gitmodules lists, but the index doesn't contain it, so git shows it as an untracked directory. This happens, for example, if you unstage a submodule that you have just added.\n\nPress {{.stageKey}} to stage it. To remove the submodule instead, delete its entry from .gitmodules, and discard the directory with {{.discardKey}}.",
 		NestedRepositoryDescription:          "'{{.path}}' is a git repository of its own inside this one. Git doesn't look into it, so it shows up as a single untracked entry.\n\nIf this repository is meant to track it, add it as a submodule. Otherwise, you can ignore it with {{.ignoreKey}} so that it no longer shows up here.",
 		NestedRepositoryDiscardHint:          "Pressing {{.discardKey}} discards the directory, including any uncommitted changes in it; see the status below.",
 		NestedRepositoryDiscardWarning:       "Pressing {{.discardKey}} discards the directory, including the repository with all of its history.",
