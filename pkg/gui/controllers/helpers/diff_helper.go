@@ -201,7 +201,7 @@ func (self *DiffHelper) WithDiffModeCheck(f func()) {
 }
 
 func (self *DiffHelper) IgnoringWhitespaceSubTitle() string {
-	if self.c.UserConfig().Git.IgnoreWhitespaceInDiffView {
+	if self.c.State().GetDiffOptionsManager().IgnoresWhitespace() {
 		return self.c.Tr.IgnoreWhitespaceDiffViewSubTitle
 	}
 

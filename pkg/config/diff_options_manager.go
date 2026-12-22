@@ -18,10 +18,11 @@ import (
 const wholeFileContextSize = 1 << 29
 
 // DiffOptionsManager holds the diff options that can be changed while lazygit runs:
-// the number of context lines, and the similarity threshold for detecting renames.
-// They start out as git.diffContextSize and git.renameSimilarityThreshold. Changes
-// go into the loaded user config, so they last until it is reloaded. Whether whole
-// files are shown is kept here, so it lasts until lazygit quits.
+// the number of context lines, the similarity threshold for detecting renames, and
+// whether whitespace changes are ignored. They start out as git.diffContextSize,
+// git.renameSimilarityThreshold and git.ignoreWhitespaceInDiffView. Changes go into
+// the loaded user config, so they last until it is reloaded. Whether whole files
+// are shown is kept here, so it lasts until lazygit quits.
 type DiffOptionsManager struct {
 	getUserConfig func() *UserConfig
 
@@ -95,4 +96,14 @@ func (self *DiffOptionsManager) DecreaseRenameSimilarityThreshold() {
 	if old_size > 5 {
 		self.getUserConfig().Git.RenameSimilarityThreshold = max(5, old_size-5)
 	}
+}
+
+// IgnoresWhitespace returns whether diffs leave out changes that only touch
+// whitespace.
+func (self *DiffOptionsManager) IgnoresWhitespace() bool {
+	return self.getUserConfig().Git.IgnoreWhitespaceInDiffView
+}
+
+func (self *DiffOptionsManager) ToggleIgnoreWhitespace() {
+	self.getUserConfig().Git.IgnoreWhitespaceInDiffView = !self.getUserConfig().Git.IgnoreWhitespaceInDiffView
 }
