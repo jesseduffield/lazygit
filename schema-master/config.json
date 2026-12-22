@@ -2787,8 +2787,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `quit` instead.",
-          "default": "\u003cctrl+c\u003e"
+          "description": "Deprecated: add the key to `quit` instead."
         },
         "suspendApp": {
           "oneOf": [
@@ -2892,8 +2891,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `prevItem` instead.",
-          "default": "k"
+          "description": "Deprecated: add the key to `prevItem` instead."
         },
         "nextItem-alt": {
           "oneOf": [
@@ -2907,8 +2905,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `nextItem` instead.",
-          "default": "j"
+          "description": "Deprecated: add the key to `nextItem` instead."
         },
         "prevPage": {
           "oneOf": [
@@ -3012,8 +3009,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `gotoTop` instead.",
-          "default": "\u003chome\u003e"
+          "description": "Deprecated: add the key to `gotoTop` instead."
         },
         "gotoBottom-alt": {
           "oneOf": [
@@ -3027,8 +3023,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `gotoBottom` instead.",
-          "default": "\u003cend\u003e"
+          "description": "Deprecated: add the key to `gotoBottom` instead."
         },
         "toggleRangeSelect": {
           "oneOf": [
@@ -3120,8 +3115,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `prevBlock` instead.",
-          "default": "h"
+          "description": "Deprecated: add the key to `prevBlock` instead."
         },
         "nextBlock-alt": {
           "oneOf": [
@@ -3135,8 +3129,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `nextBlock` instead.",
-          "default": "l"
+          "description": "Deprecated: add the key to `nextBlock` instead."
         },
         "nextBlock-alt2": {
           "oneOf": [
@@ -3150,8 +3143,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `nextBlock` instead.",
-          "default": "\u003ctab\u003e"
+          "description": "Deprecated: add the key to `nextBlock` instead."
         },
         "prevBlock-alt2": {
           "oneOf": [
@@ -3165,8 +3157,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `prevBlock` instead.",
-          "default": "\u003cbacktab\u003e"
+          "description": "Deprecated: add the key to `prevBlock` instead."
         },
         "jumpToBlock": {
           "items": {
@@ -3469,8 +3460,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `confirmInEditor` instead.",
-          "default": "\u003cctrl+s\u003e"
+          "description": "Deprecated: add the key to `confirmInEditor` instead."
         },
         "remove": {
           "oneOf": [
@@ -3590,8 +3580,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `scrollUpMain` instead.",
-          "default": "K"
+          "description": "Deprecated: add the key to `scrollUpMain` instead."
         },
         "scrollDownMain-alt1": {
           "oneOf": [
@@ -3605,8 +3594,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `scrollDownMain` instead.",
-          "default": "J"
+          "description": "Deprecated: add the key to `scrollDownMain` instead."
         },
         "scrollUpMain-alt2": {
           "oneOf": [
@@ -3620,8 +3608,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `scrollUpMain` instead.",
-          "default": "\u003cctrl+u\u003e"
+          "description": "Deprecated: add the key to `scrollUpMain` instead."
         },
         "scrollDownMain-alt2": {
           "oneOf": [
@@ -3635,8 +3622,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `scrollDownMain` instead.",
-          "default": "\u003cctrl+d\u003e"
+          "description": "Deprecated: add the key to `scrollDownMain` instead."
         },
         "executeShellCommand": {
           "oneOf": [
@@ -3879,8 +3865,7 @@
               "type": "array"
             }
           ],
-          "description": "Deprecated: add the key to `diffingMenu` instead.",
-          "default": "\u003cctrl+e\u003e"
+          "description": "Deprecated: add the key to `diffingMenu` instead."
         },
         "copyToClipboard": {
           "oneOf": [

@@ -1247,19 +1247,17 @@ This is useful when running lazygit in a Linux container that you access over ss
 ```yaml
 keybinding:
   universal:
-    prevItem-alt: 'u'
-    nextItem-alt: 'e'
-    prevBlock-alt: 'n'
-    nextBlock-alt: 'i'
+    prevItem: ['<up>', 'u']
+    nextItem: ['<down>', 'e']
+    prevBlock: ['<left>', 'n', '<backtab>']
+    nextBlock: ['<right>', 'i', '<tab>']
     nextMatch: '='
     prevMatch: '-'
     new: 'k'
     edit: 'o'
     openFile: 'O'
-    scrollUpMain-alt1: 'U'
-    scrollDownMain-alt1: 'E'
-    scrollUpMain-alt2: '<c-u>'
-    scrollDownMain-alt2: '<c-e>'
+    scrollUpMain: ['<pgup>', 'U', '<c-u>']
+    scrollDownMain: ['<pgdown>', 'E', '<c-e>']
     undo: 'l'
     redo: '<c-r>'
     diffingMenu: 'M'

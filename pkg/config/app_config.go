@@ -375,6 +375,13 @@ func computeMigratedConfig(path string, content []byte, changes *ChangesSet) ([]
 		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
 	}
 
+	// This must run after changeNullKeybindingsToDisabled, so that it doesn't
+	// have to deal with null keybindings
+	err = migrateLegacyAltKeybindings(&rootNode, KeybindingPlatform(), changes)
+	if err != nil {
+		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
+	}
+
 	err = changeElementToSequence(&rootNode, []string{"git", "commitPrefix"}, changes)
 	if err != nil {
 		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
@@ -448,6 +455,184 @@ func changeNullKeybindingsToDisabled(rootNode *yaml.Node, changes *ChangesSet) e
 			changes.Add(fmt.Sprintf("Changed 'null' to '<disabled>' for keybinding '%s'", path))
 		}
 	})
+}
+
+type legacyAltKeybinding struct {
+	name       string
+	defaultKey string
+}
+
+type keybindingWithLegacyAlts struct {
+	name       string
+	defaultKey string
+	alts       []legacyAltKeybinding
+}
+
+func keybindingsWithLegacyAlts(platform string) []keybindingWithLegacyAlts {
+	return []keybindingWithLegacyAlts{
+		{"quit", "q", []legacyAltKeybinding{{"quit-alt1", "<ctrl+c>"}}},
+		{"prevItem", "<up>", []legacyAltKeybinding{{"prevItem-alt", "k"}}},
+		{"nextItem", "<down>", []legacyAltKeybinding{{"nextItem-alt", "j"}}},
+		{"gotoTop", "<", []legacyAltKeybinding{{"gotoTop-alt", "<home>"}}},
+		{"gotoBottom", ">", []legacyAltKeybinding{{"gotoBottom-alt", "<end>"}}},
+		{"prevBlock", "<left>", []legacyAltKeybinding{{"prevBlock-alt", "h"}, {"prevBlock-alt2", "<backtab>"}}},
+		{"nextBlock", "<right>", []legacyAltKeybinding{{"nextBlock-alt", "l"}, {"nextBlock-alt2", "<tab>"}}},
+		{
+			"confirmInEditor",
+			platformKeyBinding(platform, map[string]string{"darwin": "<meta+enter>"}, "<ctrl+enter>"),
+			[]legacyAltKeybinding{{"confirmInEditor-alt", "<ctrl+s>"}},
+		},
+		{"scrollUpMain", "<pgup>", []legacyAltKeybinding{{"scrollUpMain-alt1", "K"}, {"scrollUpMain-alt2", "<ctrl+u>"}}},
+		{"scrollDownMain", "<pgdown>", []legacyAltKeybinding{{"scrollDownMain-alt1", "J"}, {"scrollDownMain-alt2", "<ctrl+d>"}}},
+		{"diffingMenu", "W", []legacyAltKeybinding{{"diffingMenu-alt", "<ctrl+e>"}}},
+	}
+}
+
+// Some keybindings in keybinding.universal had one or two -alt fields for
+// additional keys, such as prevItem-alt for prevItem. Lazygit added the keys of
+// these fields to the main keybinding, and if a file didn't set an -alt field,
+// it added the field's default key. Move the keys of the -alt fields into the
+// main keybinding, and remove the -alt fields.
+//
+// If the main keybinding is a list, it has all the keys that the user wants, so
+// don't add the default keys of the -alt fields that the file doesn't set. If
+// it is a single key, it may come from a version of lazygit that didn't support
+// lists, so add them to keep the keys that the user had.
+func migrateLegacyAltKeybindings(rootNode *yaml.Node, platform string, changes *ChangesSet) error {
+	return yaml_utils.TransformNode(rootNode, []string{"keybinding", "universal"}, func(universalNode *yaml.Node) error {
+		if universalNode.Kind != yaml.MappingNode {
+			return nil
+		}
+
+		for _, keybinding := range keybindingsWithLegacyAlts(platform) {
+			migrateLegacyAltKeybinding(universalNode, keybinding, changes)
+		}
+		return nil
+	})
+}
+
+func migrateLegacyAltKeybinding(universalNode *yaml.Node, keybinding keybindingWithLegacyAlts, changes *ChangesSet) {
+	path := func(name string) string { return "keybinding.universal." + name }
+
+	_, mainValueNode := yaml_utils.LookupKey(universalNode, keybinding.name)
+	mainIsList := mainValueNode != nil && mainValueNode.Kind == yaml.SequenceNode
+	setAlts := lo.Filter(keybinding.alts, func(alt legacyAltKeybinding, _ int) bool {
+		altKeyNode, _ := yaml_utils.LookupKey(universalNode, alt.name)
+		return altKeyNode != nil
+	})
+	if len(setAlts) == 0 && (mainValueNode == nil || mainIsList) {
+		return
+	}
+
+	var keys []*yaml.Node
+	// Returns false if the key is disabled or among the keys already
+	addKey := func(key *yaml.Node) bool {
+		if key.Value == "" || key.Value == "<disabled>" {
+			return false
+		}
+		// Different labels can stand for the same key, e.g. <c-c> and <ctrl+c>
+		isSameKey := func(other *yaml.Node) bool {
+			k1, ok1 := KeyFromLabel(key.Value)
+			k2, ok2 := KeyFromLabel(other.Value)
+			if ok1 && ok2 {
+				return k1.Equals(k2)
+			}
+			return key.Value == other.Value
+		}
+		if lo.SomeBy(keys, isSameKey) {
+			return false
+		}
+		keys = append(keys, key)
+		return true
+	}
+
+	if mainValueNode != nil {
+		lo.ForEach(keyNodesOfKeybinding(mainValueNode), func(key *yaml.Node, _ int) { addKey(key) })
+	} else {
+		addKey(newStringNode(keybinding.defaultKey))
+	}
+	addedDefaultKey := false
+	for _, alt := range keybinding.alts {
+		_, altValueNode := yaml_utils.LookupKey(universalNode, alt.name)
+		if altValueNode != nil {
+			lo.ForEach(keyNodesOfKeybinding(altValueNode), func(key *yaml.Node, _ int) { addKey(key) })
+			changes.Add(fmt.Sprintf("Merged '%s' into '%s'", path(alt.name), path(keybinding.name)))
+		} else if !mainIsList && addKey(newStringNode(alt.defaultKey)) {
+			changes.Add(fmt.Sprintf("Added '%s', the former default of '%s', to '%s'",
+				alt.defaultKey, path(alt.name), path(keybinding.name)))
+			addedDefaultKey = true
+		}
+	}
+	if len(setAlts) == 0 && !addedDefaultKey {
+		// The main keybinding has the former default keys of the -alt fields
+		// already
+		return
+	}
+
+	// If the file doesn't set the main keybinding, put it where the first -alt
+	// field is
+	altsToRemove := setAlts
+	if mainValueNode == nil {
+		var mainKeyNode *yaml.Node
+		mainKeyNode, mainValueNode = yaml_utils.LookupKey(universalNode, setAlts[0].name)
+		mainKeyNode.Value = keybinding.name
+		altsToRemove = setAlts[1:]
+	}
+	setKeybindingKeys(mainValueNode, keys)
+
+	for _, alt := range altsToRemove {
+		yaml_utils.RemoveKey(universalNode, alt.name)
+	}
+}
+
+// Returns the scalar nodes of the keys of a keybinding, which is either a
+// single key or a list of keys
+func keyNodesOfKeybinding(node *yaml.Node) []*yaml.Node {
+	switch node.Kind {
+	case yaml.ScalarNode:
+		return []*yaml.Node{{Kind: yaml.ScalarNode, Tag: node.Tag, Style: node.Style, Value: node.Value}}
+	case yaml.SequenceNode:
+		return lo.Filter(node.Content, func(key *yaml.Node, _ int) bool { return key.Kind == yaml.ScalarNode })
+	default:
+		return nil
+	}
+}
+
+// Replaces the value of a keybinding with the given keys, keeping its
+// comments. A list keeps its style; a single key becomes a list in flow style
+// if there is more than one key.
+func setKeybindingKeys(node *yaml.Node, keys []*yaml.Node) {
+	newNode := yaml.Node{
+		HeadComment: node.HeadComment,
+		LineComment: node.LineComment,
+		FootComment: node.FootComment,
+	}
+	switch {
+	case node.Kind == yaml.SequenceNode:
+		newNode.Kind = yaml.SequenceNode
+		newNode.Tag = "!!seq"
+		newNode.Style = node.Style
+		newNode.Content = keys
+	case len(keys) == 0:
+		newNode.Kind = yaml.ScalarNode
+		newNode.Tag = "!!str"
+		newNode.Value = "<disabled>"
+	case len(keys) == 1:
+		newNode.Kind = yaml.ScalarNode
+		newNode.Tag = keys[0].Tag
+		newNode.Style = keys[0].Style
+		newNode.Value = keys[0].Value
+	default:
+		newNode.Kind = yaml.SequenceNode
+		newNode.Tag = "!!seq"
+		newNode.Style = yaml.FlowStyle
+		newNode.Content = keys
+	}
+	*node = newNode
+}
+
+func newStringNode(value string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value}
 }
 
 func changeElementToSequence(rootNode *yaml.Node, path []string, changes *ChangesSet) error {
