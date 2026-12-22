@@ -87,9 +87,9 @@ var KeepPositionWhenChangingContextSize = NewIntegrationTest(NewIntegrationTestA
 			})
 
 		// The middle visible line here is a hunk's header, and a context-size change
-		// rewrites those — they name the lines the hunk covers. So the restore falls
-		// back to the nearest line that does survive, the context line just below it,
-		// and puts that back on the row it was on.
+		// rewrites those — they name the lines the hunk covers. So the restore holds
+		// on to the context line just below it instead, and puts that back on the row
+		// it was on.
 		t.Views().Main().
 			SelectionIsHidden().
 			OriginY(12)

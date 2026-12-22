@@ -1,0 +1,74 @@
+package config
+
+import (
+	"math"
+	"sync/atomic"
+)
+
+// wholeFileContextSize is the context size that shows whole files. Unless a
+// gitattributes file says otherwise, git diffs a file as text only if it is no
+// larger than core.bigFileThreshold, which is 512 MiB by default. Such a file has
+// at most 2^29 lines, so this size shows all of them in a single hunk.
+//
+// A larger size would only matter if core.bigFileThreshold was raised, and git
+// before 2.50 limits it: it adds twice the context size and the inter-hunk context
+// (diff.interHunkContext) in a long, which has 32 bits on Windows. If the sum
+// overflowed, git split hunks in the wrong places and repeated lines between
+// them. With 2^29, the sum fits for any inter-hunk context below 2^30.
+const wholeFileContextSize = 1 << 29
+
+// DiffContextSizeManager holds the number of context lines that diffs are shown
+// with. It starts out as git.diffContextSize and can be changed while lazygit runs.
+// Changes go into the loaded user config, so they last until it is reloaded. Whether
+// whole files are shown is kept here, so it lasts until lazygit quits.
+type DiffContextSizeManager struct {
+	getUserConfig func() *UserConfig
+
+	// Diffs are built on worker goroutines too, while this is toggled on the UI
+	// thread.
+	showWholeFile atomic.Bool
+}
+
+func NewDiffContextSizeManager(getUserConfig func() *UserConfig) *DiffContextSizeManager {
+	return &DiffContextSizeManager{getUserConfig: getUserConfig}
+}
+
+// Size returns the number of context lines to show around each change.
+func (self *DiffContextSizeManager) Size() uint64 {
+	if self.showWholeFile.Load() {
+		return wholeFileContextSize
+	}
+	return self.getUserConfig().Git.DiffContextSize
+}
+
+func (self *DiffContextSizeManager) ShowsWholeFile() bool {
+	return self.showWholeFile.Load()
+}
+
+// ToggleWholeFile switches between showing whole files and showing the size that
+// Increase and Decrease set.
+func (self *DiffContextSizeManager) ToggleWholeFile() {
+	self.showWholeFile.Store(!self.showWholeFile.Load())
+}
+
+// Increase shows one more line of context. While whole files are shown, it only goes
+// back to the size from before, so that the next call changes that size.
+func (self *DiffContextSizeManager) Increase() {
+	if self.showWholeFile.Swap(false) {
+		return
+	}
+	if self.getUserConfig().Git.DiffContextSize < math.MaxUint64 {
+		self.getUserConfig().Git.DiffContextSize++
+	}
+}
+
+// Decrease shows one line of context less. While whole files are shown, it only goes
+// back to the size from before, like Increase.
+func (self *DiffContextSizeManager) Decrease() {
+	if self.showWholeFile.Swap(false) {
+		return
+	}
+	if self.getUserConfig().Git.DiffContextSize > 0 {
+		self.getUserConfig().Git.DiffContextSize--
+	}
+}
