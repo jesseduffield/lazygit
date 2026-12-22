@@ -46,11 +46,11 @@ func (self *OptionsMapMgr) renderContextOptionsMap() {
 
 	currentContextKeys := set.NewFromSlice(
 		lo.FlatMap(currentContextBindings, func(binding *types.Binding, _ int) []gocui.Key {
-			return binding.Keys
+			return lo.Map(binding.Keys, func(key types.BindingKey, _ int) gocui.Key { return key.Key })
 		}))
 
 	allBindings := append(currentContextBindings, lo.Filter(globalBindings, func(b *types.Binding, _ int) bool {
-		return len(b.Keys) > 0 && !currentContextKeys.Includes(b.Keys[0])
+		return len(b.Keys) > 0 && !currentContextKeys.Includes(b.Keys[0].Key)
 	})...)
 
 	bindingsToDisplay := lo.Filter(allBindings, func(binding *types.Binding, _ int) bool {
@@ -68,7 +68,7 @@ func (self *OptionsMapMgr) renderContextOptionsMap() {
 		}
 
 		return bindingInfo{
-			key:         config.LabelForKey(binding.Keys[0]),
+			key:         config.LabelForKey(binding.Keys[0].Key),
 			description: binding.GetShortDescription(),
 			style:       displayStyle,
 		}

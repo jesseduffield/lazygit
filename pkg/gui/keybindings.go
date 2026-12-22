@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log"
 
-	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/controllers/helpers"
@@ -69,7 +68,7 @@ func (gui *Gui) keybindingOpts() types.KeybindingsOpts {
 	}
 
 	return types.KeybindingsOpts{
-		GetKeys: config.GetValidatedKeyBindingKeys,
+		GetKeys: types.BindingKeysFromConfig,
 		Config:  keybindingConfig,
 		Guards:  guards,
 	}
@@ -155,7 +154,7 @@ func (gui *Gui) GetInitialKeybindings() ([]*types.Binding, []*gocui.ViewMouseBin
 		},
 		{
 			ViewName: "information",
-			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseLeft)},
+			Keys:     []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseLeft)}},
 			Handler:  gui.handleInfoClick,
 		},
 		{
@@ -174,26 +173,26 @@ func (gui *Gui) GetInitialKeybindings() ([]*types.Binding, []*gocui.ViewMouseBin
 		},
 		{
 			ViewName:    "main",
-			Keys:        []gocui.Key{gocui.NewKeyName(gocui.MouseWheelDown)},
+			Keys:        []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseWheelDown)}},
 			Handler:     gui.scrollDownMain,
 			Description: gui.c.Tr.ScrollDown,
 			Alternative: "fn+up",
 		},
 		{
 			ViewName:    "main",
-			Keys:        []gocui.Key{gocui.NewKeyName(gocui.MouseWheelUp)},
+			Keys:        []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseWheelUp)}},
 			Handler:     gui.scrollUpMain,
 			Description: gui.c.Tr.ScrollUp,
 			Alternative: "fn+down",
 		},
 		{
 			ViewName: "secondary",
-			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseWheelDown)},
+			Keys:     []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseWheelDown)}},
 			Handler:  gui.scrollDownSecondary,
 		},
 		{
 			ViewName: "secondary",
-			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseWheelUp)},
+			Keys:     []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseWheelUp)}},
 			Handler:  gui.scrollUpSecondary,
 		},
 		{
@@ -208,12 +207,12 @@ func (gui *Gui) GetInitialKeybindings() ([]*types.Binding, []*gocui.ViewMouseBin
 		},
 		{
 			ViewName: "confirmation",
-			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseWheelUp)},
+			Keys:     []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseWheelUp)}},
 			Handler:  gui.scrollUpConfirmationPanel,
 		},
 		{
 			ViewName: "confirmation",
-			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseWheelDown)},
+			Keys:     []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseWheelDown)}},
 			Handler:  gui.scrollDownConfirmationPanel,
 		},
 		{
@@ -256,12 +255,12 @@ func (gui *Gui) GetInitialKeybindings() ([]*types.Binding, []*gocui.ViewMouseBin
 		},
 		{
 			ViewName: "extras",
-			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseWheelUp)},
+			Keys:     []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseWheelUp)}},
 			Handler:  gui.scrollUpExtra,
 		},
 		{
 			ViewName: "extras",
-			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseWheelDown)},
+			Keys:     []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseWheelDown)}},
 			Handler:  gui.scrollDownExtra,
 		},
 		{
@@ -299,7 +298,7 @@ func (gui *Gui) GetInitialKeybindings() ([]*types.Binding, []*gocui.ViewMouseBin
 		{
 			ViewName: "extras",
 			Tag:      "navigation",
-			Keys:     []gocui.Key{gocui.NewKeyName(gocui.MouseLeft)},
+			Keys:     []types.BindingKey{{Key: gocui.NewKeyName(gocui.MouseLeft)}},
 			Handler:  gui.handleFocusCommandLog,
 		},
 	}
@@ -391,7 +390,7 @@ func (gui *Gui) SetKeybinding(binding *types.Binding) {
 	}
 
 	for _, key := range binding.Keys {
-		gui.g.SetKeybinding(binding.ViewName, key, handler)
+		gui.g.SetKeybinding(binding.ViewName, key.Key, handler)
 	}
 }
 
