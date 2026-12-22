@@ -67,7 +67,7 @@ func (self *LineOriginHelper) findOriginsOfLinesFor(
 		return nil
 	}
 	generation := self.c.State().GetRepoGeneration()
-	ignoreWhitespace := self.c.UserConfig().Git.IgnoreWhitespaceInDiffView
+	ignoreWhitespace := self.c.State().GetDiffOptionsManager().IgnoresWhitespace()
 
 	return self.c.WithWaitingStatus(self.c.Tr.FindingOriginOfLineStatus, func(gocui.Task) error {
 		origins, err := findOriginsOfLines(git, diff, worktreePath, lines, ignoreWhitespace)

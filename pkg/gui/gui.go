@@ -74,7 +74,7 @@ type Gui struct {
 
 	diffRendererConfig *config.DiffRendererConfigManager
 
-	diffContextSizeManager *config.DiffContextSizeManager
+	diffOptionsManager *config.DiffOptionsManager
 
 	CustomCommandsClient *custom_commands.Client
 
@@ -214,8 +214,8 @@ func (self *StateAccessor) GetDiffRendererConfigManager() *config.DiffRendererCo
 	return self.gui.diffRendererConfig
 }
 
-func (self *StateAccessor) GetDiffContextSizeManager() *config.DiffContextSizeManager {
-	return self.gui.diffContextSizeManager
+func (self *StateAccessor) GetDiffOptionsManager() *config.DiffOptionsManager {
+	return self.gui.diffOptionsManager
 }
 
 func (self *StateAccessor) GetShowExtrasWindow() bool {
@@ -410,7 +410,7 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 		gui.os,
 		git_config.NewStdCachedGitConfig(gui.Log),
 		gui.diffRendererConfig,
-		gui.diffContextSizeManager,
+		gui.diffOptionsManager,
 	)
 	if err != nil {
 		return err
@@ -595,6 +595,7 @@ func (gui *Gui) toastIgnoredConfigFiles() {
 func (gui *Gui) onUserConfigLoaded() error {
 	userConfig := gui.Config.GetUserConfig()
 	gui.Common.SetUserConfig(userConfig)
+	gui.diffOptionsManager.ResetToConfig(userConfig)
 
 	if gui.previousLanguageConfig != userConfig.Gui.Language {
 		tr, err := i18n.NewTranslationSetFromConfig(gui.Log, userConfig.Gui.Language)
@@ -954,7 +955,7 @@ func NewGui(
 	gui.loadSidePanelSizes()
 
 	gui.diffRendererConfig = config.NewDiffRendererConfigManager(func() *config.UserConfig { return gui.UserConfig() })
-	gui.diffContextSizeManager = config.NewDiffContextSizeManager(func() *config.UserConfig { return gui.UserConfig() })
+	gui.diffOptionsManager = config.NewDiffOptionsManager(gui.UserConfig())
 
 	return gui, nil
 }

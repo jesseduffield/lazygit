@@ -54,26 +54,26 @@ func (self *ContextLinesController) Context() types.Context {
 }
 
 func (self *ContextLinesController) Increase() error {
-	self.c.State().GetDiffContextSizeManager().Increase()
+	self.c.State().GetDiffOptionsManager().IncreaseContextSize()
 	return self.applyChange()
 }
 
 func (self *ContextLinesController) Decrease() error {
-	self.c.State().GetDiffContextSizeManager().Decrease()
+	self.c.State().GetDiffOptionsManager().DecreaseContextSize()
 	return self.applyChange()
 }
 
 func (self *ContextLinesController) ToggleWholeFile() error {
-	self.c.State().GetDiffContextSizeManager().ToggleWholeFile()
+	self.c.State().GetDiffOptionsManager().ToggleWholeFile()
 	return self.applyChange()
 }
 
 func (self *ContextLinesController) applyChange() error {
-	manager := self.c.State().GetDiffContextSizeManager()
+	manager := self.c.State().GetDiffOptionsManager()
 	if manager.ShowsWholeFile() {
 		self.c.Toast(self.c.Tr.ShowingWholeFilesInDiffView)
 	} else {
-		self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, manager.Size()))
+		self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, manager.ContextSize()))
 	}
 
 	currentContext := self.c.Context().CurrentSide()

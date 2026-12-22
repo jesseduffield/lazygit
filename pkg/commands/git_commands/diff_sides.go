@@ -77,7 +77,7 @@ func (self DiffSides) args() []string {
 func (self *DiffCommands) OldPathOf(diff DiffSides, path string) (string, error) {
 	cmdArgs := NewGitCmd("diff").
 		Arg("--no-ext-diff", "--name-status", "-z").
-		Arg(fmt.Sprintf("--find-renames=%d%%", self.UserConfig().Git.RenameSimilarityThreshold)).
+		Arg(fmt.Sprintf("--find-renames=%d%%", self.diffOptionsManager.RenameSimilarityThreshold())).
 		Arg("--diff-filter=R").
 		Arg(diff.args()...).
 		ToArgv()
@@ -122,7 +122,7 @@ func (self *DiffCommands) ChangedLines(
 	cmdArgs := NewGitCmd("diff").
 		Arg("--no-ext-diff", "--no-color", "--unified=0").
 		ArgIf(ignoreWhitespace, "--ignore-all-space").
-		Arg(fmt.Sprintf("--find-renames=%d%%", self.UserConfig().Git.RenameSimilarityThreshold)).
+		Arg(fmt.Sprintf("--find-renames=%d%%", self.diffOptionsManager.RenameSimilarityThreshold())).
 		Arg(diff.args()...).
 		Arg("--", oldPath).
 		ArgIf(newPath != oldPath, newPath).

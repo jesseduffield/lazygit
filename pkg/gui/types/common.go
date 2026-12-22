@@ -480,7 +480,7 @@ type IStateAccessor interface {
 	GetRepoPathStack() *utils.Stack[RepoLocation]
 	GetRepoState() IRepoStateAccessor
 	GetDiffRendererConfigManager() *config.DiffRendererConfigManager
-	GetDiffContextSizeManager() *config.DiffContextSizeManager
+	GetDiffOptionsManager() *config.DiffOptionsManager
 	GetShowExtrasWindow() bool
 	SetShowExtrasWindow(bool)
 	GetSidePanelSizes() map[config.SidePanelLayout][]config.SidePanelSize
