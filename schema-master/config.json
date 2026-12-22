@@ -2679,6 +2679,20 @@
           ],
           "default": "f"
         },
+        "pullAll": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "F"
+        },
         "toggleOnlyBehind": {
           "oneOf": [
             {

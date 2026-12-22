@@ -743,6 +743,7 @@ type KeybindingReposConfig struct {
 	HalfPageUp       Keybinding `yaml:"halfPageUp"`
 	HalfPageDown     Keybinding `yaml:"halfPageDown"`
 	FetchAll         Keybinding `yaml:"fetchAll"`
+	PullAll          Keybinding `yaml:"pullAll"`
 	ToggleOnlyBehind Keybinding `yaml:"toggleOnlyBehind"`
 }
 
@@ -1237,6 +1238,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				HalfPageUp:       defaultKeybinding("<ctrl+u>"),
 				HalfPageDown:     defaultKeybinding("<ctrl+d>"),
 				FetchAll:         defaultKeybinding("f"),
+				PullAll:          defaultKeybinding("F"),
 				ToggleOnlyBehind: defaultKeybinding("<ctrl+b>"),
 			},
 			CommitMessage: KeybindingCommitMessageConfig{

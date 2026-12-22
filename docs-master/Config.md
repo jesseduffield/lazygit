@@ -943,6 +943,7 @@ keybinding:
     halfPageUp: <ctrl+u>
     halfPageDown: <ctrl+d>
     fetchAll: f
+    pullAll: F
     toggleOnlyBehind: <ctrl+b>
   commitMessage:
     commitMenu: <ctrl+o>

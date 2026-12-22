@@ -1,6 +1,7 @@
 package git_commands
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
@@ -195,6 +196,58 @@ func TestSyncFetchBackground(t *testing.T) {
 			instance := buildSyncCommands(commonDeps{})
 			instance.UserConfig().Git.FetchAll = s.fetchAllConfig
 			s.test(instance.FetchBackgroundCmdObj())
+		})
+	}
+}
+
+func TestSyncPullOtherRepo(t *testing.T) {
+	upstreamArgs := []string{
+		"-C", "/other", "for-each-ref",
+		"--format=%(if)%(HEAD)%(then)%(upstream)%(end)", "refs/heads",
+	}
+	pullArgs := []string{"-C", "/other", "pull", "--ff-only", "--no-rebase", "--no-autostash"}
+
+	scenarios := []struct {
+		testName      string
+		runner        *oscommands.FakeCmdObjRunner
+		expectedError string
+	}{
+		{
+			testName: "Branch with an upstream",
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs(upstreamArgs, "\nrefs/remotes/origin/master\n\n", nil).
+				ExpectGitArgs(pullArgs, "", nil),
+		},
+		{
+			testName: "Branch without an upstream, or detached HEAD",
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs(upstreamArgs, "\n\n", nil),
+		},
+		{
+			testName: "Broken repo",
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs(upstreamArgs, "", errors.New("not a git repository")),
+			expectedError: "not a git repository",
+		},
+		{
+			testName: "Pull fails",
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs(upstreamArgs, "refs/remotes/origin/master\n", nil).
+				ExpectGitArgs(pullArgs, "", errors.New("not possible to fast-forward")),
+			expectedError: "not possible to fast-forward",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.testName, func(t *testing.T) {
+			instance := buildSyncCommands(commonDeps{runner: s.runner})
+			err := instance.PullOtherRepo("/other")
+			if s.expectedError == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, s.expectedError)
+			}
+			s.runner.CheckForMissingCalls()
 		})
 	}
 }

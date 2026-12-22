@@ -805,6 +805,7 @@ var tests = []*components.IntegrationTest{
 	multi_repo.FetchAllShowsBehind,
 	multi_repo.HalfPageNavigation,
 	multi_repo.NewBranchUpdatesRow,
+	multi_repo.PullAll,
 	multi_repo.SkipBrokenRepos,
 	multi_repo.StartInParent,
 	multi_repo.StartInSymlinkedParent,

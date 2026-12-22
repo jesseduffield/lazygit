@@ -7,6 +7,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/controllers/helpers"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -72,6 +73,13 @@ func (self *ReposController) GetKeybindings(opts types.KeybindingsOpts) []*types
 			DisplayOnScreen: true,
 		},
 		{
+			Keys:            opts.GetKeys(opts.Config.Repos.PullAll),
+			Handler:         self.pullAll,
+			Description:     self.c.Tr.PullAllRepos,
+			Tooltip:         self.c.Tr.PullAllReposTooltip,
+			DisplayOnScreen: true,
+		},
+		{
 			Keys:        opts.GetKeys(opts.Config.Repos.ToggleOnlyBehind),
 			Handler:     self.toggleOnlyBehind,
 			Description: self.c.Tr.ToggleOnlyReposBehind,
@@ -92,26 +100,49 @@ func (self *ReposController) GetKeybindings(opts types.KeybindingsOpts) []*types
 	}
 }
 
-// fetchAll doesn't count as lazygit being busy, so that the user can switch
-// repos while it fetches many of them.
 func (self *ReposController) fetchAll() error {
-	repos := self.c.State().GetRepoList()
 	// A repo switch replaces Git() on the UI thread
 	syncCommands := self.c.Git().Sync
-	return self.c.WithBackgroundWaitingStatus(self.c.Tr.FetchingStatus, func() error {
+	return self.runInAllRepos(
+		self.c.Tr.FetchingStatus,
+		self.c.Tr.FetchAllReposFailed,
+		[]types.RefreshableView{types.REPOS},
+		func(path string) error { return syncCommands.FetchOtherRepoCmdObj(path).Run() },
+	)
+}
+
+func (self *ReposController) pullAll() error {
+	self.c.LogAction(self.c.Tr.PullAllRepos)
+	return self.runInAllRepos(
+		self.c.Tr.PullingStatus,
+		self.c.Tr.PullAllReposFailed,
+		// The current repo is one of those that were pulled
+		helpers.DefaultScopesWithRepos(),
+		self.c.Git().Sync.PullOtherRepo,
+	)
+}
+
+// runInAllRepos calls run with the path of each listed repo, refreshes scope,
+// and reports the repos for which run failed. It doesn't count as lazygit being
+// busy, so that the user can switch repos while it works through many of them.
+func (self *ReposController) runInAllRepos(
+	status string, failedMessage string, scope []types.RefreshableView, run func(path string) error,
+) error {
+	repos := self.c.State().GetRepoList()
+	return self.c.WithBackgroundWaitingStatus(status, func() error {
 		failed := make([]bool, len(repos))
 		var group errgroup.Group
 		group.SetLimit(8)
 		for i, repo := range repos {
 			group.Go(utils.SafeFuncWithError(func() error {
-				failed[i] = syncCommands.FetchOtherRepoCmdObj(repo.Path).Run() != nil
+				failed[i] = run(repo.Path) != nil
 				return nil
 			}))
 		}
 		_ = group.Wait()
 
 		self.c.RefreshFromWorker(types.RefreshOptions{
-			Scope:               []types.RefreshableView{types.REPOS},
+			Scope:               scope,
 			DontBlockRepoSwitch: true,
 		})
 
@@ -119,7 +150,7 @@ func (self *ReposController) fetchAll() error {
 			return repo.Name, failed[i]
 		})
 		if len(failedNames) > 0 {
-			return errors.New(utils.ResolvePlaceholderString(self.c.Tr.FetchAllReposFailed,
+			return errors.New(utils.ResolvePlaceholderString(failedMessage,
 				map[string]string{"repos": strings.Join(failedNames, ", ")}))
 		}
 		return nil

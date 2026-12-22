@@ -2,6 +2,7 @@ package git_commands
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/go-errors/errors"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
@@ -96,6 +97,32 @@ func (self *SyncCommands) FetchOtherRepoCmdObj(path string) *oscommands.CmdObj {
 	cmdObj := self.cmd.New(cmdArgs)
 	cmdObj.DontLog().FailOnCredentialRequest()
 	return ForOtherRepo(cmdObj)
+}
+
+// PullOtherRepo fast-forwards the checked-out branch of the repo at path. It
+// does nothing if no branch is checked out, or if the branch has no upstream.
+// Like FetchOtherRepoCmdObj, it fails instead of asking for credentials.
+func (self *SyncCommands) PullOtherRepo(path string) error {
+	upstreamArgs := NewGitCmd("for-each-ref").
+		Dir(path).
+		Arg("--format=%(if)%(HEAD)%(then)%(upstream)%(end)", "refs/heads").
+		ToArgv()
+	upstream, err := ForOtherRepo(self.cmd.New(upstreamArgs).DontLog()).RunWithOutput()
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(upstream) == "" {
+		return nil
+	}
+
+	pullArgs := NewGitCmd("pull").
+		Dir(path).
+		// Git before 2.33 rebases despite --ff-only if pull.rebase is set.
+		// With autostash, a pull succeeds even if it leaves conflicts behind.
+		Arg("--ff-only", "--no-rebase", "--no-autostash").
+		ToArgv()
+	cmdObj := self.cmd.New(pullArgs).FailOnCredentialRequest().SuppressOutputUnlessError()
+	return ForOtherRepo(cmdObj).Run()
 }
 
 func (self *SyncCommands) FetchBackground() error {

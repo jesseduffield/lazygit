@@ -1097,6 +1097,9 @@ type TranslationSet struct {
 	FetchAllRepos                            string
 	FetchAllReposTooltip                     string
 	FetchAllReposFailed                      string
+	PullAllRepos                             string
+	PullAllReposTooltip                      string
+	PullAllReposFailed                       string
 	ToggleOnlyReposBehind                    string
 	ToggleOnlyReposBehindTooltip             string
 	OnlyReposBehindSubtitle                  string
@@ -2472,6 +2475,9 @@ func EnglishTranslationSet() *TranslationSet {
 		FetchAllRepos:                            "Fetch all repositories",
 		FetchAllReposTooltip:                     "Fetch every listed repository. Each row then shows how many commits its branch is behind (↓) and ahead of (↑) its upstream.",
 		FetchAllReposFailed:                      "Fetch failed in: {{.repos}}",
+		PullAllRepos:                             "Pull all repositories (fast-forward only)",
+		PullAllReposTooltip:                      "Pull the checked-out branch of every listed repository. Branches that diverged from their upstream are left alone and reported. Branches without an upstream are skipped.",
+		PullAllReposFailed:                       "Could not fast-forward: {{.repos}}. See the command log for details.",
 		ToggleOnlyReposBehind:                    "Show only repositories behind upstream",
 		ToggleOnlyReposBehindTooltip:             "Toggle between all repositories and only those whose branch is behind its upstream. Fetch all repositories first to see new commits.",
 		OnlyReposBehindSubtitle:                  "Behind upstream",
