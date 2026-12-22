@@ -349,6 +349,10 @@ func isZeroValue(v any) bool {
 		return rv.IsNil()
 	case reflect.Struct:
 		for i := range rv.NumField() {
+			// Unexported fields aren't in the config file
+			if !rv.Type().Field(i).IsExported() {
+				continue
+			}
 			if !isZeroValue(rv.Field(i).Interface()) {
 				return false
 			}
