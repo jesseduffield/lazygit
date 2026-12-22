@@ -3,8 +3,10 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/karimkhaleel/jsonschema"
 	"github.com/samber/lo"
 	"gopkg.in/yaml.v3"
@@ -17,6 +19,11 @@ import (
 // strings.
 type Keybinding struct {
 	Keys []string
+
+	// The keys that the keybinding has in the default config. Decoding a config
+	// file sets only Keys, so the keys in Keys that aren't among these are the
+	// ones that the user assigned.
+	defaultKeys []string
 }
 
 func NewKeybinding(keys ...string) Keybinding {
@@ -25,7 +32,18 @@ func NewKeybinding(keys ...string) Keybinding {
 
 // For the keybindings of the default config
 func defaultKeybinding(keys ...string) Keybinding {
-	return NewKeybinding(keys...)
+	return Keybinding{Keys: keys, defaultKeys: slices.Clone(keys)}
+}
+
+// IsUserAssigned reports whether the user's config assigned the given key to
+// the keybinding, as opposed to it being one of the keybinding's default keys.
+// A keybinding that has no default keys, such as that of a custom command, has
+// only user-assigned keys.
+func (k Keybinding) IsUserAssigned(key gocui.Key) bool {
+	return !lo.SomeBy(k.defaultKeys, func(label string) bool {
+		defaultKey, ok := KeyFromLabel(label)
+		return ok && defaultKey.Equals(key)
+	})
 }
 
 func (k *Keybinding) UnmarshalYAML(node *yaml.Node) error {

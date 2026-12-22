@@ -2,6 +2,8 @@ package config
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -133,6 +135,28 @@ func TestKeybindingMarshalJSON(t *testing.T) {
 			assert.Equal(t, s.expected, string(out))
 		})
 	}
+}
+
+func TestKeybindingIsUserAssigned(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	assert.NoError(t, os.WriteFile(path, []byte("keybinding:\n"+
+		"  universal:\n"+
+		"    quit: [x, <c-c>]\n"), 0o644))
+
+	userConfig, err := loadUserConfigWithDefaults([]*ConfigFile{
+		{Path: path, Policy: ConfigFilePolicyErrorIfMissing},
+	}, true)
+	assert.NoError(t, err)
+
+	isUserAssigned := func(keybinding Keybinding, label string) bool {
+		return keybinding.IsUserAssigned(GetValidatedKeyBindingKey(label))
+	}
+	universal := userConfig.Keybinding.Universal
+	assert.True(t, isUserAssigned(universal.Quit, "x"))
+	// The default <ctrl+c> under another name
+	assert.False(t, isUserAssigned(universal.Quit, "<c-c>"))
+	assert.False(t, isUserAssigned(universal.Return, "<esc>"))
+	assert.True(t, isUserAssigned(NewKeybinding("x"), "x"))
 }
 
 func TestKeybindingYAMLRoundTrip(t *testing.T) {
