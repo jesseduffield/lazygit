@@ -172,7 +172,7 @@ func (self *GitCommandBuilder) AddCommonDiffArgs(diffRendererConfigManager *conf
 		// diff as much as for a rendered one. Patches are built from a plain diff,
 		// where a diff that leaves changes out would apply to nothing.
 		ArgIf(mode != DiffModePlain && userConfig.Git.IgnoreWhitespaceInDiffView, "--ignore-all-space").
-		Arg(fmt.Sprintf("--find-renames=%d%%", userConfig.Git.RenameSimilarityThreshold)).
+		Arg(fmt.Sprintf("--find-renames=%d%%", diffOptionsManager.RenameSimilarityThreshold())).
 		// The renderer's own arguments to git — a word diff, say — are part of the
 		// rendering, so they go with it.
 		ArgIf(mode == DiffModeRendered, diffRendererConfigManager.GetRawGitArgs()...)

@@ -7,17 +7,20 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/common"
+	"github.com/jesseduffield/lazygit/pkg/config"
 )
 
 type CommitFileLoader struct {
 	*common.Common
-	cmd oscommands.ICmdObjBuilder
+	cmd                oscommands.ICmdObjBuilder
+	diffOptionsManager *config.DiffOptionsManager
 }
 
-func NewCommitFileLoader(common *common.Common, cmd oscommands.ICmdObjBuilder) *CommitFileLoader {
+func NewCommitFileLoader(common *common.Common, cmd oscommands.ICmdObjBuilder, diffOptionsManager *config.DiffOptionsManager) *CommitFileLoader {
 	return &CommitFileLoader{
-		Common: common,
-		cmd:    cmd,
+		Common:             common,
+		cmd:                cmd,
+		diffOptionsManager: diffOptionsManager,
 	}
 }
 
@@ -29,7 +32,7 @@ func (self *CommitFileLoader) GetFilesInDiff(from string, to string, reverse boo
 		Arg("--no-ext-diff").
 		Arg("--name-status").
 		Arg("-z").
-		Arg(fmt.Sprintf("--find-renames=%d%%", self.UserConfig().Git.RenameSimilarityThreshold)).
+		Arg(fmt.Sprintf("--find-renames=%d%%", self.diffOptionsManager.RenameSimilarityThreshold())).
 		ArgIf(reverse, "-R").
 		Arg(from).
 		Arg(to).

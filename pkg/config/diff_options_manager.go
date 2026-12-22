@@ -17,10 +17,11 @@ import (
 // them. With 2^29, the sum fits for any inter-hunk context below 2^30.
 const wholeFileContextSize = 1 << 29
 
-// DiffOptionsManager holds the number of context lines that diffs are shown
-// with. It starts out as git.diffContextSize and can be changed while lazygit runs.
-// Changes go into the loaded user config, so they last until it is reloaded. Whether
-// whole files are shown is kept here, so it lasts until lazygit quits.
+// DiffOptionsManager holds the diff options that can be changed while lazygit runs:
+// the number of context lines, and the similarity threshold for detecting renames.
+// They start out as git.diffContextSize and git.renameSimilarityThreshold. Changes
+// go into the loaded user config, so they last until it is reloaded. Whether whole
+// files are shown is kept here, so it lasts until lazygit quits.
 type DiffOptionsManager struct {
 	getUserConfig func() *UserConfig
 
@@ -71,5 +72,27 @@ func (self *DiffOptionsManager) DecreaseContextSize() {
 	}
 	if self.getUserConfig().Git.DiffContextSize > 0 {
 		self.getUserConfig().Git.DiffContextSize--
+	}
+}
+
+// RenameSimilarityThreshold returns how similar, in percent, a deleted and an added
+// file must be for git to treat them as a rename.
+func (self *DiffOptionsManager) RenameSimilarityThreshold() int {
+	return self.getUserConfig().Git.RenameSimilarityThreshold
+}
+
+func (self *DiffOptionsManager) IncreaseRenameSimilarityThreshold() {
+	old_size := self.getUserConfig().Git.RenameSimilarityThreshold
+
+	if old_size < 100 {
+		self.getUserConfig().Git.RenameSimilarityThreshold = min(100, old_size+5)
+	}
+}
+
+func (self *DiffOptionsManager) DecreaseRenameSimilarityThreshold() {
+	old_size := self.getUserConfig().Git.RenameSimilarityThreshold
+
+	if old_size > 5 {
+		self.getUserConfig().Git.RenameSimilarityThreshold = max(5, old_size-5)
 	}
 }
