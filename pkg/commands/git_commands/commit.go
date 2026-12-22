@@ -340,7 +340,7 @@ func (self *CommitCommands) AmendHeadCmdObj(skipHooks bool) *oscommands.CmdObj {
 func (self *CommitCommands) ShowCmdObj(hash string, reverse bool, filterPaths []string, mode DiffMode) *oscommands.CmdObj {
 	cmdArgs := NewGitCmd("show").
 		ParseableDiffPrefixes().
-		AddCommonDiffArgs(self.diffRendererConfigManager, self.UserConfig(), mode).
+		AddCommonDiffArgs(self.diffRendererConfigManager, self.diffContextSizeManager, self.UserConfig(), mode).
 		Arg("--submodule").
 		Arg("--color="+mode.colorArg(self.diffRendererConfigManager)).
 		Arg("--stat").
@@ -363,7 +363,7 @@ func (self *CommitCommands) ShowCmdObj(hash string, reverse bool, filterPaths []
 func (self *CommitCommands) ShowLinesCmdObj(hash string, path string, ranges []models.LineRange, mode DiffMode) *oscommands.CmdObj {
 	cmdArgs := NewGitCmd("log").
 		ParseableDiffPrefixes().
-		AddCommonDiffArgs(self.diffRendererConfigManager, self.UserConfig(), mode).
+		AddCommonDiffArgs(self.diffRendererConfigManager, self.diffContextSizeManager, self.UserConfig(), mode).
 		Arg("--color="+mode.colorArg(self.diffRendererConfigManager)).
 		Arg("--decorate").
 		Arg(lo.Map(ranges, func(lines models.LineRange, _ int) string {

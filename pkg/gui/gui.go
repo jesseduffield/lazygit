@@ -74,6 +74,8 @@ type Gui struct {
 
 	diffRendererConfig *config.DiffRendererConfigManager
 
+	diffContextSizeManager *config.DiffContextSizeManager
+
 	CustomCommandsClient *custom_commands.Client
 
 	// Unlike the other modes, the cherry-picking mode is shared by all repo
@@ -210,6 +212,10 @@ func (self *StateAccessor) GetRepoGeneration() int {
 
 func (self *StateAccessor) GetDiffRendererConfigManager() *config.DiffRendererConfigManager {
 	return self.gui.diffRendererConfig
+}
+
+func (self *StateAccessor) GetDiffContextSizeManager() *config.DiffContextSizeManager {
+	return self.gui.diffContextSizeManager
 }
 
 func (self *StateAccessor) GetShowExtrasWindow() bool {
@@ -404,6 +410,7 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 		gui.os,
 		git_config.NewStdCachedGitConfig(gui.Log),
 		gui.diffRendererConfig,
+		gui.diffContextSizeManager,
 	)
 	if err != nil {
 		return err
@@ -947,6 +954,7 @@ func NewGui(
 	gui.loadSidePanelSizes()
 
 	gui.diffRendererConfig = config.NewDiffRendererConfigManager(func() *config.UserConfig { return gui.UserConfig() })
+	gui.diffContextSizeManager = config.NewDiffContextSizeManager(func() *config.UserConfig { return gui.UserConfig() })
 
 	return gui, nil
 }

@@ -66,7 +66,7 @@ func (self *WorkingTreeDiffActions) showsStagedSide(pane types.DiffPaneContext) 
 // PrimaryAction stages the selected diff lines, or takes them back out of the index
 // when what is selected is the staged side of the diff.
 func (self *WorkingTreeDiffActions) PrimaryAction(pane types.DiffPaneContext, firstBufferLine int, lastBufferLine int) error {
-	if self.c.UserConfig().Git.DiffContextSize == 0 {
+	if self.c.State().GetDiffContextSizeManager().Size() == 0 {
 		return fmt.Errorf(self.c.Tr.Actions.NotEnoughContextToStage,
 			self.c.UserConfig().Keybinding.Universal.IncreaseContextInDiffView)
 	}
@@ -93,7 +93,7 @@ func (self *WorkingTreeDiffActions) PrimaryAction(pane types.DiffPaneContext, fi
 // DiscardSelection throws the selected diff lines away: on the unstaged side out of the
 // working tree, and on the staged side out of both the index and the working tree.
 func (self *WorkingTreeDiffActions) DiscardSelection(pane types.DiffPaneContext, firstBufferLine int, lastBufferLine int) error {
-	if self.c.UserConfig().Git.DiffContextSize == 0 {
+	if self.c.State().GetDiffContextSizeManager().Size() == 0 {
 		return fmt.Errorf(self.c.Tr.Actions.NotEnoughContextToDiscard,
 			self.c.UserConfig().Keybinding.Universal.IncreaseContextInDiffView)
 	}

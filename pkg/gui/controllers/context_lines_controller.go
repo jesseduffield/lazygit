@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 )
@@ -49,21 +48,17 @@ func (self *ContextLinesController) Context() types.Context {
 }
 
 func (self *ContextLinesController) Increase() error {
-	if self.c.UserConfig().Git.DiffContextSize < math.MaxUint64 {
-		self.c.UserConfig().Git.DiffContextSize++
-	}
+	self.c.State().GetDiffContextSizeManager().Increase()
 	return self.applyChange()
 }
 
 func (self *ContextLinesController) Decrease() error {
-	if self.c.UserConfig().Git.DiffContextSize > 0 {
-		self.c.UserConfig().Git.DiffContextSize--
-	}
+	self.c.State().GetDiffContextSizeManager().Decrease()
 	return self.applyChange()
 }
 
 func (self *ContextLinesController) applyChange() error {
-	self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, self.c.UserConfig().Git.DiffContextSize))
+	self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, self.c.State().GetDiffContextSizeManager().Size()))
 
 	currentContext := self.c.Context().CurrentSide()
 	// The diff is about to be rendered again with more or less context around
