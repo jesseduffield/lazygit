@@ -17,11 +17,11 @@ import (
 // them. With 2^29, the sum fits for any inter-hunk context below 2^30.
 const wholeFileContextSize = 1 << 29
 
-// DiffContextSizeManager holds the number of context lines that diffs are shown
+// DiffOptionsManager holds the number of context lines that diffs are shown
 // with. It starts out as git.diffContextSize and can be changed while lazygit runs.
 // Changes go into the loaded user config, so they last until it is reloaded. Whether
 // whole files are shown is kept here, so it lasts until lazygit quits.
-type DiffContextSizeManager struct {
+type DiffOptionsManager struct {
 	getUserConfig func() *UserConfig
 
 	// Diffs are built on worker goroutines too, while this is toggled on the UI
@@ -29,31 +29,32 @@ type DiffContextSizeManager struct {
 	showWholeFile atomic.Bool
 }
 
-func NewDiffContextSizeManager(getUserConfig func() *UserConfig) *DiffContextSizeManager {
-	return &DiffContextSizeManager{getUserConfig: getUserConfig}
+func NewDiffOptionsManager(getUserConfig func() *UserConfig) *DiffOptionsManager {
+	return &DiffOptionsManager{getUserConfig: getUserConfig}
 }
 
-// Size returns the number of context lines to show around each change.
-func (self *DiffContextSizeManager) Size() uint64 {
+// ContextSize returns the number of context lines to show around each change.
+func (self *DiffOptionsManager) ContextSize() uint64 {
 	if self.showWholeFile.Load() {
 		return wholeFileContextSize
 	}
 	return self.getUserConfig().Git.DiffContextSize
 }
 
-func (self *DiffContextSizeManager) ShowsWholeFile() bool {
+func (self *DiffOptionsManager) ShowsWholeFile() bool {
 	return self.showWholeFile.Load()
 }
 
 // ToggleWholeFile switches between showing whole files and showing the size that
-// Increase and Decrease set.
-func (self *DiffContextSizeManager) ToggleWholeFile() {
+// IncreaseContextSize and DecreaseContextSize set.
+func (self *DiffOptionsManager) ToggleWholeFile() {
 	self.showWholeFile.Store(!self.showWholeFile.Load())
 }
 
-// Increase shows one more line of context. While whole files are shown, it only goes
-// back to the size from before, so that the next call changes that size.
-func (self *DiffContextSizeManager) Increase() {
+// IncreaseContextSize shows one more line of context. While whole files are shown,
+// it only goes back to the size from before, so that the next call changes that
+// size.
+func (self *DiffOptionsManager) IncreaseContextSize() {
 	if self.showWholeFile.Swap(false) {
 		return
 	}
@@ -62,9 +63,9 @@ func (self *DiffContextSizeManager) Increase() {
 	}
 }
 
-// Decrease shows one line of context less. While whole files are shown, it only goes
-// back to the size from before, like Increase.
-func (self *DiffContextSizeManager) Decrease() {
+// DecreaseContextSize shows one line of context less. While whole files are shown,
+// it only goes back to the size from before, like IncreaseContextSize.
+func (self *DiffOptionsManager) DecreaseContextSize() {
 	if self.showWholeFile.Swap(false) {
 		return
 	}

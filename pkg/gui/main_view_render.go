@@ -65,7 +65,7 @@ func (gui *Gui) newRenderTask(view *gocui.View, cmd *exec.Cmd, prefix types.Pref
 		diffRendererConfigManager := gui.stateAccessor.GetDiffRendererConfigManager()
 		values := config.DiffRendererValues{
 			Width:           width,
-			DiffContext:     gui.stateAccessor.GetDiffContextSizeManager().Size(),
+			DiffContext:     gui.stateAccessor.GetDiffOptionsManager().ContextSize(),
 			LightBackground: gui.terminalHasLightBackground(),
 		}
 		stdinFilter, stdinFilterErr := diffRendererConfigManager.GetStdinFilterCommand(values)

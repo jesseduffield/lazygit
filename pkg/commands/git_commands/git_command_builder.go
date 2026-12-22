@@ -161,8 +161,8 @@ func (self *GitCommandBuilder) ParseableDiffPrefixes() *GitCommandBuilder {
 		Config("diff.dstPrefix=b/")
 }
 
-func (self *GitCommandBuilder) AddCommonDiffArgs(diffRendererConfigManager *config.DiffRendererConfigManager, diffContextSizeManager *config.DiffContextSizeManager, userConfig *config.UserConfig, mode DiffMode) *GitCommandBuilder {
-	contextSize := diffContextSizeManager.Size()
+func (self *GitCommandBuilder) AddCommonDiffArgs(diffRendererConfigManager *config.DiffRendererConfigManager, diffOptionsManager *config.DiffOptionsManager, userConfig *config.UserConfig, mode DiffMode) *GitCommandBuilder {
+	contextSize := diffOptionsManager.ContextSize()
 	useExtDiff := mode == DiffModeRendered && diffRendererConfigManager.GetDiffRendererType() == config.DiffRendererType_ExtDiff
 
 	return self.

@@ -64,7 +64,7 @@ func buildGitCommon(deps commonDeps) *GitCommon {
 	gitCommon.diffRendererConfigManager = config.NewDiffRendererConfigManager(func() *config.UserConfig {
 		return gitCommon.Common.UserConfig()
 	})
-	gitCommon.diffContextSizeManager = config.NewDiffContextSizeManager(func() *config.UserConfig {
+	gitCommon.diffOptionsManager = config.NewDiffOptionsManager(func() *config.UserConfig {
 		return gitCommon.Common.UserConfig()
 	})
 
