@@ -31,6 +31,7 @@ var ToggleWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 		t.ExpectPopup().Menu().
 			Title(Equals("Commit Log Options")).
 			Select(Contains("[ ] Show other branches")).
+			Tooltip(Contains("The default can be changed in the config file with the key 'git.log.showWholeGraph'.")).
 			Confirm()
 
 		t.Views().Commits().

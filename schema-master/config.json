@@ -3867,7 +3867,7 @@
         },
         "showWholeGraph": {
           "type": "boolean",
-          "description": "Displays the whole git graph by default in the commits view: the commits of the branches that 'wholeGraphBranches' names, not only those of the checked-out branch",
+          "description": "Displays the whole git graph by default in the commits view: the commits of the branches that 'wholeGraphBranches' names, not only those of the checked-out branch\n\nCan be toggled from within lazygit with `Log menu -\u003e Show other branches` (`\u003cctrl+l\u003e` in the commits window by default).",
           "default": false
         },
         "wholeGraphBranches": {

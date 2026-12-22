@@ -1001,6 +1001,7 @@ type TranslationSet struct {
 	OpenLogMenuTooltip                       string
 	LogMenuTitle                             string
 	ShowOtherBranches                        string
+	ShowOtherBranchesTooltip                 string
 	OtherBranchesUpstream                    string
 	OtherBranchesLocal                       string
 	OtherBranchesLocalAndUpstreams           string
@@ -2347,6 +2348,7 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenLogMenuTooltip:                       "View options for commit log e.g. changing sort order, hiding the git graph, showing the whole git graph.",
 		LogMenuTitle:                             "Commit Log Options",
 		ShowOtherBranches:                        "Show other branches ({{.branches}})",
+		ShowOtherBranchesTooltip:                 "Show or hide the commits of other branches in the commit log.\n\nThe default can be changed in the config file with the key 'git.log.showWholeGraph'.",
 		OtherBranchesUpstream:                    "upstream of the checked-out branch",
 		OtherBranchesLocal:                       "local branches",
 		OtherBranchesLocalAndUpstreams:           "local branches and their upstreams",

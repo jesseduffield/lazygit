@@ -1961,6 +1961,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 				Label: utils.ResolvePlaceholderString(self.c.Tr.ShowOtherBranches, map[string]string{
 					"branches": self.wholeGraphBranchesLabel(self.c.UserConfig().Git.Log.WholeGraphBranches),
 				}),
+				Tooltip:        self.c.Tr.ShowOtherBranchesTooltip,
 				Widget:         types.MakeMenuCheckBox(self.context().GetShowWholeGitGraph()),
 				Keys:           menuKey('o'),
 				DisabledReason: self.canShowWholeGitGraph(),

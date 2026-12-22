@@ -485,6 +485,8 @@ type LogConfig struct {
 	// Can be toggled from within lazygit with `Log menu -> Show git graph` (`<ctrl+l>` in the commits window by default).
 	ShowGraph string `yaml:"showGraph" jsonschema:"enum=always,enum=never,enum=when-maximised"`
 	// Displays the whole git graph by default in the commits view: the commits of the branches that 'wholeGraphBranches' names, not only those of the checked-out branch
+	//
+	// Can be toggled from within lazygit with `Log menu -> Show other branches` (`<ctrl+l>` in the commits window by default).
 	ShowWholeGraph bool `yaml:"showWholeGraph"`
 	// Which branches the whole git graph shows besides the checked-out branch.
 	// One of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'

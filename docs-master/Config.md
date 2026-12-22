@@ -588,6 +588,9 @@ git:
     # Displays the whole git graph by default in the commits view: the commits of
     # the branches that 'wholeGraphBranches' names, not only those of the
     # checked-out branch
+    #
+    # Can be toggled from within lazygit with `Log menu -> Show other branches`
+    # (`<ctrl+l>` in the commits window by default).
     showWholeGraph: false
 
     # Which branches the whole git graph shows besides the checked-out branch.
