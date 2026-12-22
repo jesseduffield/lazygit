@@ -575,6 +575,7 @@ var tests = []*components.IntegrationTest{
 	main_view.ClickAFileInADiffStatThatComesFirst,
 	main_view.ClickAFileInTheDiffStat,
 	main_view.ClickSelectsDiffLine,
+	main_view.CloseTheGapWhenIgnoringWhitespaceRemovesTheScreen,
 	main_view.CommitFromMainView,
 	main_view.CopyDiffLinesOfRenamedFile,
 	main_view.CopyRowsThatAreNoDiffLine,

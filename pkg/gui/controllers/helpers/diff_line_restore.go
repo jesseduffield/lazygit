@@ -33,10 +33,10 @@ type diffLineAnchor struct {
 // they have long since left behind. It may not survive the re-render: a context line
 // goes when the context size shrinks, and a whole hunk or file goes when whitespace
 // stops counting. So the lines around it come along as fallbacks and the view lands on
-// the nearest one that is still there, put back on the screen row it was on. With none
-// of them left — and with a renderer that says nothing about its rows there is nothing
-// to look for in the first place — the view keeps the scroll offset it had, which is
-// still nearer to what was being read than the top of the diff.
+// the nearest one that is still there (see restoredOriginY for where that goes). With
+// none of them left — and with a renderer that says nothing about its rows there is
+// nothing to look for in the first place — the view keeps the scroll offset it had,
+// which is still nearer to what was being read than the top of the diff.
 //
 // An off-screen selection is still put back on the diff line it was on, wherever the
 // new rendering has that; it is only the view that stays where it is.
@@ -77,12 +77,12 @@ func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 		}
 	}
 
+	anchorRow := anchorViewLine - view.OriginY()
+	height := view.InnerHeight()
+
 	self.restoreDiffLinePositionOnRerender(view, self.nearbyDiffLines(view, anchorViewLine),
 		func(anchor diffLineAnchor, viewLine int) {
-			// Put the line back on the screen row it was on, clamped into the view for
-			// the fallback lines, which can come from off screen.
-			row := lo.Clamp(anchor.row, 0, max(0, view.InnerHeight()-1))
-			view.SetOriginY(max(0, viewLine-row))
+			view.SetOriginY(max(0, restoredOriginY(view, viewLine, anchor.row, anchorRow, height)))
 			if showSelection {
 				// Put the far end back before the cursor, so that the selection covers
 				// the same lines again; a selection whose far end didn't survive the
@@ -99,6 +99,26 @@ func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 				view.FocusPoint(0, cursorViewLine, false)
 			}
 		})
+}
+
+// restoredOriginY returns the origin that puts the line at viewLine of a re-render
+// where it belongs, given the screen row it was on (see screenRows), the row of the
+// line being read, and the height that the view had.
+//
+// A line that was on screen goes back on the row it was on. A line from off screen
+// is the nearest one left on its side of the line being read, and everything between
+// the two is gone. So it goes right next to the row of the line being read: above it
+// if it came from above, on it if it came from below. This closes the gap where the
+// user was reading, with what is left on either side of it on screen.
+func restoredOriginY(view *gocui.View, viewLine int, row int, anchorRow int, height int) int {
+	switch {
+	case row < 0:
+		return lastViewLineOfSameDiffLine(view, viewLine) - max(0, anchorRow-1)
+	case row >= height:
+		return viewLine - anchorRow
+	default:
+		return viewLine - row
+	}
 }
 
 // coverWholeLines moves the two ends of a restored selection out to the edges of the
@@ -497,7 +517,7 @@ func (self *DiffLineHelper) nearbyDiffLines(view *gocui.View, anchorViewLine int
 
 // screenRows maps each line of view's content to the screen row it is drawn on. The
 // lines above the visible ones get -1 and those below them the view's height, so that
-// putting one of them back where it was lands it at the top or bottom edge.
+// a restore can tell which side of the screen they were on.
 func screenRows(view *gocui.View, bufferLineCount int) []int {
 	height := view.InnerHeight()
 	originY := view.OriginY()
