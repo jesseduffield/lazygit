@@ -1021,9 +1021,13 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 					selectionRanges = []*localCommitSelectionRange{selectionRange}
 				}
 			}
-			jumpToCommitIdx = findNewConflictedCommit(self.c.Model().Commits, commits)
-			if jumpToCommitIdx == nil {
-				jumpToCommitIdx = findNewBisectCommitToSelect(self.c.Model().BisectInfo, bisectInfo, commits)
+			// If the user asked for a commit, for example with --blame, going there
+			// matters more than showing where a rebase or a bisect stopped
+			if commitJump == nil {
+				jumpToCommitIdx = findNewConflictedCommit(self.c.Model().Commits, commits)
+				if jumpToCommitIdx == nil {
+					jumpToCommitIdx = findNewBisectCommitToSelect(self.c.Model().BisectInfo, bisectInfo, commits)
+				}
 			}
 		}
 
