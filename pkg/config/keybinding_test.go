@@ -188,6 +188,35 @@ func TestMergeLegacyAltKeybindings(t *testing.T) {
 	}
 }
 
+func TestUserKeybindingOverrideDoesNotInheritDefaultLegacyAlts(t *testing.T) {
+	cfg := GetDefaultConfig().Keybinding
+	err := yaml.Unmarshal([]byte(`
+universal:
+  prevItem: [i, <up>]
+  nextItem: [k, <down>]
+`), &cfg)
+	assert.NoError(t, err)
+
+	cfg.MergeLegacyAltKeybindings()
+
+	assert.Equal(t, Keybinding{"i", "<up>"}, cfg.Universal.PrevItem)
+	assert.Equal(t, Keybinding{"k", "<down>"}, cfg.Universal.NextItem)
+}
+
+func TestExplicitLegacyAltKeybindingStillMerges(t *testing.T) {
+	cfg := GetDefaultConfig().Keybinding
+	err := yaml.Unmarshal([]byte(`
+universal:
+  prevItem: [i]
+  prevItem-alt: u
+`), &cfg)
+	assert.NoError(t, err)
+
+	cfg.MergeLegacyAltKeybindings()
+
+	assert.Equal(t, Keybinding{"i", "u"}, cfg.Universal.PrevItem)
+}
+
 func TestKeybindingYAMLRoundTrip(t *testing.T) {
 	scenarios := []Keybinding{
 		{"q"},
