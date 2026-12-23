@@ -7,6 +7,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/samber/lo"
 )
 
 type RemoteBranchesController struct {
@@ -87,6 +88,13 @@ func (self *RemoteBranchesController) GetKeybindings(opts types.KeybindingsOpts)
 			DisplayOnScreen:   true,
 		},
 		{
+			Keys:              opts.GetKeys(opts.Config.Branches.ToggleShowInGraph),
+			Handler:           self.withItems(self.toggleShowInGraph),
+			GetDisabledReason: self.require(self.itemRangeSelected()),
+			Description:       self.c.Tr.ToggleShowInGraph,
+			Tooltip:           self.c.Tr.ToggleShowInGraphTooltip,
+		},
+		{
 			Keys:        opts.GetKeys(opts.Config.Branches.SortOrder),
 			Handler:     self.createSortMenu,
 			Description: self.c.Tr.SortOrder,
@@ -145,6 +153,11 @@ func (self *RemoteBranchesController) merge(selectedBranch *models.RemoteBranch)
 
 func (self *RemoteBranchesController) rebase(selectedBranch *models.RemoteBranch) error {
 	return self.c.Helpers().MergeAndRebase.RebaseOntoRef(selectedBranch.FullName())
+}
+
+func (self *RemoteBranchesController) toggleShowInGraph(branches []*models.RemoteBranch) error {
+	self.c.Helpers().HandPickedRefs.Toggle(lo.Map(branches, func(branch *models.RemoteBranch, _ int) models.Ref { return branch }))
+	return nil
 }
 
 func (self *RemoteBranchesController) createSortMenu() error {

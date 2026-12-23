@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -657,6 +658,8 @@ type OtherRefs struct {
 	UpstreamOf string
 	// Whether the log shows the upstreams of all local branches
 	UpstreamsOfLocalBranches bool
+	// The full names of more refs. The log leaves out those that don't exist.
+	Refs []string
 }
 
 // AllBranchesAndTags are the other refs of a log of all local and remote
@@ -674,7 +677,17 @@ func (self OtherRefs) IsEmpty() bool {
 // by one, rather than by their kinds. The loader has to find out their names
 // (see refTargets.refNames).
 func (self OtherRefs) namesRefs() bool {
-	return self.UpstreamOf != "" || self.UpstreamsOfLocalBranches
+	return self.UpstreamOf != "" || self.UpstreamsOfLocalBranches || len(self.Refs) > 0
+}
+
+// equal returns whether self and other ask for the same refs
+func (self OtherRefs) equal(other OtherRefs) bool {
+	return self.LocalBranches == other.LocalBranches &&
+		self.RemoteBranches == other.RemoteBranches &&
+		self.Tags == other.Tags &&
+		self.UpstreamOf == other.UpstreamOf &&
+		self.UpstreamsOfLocalBranches == other.UpstreamsOfLocalBranches &&
+		slices.Equal(self.Refs, other.Refs)
 }
 
 // A kind of refs whose commits a log can show

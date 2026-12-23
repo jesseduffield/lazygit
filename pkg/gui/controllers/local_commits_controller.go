@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -1986,6 +1987,18 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 				},
 			},
 			{
+				Label: fmt.Sprintf("%s (%d)", self.c.Tr.HandPickedRefs, len(self.c.Model().HandPickedRefs)),
+				Tooltip: utils.ResolvePlaceholderString(self.c.Tr.HandPickedRefsTooltip, map[string]string{
+					"action": self.c.Tr.ToggleShowInGraph,
+				}),
+				Keys:           menuKey('p'),
+				OpensMenu:      true,
+				DisabledReason: self.noHandPickedRefs(),
+				OnPress: func() error {
+					return self.openHandPickedRefsMenu(0)
+				},
+			},
+			{
 				Label:     self.c.Tr.ShowGitGraph,
 				Tooltip:   self.c.Tr.ShowGitGraphTooltip,
 				Keys:      menuKey('g'),
@@ -2021,6 +2034,68 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 			},
 		},
 	})
+}
+
+// noHandPickedRefs says that the user didn't pick any refs for the commits panel
+// to show, or returns nil if they did
+func (self *LocalCommitsController) noHandPickedRefs() *types.DisabledReason {
+	if len(self.c.Model().HandPickedRefs) > 0 {
+		return nil
+	}
+	return &types.DisabledReason{Text: utils.ResolvePlaceholderString(self.c.Tr.NoHandPickedRefs, map[string]string{
+		"action": self.c.Tr.ToggleShowInGraph,
+	})}
+}
+
+// openHandPickedRefsMenu opens a menu of the hand-picked refs, with the one at
+// selectedIdx selected. Choosing one of them stops showing it, and opens the
+// menu again as long as there are others, so that the user can remove several
+// in a row.
+func (self *LocalCommitsController) openHandPickedRefsMenu(selectedIdx int) error {
+	refs := self.c.Model().HandPickedRefs
+	items := lo.Map(refs, func(name string, i int) *types.MenuItem {
+		return &types.MenuItem{
+			LabelColumns: self.handPickedRefColumns(name),
+			OnPress: func() error {
+				self.c.Helpers().HandPickedRefs.Remove([]string{name})
+				if len(self.c.Model().HandPickedRefs) == 0 {
+					return nil
+				}
+				// The one after it, or the one before it if it was the last
+				return self.openHandPickedRefsMenu(min(i, len(self.c.Model().HandPickedRefs)-1))
+			},
+		}
+	})
+	items = append(items, &types.MenuItem{
+		Label: self.c.Tr.RemoveAllHandPickedRefs,
+		Keys:  menuKey('d'),
+		OnPress: func() error {
+			self.c.Helpers().HandPickedRefs.Remove(refs)
+			return nil
+		},
+	})
+	return self.c.Menu(types.CreateMenuOptions{
+		Title:       self.c.Tr.HandPickedRefs,
+		Prompt:      self.c.Tr.HandPickedRefsPrompt,
+		Items:       items,
+		SelectedIdx: selectedIdx,
+	})
+}
+
+// handPickedRefColumns returns the columns of the menu item of the hand-picked
+// ref with the full name name: its short name, and its kind, in the color that
+// git log shows this kind of refs in
+func (self *LocalCommitsController) handPickedRefColumns(name string) []string {
+	if branch, ok := strings.CutPrefix(name, "refs/heads/"); ok {
+		return []string{branch, style.FgGreen.Sprint(self.c.Tr.HandPickedLocalBranch)}
+	}
+	if branch, ok := strings.CutPrefix(name, "refs/remotes/"); ok {
+		return []string{branch, style.FgRed.Sprint(self.c.Tr.HandPickedRemoteBranch)}
+	}
+	if tag, ok := strings.CutPrefix(name, "refs/tags/"); ok {
+		return []string{tag, style.FgYellow.Sprint(self.c.Tr.HandPickedTag)}
+	}
+	return []string{name, ""}
 }
 
 // reloadCommits loads the commits again for an option of the log menu that

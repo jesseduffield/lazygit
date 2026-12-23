@@ -156,6 +156,13 @@ func (self *BranchesController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Description:       self.c.Tr.NewTag,
 		},
 		{
+			Keys:              opts.GetKeys(opts.Config.Branches.ToggleShowInGraph),
+			Handler:           self.withItems(self.toggleShowInGraph),
+			GetDisabledReason: self.require(self.itemRangeSelected(self.branchesAreReal)),
+			Description:       self.c.Tr.ToggleShowInGraph,
+			Tooltip:           self.c.Tr.ToggleShowInGraphTooltip,
+		},
+		{
 			Keys:        opts.GetKeys(opts.Config.Branches.SortOrder),
 			Handler:     self.createSortMenu,
 			Description: self.c.Tr.SortOrder,
@@ -282,6 +289,20 @@ func (self *BranchesController) viewUpstreamOptions(selectedBranch *models.Branc
 		DisabledReason: disabledReason,
 	}
 
+	upstreamBranch := &models.RemoteBranch{RemoteName: selectedBranch.UpstreamRemote, Name: selectedBranch.UpstreamBranch}
+	showUpstreamInGraphItem := &types.MenuItem{
+		LabelColumns: []string{utils.ResolvePlaceholderString(
+			self.c.Tr.ShowUpstreamInGraph,
+			map[string]string{"upstream": upstream},
+		)},
+		Widget: types.MakeMenuCheckBox(self.c.Model().HandPickedRefs.Includes(upstreamBranch)),
+		OnPress: func() error {
+			self.c.Helpers().HandPickedRefs.Toggle([]models.Ref{upstreamBranch})
+			return nil
+		},
+		Keys: menuKey('e'),
+	}
+
 	unsetUpstreamItem := &types.MenuItem{
 		LabelColumns: []string{self.c.Tr.UnsetUpstream},
 		OnPress: func() error {
@@ -375,6 +396,7 @@ func (self *BranchesController) viewUpstreamOptions(selectedBranch *models.Branc
 
 	if !selectedBranch.RemoteBranchStoredLocally() {
 		viewDivergenceItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.UpstreamNotSetError}
+		showUpstreamInGraphItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.UpstreamNotSetError}
 		upstreamResetItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.UpstreamNotSetError}
 		upstreamRebaseItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.UpstreamNotSetError}
 	}
@@ -382,6 +404,7 @@ func (self *BranchesController) viewUpstreamOptions(selectedBranch *models.Branc
 	options := []*types.MenuItem{
 		viewDivergenceItem,
 		viewDivergenceFromBaseBranchItem,
+		showUpstreamInGraphItem,
 		unsetUpstreamItem,
 		setUpstreamItem,
 		upstreamResetItem,
@@ -664,6 +687,11 @@ func (self *BranchesController) createTag(branch *models.Branch) error {
 	return self.c.Helpers().Tags.OpenCreateTagPrompt(branch.FullRefName(), func() {})
 }
 
+func (self *BranchesController) toggleShowInGraph(branches []*models.Branch) error {
+	self.c.Helpers().HandPickedRefs.Toggle(lo.Map(branches, func(branch *models.Branch, _ int) models.Ref { return branch }))
+	return nil
+}
+
 func (self *BranchesController) createSortMenu() error {
 	return self.c.Helpers().Refs.CreateSortOrderMenu(
 		[]string{"recency", "alphabetical", "date"},
@@ -694,6 +722,7 @@ func (self *BranchesController) rename(branch *models.Branch) error {
 				if err := self.c.Git().Branch.Rename(branch.Name, helpers.SanitizedBranchName(newBranchName)); err != nil {
 					return err
 				}
+				self.c.Helpers().HandPickedRefs.RenameBranch(branch.Name, helpers.SanitizedBranchName(newBranchName))
 
 				// need to find where the branch is now so that we can re-select it. That means we need to
 				// refetch the branches and then find our branch. The branches model update is bounced

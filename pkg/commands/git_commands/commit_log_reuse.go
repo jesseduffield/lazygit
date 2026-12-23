@@ -48,6 +48,10 @@ type CommitLog struct {
 	// What the refs pointed to when the commits got their decorations, or nil
 	// if we don't know, because a ref changed while they were loaded
 	refTargets *refTargets
+
+	// The refs of opts.OtherRefs.Refs that didn't exist when the log was
+	// loaded
+	missingRefs []string
 }
 
 // CommitCount returns the number of commits in the log
@@ -97,6 +101,12 @@ func (self *CommitLog) setStatuses(commits []*models.Commit) {
 	}
 	setCommitStatuses(self.unpushedHashes, self.remoteUnmergedHashes, commits[:localStart])
 	setCommitStatuses(self.unpushedHashes, self.unmergedHashes, commits[localStart:])
+}
+
+// MissingRefs returns the refs of the Refs of the OtherRefs of the log that
+// didn't exist when it was loaded. The log doesn't show their commits.
+func (self *CommitLog) MissingRefs() []string {
+	return self.missingRefs
 }
 
 // RefHash returns the commit that the ref of a log of several refs pointed to
@@ -191,6 +201,11 @@ func (self *refTargets) refNames(otherRefs OtherRefs) []string {
 	if otherRefs.UpstreamsOfLocalBranches {
 		for _, branch := range slices.Sorted(maps.Keys(self.upstreams)) {
 			addUpstreamOf(branch)
+		}
+	}
+	for _, name := range otherRefs.Refs {
+		if _, exists := self.refs[name]; exists {
+			result = append(result, name)
 		}
 	}
 	return lo.Uniq(result)
@@ -329,6 +344,12 @@ func (self *CommitLoader) LoadCommitLog(
 	})
 
 	log := &CommitLog{opts: opts, order: order}
+	if refTargetsBefore != nil {
+		log.missingRefs = lo.Reject(opts.OtherRefs.Refs, func(name string, _ int) bool {
+			_, exists := refTargetsBefore.refs[name]
+			return exists
+		})
+	}
 	var loaded loadedLog
 	var logErr error
 	wg := sync.WaitGroup{}
@@ -341,7 +362,7 @@ func (self *CommitLoader) LoadCommitLog(
 			log.remoteUnmergedHashes = self.getReachableHashes(nil, []string{opts.RefToShowDivergenceFrom}, nil, mainBranches)
 		}
 	}))
-	if !opts.OtherRefs.IsEmpty() && len(previous) > 0 && previous[0].opts.OtherRefs == opts.OtherRefs &&
+	if !opts.OtherRefs.IsEmpty() && len(previous) > 0 && previous[0].opts.OtherRefs.equal(opts.OtherRefs) &&
 		previous[0].refTargets.equal(refTargetsBefore) {
 		// The previous log is one of the same refs, and none of them moved
 		// since it was loaded
@@ -494,7 +515,7 @@ const maxCommitsToAddInPlace = 10_000
 // commits of previous, an earlier log of several refs, and those that it
 // doesn't have. It returns false if it can't make it this way.
 func (self *CommitLoader) reuseLogOfSeveralRefs(opts CommitLogOptions, previous *CommitLog, refTargets *refTargets) (loadedLog, bool) {
-	if previous.opts.OtherRefs == opts.OtherRefs && previous.refTargets.equal(refTargets) {
+	if previous.opts.OtherRefs.equal(opts.OtherRefs) && previous.refTargets.equal(refTargets) {
 		// The log depends on nothing else
 		return loadedLog{
 			commits:   previous.commits,

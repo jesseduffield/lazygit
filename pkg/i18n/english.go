@@ -1009,6 +1009,17 @@ type TranslationSet struct {
 	OtherBranchesAll                         string
 	WhichOtherBranchesToShow                 string
 	WhichOtherBranchesToShowTooltip          string
+	ToggleShowInGraph                        string
+	ToggleShowInGraphTooltip                 string
+	ShowUpstreamInGraph                      string
+	HandPickedRefs                           string
+	HandPickedRefsTooltip                    string
+	HandPickedRefsPrompt                     string
+	NoHandPickedRefs                         string
+	HandPickedLocalBranch                    string
+	HandPickedRemoteBranch                   string
+	HandPickedTag                            string
+	RemoveAllHandPickedRefs                  string
 	CantShowWholeGraphOfLineRange            string
 	ShowGitGraph                             string
 	ShowGitGraphTooltip                      string
@@ -2356,6 +2367,17 @@ func EnglishTranslationSet() *TranslationSet {
 		OtherBranchesAll:                         "all branches and tags",
 		WhichOtherBranchesToShow:                 "Which other branches to show",
 		WhichOtherBranchesToShowTooltip:          "Choose which branches the commit log shows besides the checked-out one, and show them.\n\nThe default can be changed in the config file with the key 'git.log.wholeGraphBranches'.",
+		ToggleShowInGraph:                        "Show/hide in commit graph",
+		ToggleShowInGraphTooltip:                 "Toggle showing the commits of the selected items in the commits panel, also while the whole git graph is off.",
+		ShowUpstreamInGraph:                      "Show {{.upstream}} in commit graph",
+		HandPickedRefs:                           "Hand-picked branches and tags",
+		HandPickedRefsTooltip:                    "The branches and tags that you picked for the commits panel to show, with '{{.action}}' in their panels. Choose one of them to stop showing it.",
+		HandPickedRefsPrompt:                     "Choose a branch or tag to stop showing it in the commits panel.",
+		NoHandPickedRefs:                         "You haven't picked any branches or tags for the commits panel to show. Pick them with '{{.action}}' in their panels.",
+		HandPickedLocalBranch:                    "local branch",
+		HandPickedRemoteBranch:                   "remote branch",
+		HandPickedTag:                            "tag",
+		RemoveAllHandPickedRefs:                  "Stop showing all of them",
 		CantShowWholeGraphOfLineRange:            "Can't show the whole git graph while filtering by a range of lines",
 		ShowGitGraph:                             "Show git graph",
 		ShowGitGraphTooltip:                      "Show or hide the git graph in the commit log.\n\nThe default can be changed in the config file with the key 'git.log.showGraph'.",

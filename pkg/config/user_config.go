@@ -659,6 +659,7 @@ type KeybindingBranchesConfig struct {
 	FetchRemote              Keybinding `yaml:"fetchRemote"`
 	AddForkRemote            Keybinding `yaml:"addForkRemote"`
 	SortOrder                Keybinding `yaml:"sortOrder"`
+	ToggleShowInGraph        Keybinding `yaml:"toggleShowInGraph"`
 }
 
 type KeybindingCommitsConfig struct {
@@ -1149,6 +1150,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				FetchRemote:              defaultKeybinding("f"),
 				AddForkRemote:            defaultKeybinding("F"),
 				SortOrder:                defaultKeybinding("s"),
+				ToggleShowInGraph:        defaultKeybinding("e"),
 			},
 			Commits: KeybindingCommitsConfig{
 				SquashDown:                     defaultKeybinding("s"),

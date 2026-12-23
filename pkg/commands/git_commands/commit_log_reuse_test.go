@@ -843,6 +843,13 @@ func TestUpdateLogOfSeveralRefs(t *testing.T) {
 			inPlace: true,
 		},
 		{
+			name:            "show a given ref",
+			prepare:         addRemoteBranchAndTag,
+			otherRefsBefore: &OtherRefs{LocalBranches: true},
+			otherRefsAfter:  &OtherRefs{LocalBranches: true, Refs: []string{"refs/tags/annotated"}},
+			inPlace:         true,
+		},
+		{
 			name: "show the upstream of the checked-out branch",
 			prepare: func(repo gitRepo) {
 				addRemoteBranch(repo, "feature")

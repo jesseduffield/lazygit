@@ -1094,3 +1094,50 @@ func TestLoadCommitLogOfUpstreams(t *testing.T) {
 		})
 	}
 }
+
+// TestLoadCommitLogOfGivenRefs runs git in a real repository, and checks that a
+// log shows the commits of the refs that its OtherRefs name, and leaves out
+// those that don't exist
+func TestLoadCommitLogOfGivenRefs(t *testing.T) {
+	loader, repo := newCommitLoaderForGitRepoTest(t)
+	loader.UserConfig().Git.Log.Order = "topo-order"
+	// base - m1 (main, checked out)
+	//    \
+	//     o1 (origin/other) - t1 (tag v1)
+	repo.git("init", "--quiet", "--initial-branch=main")
+	repo.commitAt("base", 1)
+	repo.git("checkout", "--quiet", "--detach")
+	repo.commitAt("o1", 2)
+	repo.git("update-ref", "refs/remotes/origin/other", "HEAD")
+	repo.commitAt("t1", 3)
+	repo.git("tag", "--annotate", "--message", "v1", "v1")
+	repo.git("checkout", "--quiet", "main")
+	repo.commitAt("m1", 4)
+
+	opts := CommitLogOptions{
+		RefName: "HEAD",
+		OtherRefs: OtherRefs{
+			Refs: []string{"refs/remotes/origin/other", "refs/heads/missing", "refs/tags/v1"},
+		},
+		MainBranches: NewMainBranches(loader.Common, loader.cmd),
+		HashPool:     &utils.StringPool{},
+	}
+	names := func(commits []*models.Commit) []string {
+		return lo.Map(commits, func(commit *models.Commit, _ int) string { return commit.Name })
+	}
+	expected := []string{"m1", "t1", "o1", "base"}
+
+	commits, log, more, err := loader.LoadCommitLog(opts, 300, nil)
+	assert.NoError(t, err)
+	assert.Nil(t, more)
+	assert.Equal(t, expected, names(commits))
+	assert.Equal(t, []string{"refs/heads/missing"}, log.MissingRefs())
+
+	var streamed []*models.Commit
+	err = loader.StreamCommits(opts, nil, func(commit *models.Commit) bool {
+		streamed = append(streamed, commit)
+		return false
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, expected, names(streamed))
+}
