@@ -31,7 +31,6 @@ var FocusMergeView = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Files().
 			Press(keys.Universal.FocusMainView)
 
-		/* EXPECTED:
 		t.Views().MergeConflicts().
 			IsFocused().
 			SelectedLines(
@@ -39,10 +38,6 @@ var FocusMergeView = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("First Change"),
 				Contains("======="),
 			).
-			PressEscape()
-		ACTUAL: */
-		t.Views().Main().
-			IsFocused().
 			PressEscape()
 
 		t.Views().Files().
