@@ -68,6 +68,14 @@ type (
 	fontEffect  int
 )
 
+const wrapIndentOSCNumber = "1718"
+
+// WrapIndentMark is an escape sequence that can be written to a view that wraps its
+// lines. If the line that it is in has to wrap, its continuation is indented to the
+// column where the mark is. This is useful for a line that starts with a column of its
+// own, such as a line number. Only our views understand it; terminals ignore it.
+const WrapIndentMark = "\x1b]" + wrapIndentOSCNumber + ";\x1b\\"
+
 type instruction interface{ isInstruction() }
 
 type eraseInLineFromCursor struct{}
@@ -88,6 +96,12 @@ func (self cursorDown) isInstruction() {}
 type cursorForward struct{ n int }
 
 func (self cursorForward) isInstruction() {}
+
+// setWrapIndent asks the view to remember the cursor's column as the wrap indent of the
+// current line. Emitted for a WrapIndentMark.
+type setWrapIndent struct{}
+
+func (self setWrapIndent) isInstruction() {}
 
 type noInstruction struct{}
 
@@ -460,6 +474,9 @@ func (ei *escapeInterpreter) parseOne(ch []byte) (isEscape bool, err error) {
 			case "1717":
 				ei.orphanUnconsumedMetadata()
 				ei.state = stateOSCMetadata
+			case wrapIndentOSCNumber:
+				ei.instruction = setWrapIndent{}
+				ei.state = stateOSCSkipUnknown
 			default:
 				ei.state = stateOSCSkipUnknown
 			}

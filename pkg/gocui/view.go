@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
+	"github.com/samber/lo"
 	"github.com/sasha-s/go-deadlock"
 	"github.com/stefanhaller/tcell/v3"
 )
@@ -883,6 +884,10 @@ type lineType struct {
 	wrappedCells   [][]cell
 	wrappedColumns int
 
+	// wrapIndent is the column that the continuation of the line is indented to if the
+	// line wraps (see WrapIndentMark)
+	wrapIndent int
+
 	// asWritten is the text of the line as its writer wrote it, escape sequences
 	// left out, kept from the first character on that the cells spell differently:
 	// a tab, which the cells hold as the spaces it fills, or a carriage return,
@@ -1401,6 +1406,7 @@ func (b *viewBuffer) seekWrite(x, y int) {
 	b.wy = y
 	if y < len(b.lines) {
 		b.lines[y].asWritten = nil
+		b.lines[y].wrapIndent = 0
 	}
 }
 
@@ -1717,6 +1723,12 @@ func (b *viewBuffer) parseInput(v *View, ch []byte, width int, x int, _ int) (bo
 				fg: b.ei.curFgColor,
 				bg: b.ei.curBgColor,
 			}
+			return truncateLine, cells
+		} else if _, ok := b.ei.instruction.(setWrapIndent); ok {
+			b.ei.instructionRead()
+			b.flushPendingCells()
+			line := &b.lines[b.wy]
+			line.wrapIndent = lo.SumBy(line.cells[:b.wx], func(c cell) int { return c.width })
 			return truncateLine, cells
 		} else if cf, ok := b.ei.instruction.(cursorForward); ok {
 			// emit `n` space cells under the parser-tracked SGR — used
@@ -2250,7 +2262,7 @@ func (v *View) refreshViewLinesIfNeeded() {
 		// scroll event, so only the lines that were actually just read should
 		// be wrapped afresh.
 		if line.wrappedCells == nil || line.wrappedColumns != wrap || i >= v.firstDirtyLine {
-			line.wrappedCells = lineWrap(line.cells, wrap)
+			line.wrappedCells = lineWrap(line.cells, wrap, line.wrapIndent)
 			line.wrappedColumns = wrap
 		}
 		ls := line.wrappedCells
@@ -2694,9 +2706,15 @@ func (v *View) ClearLineFlash() {
 	v.needsRedraw = true
 }
 
-func lineWrap(line []cell, columns int) [][]cell {
+// lineWrap splits a line into segments that are at most as wide as the given number of
+// columns. All segments but the first are indented by indent columns, unless this leaves
+// less than half of the width for the text.
+func lineWrap(line []cell, columns int, indent int) [][]cell {
 	if columns == 0 {
 		return [][]cell{line}
+	}
+	if indent > columns/2 {
+		indent = 0
 	}
 
 	var n int
@@ -2719,12 +2737,12 @@ func lineWrap(line []cell, columns int) [][]cell {
 				// I think it's worth it.
 				lines = append(lines, line[offset:i])
 				offset = i + 1
-				n = 0
+				n = indent
 			} else if currChr == "-" {
 				// if the last character is hyphen and the width of line is equal to the columns
 				lines = append(lines, line[offset:i])
 				offset = i
-				n = rw
+				n = indent + rw
 			} else if lastWhitespaceIndex != -1 {
 				// if there is a space in the line and the line is not breaking at a space/hyphen
 				if line[lastWhitespaceIndex].chr == "-" {
@@ -2736,7 +2754,7 @@ func lineWrap(line []cell, columns int) [][]cell {
 				}
 				// Either way, continue *after* the break
 				offset = lastWhitespaceIndex + 1
-				n = 0
+				n = indent
 				for _, c := range line[offset : i+1] {
 					n += c.width
 				}
@@ -2744,15 +2762,22 @@ func lineWrap(line []cell, columns int) [][]cell {
 				// in this case we're breaking mid-word
 				lines = append(lines, line[offset:i])
 				offset = i
-				n = rw
+				n = indent + rw
 			}
 			lastWhitespaceIndex = -1
-		} else if line[i].chr == " " || line[i].chr == "-" {
+		} else if n > indent && (line[i].chr == " " || line[i].chr == "-") {
+			// The text to the left of the indent stays together with what follows it
 			lastWhitespaceIndex = i
 		}
 	}
 
 	lines = append(lines, line[offset:])
+	if indent > 0 && len(lines) > 1 {
+		indentation := slices.Repeat([]cell{{chr: " ", width: 1}}, indent)
+		for i := 1; i < len(lines); i++ {
+			lines[i] = slices.Concat(indentation, lines[i])
+		}
+	}
 	return lines
 }
 
