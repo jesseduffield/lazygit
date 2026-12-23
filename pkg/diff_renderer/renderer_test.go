@@ -21,15 +21,18 @@ import (
 // they can be read in the expected output of the tests. The parentheses tell them
 // apart from the text that follows.
 var namedPalette = palette{
-	deleted:         changeStyles{normal: "(del)", emphasized: "(DEL)", moved: "(moved-from)", movedAlternative: "(moved-from-2)"},
-	added:           changeStyles{normal: "(add)", emphasized: "(ADD)", moved: "(moved-to)", movedAlternative: "(moved-to-2)"},
-	whitespaceError: "(error)",
-	faint:           "(faint)",
-	fileHeader:      "(file)",
-	fileHeaderNote:  "(file-note)",
-	fileHeaderRule:  "(rule)",
-	hunkHeader:      "(hunk)",
-	hunkHeaderNote:  "(hunk-note)",
+	deleted:            changeStyles{normal: "(del)", emphasized: "(DEL)", moved: "(moved-from)", movedAlternative: "(moved-from-2)"},
+	added:              changeStyles{normal: "(add)", emphasized: "(ADD)", moved: "(moved-to)", movedAlternative: "(moved-to-2)"},
+	whitespaceError:    "(error)",
+	faint:              "(faint)",
+	fileHeader:         "(file)",
+	fileHeaderNote:     "(file-note)",
+	fileHeaderRule:     "(rule)",
+	hunkHeader:         "(hunk)",
+	hunkHeaderNote:     "(hunk-note)",
+	conflictHeader:     "(conflict)",
+	conflictHeaderNote: "(conflict-note)",
+	conflictEnd:        "(conflict-end)",
 }
 
 // render renders a diff, and makes the escape sequences of the result readable.
@@ -301,6 +304,87 @@ index 1111111,2222222..3333333
 {d;2;2;file}<del;faint> -</><del>the text of theirs</>»
 {a;2;;file}<add;faint>++</><add>the text of </><ADD>both</>»
 {c;3;;file}<faint>  </>c
+`,
+		},
+		{
+			name: "conflict with the common ancestor",
+			diff: `diff --cc file
+index 1111111,2222222..0000000
+--- a/file
++++ b/file
+@@@ -1,5 -1,4 +1,14 @@@
+  a
+++<<<<<<< HEAD
+ +first line, ours
+ +same
+ +added
+++||||||| 1234567
+++first line, base
+++same
+++=======
++ first line, base
++ same as ever
+++>>>>>>> other
+  c
+`,
+			expected: `{f;;;file}<file>file</> <rule>─</>
+
+{h;1;;file}<hunk>file@1</>
+
+{c;1;;file}<faint>  </>a
+<conflict> Current changes:</><conflict-note> HEAD</>»
+{a;7;;file}<del;faint>  </><del>first line, </><DEL>base</>»
+{a;3;;file}<add;faint>  </><add>first line, </><ADD>ours</>»
+{a;4;;file}<faint>  </>same
+{a;5;;file}<add;faint>  </><add>added</>»
+<conflict> Incoming changes:</><conflict-note> other</>»
+{a;10;;file}<faint>  </>first line, base
+{a;8;;file}<del;faint>  </><del>same</>»
+{a;11;;file}<add;faint>  </><add>same</><ADD> as ever</>»
+<conflict-end>─</>
+{c;13;;file}<faint>  </>c
+`,
+		},
+		{
+			name: "conflict without the common ancestor",
+			diff: `diff --cc file
+index 1111111,2222222..0000000
+--- a/file
++++ b/file
+@@@ -1,1 -1,1 +1,5 @@@
+++<<<<<<< HEAD
+ +ours
+++=======
++ theirs
+++>>>>>>> other
+`,
+			expected: `{f;;;file}<file>file</> <rule>─</>
+
+{h;1;;file}<hunk>file@1</>
+
+<conflict> Current changes:</><conflict-note> HEAD</>»
+{a;2;;file}<add;faint>  </><add>ours</>»
+<conflict> Incoming changes:</><conflict-note> other</>»
+{a;4;;file}<add;faint>  </><add>theirs</>»
+<conflict-end>─</>
+`,
+		},
+		{
+			name: "conflict that breaks off",
+			diff: `diff --cc file
+index 1111111,2222222..0000000
+--- a/file
++++ b/file
+@@@ -1,1 -1,1 +1,5 @@@
+++<<<<<<< HEAD
+ +ours
+`,
+			expected: `{f;;;file}<file>file</> <rule>─</>
+
+{h;1;;file}<hunk>file@1</>
+
+{a;1;;file}<add;faint>++</><add><<<<<<< HEAD</>»
+{a;2;;file}<add;faint> +</><add>ours</>»
 `,
 		},
 	}

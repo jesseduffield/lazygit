@@ -44,6 +44,9 @@ type palette struct {
 	fileHeader, fileHeaderNote, fileHeaderRule style
 	// for the position of a hunk, and for the function that it is in
 	hunkHeader, hunkHeaderNote style
+	// for the bars that split the diff of a conflict into sections
+	conflictHeader, conflictHeaderNote style
+	conflictEnd                        style
 }
 
 // newPalette returns the colors that go with the terminal's background.
@@ -91,13 +94,16 @@ func rgbPalette(lightBackground bool, backgroundColor string) palette {
 				moved:            bg("#00d0a0", 0.16),
 				movedAlternative: bg("#a0d000", 0.25),
 			},
-			whitespaceError: bg("#ff0000", 0.8),
-			faint:           note,
-			fileHeader:      fg("#806000", 0.9).with(bold),
-			fileHeaderNote:  note,
-			fileHeaderRule:  fg("#d0a800", 0.9),
-			hunkHeader:      fg("#0050c0", 0.9).with(bold),
-			hunkHeaderNote:  fg("#0050c0", 0.9),
+			whitespaceError:    bg("#ff0000", 0.8),
+			faint:              note,
+			fileHeader:         fg("#806000", 0.9).with(bold),
+			fileHeaderNote:     note,
+			fileHeaderRule:     fg("#d0a800", 0.9),
+			hunkHeader:         fg("#0050c0", 0.9).with(bold),
+			hunkHeaderNote:     fg("#0050c0", 0.9),
+			conflictHeader:     bg("#ffb000", 0.35).with(bold),
+			conflictHeaderNote: bg("#ffb000", 0.35),
+			conflictEnd:        fg("#ffb000", 0.8),
 		}
 	}
 
@@ -115,13 +121,16 @@ func rgbPalette(lightBackground bool, backgroundColor string) palette {
 			moved:            bg("#208880", 0.3),
 			movedAlternative: bg("#909040", 0.3),
 		},
-		whitespaceError: bg("#ff0000", 0.9),
-		faint:           note,
-		fileHeader:      fg("#ffe040", 0.95).with(bold),
-		fileHeaderNote:  note,
-		fileHeaderRule:  fg("#ffe040", 0.95),
-		hunkHeader:      fg("#60a8ff", 0.9).with(bold),
-		hunkHeaderNote:  fg("#60a8ff", 0.9),
+		whitespaceError:    bg("#ff0000", 0.9),
+		faint:              note,
+		fileHeader:         fg("#ffe040", 0.95).with(bold),
+		fileHeaderNote:     note,
+		fileHeaderRule:     fg("#ffe040", 0.95),
+		hunkHeader:         fg("#60a8ff", 0.9).with(bold),
+		hunkHeaderNote:     fg("#60a8ff", 0.9),
+		conflictHeader:     bg("#ffb000", 0.3).with(bold),
+		conflictHeaderNote: bg("#ffb000", 0.3),
+		conflictEnd:        fg("#ffb000", 0.7),
 	}
 }
 
@@ -138,29 +147,35 @@ func palette256(lightBackground bool) palette {
 
 	if lightBackground {
 		return palette{
-			deleted:         changeStyles{normal: bg(217), emphasized: bg(210), moved: bg(224), movedAlternative: bg(223)},
-			added:           changeStyles{normal: bg(157), emphasized: bg(83), moved: bg(194), movedAlternative: bg(193)},
-			whitespaceError: bg(196),
-			faint:           fg(243),
-			fileHeader:      fg(94).with(bold),
-			fileHeaderNote:  fg(243),
-			fileHeaderRule:  fg(178),
-			hunkHeader:      fg(25).with(bold),
-			hunkHeaderNote:  fg(25),
+			deleted:            changeStyles{normal: bg(217), emphasized: bg(210), moved: bg(224), movedAlternative: bg(223)},
+			added:              changeStyles{normal: bg(157), emphasized: bg(83), moved: bg(194), movedAlternative: bg(193)},
+			whitespaceError:    bg(196),
+			faint:              fg(243),
+			fileHeader:         fg(94).with(bold),
+			fileHeaderNote:     fg(243),
+			fileHeaderRule:     fg(178),
+			hunkHeader:         fg(25).with(bold),
+			hunkHeaderNote:     fg(25),
+			conflictHeader:     bg(223).with(bold),
+			conflictHeaderNote: bg(223),
+			conflictEnd:        fg(214),
 		}
 	}
 	// There are no shades of red and green between the background and the ones of the
 	// other changes, so moved lines get a gray background with colored text on it.
 	return palette{
-		deleted:         changeStyles{normal: bg(52), emphasized: bg(124), moved: bg(236).with(fg(168)), movedAlternative: bg(236).with(fg(173))},
-		added:           changeStyles{normal: bg(22), emphasized: bg(28), moved: bg(236).with(fg(71)), movedAlternative: bg(236).with(fg(143))},
-		whitespaceError: bg(196),
-		faint:           fg(245),
-		fileHeader:      fg(221).with(bold),
-		fileHeaderNote:  fg(245),
-		fileHeaderRule:  fg(221),
-		hunkHeader:      fg(75).with(bold),
-		hunkHeaderNote:  fg(75),
+		deleted:            changeStyles{normal: bg(52), emphasized: bg(124), moved: bg(236).with(fg(168)), movedAlternative: bg(236).with(fg(173))},
+		added:              changeStyles{normal: bg(22), emphasized: bg(28), moved: bg(236).with(fg(71)), movedAlternative: bg(236).with(fg(143))},
+		whitespaceError:    bg(196),
+		faint:              fg(245),
+		fileHeader:         fg(221).with(bold),
+		fileHeaderNote:     fg(245),
+		fileHeaderRule:     fg(221),
+		hunkHeader:         fg(75).with(bold),
+		hunkHeaderNote:     fg(75),
+		conflictHeader:     bg(58).with(bold),
+		conflictHeaderNote: bg(58),
+		conflictEnd:        fg(136),
 	}
 }
 
@@ -176,14 +191,17 @@ func basicPalette() palette {
 		reverse style = "7"
 	)
 	return palette{
-		deleted:         changeStyles{normal: red, emphasized: red.with(reverse), moved: red.with(dim), movedAlternative: red.with(dim)},
-		added:           changeStyles{normal: green, emphasized: green.with(reverse), moved: green.with(dim), movedAlternative: green.with(dim)},
-		whitespaceError: red.with(reverse),
-		faint:           dim,
-		fileHeader:      yellow.with(bold),
-		fileHeaderNote:  dim,
-		fileHeaderRule:  yellow,
-		hunkHeader:      cyan.with(bold),
-		hunkHeaderNote:  cyan,
+		deleted:            changeStyles{normal: red, emphasized: red.with(reverse), moved: red.with(dim), movedAlternative: red.with(dim)},
+		added:              changeStyles{normal: green, emphasized: green.with(reverse), moved: green.with(dim), movedAlternative: green.with(dim)},
+		whitespaceError:    red.with(reverse),
+		faint:              dim,
+		fileHeader:         yellow.with(bold),
+		fileHeaderNote:     dim,
+		fileHeaderRule:     yellow,
+		hunkHeader:         cyan.with(bold),
+		hunkHeaderNote:     cyan,
+		conflictHeader:     yellow.with(reverse),
+		conflictHeaderNote: yellow.with(reverse),
+		conflictEnd:        yellow,
 	}
 }

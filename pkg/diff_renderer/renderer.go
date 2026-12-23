@@ -28,6 +28,9 @@ const (
 // contentLine is a line of a file in a diff
 type contentLine struct {
 	kind lineKind
+	// What the line is shown as. This differs from kind in a conflict, where the
+	// lines of one version of the file are shown as a diff against another one.
+	shownAs lineKind
 	// The columns with the + and - signs. They are only shown for a combined diff,
 	// where they say which of the parents a line comes from.
 	signs            string
@@ -76,6 +79,8 @@ type renderer struct {
 	deleted, added []contentLine
 	// Whether the current block turned out to be too long to compare its lines
 	blockTooLong bool
+	// The conflict we are in, if any
+	conflict *conflict
 
 	wroteAnything    bool
 	lastLineWasBlank bool
@@ -207,6 +212,7 @@ func (self *renderer) addHunkLine(rawLine string, line string, whitespaceErrors 
 	case strings.Contains(content.signs, "+"):
 		content.kind = addedLine
 	}
+	content.shownAs = content.kind
 	for i, sign := range []byte(content.signs) {
 		// A deleted line was in the parents that have a - for it, any other line
 		// was in the ones that have a space
@@ -223,7 +229,9 @@ func (self *renderer) addHunkLine(rawLine string, line string, whitespaceErrors 
 		self.hunk.newLinesLeft--
 	}
 
-	self.addContentLine(content)
+	if !self.addConflictLine(content) {
+		self.addContentLine(content)
+	}
 	return true
 }
 
@@ -268,6 +276,7 @@ func (self *renderer) finishBlock() {
 }
 
 func (self *renderer) finishHunk() {
+	self.finishConflict()
 	self.finishBlock()
 	self.hunk = nil
 }
@@ -377,7 +386,7 @@ func (self *renderer) writeContentLine(line contentLine, emphasized []span) {
 
 func (self *renderer) stylesOfLine(line contentLine) (normal, emphasized style) {
 	var styles changeStyles
-	switch line.kind {
+	switch line.shownAs {
 	case contextLine:
 		return "", ""
 	case deletedLine:
