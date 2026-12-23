@@ -94,10 +94,7 @@ func TestSortLikeGitLogWithNestedTag(t *testing.T) {
 // and a gitRepo for that directory
 func newCommitLoaderForGitRepoTest(t *testing.T) (*CommitLoader, gitRepo) {
 	t.Helper()
-	// Keep the user's git config out of the test
-	globalConfig := repoFixture{t: t, dir: t.TempDir()}.writeFile("gitconfig")
-	t.Setenv("GIT_CONFIG_GLOBAL", globalConfig)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	gittest.UseEmptyGitConfig(t)
 	t.Setenv("GIT_AUTHOR_NAME", "Author")
 	t.Setenv("GIT_AUTHOR_EMAIL", "author@example.com")
 	t.Setenv("GIT_COMMITTER_NAME", "Committer")

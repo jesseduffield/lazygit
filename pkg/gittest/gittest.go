@@ -4,11 +4,26 @@ package gittest
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
+
+// UseEmptyGitConfig makes git ignore the config of the user and of the system,
+// for the rest of the test. Settings such as core.excludesFile or core.autocrlf
+// could otherwise change what git does in the test.
+func UseEmptyGitConfig(t *testing.T) {
+	t.Helper()
+	globalConfig := filepath.Join(t.TempDir(), "gitconfig")
+	if !assert.NoError(t, os.WriteFile(globalConfig, []byte{}, 0o644)) {
+		t.FailNow()
+	}
+
+	t.Setenv("GIT_CONFIG_GLOBAL", globalConfig)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+}
 
 // UnsetGitRepoEnvVars unsets the environment variables that point git to a
 // particular repository, for the rest of the test. For example, `git rebase

@@ -178,6 +178,9 @@ one. `git rebase --exec` sets `GIT_DIR` when it runs in a linked worktree, so
 worktree's repository. A `git init` in the test's temporary directory then
 reinitializes that repository and sets `core.bare = true` in its config.
 
+Also call `gittest.UseEmptyGitConfig(t)`, so that settings such as
+`core.autocrlf`, which Git for Windows turns on, don't change the result.
+
 ## Translatable strings use Go templates, not `%s`
 
 Never put `fmt.Sprintf`-style placeholders (`%s`, `%d`, …) in translatable

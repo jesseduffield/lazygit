@@ -131,10 +131,7 @@ func TestIsTrackedByEnclosingRepo(t *testing.T) {
 
 	for _, s := range scenarios {
 		t.Run(s.testName, func(t *testing.T) {
-			// Keep the user's git config (e.g. a global gitignore) out of the test
-			globalConfig := repoFixture{t: t, dir: t.TempDir()}.writeFile("gitconfig")
-			t.Setenv("GIT_CONFIG_GLOBAL", globalConfig)
-			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+			gittest.UseEmptyGitConfig(t)
 			gittest.UnsetGitRepoEnvVars(t)
 
 			path := s.setup(repoFixture{t: t, dir: t.TempDir()})
