@@ -129,6 +129,16 @@ func (self *StatusCommands) SquashMergeHead() string {
 	return strings.TrimSpace(string(content))
 }
 
+// MergeOrSquashMergeHead returns the commit that a merge or a squash merge in
+// progress merges (see MergeHead and SquashMergeHead), or "" if there is
+// neither
+func (self *StatusCommands) MergeOrSquashMergeHead() string {
+	if hash := self.MergeHead(); hash != "" {
+		return hash
+	}
+	return self.SquashMergeHead()
+}
+
 // RemoveStaleSquashMergeHead deletes the file in which lazygit records the
 // commit that a squash merge merges (see squashMergeHeadFile), if no squash
 // merge is in progress any more

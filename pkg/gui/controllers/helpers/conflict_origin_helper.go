@@ -104,10 +104,7 @@ func (self *ConflictOriginHelper) sideOfHunk(
 	}
 
 	// A merge todo of a rebase merges too, so this goes first
-	mergedHash := self.c.Git().Status.MergeHead()
-	if mergedHash == "" {
-		mergedHash = self.c.Git().Status.SquashMergeHead()
-	}
+	mergedHash := self.c.Git().Status.MergeOrSquashMergeHead()
 	var entry *conflictEntry
 	if mergedHash == "" {
 		entry = self.conflictEntry()
