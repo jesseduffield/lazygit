@@ -12,6 +12,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/common"
+	"github.com/jesseduffield/lazygit/pkg/gittest"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
@@ -101,7 +102,7 @@ func newCommitLoaderForGitRepoTest(t *testing.T) (*CommitLoader, gitRepo) {
 	t.Setenv("GIT_AUTHOR_EMAIL", "author@example.com")
 	t.Setenv("GIT_COMMITTER_NAME", "Committer")
 	t.Setenv("GIT_COMMITTER_EMAIL", "committer@example.com")
-	unsetGitRepoEnvVars(t)
+	gittest.UnsetGitRepoEnvVars(t)
 	t.Chdir(t.TempDir())
 
 	loader := &CommitLoader{
