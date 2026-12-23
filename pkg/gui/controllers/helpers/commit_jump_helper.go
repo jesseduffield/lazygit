@@ -232,17 +232,25 @@ func (self *CommitJumpHelper) showMergeConflict(place context.JumpHistoryEntry) 
 		self.selectFileInFilesPanel(file, sideToShow(file, false))
 	}
 	self.c.Context().Push(self.c.Contexts().Files, types.OnFocusOpts{})
-	if file == nil || !file.HasInlineMergeConflicts {
-		return
+	if file != nil && self.focusMergeConflicts(file) {
+		self.mergeConflictsHelper.SelectPlace(place.Conflict)
+	}
+}
+
+// focusMergeConflicts focuses the merge conflicts view of file, which is
+// selected in the files panel, and returns whether it did. It doesn't if the
+// file has no conflicts, or none that the view can show. It must be called on
+// the UI thread.
+func (self *CommitJumpHelper) focusMergeConflicts(file *models.File) bool {
+	if !file.HasInlineMergeConflicts {
+		return false
 	}
 
 	if err := self.mergeConflictsHelper.SwitchToMerge(file); err != nil {
 		self.c.ErrorToast(err.Error())
-		return
+		return false
 	}
-	if self.c.Context().IsCurrent(self.c.Contexts().MergeConflicts) {
-		self.mergeConflictsHelper.SelectPlace(place.Conflict)
-	}
+	return self.c.Context().IsCurrent(self.c.Contexts().MergeConflicts)
 }
 
 // showLineInFilesPanel focuses the diff of the files panel, with the file of
