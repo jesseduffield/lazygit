@@ -661,6 +661,28 @@ func TestParseAndFormatPlain(t *testing.T) {
 	}
 }
 
+// Git shows a file with merge conflicts as a combined diff, which compares it to
+// both sides of the conflicts.
+func TestParseCombinedDiff(t *testing.T) {
+	const combinedDiff = `diff --cc filename
+index 59069c1,4d385fd..0000000
+--- a/filename
++++ b/filename
+@@@ -1,2 -1,2 +1,6 @@@
+  apple
+++<<<<<<< HEAD
+ +orange
+++=======
++ grape
+++>>>>>>> branch
+`
+
+	/* EXPECTED:
+	assert.False(t, Parse(combinedDiff).ContainsChanges())
+	ACTUAL: */
+	assert.Panics(t, func() { Parse(combinedDiff) })
+}
+
 func TestLineNumberOfLine(t *testing.T) {
 	type scenario struct {
 		testName  string
