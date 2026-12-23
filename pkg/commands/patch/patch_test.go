@@ -677,10 +677,7 @@ index 59069c1,4d385fd..0000000
 ++>>>>>>> branch
 `
 
-	/* EXPECTED:
 	assert.False(t, Parse(combinedDiff).ContainsChanges())
-	ACTUAL: */
-	assert.Panics(t, func() { Parse(combinedDiff) })
 }
 
 func TestLineNumberOfLine(t *testing.T) {
