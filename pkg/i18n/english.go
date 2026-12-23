@@ -788,6 +788,11 @@ type TranslationSet struct {
 	CycleLogsDisabledReason               string
 	SelectedDiffRenderers                 string
 	DefaultDiffRendererName               string
+	DiffHeaderNewFile                     string
+	DiffHeaderDeletedFile                 string
+	DiffHeaderBinaryFile                  string
+	DiffHeaderCopiedFile                  string
+	DiffHeaderModeChange                  string
 	ExternalDiffDiffRendererName          string
 	StartSearch                           string
 	StartFilter                           string
@@ -2152,6 +2157,11 @@ func EnglishTranslationSet() *TranslationSet {
 		CycleLogsDisabledReason:          "No other logs configured",
 		SelectedDiffRenderers:            "Diff renderer: {{.name}} ({{.current}} of {{.total}})",
 		DefaultDiffRendererName:          "(default)",
+		DiffHeaderNewFile:                "new file",
+		DiffHeaderDeletedFile:            "deleted",
+		DiffHeaderBinaryFile:             "binary file",
+		DiffHeaderCopiedFile:             "copied from {{.path}}",
+		DiffHeaderModeChange:             "mode {{.oldMode}} → {{.newMode}}",
 		ExternalDiffDiffRendererName:     "(external diff)",
 		StartSearch:                      "Search the current view by text",
 		StartFilter:                      "Filter the current view by text",
