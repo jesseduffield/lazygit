@@ -23,10 +23,7 @@ var FocusMergeView = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().MergeConflicts().
 			Content(Contains("First Change")).
-			/* EXPECTED:
 			TitlePrefix(Equals("[0]"))
-			ACTUAL: */
-			TitlePrefix(Equals(""))
 
 		t.Views().Files().
 			Press(keys.Universal.FocusMainView)
