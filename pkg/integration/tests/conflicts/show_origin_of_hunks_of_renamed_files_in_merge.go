@@ -48,7 +48,6 @@ var ShowOriginOfHunksOfRenamedFilesInMerge = NewIntegrationTest(NewIntegrationTe
 			).
 			Press(keys.Main.ShowOriginOfLine)
 
-		/* EXPECTED:
 		t.Views().SubCommits().
 			SelectedLine(Contains("change three and fifteen on feature"))
 
@@ -58,11 +57,6 @@ var ShowOriginOfHunksOfRenamedFilesInMerge = NewIntegrationTest(NewIntegrationTe
 				Equals("+three feature"),
 			).
 			Press(keys.Universal.JumpBack)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Contains("no such path ours-new.txt in")).
-			Confirm()
 
 		t.Views().MergeConflicts().
 			IsFocused().
@@ -74,7 +68,6 @@ var ShowOriginOfHunksOfRenamedFilesInMerge = NewIntegrationTest(NewIntegrationTe
 			).
 			Press(keys.Main.ShowOriginOfLine)
 
-		/* EXPECTED:
 		t.Views().Commits().
 			SelectedLine(Contains("change three and delete fifteen on master"))
 
@@ -84,11 +77,6 @@ var ShowOriginOfHunksOfRenamedFilesInMerge = NewIntegrationTest(NewIntegrationTe
 				Equals("-15"),
 			).
 			Press(keys.Universal.JumpBack)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Contains("no such path ours-new.txt in")).
-			Confirm()
 
 		t.Views().MergeConflicts().
 			IsFocused().
@@ -108,7 +96,6 @@ var ShowOriginOfHunksOfRenamedFilesInMerge = NewIntegrationTest(NewIntegrationTe
 			).
 			Press(keys.Main.ShowOriginOfLine)
 
-		/* EXPECTED:
 		t.Views().SubCommits().
 			SelectedLine(Contains("delete c on feature"))
 
@@ -118,11 +105,6 @@ var ShowOriginOfHunksOfRenamedFilesInMerge = NewIntegrationTest(NewIntegrationTe
 				Equals("-c"),
 			).
 			Press(keys.Universal.JumpBack)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Contains("no such path theirs-new.txt in")).
-			Confirm()
 
 		t.Views().MergeConflicts().
 			IsFocused()

@@ -41,7 +41,6 @@ var ShowOriginOfTheirHunksOfRenamedFileInCherryPick = NewIntegrationTest(NewInte
 			).
 			Press(keys.Main.ShowOriginOfLine)
 
-		/* EXPECTED:
 		t.Views().Commits().
 			SelectedLine(Contains("<-- CONFLICT --- change three and delete fifteen"))
 
@@ -51,11 +50,6 @@ var ShowOriginOfTheirHunksOfRenamedFileInCherryPick = NewIntegrationTest(NewInte
 				Equals("+three other"),
 			).
 			Press(keys.Universal.JumpBack)
-		ACTUAL: */
-		t.ExpectPopup().Alert().
-			Title(Equals("Error")).
-			Content(Contains("no such path new.txt in")).
-			Confirm()
 
 		t.Views().MergeConflicts().
 			IsFocused().
@@ -66,7 +60,6 @@ var ShowOriginOfTheirHunksOfRenamedFileInCherryPick = NewIntegrationTest(NewInte
 			).
 			Press(keys.Main.ShowOriginOfLine)
 
-		/* EXPECTED:
 		t.Views().Commits().
 			SelectedLine(Contains("<-- CONFLICT --- change three and delete fifteen"))
 
@@ -76,8 +69,6 @@ var ShowOriginOfTheirHunksOfRenamedFileInCherryPick = NewIntegrationTest(NewInte
 				Equals("-15"),
 			).
 			Press(keys.Universal.JumpBack)
-		ACTUAL: */
-		t.ExpectToast(Equals("Couldn't find the lines that this side of the conflict deleted"))
 
 		t.Views().MergeConflicts().
 			IsFocused()

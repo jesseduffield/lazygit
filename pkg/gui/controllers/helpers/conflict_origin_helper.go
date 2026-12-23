@@ -363,13 +363,22 @@ func findOriginsOfLinesOfSide(
 	stageLines := lo.FlatMap(lines, func(line int, _ int) []int { return changes.OldLinesOfLine(line) })
 
 	if side.entry != nil {
-		return findOriginsOfLinesOfEntry(git, side.entry, path, stageLines, ignoreWhitespace)
+		pathInEntry, err := git.Diff.PathOfConflictSide(side.stage, path, side.entry.to)
+		if err != nil {
+			return nil, err
+		}
+		return findOriginsOfLinesOfEntry(git, side.entry, pathInEntry, stageLines, ignoreWhitespace)
 	}
 
 	var origins []git_commands.LineOrigin
 	if side.mergedHash != "" {
 		// The version on their side is that of the merged commit
-		origins, err = git.Blame.OriginsOfLines(side.mergedHash, path, stageLines, ignoreWhitespace)
+		var mergedPath string
+		mergedPath, err = git.Diff.PathOfConflictSide(side.stage, path, side.mergedHash)
+		if err != nil {
+			return nil, err
+		}
+		origins, err = git.Blame.OriginsOfLines(side.mergedHash, mergedPath, stageLines, ignoreWhitespace)
 	} else {
 		origins, err = git.Blame.OriginsOfLinesInStage(side.stage, path, stageLines, ignoreWhitespace)
 	}
@@ -413,18 +422,22 @@ func findOriginsOfDeletedLines(
 		return findOriginsOfLinesDeletedOnSide(git, side, path, baseChanges.LinesDeletedAfter(lineBefore), ignoreWhitespace)
 	}
 
-	diff := git_commands.DiffBetweenRevisions(side.entry.from, side.entry.to)
-	oldPath, err := git.Diff.OldPathOf(diff, path)
+	pathInEntry, err := git.Diff.PathOfConflictSide(side.stage, path, side.entry.to)
 	if err != nil {
 		return nil, err
 	}
-	entryChanges, err := git.Diff.ChangedLines(diff, oldPath, path, ignoreWhitespace)
+	diff := git_commands.DiffBetweenRevisions(side.entry.from, side.entry.to)
+	oldPath, err := git.Diff.OldPathOf(diff, pathInEntry)
+	if err != nil {
+		return nil, err
+	}
+	entryChanges, err := git.Diff.ChangedLines(diff, oldPath, pathInEntry, ignoreWhitespace)
 	if err != nil {
 		return nil, err
 	}
 	return lo.Map(entryChanges.LinesDeletedAfter(lineBefore), func(line int, _ int) hunkLineOrigin {
 		return hunkLineOrigin{
-			LineOrigin: git_commands.LineOrigin{Hash: side.entry.hash, Path: path, Line: line, Subject: side.entry.subject},
+			LineOrigin: git_commands.LineOrigin{Hash: side.entry.hash, Path: pathInEntry, Line: line, Subject: side.entry.subject},
 			isTODO:     true,
 			isDeletion: true,
 		}
@@ -455,12 +468,16 @@ func findOriginsOfLinesDeletedOnSide(
 		}
 		base = bases[0]
 	}
+	basePath, err := git.Diff.PathOfConflictSide(1, path, base)
+	if err != nil {
+		return nil, err
+	}
 
 	// The reverse blame has to start at an ancestor of the side. In a rebase
 	// or cherry-pick, the base is the parent of the commit being picked, which
 	// usually isn't. The lines that our side deleted were in the merge base of
 	// the two too, unless the commits being rebased added them.
-	start, startPath, startLines := base, path, baseLines
+	start, startPath, startLines := base, basePath, baseLines
 	if !git.Branch.IsAncestor(base, side.tip) {
 		bases, err := git.Branch.MergeBases(base, side.tip)
 		if err != nil {
@@ -471,11 +488,11 @@ func findOriginsOfLinesDeletedOnSide(
 		}
 		start = bases[0]
 		diff := git_commands.DiffBetweenRevisions(start, base)
-		startPath, err = git.Diff.OldPathOf(diff, path)
+		startPath, err = git.Diff.OldPathOf(diff, basePath)
 		if err != nil {
 			return nil, err
 		}
-		changes, err := git.Diff.ChangedLines(diff, startPath, path, false)
+		changes, err := git.Diff.ChangedLines(diff, startPath, basePath, false)
 		if err != nil {
 			return nil, err
 		}

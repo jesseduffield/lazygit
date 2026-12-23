@@ -1,6 +1,7 @@
 package git_commands
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
@@ -110,6 +111,69 @@ func TestOldLinesOfLines(t *testing.T) {
 	assert.False(t, ok)
 
 	runner.CheckForMissingCalls()
+}
+
+func TestPathOfConflictSide(t *testing.T) {
+	const blob = "0ff3bbb9c8bba2291654cd64067fa417ff54c508"
+	const otherBlob = "2db06404f0a1c0ad4d2f5c0f1b1a6d6f0b7a2c33"
+
+	scenarios := []struct {
+		name     string
+		runner   func(*oscommands.FakeCmdObjRunner)
+		expected string
+	}{
+		{
+			name: "same path in the commit",
+			runner: func(runner *oscommands.FakeCmdObjRunner) {
+				runner.ExpectGitArgs([]string{"rev-parse", "--verify", "--quiet", "abc:new.txt"}, blob+"\n", nil)
+			},
+			expected: "new.txt",
+		},
+		{
+			name: "file has another path in the commit",
+			runner: func(runner *oscommands.FakeCmdObjRunner) {
+				runner.
+					ExpectGitArgs([]string{"rev-parse", "--verify", "--quiet", "abc:new.txt"}, "", errors.New("exit status 1")).
+					ExpectGitArgs([]string{"ls-tree", "-r", "-z", "--full-tree", "abc"},
+						"100644 blob "+otherBlob+"\tother.txt\x00100644 blob "+blob+"\told name.txt\x00", nil)
+			},
+			expected: "old name.txt",
+		},
+		{
+			name: "commit has another file at the path",
+			runner: func(runner *oscommands.FakeCmdObjRunner) {
+				runner.
+					ExpectGitArgs([]string{"rev-parse", "--verify", "--quiet", "abc:new.txt"}, otherBlob+"\n", nil).
+					ExpectGitArgs([]string{"ls-tree", "-r", "-z", "--full-tree", "abc"},
+						"100644 blob "+otherBlob+"\tnew.txt\x00100644 blob "+blob+"\told.txt\x00", nil)
+			},
+			expected: "old.txt",
+		},
+		{
+			name: "commit doesn't have the version of the file",
+			runner: func(runner *oscommands.FakeCmdObjRunner) {
+				runner.
+					ExpectGitArgs([]string{"rev-parse", "--verify", "--quiet", "abc:new.txt"}, otherBlob+"\n", nil).
+					ExpectGitArgs([]string{"ls-tree", "-r", "-z", "--full-tree", "abc"},
+						"100644 blob "+otherBlob+"\tnew.txt\x00", nil)
+			},
+			expected: "new.txt",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			runner := oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"rev-parse", "--verify", "--quiet", ":3:new.txt"}, blob+"\n", nil)
+			s.runner(runner)
+			instance := NewDiffCommands(buildGitCommon(commonDeps{runner: runner}))
+
+			path, err := instance.PathOfConflictSide(3, "new.txt", "abc")
+			assert.NoError(t, err)
+			assert.Equal(t, s.expected, path)
+			runner.CheckForMissingCalls()
+		})
+	}
 }
 
 func TestChangedLinesOfConflictSide(t *testing.T) {
