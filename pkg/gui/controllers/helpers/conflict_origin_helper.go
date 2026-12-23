@@ -303,24 +303,33 @@ func findOriginsOfLinesOfSide(
 		return findOriginsOfLinesOfEntry(git, side.entry, pathInEntry, stageLines, ignoreWhitespace)
 	}
 
-	var origins []git_commands.LineOrigin
-	if side.mergedHash != "" {
-		// The version on their side is that of the merged commit
-		var mergedPath string
-		mergedPath, err = git.Diff.PathOfConflictSide(side.stage, path, side.mergedHash)
-		if err != nil {
-			return nil, err
-		}
-		origins, err = git.Blame.OriginsOfLines(side.mergedHash, mergedPath, stageLines, ignoreWhitespace)
-	} else {
-		origins, err = git.Blame.OriginsOfLinesInStage(side.stage, path, stageLines, ignoreWhitespace)
-	}
+	origins, err := findOriginsOfLinesInConflictStage(git, side.stage, side.mergedHash, path, stageLines, ignoreWhitespace)
 	if err != nil {
 		return nil, err
 	}
 	return lo.Map(origins, func(origin git_commands.LineOrigin, _ int) hunkLineOrigin {
 		return hunkLineOrigin{LineOrigin: origin}
 	}), nil
+}
+
+// findOriginsOfLinesInConflictStage finds the commits that last changed the
+// given lines of the version of the file at path in the given stage of the
+// index, and returns their origins in the order of lines. For their side of a
+// merge or a squash merge, mergedHash is the commit that it merges; for our
+// side, it is "".
+func findOriginsOfLinesInConflictStage(
+	git *commands.GitCommand, stage int, mergedHash string, path string, lines []int, ignoreWhitespace bool,
+) ([]git_commands.LineOrigin, error) {
+	if mergedHash == "" {
+		return git.Blame.OriginsOfLinesInStage(stage, path, lines, ignoreWhitespace)
+	}
+
+	// The version on their side is that of the merged commit
+	mergedPath, err := git.Diff.PathOfConflictSide(stage, path, mergedHash)
+	if err != nil {
+		return nil, err
+	}
+	return git.Blame.OriginsOfLines(mergedHash, mergedPath, lines, ignoreWhitespace)
 }
 
 // findOriginsOfDeletedLines finds the commits that deleted the lines that the
