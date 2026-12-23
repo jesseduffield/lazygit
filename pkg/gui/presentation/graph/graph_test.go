@@ -276,6 +276,64 @@ func TestRenderCommitGraph(t *testing.T) {
 	}
 }
 
+func TestRenderCommitGraphWithFirstParentOnly(t *testing.T) {
+	tests := []struct {
+		name       string
+		commitOpts []models.NewCommitOpts
+		expected   []string
+	}{
+		{
+			name: "the merged commits aren't in the log",
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "1", Parents: []string{"2"}},
+				{Hash: "2", Parents: []string{"3", "4"}},
+				{Hash: "3", Parents: []string{"5"}},
+				{Hash: "5"},
+			},
+			expected: []string{
+				"1 ○",
+				"2 ◎",
+				"3 ○",
+				"5 ○",
+			},
+		},
+		{
+			name: "the merged commits are in the log because a branch leads to them",
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "1", Parents: []string{"2", "3"}},
+				{Hash: "3", Parents: []string{"4"}},
+				{Hash: "2", Parents: []string{"4"}},
+				{Hash: "4"},
+			},
+			expected: []string{
+				"1 ◎",
+				"3 │ ○",
+				"2 ○ │",
+				"4 ○─╯",
+			},
+		},
+	}
+
+	oldColorLevel := color.ForceSetColorLevel(terminfo.ColorLevelMillions)
+	defer color.ForceSetColorLevel(oldColorLevel)
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			hashPool := &utils.StringPool{}
+
+			getStyle := func(c *models.Commit) *style.TextStyle { return &style.FgDefault }
+			commits := lo.Map(test.commitOpts,
+				func(opts models.NewCommitOpts, _ int) *models.Commit { return models.NewCommit(hashPool, opts) })
+			pipeSets := NewLayout(getStyle, true).PipeSets(commits, 0, len(commits))
+			lines := RenderAux(pipeSets, commits, nil, BoxDrawingSymbols)
+
+			assert.Equal(t, test.expected, lo.Map(lines, func(line string, i int) string {
+				return strings.TrimSpace(commits[i].Hash() + " " + utils.Decolorise(line))
+			}))
+		})
+	}
+}
+
 func TestRenderCommitGraphWithCutLines(t *testing.T) {
 	// The commits a<from> to a<to>, each the parent of the one before
 	chain := func(from int, to int) []string {
@@ -512,6 +570,115 @@ func TestRenderCommitGraphWithBranchDrawingSymbols(t *testing.T) {
 	}
 }
 
+func TestRenderCommitGraphWithSelectedCommit(t *testing.T) {
+	// A branch merges into the commit that "C" is the child of
+	mergingBranch := []models.NewCommitOpts{
+		{Hash: "C", Parents: []string{"P"}},
+		{Hash: "O", Parents: []string{"P"}},
+		{Hash: "P", Parents: []string{"B"}},
+		{Hash: "B"},
+	}
+	// The line of "B" crosses the line of "A" on its way to "C"
+	crossingLines := []models.NewCommitOpts{
+		{Hash: "P", Parents: []string{"C"}},
+		{Hash: "A", Parents: []string{"Q"}},
+		{Hash: "B", Parents: []string{"C"}},
+		{Hash: "C", Parents: []string{"D"}},
+		{Hash: "D", Parents: []string{"Q"}},
+		{Hash: "Q"},
+	}
+
+	tests := []struct {
+		name          string
+		commitOpts    []models.NewCommitOpts
+		selectedHash  string
+		expectedLines []string
+	}{
+		{
+			name:         "commit that a branch merges into, with the commit above it selected",
+			commitOpts:   mergingBranch,
+			selectedHash: "C",
+			expectedLines: []string{
+				"C ○",
+				"O │ ○",
+				"P ○─╯",
+				"B ○",
+			},
+		},
+		{
+			name:         "commit that crossing lines end in, with the commit above it selected",
+			commitOpts:   crossingLines,
+			selectedHash: "P",
+			expectedLines: []string{
+				"P ○",
+				"A │ ○",
+				"B │ │ ○",
+				"C ○─│─╯",
+				"D ○ │",
+				"Q ○─╯",
+			},
+		},
+		{
+			name:         "commit that crossing lines end in, with the commit of the crossed line selected",
+			commitOpts:   crossingLines,
+			selectedHash: "A",
+			expectedLines: []string{
+				"P ○",
+				"A │ ○",
+				"B │ │ ○",
+				"C ○─│─╯",
+				"D ○ │",
+				"Q ○─╯",
+			},
+		},
+		{
+			name:         "commit that crossing lines end in, with this commit selected",
+			commitOpts:   crossingLines,
+			selectedHash: "C",
+			expectedLines: []string{
+				"P ○",
+				"A │ ○",
+				"B │ │ ○",
+				"C ○─│─╯",
+				"D ○ │",
+				"Q ○─╯",
+			},
+		},
+		{
+			// Box drawing characters can't draw a line over another one, so
+			// only the line of the selected commit is shown where it crosses
+			// another line
+			name:         "commit that crossing lines end in, with the commit of the crossing line selected",
+			commitOpts:   crossingLines,
+			selectedHash: "B",
+			expectedLines: []string{
+				"P ○",
+				"A │ ○",
+				"B │ │ ○",
+				"C ○───╯",
+				"D ○ │",
+				"Q ○─╯",
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			hashPool := &utils.StringPool{}
+
+			getStyle := func(c *models.Commit) *style.TextStyle { return &style.FgDefault }
+			commits := lo.Map(test.commitOpts,
+				func(opts models.NewCommitOpts, _ int) *models.Commit { return models.NewCommit(hashPool, opts) })
+			lines := RenderCommitGraph(commits, hashPool.Add(test.selectedHash), getStyle, BoxDrawingSymbols)
+
+			output := lo.Map(lines, func(line string, i int) string {
+				return strings.TrimSpace(test.commitOpts[i].Hash + " " + utils.Decolorise(line))
+			})
+			assert.Equal(t, test.expectedLines, output)
+		})
+	}
+}
+
 func TestRenderPipeSetWithBranchDrawingSymbols(t *testing.T) {
 	cyan := style.FgCyan
 	red := style.FgRed
@@ -527,6 +694,7 @@ func TestRenderPipeSetWithBranchDrawingSymbols(t *testing.T) {
 		name           string
 		pipes          []Pipe
 		prevCommit     *models.Commit
+		isMerge        bool
 		expectedStr    string
 		expectedStyles []style.TextStyle
 	}{
@@ -602,6 +770,7 @@ func TestRenderPipeSetWithBranchDrawingSymbols(t *testing.T) {
 				{fromPos: 0, toPos: 1, fromHash: pool("a2"), toHash: pool("b3"), kind: STARTS, style: &green},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+			isMerge:     true,
 			expectedStr: "\uf604\uf5d0\uf5e8\uf5d0\uf5d9", // ◎ with lines up, down and right, ─, ╯ and ╮ on ─, ─, ╯
 			expectedStyles: []style.TextStyle{
 				green, green, magenta, cyan, cyan,
@@ -617,6 +786,7 @@ func TestRenderPipeSetWithBranchDrawingSymbols(t *testing.T) {
 				{fromPos: 0, toPos: 1, fromHash: pool("a2"), toHash: pool("b3"), kind: STARTS, style: &green},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+			isMerge:     true,
 			expectedStr: "\uf604\uf5d0\uf5e8\uf5d0\uf5d9", // ◎ with lines up, down and right, ─, ╯ and ╮ on ─, ─, ╯
 			expectedStyles: []style.TextStyle{
 				highlightStyle, highlightStyle, highlightStyle, cyan, cyan,
@@ -632,6 +802,7 @@ func TestRenderPipeSetWithBranchDrawingSymbols(t *testing.T) {
 				{fromPos: 0, toPos: 2, fromHash: pool("selected"), toHash: pool("c3"), kind: STARTS, style: &yellow},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+			isMerge:     true,
 			expectedStr: "\uf604\uf5d0\uf5d0\uf5d0\uf5e0\uf5d0\uf5d9", // ◎ with lines up, down and right, ─, ─, ─, ╮ on ─, ─, ╯
 			expectedStyles: []style.TextStyle{
 				highlightStyle, highlightStyle, highlightStyle, highlightStyle, highlightStyle, green, green,
@@ -647,6 +818,7 @@ func TestRenderPipeSetWithBranchDrawingSymbols(t *testing.T) {
 				{fromPos: 0, toPos: 1, fromHash: pool("a2"), toHash: pool("b3"), kind: STARTS, style: &green},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+			isMerge:     true,
 			expectedStr: "\uf604\uf5d0\uf5e8\uf5d0\uf5d9", // ◎ with lines up, down and right, ─, ╯ and ╮ on ─, ─, ╯
 			expectedStyles: []style.TextStyle{
 				highlightStyle, highlightStyle, magenta, highlightStyle, highlightStyle,
@@ -659,7 +831,7 @@ func TestRenderPipeSetWithBranchDrawingSymbols(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			actualStr := renderPipeSet(test.pipes, pool("selected"), test.prevCommit, BranchDrawingSymbols)
+			actualStr := renderPipeSet(test.pipes, pool("selected"), test.prevCommit, test.isMerge, BranchDrawingSymbols)
 			if len([]rune(test.expectedStr)) != len(test.expectedStyles) {
 				t.Fatalf("Error in test setup: you have %d characters in the expected output but have specified %d styles", len([]rune(test.expectedStr)), len(test.expectedStyles))
 			}
@@ -707,6 +879,7 @@ func TestRenderPipeSet(t *testing.T) {
 		pipes          []Pipe
 		commit         *models.Commit
 		prevCommit     *models.Commit
+		isMerge        bool
 		expectedStr    string
 		expectedStyles []style.TextStyle
 	}{
@@ -739,6 +912,7 @@ func TestRenderPipeSet(t *testing.T) {
 				{fromPos: 0, toPos: 1, fromHash: pool("selected"), toHash: pool("e"), kind: STARTS, style: &green},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a"}),
+			isMerge:     true,
 			expectedStr: "◎─╮",
 			expectedStyles: []style.TextStyle{
 				highlightStyle, highlightStyle, highlightStyle,
@@ -753,6 +927,7 @@ func TestRenderPipeSet(t *testing.T) {
 				{fromPos: 0, toPos: 1, fromHash: pool("b"), toHash: pool("e"), kind: STARTS, style: &green},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a"}),
+			isMerge:     true,
 			expectedStr: "◎─│",
 			expectedStyles: []style.TextStyle{
 				green, green, magenta,
@@ -768,6 +943,7 @@ func TestRenderPipeSet(t *testing.T) {
 				{fromPos: 0, toPos: 2, fromHash: pool("a2"), toHash: pool("c3"), kind: STARTS, style: &yellow},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+			isMerge:     true,
 			expectedStr: "◎─│─┬─╯",
 			expectedStyles: []style.TextStyle{
 				yellow, yellow, magenta, yellow, yellow, green, green,
@@ -783,6 +959,7 @@ func TestRenderPipeSet(t *testing.T) {
 				{fromPos: 0, toPos: 2, fromHash: pool("selected"), toHash: pool("c3"), kind: STARTS, style: &yellow},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+			isMerge:     true,
 			expectedStr: "◎───╮ ╯",
 			expectedStyles: []style.TextStyle{
 				highlightStyle, highlightStyle, highlightStyle, highlightStyle, highlightStyle, nothing, green,
@@ -812,6 +989,7 @@ func TestRenderPipeSet(t *testing.T) {
 				{fromPos: 2, toPos: 2, fromHash: pool("c1"), toHash: pool("c3"), kind: CONTINUES, style: &green},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+			isMerge:     true,
 			expectedStr: "◎─│─│─╮",
 			expectedStyles: []style.TextStyle{
 				yellow, yellow, magenta, yellow, green, yellow, yellow,
@@ -827,6 +1005,7 @@ func TestRenderPipeSet(t *testing.T) {
 				{fromPos: 2, toPos: 0, fromHash: pool("c1"), toHash: pool("a2"), kind: TERMINATES, style: &magenta},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+			isMerge:     true,
 			expectedStr: "◎─│─╯",
 			expectedStyles: []style.TextStyle{
 				yellow, yellow, green, magenta, magenta,
@@ -842,6 +1021,7 @@ func TestRenderPipeSet(t *testing.T) {
 				{fromPos: 3, toPos: 0, fromHash: pool("d1"), toHash: pool("a2"), kind: TERMINATES, style: &magenta},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+			isMerge:     true,
 			expectedStr: "◎─┬─│─╯",
 			expectedStyles: []style.TextStyle{
 				yellow, yellow, yellow, magenta, green, magenta, magenta,
@@ -893,6 +1073,7 @@ func TestRenderPipeSet(t *testing.T) {
 				{fromPos: 1, toPos: 0, fromHash: pool("selected"), toHash: pool("a2"), kind: TERMINATES, style: &yellow},
 			},
 			prevCommit:  models.NewCommit(hashPool, models.NewCommitOpts{Hash: "selected"}),
+			isMerge:     true,
 			expectedStr: "◎─╯",
 			expectedStyles: []style.TextStyle{
 				highlightStyle, highlightStyle, highlightStyle,
@@ -905,7 +1086,7 @@ func TestRenderPipeSet(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			actualStr := renderPipeSet(test.pipes, pool("selected"), test.prevCommit, BoxDrawingSymbols)
+			actualStr := renderPipeSet(test.pipes, pool("selected"), test.prevCommit, test.isMerge, BoxDrawingSymbols)
 			t.Log("actual cells:")
 			t.Log(actualStr)
 			expectedStr := ""
@@ -981,10 +1162,10 @@ func TestGetNextPipes(t *testing.T) {
 
 	for _, test := range tests {
 		getStyle := func(c *models.Commit) *style.TextStyle { return &style.FgDefault }
-		pipes := getNextPipes(test.prevPipes, []*models.Commit{test.commit}, 0, cutLines{}, getStyle)
+		pipes := getNextPipes(test.prevPipes, []*models.Commit{test.commit}, 0, cutLines{}, getStyle, false)
 		// rendering cells so that it's easier to see what went wrong
-		actualStr := renderPipeSet(pipes, pool("selected"), nil, BoxDrawingSymbols)
-		expectedStr := renderPipeSet(test.expected, pool("selected"), nil, BoxDrawingSymbols)
+		actualStr := renderPipeSet(pipes, pool("selected"), nil, test.commit.IsMerge(), BoxDrawingSymbols)
+		expectedStr := renderPipeSet(test.expected, pool("selected"), nil, test.commit.IsMerge(), BoxDrawingSymbols)
 		t.Log("expected cells:")
 		t.Log(expectedStr)
 		t.Log("actual cells:")

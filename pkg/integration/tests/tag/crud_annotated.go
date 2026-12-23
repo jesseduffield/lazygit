@@ -40,8 +40,7 @@ var CrudAnnotated = NewIntegrationTest(NewIntegrationTestArgs{
 					Contains("TaggerDate:"),
 					Equals(""),
 					Equals("message"),
-					Equals(""),
-					Equals("---"),
+					Contains("─────"),
 				)
 			}).
 			Press(keys.Universal.Push).

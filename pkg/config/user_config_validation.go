@@ -57,6 +57,12 @@ func (config *UserConfig) Validate() error {
 	if err := validateDiffRenderers(config.Git.DiffRenderers); err != nil {
 		return err
 	}
+	if err := validateBranchLogs("git.branchLogs", config.Git.BranchLogs); err != nil {
+		return err
+	}
+	if err := validateBranchLogs("git.allBranchesLogs", config.Git.AllBranchesLogs); err != nil {
+		return err
+	}
 	if err := validateSkipHookPrefixes(config.Git.SkipHookPrefixes); err != nil {
 		return err
 	}
@@ -117,6 +123,21 @@ func validateSpinner(spinner SpinnerConfig) error {
 		return utils.StringWidth(frame) != firstWidth
 	}) {
 		return errors.New("All gui.spinner.frames entries must have the same width.")
+	}
+	return nil
+}
+
+func validateBranchLogs(name string, logs []BranchLogConfig) error {
+	if len(logs) == 0 {
+		return fmt.Errorf("%s: there must be at least one log.", name)
+	}
+	for _, log := range logs {
+		if log.CustomLogCommand == "" && log.WrapLines != nil {
+			return fmt.Errorf("%s: 'wrapLines' can only be used with 'customLogCommand'.", name)
+		}
+		if log.CustomLogCommand != "" && log.FirstParent {
+			return fmt.Errorf("%s: 'firstParent' can't be used with 'customLogCommand'.", name)
+		}
 	}
 	return nil
 }

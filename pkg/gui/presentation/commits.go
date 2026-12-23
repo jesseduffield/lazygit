@@ -143,11 +143,12 @@ func GetCommitListDisplayStrings(
 	//
 	// If there are other branches pointing to the current head commit, we only
 	// want to show the marker if the rebase.updateRefs config is on.
+	headHash := branchstack.TopHashOfCurrentBranch(commits)
 	branchHeadsToVisualize := set.NewFromSlice(lo.FilterMap(branches,
 		func(b *models.Branch, index int) (string, bool) {
 			return b.CommitHash,
 				branchstack.IsStackBranch(b, currentBranchName, common.UserConfig().Git.MainBranches) &&
-					(hasRebaseUpdateRefsConfig || b.CommitHash != commits[0].Hash())
+					(hasRebaseUpdateRefsConfig || b.CommitHash != headHash)
 		}))
 
 	reservedWidths := getReservedColumnWidths(
@@ -156,6 +157,15 @@ func GetCommitListDisplayStrings(
 
 	mergedIntoLocalMainBranch := listCache.merged.get(
 		commits, branches, common.UserConfig().Git.MainBranches)
+
+	// With the whole git graph shown, mark the head commit and show the
+	// names of the branches, so that it is clear which commits belong to
+	// which branch
+	showBranchNames := listCache.otherBranches.get(commits)
+	headIdx := -1
+	if showBranchNames {
+		headIdx = models.HeadCommitIdx(commits)
+	}
 
 	lines := make([][]string, 0, len(filteredCommits))
 	var bisectStatus BisectStatus
@@ -167,9 +177,11 @@ func GetCommitListDisplayStrings(
 		if isMarkedBaseCommit {
 			willBeRebased = true
 		}
-		lines = append(lines, displayCommit(
+		lines = append(lines, getCommitCells(
 			common,
 			commit,
+			unfilteredIdx == headIdx,
+			showBranchNames,
 			branchHeadsToVisualize,
 			mergedIntoLocalMainBranch.Includes(commit.Hash()),
 			hasRebaseUpdateRefsConfig,
@@ -185,8 +197,7 @@ func GetCommitListDisplayStrings(
 			fullDescription,
 			bisectStatus,
 			bisectInfo,
-			reservedWidths,
-		))
+		).columns(reservedWidths))
 	}
 	return lines
 }
@@ -353,9 +364,36 @@ func getActionText(commit *models.Commit) string {
 	return text
 }
 
-func displayCommit(
+// The cells of a commit's row in a list of commits, before they are padded to
+// the widths of their columns
+type commitCells struct {
+	divergence  string
+	hash        string
+	bisect      string
+	description string
+	action      string
+	author      string
+	// The graph, followed by marks, tags or a branch head, and the subject
+	message string
+}
+
+func (self commitCells) columns(reservedWidths reservedColumnWidths) []string {
+	return []string{
+		self.divergence,
+		utils.WithPadding(self.hash, reservedWidths.hash, utils.AlignLeft),
+		utils.WithPadding(self.bisect, reservedWidths.bisect, utils.AlignLeft),
+		utils.WithPadding(self.description, reservedWidths.description, utils.AlignLeft),
+		utils.WithPadding(self.action, reservedWidths.action, utils.AlignLeft),
+		self.author,
+		self.message,
+	}
+}
+
+func getCommitCells(
 	common *common.Common,
 	commit *models.Commit,
+	markAsHead bool,
+	showBranchNames bool,
 	branchHeadsToVisualize *set.Set[string],
 	isMergedIntoLocalMainBranch bool,
 	hasRebaseUpdateRefsConfig bool,
@@ -371,8 +409,7 @@ func displayCommit(
 	fullDescription bool,
 	bisectStatus BisectStatus,
 	bisectInfo *git_commands.BisectInfo,
-	reservedWidths reservedColumnWidths,
-) []string {
+) commitCells {
 	bisectString := ""
 	if bisectText := getBisectStatusText(bisectStatus, bisectInfo); bisectText != "" {
 		bisectString = getBisectStatusColor(bisectStatus).Sprint(bisectText)
@@ -405,22 +442,36 @@ func displayCommit(
 
 	tagString := ""
 	if fullDescription {
-		if commit.ExtraInfo() != "" {
-			tagString = style.FgMagenta.SetBold().Sprint(commit.ExtraInfo()) + " "
+		if decorations := commit.Decorations(); len(decorations) > 0 {
+			tagString = decorationsString(decorations) + " "
 		}
 	} else {
 		if len(commit.Tags()) > 0 {
-			tagString = theme.DiffTerminalColor.SetBold().Sprint(strings.Join(commit.Tags(), " ")) + " "
+			tagString = decorationTagStyle.Sprint(strings.Join(commit.Tags(), " ")) + " "
+		}
+
+		if showBranchNames {
+			if branchNames := branchNamesString(commit.Decorations()); branchNames != "" {
+				tagString = branchNames + " " + tagString
+			}
 		}
 
 		if branchHeadsToVisualize.Includes(commit.Hash()) &&
 			// Don't show branch head on commits that are already merged to a
 			// main branch, be it its remote branch or the local one
 			commit.Status != models.StatusMerged && !isMergedIntoLocalMainBranch &&
+			// Nor on the commits of other branches in the whole git graph;
+			// they aren't stacked below the current branch
+			!commit.NotOnCurrentBranch &&
 			// Don't show branch head on a "pick" todo if the rebase.updateRefs config is on
 			!(commit.IsTODO() && hasRebaseUpdateRefsConfig) {
 			tagString = style.FgCyan.SetBold().Sprint(
 				lo.Ternary(icons.IsIconEnabled(), icons.BRANCH_ICON, "*") + " " + tagString)
+		}
+
+		// The full description has HEAD among the decorations
+		if markAsHead {
+			tagString = decorationHeadStyle.Sprint("HEAD") + " " + tagString
 		}
 	}
 
@@ -439,7 +490,10 @@ func displayCommit(
 	} else if isMarkedBaseCommit {
 		rebaseFromHere := style.FgYellow.Sprint(common.Tr.MarkedCommitMarker)
 		mark = fmt.Sprintf("%s ", rebaseFromHere)
-	} else if !willBeRebased {
+	} else if !willBeRebased &&
+		// A rebase of the current branch leaves the commits of other branches
+		// in the whole git graph alone
+		!commit.NotOnCurrentBranch {
 		willBeRebased := style.FgYellow.Sprint("✓")
 		mark = fmt.Sprintf("%s ", willBeRebased)
 	}
@@ -450,19 +504,15 @@ func displayCommit(
 	}
 	author := authors.AuthorWithLength(commit.AuthorName, authorLength)
 
-	cols := make([]string, 0, 7)
-	cols = append(
-		cols,
-		divergenceString,
-		utils.WithPadding(hashString, reservedWidths.hash, utils.AlignLeft),
-		utils.WithPadding(bisectString, reservedWidths.bisect, utils.AlignLeft),
-		utils.WithPadding(descriptionString, reservedWidths.description, utils.AlignLeft),
-		utils.WithPadding(actionString, reservedWidths.action, utils.AlignLeft),
-		author,
-		graphLine+mark+tagString+theme.DefaultTextColor.Sprint(name),
-	)
-
-	return cols
+	return commitCells{
+		divergence:  divergenceString,
+		hash:        hashString,
+		bisect:      bisectString,
+		description: descriptionString,
+		action:      actionString,
+		author:      author,
+		message:     graphLine + mark + tagString + theme.DefaultTextColor.Sprint(name),
+	}
 }
 
 func getBisectStatusColor(status BisectStatus) style.TextStyle {

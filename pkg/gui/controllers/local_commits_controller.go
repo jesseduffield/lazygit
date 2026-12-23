@@ -148,6 +148,7 @@ func (self *LocalCommitsController) handleCommitDragPress(opts gocui.ViewMouseBi
 	if opts.IsDoubleClick ||
 		pressedIndex < startIndex || pressedIndex > endIndex ||
 		context.ModelIndexToViewIndex(pressedIndex) != opts.Y ||
+		self.onCurrentBranch(selectedCommits, startIndex, endIndex) != nil ||
 		self.midRebaseMoveCommandEnabled(selectedCommits, startIndex, endIndex) != nil {
 		return gocui.ErrKeybindingNotHandled
 	}
@@ -274,7 +275,23 @@ func (self *LocalCommitsController) commitDragDestination(viewIndex int) commits
 	} else if state.maxDestination.isAbove(destination) {
 		destination = state.maxDestination
 	}
-	if destination.leavesInPlace(updateRefBranches, state.startIndex, state.endIndex) {
+
+	// With the whole git graph shown, the commits of other branches can be
+	// between those of the current branch. The dragged commits can only go
+	// between the commits of the current branch, so dropping them above a
+	// commit of another branch drops them above the next commit of the
+	// current branch.
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	branchDestination := commitsDestination{
+		index:           branchCommits.IndexOf(destination.index),
+		updateRefsAbove: destination.updateRefsAbove,
+	}
+	if branchCommits.ListIndex(branchDestination.index) != destination.index {
+		branchDestination.updateRefsAbove = 0
+		destination = commitsDestination{index: branchCommits.ListIndex(branchDestination.index)}
+	}
+	if branchDestination.leavesInPlace(self.updateRefBranchesOfCurrentBranch(branchCommits),
+		branchCommits.IndexOf(state.startIndex), branchCommits.IndexOf(state.endIndex)) {
 		return noCommitsDestination
 	}
 	return destination
@@ -339,13 +356,15 @@ func (self *LocalCommitsController) handleCommitDragRelease(gocui.ViewMouseBindi
 		startIndex+state.rangeStartOffset,
 		state.rangeSelectMode,
 	)
-	updateRefBranches := self.context().UpdateRefBranches()
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	updateRefBranches := self.updateRefBranchesOfCurrentBranch(branchCommits)
 	// If the model was refreshed during the drag, the destination moves along
 	// with the dragged commits.
 	destination := state.destination
-	destination.index += startIndex - state.startIndex
+	destination.index = branchCommits.IndexOf(destination.index + startIndex - state.startIndex)
 	self.startMovingCommitsIndicator(state.destination)
-	if err := self.move(selectedCommits, startIndex, endIndex, destination, updateRefBranches,
+	if err := self.move(selectedCommits, branchCommits,
+		branchCommits.IndexOf(startIndex), branchCommits.IndexOf(endIndex), destination, updateRefBranches,
 		func() error { self.stopMovingCommitsIndicator(); return nil }); err != nil {
 		self.stopMovingCommitsIndicator()
 		return err
@@ -524,6 +543,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Handler: opts.Guards.OutsideFilterMode(self.withItemsRange(self.squashDown)),
 			GetDisabledReason: self.require(
 				self.itemRangeSelected(
+					self.onCurrentBranch,
 					self.midRebaseCommandEnabled,
 					self.canSquashOrFixup,
 				),
@@ -537,6 +557,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Handler: opts.Guards.OutsideFilterMode(self.withItemsRange(self.fixup)),
 			GetDisabledReason: self.require(
 				self.itemRangeSelected(
+					self.onCurrentBranch,
 					self.midRebaseCommandEnabled,
 					self.canSquashOrFixup,
 				),
@@ -558,7 +579,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Keys:    opts.GetKeys(opts.Config.Commits.RenameCommit),
 			Handler: self.withItem(self.reword),
 			GetDisabledReason: self.require(
-				self.singleItemSelected(self.rewordEnabled),
+				self.singleItemSelected(self.commitOnCurrentBranch, self.rewordEnabled),
 			),
 			Description:     self.c.Tr.Reword,
 			Tooltip:         self.c.Tr.CommitRewordTooltip,
@@ -569,7 +590,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Keys:    opts.GetKeys(opts.Config.Commits.RenameCommitWithEditor),
 			Handler: self.withItem(self.rewordEditor),
 			GetDisabledReason: self.require(
-				self.singleItemSelected(self.rewordEnabled),
+				self.singleItemSelected(self.commitOnCurrentBranch, self.rewordEnabled),
 			),
 			Description: self.c.Tr.RewordCommitEditor,
 		},
@@ -578,6 +599,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Handler: self.withItemsRange(self.drop),
 			GetDisabledReason: self.require(
 				self.itemRangeSelected(
+					self.onCurrentBranch,
 					self.canDropCommits,
 				),
 			),
@@ -589,7 +611,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Keys:    opts.GetKeys(editCommitKey),
 			Handler: opts.Guards.OutsideFilterMode(self.withItemsRange(self.edit)),
 			GetDisabledReason: self.require(
-				self.itemRangeSelected(self.midRebaseCommandEnabled),
+				self.itemRangeSelected(self.onCurrentBranch, self.midRebaseCommandEnabled),
 			),
 			Description:      self.c.Tr.EditCommit,
 			ShortDescription: self.c.Tr.Edit,
@@ -620,7 +642,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 		{
 			Keys:              opts.GetKeys(opts.Config.Commits.CreateFixupCommit),
 			Handler:           opts.Guards.OutsideFilterMode(self.withItem(self.createFixupCommit)),
-			GetDisabledReason: self.require(self.singleItemSelected()),
+			GetDisabledReason: self.require(self.singleItemSelected(self.commitOnCurrentBranch)),
 			Description:       self.c.Tr.CreateFixupCommit,
 			Tooltip: utils.ResolvePlaceholderString(
 				self.c.Tr.CreateFixupCommitTooltip,
@@ -643,6 +665,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Keys:    opts.GetKeys(opts.Config.Commits.MoveDownCommit),
 			Handler: opts.Guards.OutsideFilterMode(self.withItemsRange(self.moveDown)),
 			GetDisabledReason: self.require(self.itemRangeSelected(
+				self.onCurrentBranch,
 				self.midRebaseMoveCommandEnabled,
 				self.canMoveDown,
 			)),
@@ -652,6 +675,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Keys:    opts.GetKeys(opts.Config.Commits.MoveUpCommit),
 			Handler: opts.Guards.OutsideFilterMode(self.withItemsRange(self.moveUp)),
 			GetDisabledReason: self.require(self.itemRangeSelected(
+				self.onCurrentBranch,
 				self.midRebaseMoveCommandEnabled,
 				self.canMoveUp,
 			)),
@@ -667,7 +691,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 		{
 			Keys:              opts.GetKeys(opts.Config.Commits.MarkCommitAsBaseForRebase),
 			Handler:           opts.Guards.OutsideFilterMode(self.withItem(self.markAsBaseCommit)),
-			GetDisabledReason: self.require(self.singleItemSelected()),
+			GetDisabledReason: self.require(self.singleItemSelected(self.commitOnCurrentBranch)),
 			Description:       self.c.Tr.MarkAsBaseCommit,
 			Tooltip:           self.c.Tr.MarkAsBaseCommitTooltip,
 		},
@@ -682,7 +706,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 		{
 			Keys:              opts.GetKeys(opts.Config.Commits.AmendToCommit),
 			Handler:           self.withItem(self.amendTo),
-			GetDisabledReason: self.require(self.singleItemSelected(self.canAmend)),
+			GetDisabledReason: self.require(self.singleItemSelected(self.commitOnCurrentBranch, self.canAmend)),
 			Description:       self.c.Tr.Amend,
 			Tooltip:           self.c.Tr.AmendCommitTooltip,
 			DisplayOnScreen:   true,
@@ -690,7 +714,7 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 		{
 			Keys:              opts.GetKeys(opts.Config.Commits.ResetCommitAuthor),
 			Handler:           self.withItemsRange(self.amendAttribute),
-			GetDisabledReason: self.require(self.itemRangeSelected(self.canAmendRange)),
+			GetDisabledReason: self.require(self.itemRangeSelected(self.onCurrentBranch, self.canAmendRange)),
 			Description:       self.c.Tr.AmendCommitAttribute,
 			Tooltip:           self.c.Tr.AmendCommitAttributeTooltip,
 			OpensMenu:         true,
@@ -1149,11 +1173,12 @@ func (self *LocalCommitsController) startInteractiveRebaseWithEdit(
 }
 
 func (self *LocalCommitsController) findCommitForQuickStartInteractiveRebase() (*models.Commit, error) {
-	commit, index, ok := lo.FindIndexOf(self.c.Model().Commits, func(c *models.Commit) bool {
-		return c.IsMerge() || c.Status == models.StatusMerged
+	commits := self.c.Model().Commits
+	commit, index, ok := lo.FindIndexOf(commits, func(c *models.Commit) bool {
+		return !c.NotOnCurrentBranch && (c.IsMerge() || c.Status == models.StatusMerged)
 	})
 
-	if !ok || index == 0 {
+	if !ok || models.IsHeadCommit(commits, index) {
 		errorMsg := utils.ResolvePlaceholderString(self.c.Tr.CannotQuickStartInteractiveRebase, map[string]string{
 			"editKey": self.c.UserConfig().Keybinding.Universal.Edit.String(),
 		})
@@ -1326,31 +1351,52 @@ func moveCommitsToArgs(
 }
 
 func (self *LocalCommitsController) moveDown(selectedCommits []*models.Commit, startIdx int, endIdx int) error {
-	updateRefBranches := self.context().UpdateRefBranches()
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	updateRefBranches := self.updateRefBranchesOfCurrentBranch(branchCommits)
+	startIdx, endIdx = branchCommits.IndexOf(startIdx), branchCommits.IndexOf(endIdx)
 	destination := commitsDestination{index: endIdx + 2}
 	if len(updateRefBranchesAt(updateRefBranches, endIdx+1)) > 0 {
 		// The commit below is the head of branches of a stack. Move to the end
 		// of these branches, past their update-ref todos only.
 		destination = destinationBelowUpdateRefs(updateRefBranches, endIdx+1)
 	}
-	return self.move(selectedCommits, startIdx, endIdx, destination, updateRefBranches, nil)
+	return self.move(selectedCommits, branchCommits, startIdx, endIdx, destination, updateRefBranches, nil)
 }
 
 func (self *LocalCommitsController) moveUp(selectedCommits []*models.Commit, startIdx int, endIdx int) error {
-	updateRefBranches := self.context().UpdateRefBranches()
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	updateRefBranches := self.updateRefBranchesOfCurrentBranch(branchCommits)
+	startIdx, endIdx = branchCommits.IndexOf(startIdx), branchCommits.IndexOf(endIdx)
 	destination := destinationBelowUpdateRefs(updateRefBranches, startIdx-1)
 	if len(updateRefBranchesAt(updateRefBranches, startIdx)) > 0 {
 		// The topmost commit is the head of branches of a stack. Move to the
 		// beginning of the branch above, past their update-ref todos only.
 		destination = commitsDestination{index: startIdx}
 	}
-	return self.move(selectedCommits, startIdx, endIdx, destination, updateRefBranches, nil)
+	return self.move(selectedCommits, branchCommits, startIdx, endIdx, destination, updateRefBranches, nil)
 }
 
-// move moves the commits from startIdx to endIdx to the given destination.
-// updateRefBranches is the result of LocalCommitsContext.UpdateRefBranches.
+// updateRefBranchesOfCurrentBranch returns the result of
+// LocalCommitsContext.UpdateRefBranches for the given commits of the current
+// branch
+func (self *LocalCommitsController) updateRefBranchesOfCurrentBranch(branchCommits *models.CurrentBranchCommits) [][]string {
+	updateRefBranches := self.context().UpdateRefBranches()
+	if updateRefBranches == nil {
+		return nil
+	}
+	return lo.Map(branchCommits.Commits, func(_ *models.Commit, i int) []string {
+		return updateRefBranchesAt(updateRefBranches, branchCommits.ListIndex(i))
+	})
+}
+
+// move moves the commits from startIdx to endIdx to the given destination. The
+// indices are indices into the commits of the current branch, branchCommits,
+// and updateRefBranches is the result of updateRefBranchesOfCurrentBranch for
+// them. With the whole git graph shown, the commits of other branches can be
+// between them in the list.
 func (self *LocalCommitsController) move(
 	selectedCommits []*models.Commit,
+	branchCommits *models.CurrentBranchCommits,
 	startIdx int,
 	endIdx int,
 	destination commitsDestination,
@@ -1381,8 +1427,10 @@ func (self *LocalCommitsController) move(
 		return nil
 	}
 
-	commits := self.c.Model().Commits
+	commits := branchCommits.Commits
 	destinationIdx, branchesAbove := moveCommitsToArgs(updateRefBranches, startIdx, endIdx, destination)
+	selectedIdx, rangeStartIdx, rangeSelectMode := self.context().GetSelectionRangeAndMode()
+	selectedIdx, rangeStartIdx = branchCommits.IndexOf(selectedIdx), branchCommits.IndexOf(rangeStartIdx)
 	return self.c.WithWaitingStatusBlockingInput(types.WaitingStatusOpts{
 		Message:              self.c.Tr.MovingStatus,
 		HideWorkingTreeState: true,
@@ -1398,10 +1446,17 @@ func (self *LocalCommitsController) move(
 				BatchUIUpdates:  true,
 				CommitSelection: types.KeepCommitSelectionIndex,
 				// Move the selection to follow the moved commit, in Then so it
-				// lands in the same frame as the refreshed commit list.
+				// lands in the same frame as the refreshed commit list. The
+				// rebased commits may be elsewhere in the list now, if it has
+				// commits of other branches, but they keep their position
+				// among the commits of the current branch.
 				Then: func() error {
 					if err == nil {
-						self.context().MoveSelection(offset)
+						newBranchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+						listIndex := func(idx int) int {
+							return newBranchCommits.ListIndex(max(0, min(idx+offset, len(newBranchCommits.Commits)-1)))
+						}
+						self.context().SetSelectionRangeAndMode(listIndex(selectedIdx), listIndex(rangeStartIdx), rangeSelectMode)
 						self.context().HandleFocus(types.OnFocusOpts{})
 					}
 					if onComplete != nil {
@@ -1704,6 +1759,9 @@ func (self *LocalCommitsController) moveFixupCommitToOwnerStackedBranch(
 
 	headOfOwnerBranchIdx := -1
 	for i := selectedIdx; i > 0; i-- {
+		if commits[i].NotOnCurrentBranch {
+			continue
+		}
 		if lo.SomeBy(branches, func(b *models.Branch) bool {
 			return b.CommitHash == commits[i].Hash()
 		}) {
@@ -1778,7 +1836,7 @@ func (self *LocalCommitsController) squashFixupCommits() error {
 			{
 				Label:          self.c.Tr.SquashCommitsAboveSelectedCommit,
 				OnPress:        self.withItem(self.squashAllFixupsAboveSelectedCommit),
-				DisabledReason: self.singleItemSelected()(),
+				DisabledReason: self.singleItemSelected(self.commitOnCurrentBranch)(),
 				Keys:           menuKey('a'),
 				Tooltip:        self.c.Tr.SquashCommitsAboveSelectedTooltip,
 			},
@@ -1800,11 +1858,17 @@ func (self *LocalCommitsController) squashAllFixupsInCurrentBranch() error {
 }
 
 func (self *LocalCommitsController) squashFixupsImpl(commit *models.Commit, rebaseStartIdx int) error {
-	selectionOffset := countSquashableCommitsAbove(self.c.Model().Commits, self.context().GetSelectedLineIdx(), rebaseStartIdx)
 	// The squashed fixups above the selection are removed, so the selection moves
-	// up by that many rows to stay on the same commit. Compute the target as an
-	// absolute index now, on the current list.
-	targetIdx := self.context().GetSelectedLineIdx() - selectionOffset
+	// up by that many commits of the current branch to stay on the same commit.
+	// Compute the target as an absolute index among these commits now, on the
+	// current list. The commits of other branches don't change, so if one of
+	// them is selected, it stays selected anyway.
+	selectedCommit := self.context().GetSelected()
+	adjustSelection := selectedCommit != nil && !selectedCommit.NotOnCurrentBranch
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	selectedIdx := branchCommits.IndexOf(self.context().GetSelectedLineIdx())
+	selectionOffset := countSquashableCommitsAbove(branchCommits.Commits, selectedIdx, branchCommits.IndexOf(rebaseStartIdx))
+	targetIdx := selectedIdx - selectionOffset
 	return self.c.WithWaitingStatusBlockingInput(types.WaitingStatusOpts{
 		Message:              self.c.Tr.SquashingStatus,
 		HideWorkingTreeState: true,
@@ -1819,8 +1883,9 @@ func (self *LocalCommitsController) squashFixupsImpl(commit *models.Commit, reba
 				// list is shorter, so a relative move from the (clamped) old index
 				// could overshoot. PostRefreshUpdate repaints the moved selection.
 				Then: func() error {
-					if err == nil {
-						self.context().SetSelectedLineIdx(targetIdx)
+					if err == nil && adjustSelection {
+						newBranchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+						self.context().SetSelectedLineIdx(newBranchCommits.ListIndex(max(0, min(targetIdx, len(newBranchCommits.Commits)-1))))
 						self.c.PostRefreshUpdate(self.context())
 					}
 					return nil
@@ -1832,14 +1897,18 @@ func (self *LocalCommitsController) squashFixupsImpl(commit *models.Commit, reba
 func (self *LocalCommitsController) findCommitForSquashFixupsInCurrentBranch() (*models.Commit, int, error) {
 	commits := self.c.Model().Commits
 	_, index, ok := lo.FindIndexOf(commits, func(c *models.Commit) bool {
-		return c.IsMerge() || c.Status == models.StatusMerged
+		return !c.NotOnCurrentBranch && (c.IsMerge() || c.Status == models.StatusMerged)
 	})
 
-	if !ok || index == 0 {
+	if !ok || models.IsHeadCommit(commits, index) {
 		return nil, -1, errors.New(self.c.Tr.CannotSquashCommitsInCurrentBranch)
 	}
 
-	return commits[index-1], index - 1, nil
+	// The last commit of the current branch above it
+	_, lastIndex, _ := lo.FindLastIndexOf(commits[:index], func(c *models.Commit) bool {
+		return !c.NotOnCurrentBranch
+	})
+	return commits[lastIndex], lastIndex, nil
 }
 
 // Anticipate how many commits above the selectedIdx are going to get squashed
@@ -1894,7 +1963,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 					self.context().SetShowWholeGitGraph(!self.context().GetShowWholeGitGraph())
 
 					return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
-						self.c.Refresh(
+						self.c.RefreshFromWorker(
 							types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}},
 						)
 						return nil
@@ -1947,7 +2016,7 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 						return func() error {
 							self.c.UserConfig().Git.Log.Order = value
 							return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
-								self.c.Refresh(
+								self.c.RefreshFromWorker(
 									types.RefreshOptions{
 										Scope: []types.RefreshableView{types.COMMITS},
 									},
@@ -2045,7 +2114,9 @@ func (self *LocalCommitsController) canFindCommitForSquashFixupsInCurrentBranch(
 }
 
 func (self *LocalCommitsController) canSquashOrFixup(selectedCommits []*models.Commit, startIdx int, endIdx int) *types.DisabledReason {
-	if endIdx >= len(self.c.Model().Commits)-1 {
+	// The commits of other branches below don't count; they aren't part of the
+	// rebase
+	if !lo.SomeBy(self.c.Model().Commits[endIdx+1:], func(c *models.Commit) bool { return !c.NotOnCurrentBranch }) {
 		return &types.DisabledReason{Text: self.c.Tr.CannotSquashOrFixupFirstCommit}
 	}
 
@@ -2057,7 +2128,8 @@ func (self *LocalCommitsController) canSquashOrFixup(selectedCommits []*models.C
 }
 
 func (self *LocalCommitsController) canMoveDown(selectedCommits []*models.Commit, startIdx int, endIdx int) *types.DisabledReason {
-	if endIdx >= len(self.c.Model().Commits)-1 {
+	branchCommits := models.NewCurrentBranchCommits(self.c.Model().Commits)
+	if branchCommits.IndexOf(endIdx) >= len(branchCommits.Commits)-1 {
 		return &types.DisabledReason{Text: self.c.Tr.CannotMoveAnyFurther}
 	}
 
@@ -2073,7 +2145,7 @@ func (self *LocalCommitsController) canMoveDown(selectedCommits []*models.Commit
 }
 
 func (self *LocalCommitsController) canMoveUp(selectedCommits []*models.Commit, startIdx int, endIdx int) *types.DisabledReason {
-	if startIdx == 0 {
+	if models.NewCurrentBranchCommits(self.c.Model().Commits).IndexOf(startIdx) == 0 {
 		return &types.DisabledReason{Text: self.c.Tr.CannotMoveAnyFurther}
 	}
 
@@ -2086,6 +2158,22 @@ func (self *LocalCommitsController) canMoveUp(selectedCommits []*models.Commit, 
 	}
 
 	return nil
+}
+
+// onCurrentBranch says why the selected commits can't be rewritten if one of
+// them isn't on the current branch. This is the case for the commits of other
+// branches when the whole git graph is shown; a rebase of the current branch
+// can't change them.
+func (self *LocalCommitsController) onCurrentBranch(selectedCommits []*models.Commit, _ int, _ int) *types.DisabledReason {
+	if lo.SomeBy(selectedCommits, func(c *models.Commit) bool { return c.NotOnCurrentBranch }) {
+		return &types.DisabledReason{Text: self.c.Tr.OnlyForCommitsOfCurrentBranch}
+	}
+
+	return nil
+}
+
+func (self *LocalCommitsController) commitOnCurrentBranch(commit *models.Commit) *types.DisabledReason {
+	return self.onCurrentBranch([]*models.Commit{commit}, 0, 0)
 }
 
 // Ensures that if we are mid-rebase, we're only selecting valid commits (non-conflict TODO commits)

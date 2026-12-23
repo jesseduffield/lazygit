@@ -24,7 +24,9 @@ type TranslationSet struct {
 	MergingTitle                          string
 	NormalTitle                           string
 	LogTitle                              string
-	LogXOfYTitle                          string
+	TitleWithLogIndex                     string
+	TitleWithLogName                      string
+	TitleWithLogNameAndIndex              string
 	CommitSummary                         string
 	CredentialsUsername                   string
 	CredentialsPassword                   string
@@ -51,6 +53,8 @@ type TranslationSet struct {
 	GlobalTitle                           string
 	Execute                               string
 	Stage                                 string
+	Unstage                               string
+	UnstageAll                            string
 	StageTooltip                          string
 	ToggleStagedAll                       string
 	ToggleStagedAllTooltip                string
@@ -108,6 +112,7 @@ type TranslationSet struct {
 	NestedRepositoryLabel                 string
 	WorktreeLabel                         string
 	RemovedSubmoduleDescription           string
+	UntrackedSubmoduleDescription         string
 	NestedRepositoryDescription           string
 	NestedRepositoryDiscardHint           string
 	NestedRepositoryDiscardWarning        string
@@ -235,7 +240,11 @@ type TranslationSet struct {
 	UndoMergeResolveTooltip               string
 	DiscardAllTooltip                     string
 	DiscardUnstagedTooltip                string
-	DiscardUnstagedDisabled               string
+	NoUnstagedChangesToDiscard            string
+	DiscardOnlyUnstagedSameAsAll          string
+	DiscardOnlyStagedTooltip              string
+	NoStagedChangesToDiscard              string
+	DiscardOnlyStagedSameAsAll            string
 	Pop                                   string
 	StashPopTooltip                       string
 	Drop                                  string
@@ -341,18 +350,34 @@ type TranslationSet struct {
 	OpenPullRequestAtSelectedLineTooltip  string
 	ShowOriginOfLine                      string
 	ShowOriginOfLineTooltip               string
+	ShowOriginOfHunk                      string
+	ShowOriginOfHunkTooltip               string
+	NotAvailableForConflictBase           string
+	UnknownOriginOfConflictSide           string
+	DeletedLinesOfConflictNotFound        string
+	FindMatchingDiffLine                  string
+	FindMatchingDiffLineTooltip           string
+	FindingMatchingDiffLineStatus         string
+	NoMatchingDiffLine                    string
+	MatchingDiffLineOfCount               string
+	BackAtLineThatSearchStartedFrom       string
+	SelectSingleDiffLine                  string
+	SelectAddedOrDeletedLine              string
 	ShowCommitMessage                     string
 	ShowCommitMessageTooltip              string
 	CommitMessageOverlayTitle             string
 	OnlyAvailableForCommits               string
+	OnlyForCommitsOfCurrentBranch         string
 	FindingOriginOfLineStatus             string
 	LineAddedInThisDiff                   string
 	SelectDeletedOrContextLine            string
 	NotAvailableForThisDiff               string
 	LineNotCommittedYet                   string
 	LineOriginNotInList                   string
+	LineOriginsNotInList                  string
 	WaitingForCommitToLoad                string
 	WaitingForCommitWithSubjectToLoad     string
+	WaitingForCommitsOfLinesToLoad        string
 	JumpBack                              string
 	JumpBackTooltip                       string
 	JumpForward                           string
@@ -594,6 +619,11 @@ type TranslationSet struct {
 	Cancel                                string
 	DiscardAllChanges                     string
 	DiscardUnstagedChanges                string
+	DiscardOnlyStagedChanges              string
+	DiscardUnstagedInSectionPrompt        string
+	DiscardStagedInSectionPrompt          string
+	DiscardUnstagedInSectionTooltip       string
+	DiscardStagedInSectionTooltip         string
 	DiscardAllChangesToAllFiles           string
 	DiscardAnyUnstagedChanges             string
 	DiscardUntrackedFiles                 string
@@ -750,6 +780,11 @@ type TranslationSet struct {
 	CycleDiffRenderersReverse             string
 	CycleDiffRenderersReverseTooltip      string
 	CycleDiffRenderersDisabledReason      string
+	CycleLogs                             string
+	CycleLogsTooltip                      string
+	CycleLogsReverse                      string
+	CycleLogsReverseTooltip               string
+	CycleLogsDisabledReason               string
 	SelectedDiffRenderers                 string
 	DefaultDiffRendererName               string
 	ExternalDiffDiffRendererName          string
@@ -844,6 +879,7 @@ type TranslationSet struct {
 	SelectionNotFoundInDiffToast          string
 	DiffLinesFileNotFound                 string
 	DiffLinesNotFound                     string
+	DiscardStagedLinesBlocked             string
 	CommitNotInCommitsPanel               string
 	NoFilesStagedTitle                    string
 	NoFilesStagedPrompt                   string
@@ -935,6 +971,9 @@ type TranslationSet struct {
 	DecreaseContextInDiffView                string
 	DecreaseContextInDiffViewTooltip         string
 	DiffContextSizeChanged                   string
+	ToggleWholeFileInDiffView                string
+	ToggleWholeFileInDiffViewTooltip         string
+	ShowingWholeFilesInDiffView              string
 	IncreaseRenameSimilarityThreshold        string
 	IncreaseRenameSimilarityThresholdTooltip string
 	DecreaseRenameSimilarityThreshold        string
@@ -1220,6 +1259,7 @@ type Actions struct {
 	CustomCommand                    string
 	DiscardAllChangesInFile          string
 	DiscardAllUnstagedChangesInFile  string
+	DiscardAllStagedChangesInFile    string
 	StageFile                        string
 	StageResolvedFiles               string
 	UnstageFile                      string
@@ -1334,7 +1374,9 @@ func EnglishTranslationSet() *TranslationSet {
 		MergingTitle:                         "Main panel (merging)",
 		NormalTitle:                          "Main panel (normal)",
 		LogTitle:                             "Log",
-		LogXOfYTitle:                         "Log (%d of %d)",
+		TitleWithLogIndex:                    "{{.title}} ({{.current}} of {{.total}})",
+		TitleWithLogName:                     "{{.title}} ({{.name}})",
+		TitleWithLogNameAndIndex:             "{{.title}} ({{.name}}, {{.current}} of {{.total}})",
 		CommitSummary:                        "Commit summary",
 		CredentialsUsername:                  "Username",
 		CredentialsPassword:                  "Password",
@@ -1360,6 +1402,8 @@ func EnglishTranslationSet() *TranslationSet {
 		StatusTitle:                          "Status",
 		Execute:                              "Execute",
 		Stage:                                "Stage",
+		Unstage:                              "Unstage",
+		UnstageAll:                           "Unstage all",
 		StageTooltip:                         "Toggle staged for selected file.",
 		ToggleStagedAll:                      "Stage all",
 		ToggleStagedAllTooltip:               "Toggle staged/unstaged for all files in working tree.",
@@ -1392,6 +1436,7 @@ func EnglishTranslationSet() *TranslationSet {
 		NestedRepositoryLabel:                "nested repository",
 		WorktreeLabel:                        "worktree",
 		RemovedSubmoduleDescription:          "'{{.path}}' is left over from a submodule that this repository no longer has. A commit that you pulled or checked out probably removed it. Git leaves the files of a removed submodule behind, so they show up as an untracked directory.\n\nIf you don't need them any more, press {{.discardKey}} to discard the directory. This also discards any uncommitted changes in it; see the status below. The submodule's commits stay in its git directory, so checking out an older commit that still has the submodule keeps working.",
+		UntrackedSubmoduleDescription:        "'{{.path}}' is a submodule that .gitmodules lists, but the index doesn't contain it, so git shows it as an untracked directory. This happens, for example, if you unstage a submodule that you have just added.\n\nPress {{.stageKey}} to stage it. To remove the submodule instead, delete its entry from .gitmodules, and discard the directory with {{.discardKey}}.",
 		NestedRepositoryDescription:          "'{{.path}}' is a git repository of its own inside this one. Git doesn't look into it, so it shows up as a single untracked entry.\n\nIf this repository is meant to track it, add it as a submodule. Otherwise, you can ignore it with {{.ignoreKey}} so that it no longer shows up here.",
 		NestedRepositoryDiscardHint:          "Pressing {{.discardKey}} discards the directory, including any uncommitted changes in it; see the status below.",
 		NestedRepositoryDiscardWarning:       "Pressing {{.discardKey}} discards the directory, including the repository with all of its history.",
@@ -1543,9 +1588,13 @@ func EnglishTranslationSet() *TranslationSet {
 		UndoTooltip:                          "The reflog will be used to determine what git command to run to undo the last git command. This does not include changes to the working tree; only commits are taken into consideration.",
 		RedoTooltip:                          "The reflog will be used to determine what git command to run to redo the last git command. This does not include changes to the working tree; only commits are taken into consideration.",
 		UndoMergeResolveTooltip:              "Undo last merge conflict resolution.",
-		DiscardAllTooltip:                    "Discard both staged and unstaged changes in '{{.path}}'.",
-		DiscardUnstagedTooltip:               "Discard unstaged changes in '{{.path}}'.",
-		DiscardUnstagedDisabled:              "The selected items don't have both staged and unstaged changes.",
+		DiscardAllTooltip:                    "Discard all changes in '{{.path}}', whether they are staged or not.",
+		DiscardUnstagedTooltip:               "Discard the unstaged changes in '{{.path}}', and keep the staged ones.",
+		NoUnstagedChangesToDiscard:           "There are no unstaged changes to discard.",
+		DiscardOnlyUnstagedSameAsAll:         "There are no staged changes, so this would be the same as discarding all changes.",
+		DiscardOnlyStagedTooltip:             "Discard the staged changes in '{{.path}}' from both the index and the working tree, and keep the unstaged ones.",
+		NoStagedChangesToDiscard:             "There are no staged changes to discard.",
+		DiscardOnlyStagedSameAsAll:           "There are no unstaged changes, so this would be the same as discarding all changes.",
 		Pop:                                  "Pop",
 		StashPopTooltip:                      "Apply the stash entry to your working directory and remove the stash entry.",
 		Drop:                                 "Drop",
@@ -1651,19 +1700,35 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenPullRequestAtSelectedLine:        "Open pull request at selected line",
 		OpenPullRequestAtSelectedLineTooltip: "Open the branch's pull request in your browser, at the line the selection is on, so that you can comment on it there. Only pull requests on GitHub are found.",
 		ShowOriginOfLine:                     "Show origin of line",
-		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines. If several lines are selected, it uses the first of them.",
+		ShowOriginOfLineTooltip:              "Select the commit that last changed the selected line, and select the line in the diff of that commit. This works for deleted lines and context lines, and for an added line that replaces lines: it stands for the most similar of the lines that it replaces, or for all of them if none is similar enough. If several lines are selected, it selects the commit that changed one of them most recently.",
+		ShowOriginOfHunk:                     "Show origin of hunk",
+		ShowOriginOfHunkTooltip:              "Select the commit that last changed the lines of the selected hunk, and select the lines in the diff of that commit. If different commits last changed the lines, select the one that changed them most recently. For a hunk without lines, select the commit that deleted the lines that the other side of the conflict changes.",
+		NotAvailableForConflictBase:          "Not available for the base of a conflict",
+		UnknownOriginOfConflictSide:          "Lazygit can't tell where the lines of this side of the conflict came from",
+		DeletedLinesOfConflictNotFound:       "Couldn't find the lines that this side of the conflict deleted",
+		FindMatchingDiffLine:                 "Find matching diff line",
+		FindMatchingDiffLineTooltip:          "Select the line on the other side of the diff that is most similar to the selected line: for an added line, a deleted line, and for a deleted line, an added line. This finds the line that an added line replaces when the diff doesn't show the two next to each other, for example because the line was moved. Press the key again to go to the next match, and after the last one, back to the line where you started.",
+		FindingMatchingDiffLineStatus:        "Finding matching diff line",
+		NoMatchingDiffLine:                   "No line on the other side of the diff is similar to this line",
+		MatchingDiffLineOfCount:              "Match {{.index}} of {{.count}}",
+		BackAtLineThatSearchStartedFrom:      "Back at the line where the search started",
+		SelectSingleDiffLine:                 "Select a single line",
+		SelectAddedOrDeletedLine:             "Select an added line or a deleted line",
 		ShowCommitMessage:                    "Show commit message",
 		ShowCommitMessageTooltip:             "Show the whole message of the commit in a popup over the diff, without scrolling the diff or changing its selection. While the popup is open, move the mouse over a commit in a list of commits to show that commit's message instead.",
 		CommitMessageOverlayTitle:            "Commit message",
 		OnlyAvailableForCommits:              "Only available for commits",
+		OnlyForCommitsOfCurrentBranch:        "Only available for commits of the current branch",
 		FindingOriginOfLineStatus:            "Finding origin of line",
 		LineAddedInThisDiff:                  "This line was added in the diff shown here",
 		SelectDeletedOrContextLine:           "Select a deleted line or a context line",
 		NotAvailableForThisDiff:              "Not available for this diff",
 		LineNotCommittedYet:                  "This line hasn't been committed yet",
 		LineOriginNotInList:                  "The commit that last changed this line ({{.commit}}) is not in the list of commits",
+		LineOriginsNotInList:                 "None of the commits that last changed these lines is in the list of commits",
 		WaitingForCommitToLoad:               "Waiting for commit {{.commit}} to load...",
 		WaitingForCommitWithSubjectToLoad:    `Waiting for commit {{.commit}} "{{.subject}}" to load...`,
+		WaitingForCommitsOfLinesToLoad:       "Waiting for the commits that last changed these lines to load...",
 		JumpBack:                             "Jump back",
 		JumpBackTooltip:                      "Go back to where you showed the origin of a line from, selecting its commit and its line again.",
 		JumpForward:                          "Jump forward",
@@ -1691,7 +1756,7 @@ func EnglishTranslationSet() *TranslationSet {
 		FileEnterTooltip:                     "If the selected item is a file, focus its diff so you can act on individual hunks or lines. If it is a directory, collapse or expand it.",
 		StageSelectionTooltip:                "Toggle selection staged / unstaged.",
 		DiscardSelection:                     "Discard",
-		DiscardSelectionTooltip:              "When unstaged change is selected, discard the change using `git reset`. When staged change is selected, unstage the change.",
+		DiscardSelectionTooltip:              "Discard the selected change. If it is staged, discard it from both the index and the working tree.",
 		ToggleRangeSelect:                    "Toggle range select",
 		DismissRangeSelect:                   "Dismiss range select",
 		ToggleSelectHunk:                     "Toggle hunk selection",
@@ -1910,7 +1975,12 @@ func EnglishTranslationSet() *TranslationSet {
 		DiscardChangesTitle:                  "Discard changes",
 		Cancel:                               "Cancel",
 		DiscardAllChanges:                    "Discard all changes",
-		DiscardUnstagedChanges:               "Discard unstaged changes",
+		DiscardUnstagedChanges:               "Discard only unstaged changes",
+		DiscardOnlyStagedChanges:             "Discard only staged changes",
+		DiscardUnstagedInSectionPrompt:       "Are you sure you want to discard the unstaged changes in '{{.path}}'? This can't be undone.",
+		DiscardStagedInSectionPrompt:         "Are you sure you want to discard the staged changes in '{{.path}}' from both the index and the working tree? This can't be undone.",
+		DiscardUnstagedInSectionTooltip:      "Discard the unstaged changes of the selected items.",
+		DiscardStagedInSectionTooltip:        "Discard the staged changes of the selected items, from both the index and the working tree.",
 		DiscardAllChangesToAllFiles:          "Nuke working tree",
 		DiscardAnyUnstagedChanges:            "Discard unstaged changes",
 		DiscardUntrackedFiles:                "Discard untracked files",
@@ -2070,6 +2140,11 @@ func EnglishTranslationSet() *TranslationSet {
 		CycleDiffRenderersReverse:        "Cycle diff renderers (reverse)",
 		CycleDiffRenderersReverseTooltip: "Choose the previous renderer in the list of configured diff renderers.",
 		CycleDiffRenderersDisabledReason: "No other diff renderers configured",
+		CycleLogs:                        "Cycle logs",
+		CycleLogsTooltip:                 "Choose the next log in the list of configured logs.",
+		CycleLogsReverse:                 "Cycle logs (reverse)",
+		CycleLogsReverseTooltip:          "Choose the previous log in the list of configured logs.",
+		CycleLogsDisabledReason:          "No other logs configured",
 		SelectedDiffRenderers:            "Diff renderer: {{.name}} ({{.current}} of {{.total}})",
 		DefaultDiffRendererName:          "(default)",
 		ExternalDiffDiffRendererName:     "(external diff)",
@@ -2159,6 +2234,7 @@ func EnglishTranslationSet() *TranslationSet {
 		SelectionNotFoundInDiffToast:             "Nothing in the selection could be found in the diff",
 		DiffLinesFileNotFound:                    "Can't find the file '{{.path}}' that the selected lines belong to",
 		DiffLinesNotFound:                        "Can't find the selected lines in the diff of '{{.path}}'",
+		DiscardStagedLinesBlocked:                "Can't discard the staged changes of {{.paths}}, because there are unstaged changes in the same place. Stage or discard those first.",
 		CommitNotInCommitsPanel:                  "Can't find commit {{.hash}} in the commits panel",
 		CommitPrefixPatternError:                 "Error in commitPrefix pattern",
 		NoFilesStagedTitle:                       "No files staged",
@@ -2168,7 +2244,7 @@ func EnglishTranslationSet() *TranslationSet {
 		BranchUnknown:                            "Branch unknown",
 		HeadDetachedAt:                           "HEAD detached at {{.hash}}",
 		DiscardChangeTitle:                       "Discard change",
-		DiscardChangePrompt:                      "Are you sure you want to discard this change (git reset)? It is irreversible.\nTo disable this dialogue set the config key of 'gui.skipDiscardChangeWarning' to true",
+		DiscardChangePrompt:                      "Are you sure you want to discard this change? It is irreversible.\nTo disable this dialog set the config key of 'gui.skipDiscardChangeWarning' to true",
 		DiscardLinesFromCommitTitle:              "Discard lines from commit",
 		DiscardLinesFromCommitPrompt:             "Are you sure you want to discard the selected lines from this commit?",
 		DiscardLinesFromCommitPromptWithReset:    "Are you sure you want to discard the selected lines from this commit?\n\nNote: This will reset the active custom patch!",
@@ -2250,6 +2326,9 @@ func EnglishTranslationSet() *TranslationSet {
 		DecreaseContextInDiffView:                "Decrease diff context size",
 		DecreaseContextInDiffViewTooltip:         "Decrease the amount of the context shown around changes in the diff view.\n\nThe default can be changed in the config file with the key 'git.diffContextSize'.",
 		DiffContextSizeChanged:                   "Changed diff context size to %d",
+		ToggleWholeFileInDiffView:                "Toggle whole-file context",
+		ToggleWholeFileInDiffViewTooltip:         "Toggle whether the diff view shows the whole file around each change, instead of as many lines as the diff context size.",
+		ShowingWholeFilesInDiffView:              "Showing whole files",
 		IncreaseRenameSimilarityThresholdTooltip: "Increase the similarity threshold for a deletion and addition pair to be treated as a rename.\n\nThe default can be changed in the config file with the key 'git.renameSimilarityThreshold'.",
 		IncreaseRenameSimilarityThreshold:        "Increase rename similarity threshold",
 		DecreaseRenameSimilarityThresholdTooltip: "Decrease the similarity threshold for a deletion and addition pair to be treated as a rename.\n\nThe default can be changed in the config file with the key 'git.renameSimilarityThreshold'.",
@@ -2273,7 +2352,7 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenLogMenu:                              "View log options",
 		OpenLogMenuTooltip:                       "View options for commit log e.g. changing sort order, hiding the git graph, showing the whole git graph.",
 		LogMenuTitle:                             "Commit Log Options",
-		ToggleShowGitGraphAll:                    "Toggle show whole git graph (pass the `--all` flag to `git log`)",
+		ToggleShowGitGraphAll:                    "Toggle show whole git graph (all branches and tags)",
 		CantShowWholeGraphOfLineRange:            "Can't show the whole git graph while filtering by a range of lines",
 		ShowGitGraph:                             "Show git graph",
 		ShowGitGraphTooltip:                      "Show or hide the git graph in the commit log.\n\nThe default can be changed in the config file with the key 'git.log.showGraph'.",
@@ -2486,7 +2565,8 @@ func EnglishTranslationSet() *TranslationSet {
 			MoveCommitDown:                   "Move commit down",
 			CustomCommand:                    "Custom command",
 			DiscardAllChangesInFile:          "Discard all changes in selected file(s)",
-			DiscardAllUnstagedChangesInFile:  "Discard all unstaged changes selected file(s)",
+			DiscardAllUnstagedChangesInFile:  "Discard all unstaged changes in selected file(s)",
+			DiscardAllStagedChangesInFile:    "Discard all staged changes in selected file(s)",
 			StageFile:                        "Stage file",
 			StageResolvedFiles:               "Stage files whose merge conflicts were resolved",
 			UnstageFile:                      "Unstage file",
@@ -2670,6 +2750,11 @@ keybinding:
 keybinding:
   universal:
     confirmInEditor: [<alt+enter>, <ctrl+s>]
+`,
+			"0.69.0": `- The files panel now shows the files with unstaged changes and the files with staged changes in two separate sections. A file that has both appears in both sections, and the main view shows only the changes of the selected row's section. If you prefer the single list of files, you can get it back by adding the following to your config:
+
+gui:
+  separateStagedAndUnstagedFiles: false
 `,
 		},
 	}

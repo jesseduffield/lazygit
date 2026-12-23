@@ -129,13 +129,22 @@ func (self *WorkingTreeHelper) NestedRepositoryPlaceholders(file *models.File) m
 		"discardKey": keybindings.Universal.Remove.String(),
 		"removeKey":  keybindings.Universal.Remove.String(),
 		"ignoreKey":  keybindings.Files.IgnoreFile.String(),
+		"stageKey":   keybindings.Universal.Select.String(),
 	}
 }
 
-// CantStageNestedRepository returns why the given nested repository can't be
-// staged. git add records a nested repository as an embedded repository: a
-// gitlink without an entry in .gitmodules. Nobody wants that, so we don't let
-// you stage one, and say how to get rid of it instead.
+// IsEmbeddedRepository reports whether the file is a nested repository that
+// git add would record as an embedded repository: a gitlink without an entry
+// in .gitmodules. If .gitmodules lists the file's path, git add records a
+// submodule instead. You get such a file, for example, if you unstage a
+// submodule that you have just added.
+func (self *WorkingTreeHelper) IsEmbeddedRepository(file *models.File) bool {
+	return file.IsNestedRepository() && !file.IsSubmodule(self.c.Model().Submodules)
+}
+
+// CantStageNestedRepository returns why the given embedded repository can't be
+// staged. Nobody wants an embedded repository, so we don't let you stage one,
+// and say how to get rid of it instead.
 func (self *WorkingTreeHelper) CantStageNestedRepository(file *models.File) *types.DisabledReason {
 	text := self.c.Tr.StageNestedRepositoryDisabled
 	if file.IsWorktree {
@@ -272,7 +281,7 @@ func (self *WorkingTreeHelper) WithEnsureCommittableFiles(handler func() error) 
 	}
 
 	if !self.AnyStagedFiles() {
-		if nestedRepository, ok := lo.Find(self.c.Model().Files, (*models.File).IsNestedRepository); ok {
+		if nestedRepository, ok := lo.Find(self.c.Model().Files, self.IsEmbeddedRepository); ok {
 			return errors.New(self.CantStageNestedRepository(nestedRepository).Text)
 		}
 

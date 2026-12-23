@@ -233,19 +233,21 @@ func TestBranchCheckout(t *testing.T) {
 
 func TestBranchGetBranchGraph(t *testing.T) {
 	runner := oscommands.NewFakeRunner(t).ExpectGitArgs([]string{
-		"log", "--graph", "--color=always", "--abbrev-commit", "--decorate", "--date=relative", "--pretty=medium", "test", "--",
+		"log", "--graph", "--oneline", "test", "--",
 	}, "", nil)
 	instance := buildBranchCommands(commonDeps{runner: runner})
-	_, err := instance.GetGraph("test")
+	log := config.BranchLogConfig{CustomLogCommand: "git log --graph --oneline {{branchName}} --"}
+	err := instance.BranchLogCmdObj(log, "test").Run()
 	assert.NoError(t, err)
 }
 
 func TestBranchGetAllBranchGraph(t *testing.T) {
 	runner := oscommands.NewFakeRunner(t).ExpectGitArgs([]string{
-		"log", "--graph", "--all", "--color=always", "--abbrev-commit", "--decorate", "--date=relative", "--pretty=medium",
+		"log", "--graph", "--all", "--oneline",
 	}, "", nil)
 	instance := buildBranchCommands(commonDeps{runner: runner})
-	err := instance.AllBranchesLogCmdObj().Run()
+	log := config.BranchLogConfig{CustomLogCommand: "git log --graph --all --oneline"}
+	err := instance.AllBranchesLogCmdObj(log).Run()
 	assert.NoError(t, err)
 }
 
@@ -427,4 +429,28 @@ func TestBranchHasLocalOnlyCommits(t *testing.T) {
 			s.runner.CheckForMissingCalls()
 		})
 	}
+}
+
+func TestBranchRefsPointingAt(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{
+			"for-each-ref", "--points-at=abc123", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags",
+		}, "refs/heads/feature\nrefs/remotes/origin/feature\nrefs/tags/v1.0\n", nil)
+	instance := buildBranchCommands(commonDeps{runner: runner})
+
+	refs, err := instance.RefsPointingAt("abc123")
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"refs/heads/feature", "refs/remotes/origin/feature", "refs/tags/v1.0"}, refs)
+	runner.CheckForMissingCalls()
+}
+
+func TestBranchMergeBases(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{"merge-base", "--all", "HEAD", "abc123"}, "aaaa\nbbbb\n", nil)
+	instance := buildBranchCommands(commonDeps{runner: runner})
+
+	bases, err := instance.MergeBases("HEAD", "abc123")
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"aaaa", "bbbb"}, bases)
+	runner.CheckForMissingCalls()
 }

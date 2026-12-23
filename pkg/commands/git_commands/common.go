@@ -25,6 +25,7 @@ type GitCommon struct {
 	// thread for the whole fetch. Transient index.lock contention with git svn
 	// is handled by git_cmd_obj_runner's lock-error retry instead.
 	indexLock sync.Mutex
+	diffOptionsManager        *config.DiffOptionsManager
 }
 
 func (self *GitCommon) detectGitSvnRepo() {
@@ -73,6 +74,7 @@ func NewGitCommon(
 	repoPaths *RepoPaths,
 	config *ConfigCommands,
 	diffRendererConfigManager *config.DiffRendererConfigManager,
+	diffOptionsManager *config.DiffOptionsManager,
 ) *GitCommon {
 	gitCommon := &GitCommon{
 		Common:      cmn,
@@ -82,6 +84,7 @@ func NewGitCommon(
 		repoPaths:   repoPaths,
 		config:      config,
 		diffRendererConfigManager: diffRendererConfigManager,
+		diffOptionsManager:        diffOptionsManager,
 	}
 	gitCommon.detectGitSvnRepo()
 	return gitCommon

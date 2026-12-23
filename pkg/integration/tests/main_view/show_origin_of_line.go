@@ -31,7 +31,7 @@ var ShowOriginOfLine = NewIntegrationTest(NewIntegrationTestArgs{
 			).
 			Press(keys.Universal.FocusMainView)
 
-		// Of the hunk that is selected, the first line is the one whose origin is
+		// Of the hunk that is selected, the deleted line is the one whose origin is
 		// shown
 		t.Views().Main().
 			IsFocused().

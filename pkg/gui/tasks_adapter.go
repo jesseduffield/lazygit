@@ -19,10 +19,25 @@ func (gui *Gui) newCmdTask(view *gocui.View, cmd *exec.Cmd, prefix types.Prefix)
 		cmdStr,
 	).Debug("RunCommand")
 
+	// The command lays its output out to the width of the view (git's diffstat
+	// graph does), as a diff renderer does.
+	gui.renderAfterLayout(view, func(reservation tasks.TaskReservation, width int) error {
+		spec := renderSpec{view: view, cmd: cmd, width: width}
+		return gui.newTaskForRender(reservation, spec, prefix, cmdStr, gui.plainRender)
+	})
+
+	return nil
+}
+
+// renderAfterLayout creates the task of a render into view, which lays its
+// output out to the width of the view, once the layout has settled that width.
+// Taking the width there, on the UI thread, also keeps the task goroutine from
+// reading the view's live dimensions while it streams output.
+func (gui *Gui) renderAfterLayout(view *gocui.View, createTask func(reservation tasks.TaskReservation, width int) error) {
 	manager := gui.getManager(view)
-	// The task is only created after the layout (see below), but it has to take
-	// its place among the view's tasks now. Otherwise a task asked for after this
-	// one, but created before the layout, would be replaced by it.
+	// The task is only created after the layout, but it has to take its place
+	// among the view's tasks now. Otherwise a task asked for after this one, but
+	// created before the layout, would be replaced by it.
 	reservation := manager.ReserveTask()
 
 	// Mark the view as loading synchronously (before the task's goroutine runs
@@ -35,21 +50,13 @@ func (gui *Gui) newCmdTask(view *gocui.View, cmd *exec.Cmd, prefix types.Prefix)
 	// thumb to shrink and snap back as the rest loads.
 	view.FreezeScrollbarHeight()
 
-	// The command lays its output out to the width of the view (git's diffstat
-	// graph does), and only the layout settles that, so the task is created after
-	// it, as a diff renderer's is. Taking the width there, on the UI thread, also
-	// keeps the task goroutine from reading the view's live dimensions while it
-	// streams output.
 	gui.afterLayout(func() error {
 		if manager.IsSuperseded(reservation) {
 			return nil
 		}
 
-		spec := renderSpec{view: view, cmd: cmd, width: gui.renderWidth(view)}
-		return gui.newTaskForRender(reservation, spec, prefix, cmdStr, gui.plainRender)
+		return createTask(reservation, gui.renderWidth(view))
 	})
-
-	return nil
 }
 
 // plainRender runs the command as it is, with its output going straight into

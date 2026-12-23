@@ -32,6 +32,8 @@ var SquashMergeAbortAfterConflicts = NewIntegrationTest(NewIntegrationTestArgs{
 			Select(Contains("Squash merge and commit")).
 			Confirm()
 
+		t.FileSystem().PathPresent(".git/LAZYGIT_SQUASH_MERGE_HEAD")
+
 		t.ExpectPopup().Menu().
 			Title(Equals("Conflicts!")).
 			Select(Contains("Abort the merge")).
@@ -48,5 +50,6 @@ var SquashMergeAbortAfterConflicts = NewIntegrationTest(NewIntegrationTestArgs{
 			)
 
 		t.FileSystem().PathNotPresent(".git/SQUASH_MSG")
+		t.FileSystem().PathNotPresent(".git/LAZYGIT_SQUASH_MERGE_HEAD")
 	},
 })

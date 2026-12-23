@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 )
@@ -39,6 +38,12 @@ func (self *ContextLinesController) GetKeybindings(opts types.KeybindingsOpts) [
 			Description: self.c.Tr.DecreaseContextInDiffView,
 			Tooltip:     self.c.Tr.DecreaseContextInDiffViewTooltip,
 		},
+		{
+			Keys:        opts.GetKeys(opts.Config.Universal.ToggleWholeFileInDiffView),
+			Handler:     self.ToggleWholeFile,
+			Description: self.c.Tr.ToggleWholeFileInDiffView,
+			Tooltip:     self.c.Tr.ToggleWholeFileInDiffViewTooltip,
+		},
 	}
 
 	return bindings
@@ -49,21 +54,27 @@ func (self *ContextLinesController) Context() types.Context {
 }
 
 func (self *ContextLinesController) Increase() error {
-	if self.c.UserConfig().Git.DiffContextSize < math.MaxUint64 {
-		self.c.UserConfig().Git.DiffContextSize++
-	}
+	self.c.State().GetDiffOptionsManager().IncreaseContextSize()
 	return self.applyChange()
 }
 
 func (self *ContextLinesController) Decrease() error {
-	if self.c.UserConfig().Git.DiffContextSize > 0 {
-		self.c.UserConfig().Git.DiffContextSize--
-	}
+	self.c.State().GetDiffOptionsManager().DecreaseContextSize()
+	return self.applyChange()
+}
+
+func (self *ContextLinesController) ToggleWholeFile() error {
+	self.c.State().GetDiffOptionsManager().ToggleWholeFile()
 	return self.applyChange()
 }
 
 func (self *ContextLinesController) applyChange() error {
-	self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, self.c.UserConfig().Git.DiffContextSize))
+	manager := self.c.State().GetDiffOptionsManager()
+	if manager.ShowsWholeFile() {
+		self.c.Toast(self.c.Tr.ShowingWholeFilesInDiffView)
+	} else {
+		self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, manager.ContextSize()))
+	}
 
 	currentContext := self.c.Context().CurrentSide()
 	// The diff is about to be rendered again with more or less context around

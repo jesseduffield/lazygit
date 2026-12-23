@@ -3,6 +3,28 @@
   "$id": "https://github.com/jesseduffield/lazygit/pkg/config/user-config",
   "$ref": "#/$defs/UserConfig",
   "$defs": {
+    "BranchLogConfig": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "A name for the log, shown in the title of the main view."
+        },
+        "customLogCommand": {
+          "type": "string",
+          "description": "The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag. Without a command, lazygit shows the log itself, with the commit graph of the commits panel."
+        },
+        "wrapLines": {
+          "type": "boolean",
+          "description": "Whether long lines of the log wrap. Turn this off for a log with a graph, because a line that wraps breaks up the graph. Only for a customLogCommand; the lines of lazygit's own log never wrap. Default: true"
+        },
+        "firstParent": {
+          "type": "boolean",
+          "description": "If true, lazygit's own log follows only the first parent of each merge commit, as git log --first-parent does. In the log of a branch that other branches were merged into, it shows the merge commits, but not the commits that they brought in. Not for a customLogCommand."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "ColorPatterns": {
       "additionalProperties": {
         "type": "string"
@@ -440,19 +462,24 @@
           "description": "If true, lazygit will automatically stage files that used to have merge conflicts but no longer do; and it will also ask you if you want to continue a merge or rebase if you've resolved all conflicts. If false, it won't do either of these things.",
           "default": true
         },
-        "branchLogCmd": {
-          "type": "string",
-          "description": "Command used when displaying the current branch git log in the main window",
-          "default": "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --"
-        },
-        "allBranchesLogCmds": {
+        "branchLogs": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/BranchLogConfig"
           },
           "type": "array",
-          "description": "Commands used to display git log of all branches in the main window, they will be cycled in order of appearance (array of strings)",
+          "description": "The logs that the main window shows for the branch, remote branch or tag that is selected in its panel. With more than one, `|` and `\\` cycle through them. Each entry has the following format:\n\n  # A name for the log, shown in the title of the main view.\n  name: \"\"\n\n  # The command that prints the log. In git.branchLogs, '{{branchName}}'\n  # stands for the selected branch, remote branch or tag. Without a\n  # command, lazygit shows the log itself, with the commit graph of the\n  # commits panel.\n  customLogCommand: \"\"\n\n  # Whether long lines of the log wrap. Turn this off for a log with a\n  # graph, because a line that wraps breaks up the graph. Only for a\n  # customLogCommand; the lines of lazygit's own log never wrap.\n  wrapLines: true\n\n  # If true, lazygit's own log follows only the first parent of each\n  # merge commit, as git log --first-parent does. In the log of a branch\n  # that other branches were merged into, it shows the merge commits, but\n  # not the commits that they brought in. Not for a customLogCommand.\n  firstParent: false",
           "default": [
-            "git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"
+            {}
+          ]
+        },
+        "allBranchesLogs": {
+          "items": {
+            "$ref": "#/$defs/BranchLogConfig"
+          },
+          "type": "array",
+          "description": "The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. The entries have the same format as those of branchLogs.",
+          "default": [
+            {}
           ]
         },
         "ignoreWhitespaceInDiffView": {
@@ -462,7 +489,7 @@
         },
         "diffContextSize": {
           "type": "integer",
-          "description": "The number of lines of context to show around each diff hunk. Can be changed from within Lazygit with the `{` and `}` keys.",
+          "description": "The number of lines of context to show around each diff hunk. Can be changed from within Lazygit with the `{` and `}` keys. The `\u0026` key toggles between this and showing whole files.",
           "default": 3
         },
         "renameSimilarityThreshold": {
@@ -1188,6 +1215,11 @@
           "type": "boolean",
           "description": "If true, show the number of lines changed per file in the Files view",
           "default": false
+        },
+        "separateStagedAndUnstagedFiles": {
+          "type": "boolean",
+          "description": "If true, the Files view shows the files with unstaged changes and the files with staged changes in two separate sections. A file that has both appears in both sections.\nThe main view then shows only the changes of the selected row's section, so 'splitDiff' doesn't apply to the Files view.",
+          "default": true
         },
         "showRandomTip": {
           "type": "boolean",
@@ -2561,6 +2593,20 @@
             }
           ],
           "default": "\u003center\u003e"
+        },
+        "findMatchingDiffLine": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "M"
         }
       },
       "additionalProperties": false,
@@ -3934,6 +3980,20 @@
           ],
           "default": "{"
         },
+        "toggleWholeFileInDiffView": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u0026"
+        },
         "increaseRenameSimilarityThreshold": {
           "oneOf": [
             {
@@ -4032,7 +4092,7 @@
         },
         "showWholeGraph": {
           "type": "boolean",
-          "description": "displays the whole git graph by default in the commits view (equivalent to passing the `--all` argument to `git log`)",
+          "description": "displays the whole git graph by default in the commits view: the commits of all local and remote branches and of all tags, not only those of the checked-out branch",
           "default": false
         }
       },

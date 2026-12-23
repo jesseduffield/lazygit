@@ -15,6 +15,7 @@ import (
 
 	"github.com/adrg/xdg"
 	"github.com/jesseduffield/generics/orderedset"
+	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/jesseduffield/lazygit/pkg/utils/yaml_utils"
 	"github.com/samber/lo"
@@ -394,6 +395,18 @@ func computeMigratedConfig(path string, content []byte, changes *ChangesSet) ([]
 		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
 	}
 
+	// This must run after migrateAllBranchesLogCmd, which puts git.allBranchesLogCmd
+	// into git.allBranchesLogCmds
+	err = migrateAllBranchesLogCmds(&rootNode, changes)
+	if err != nil {
+		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
+	}
+
+	err = migrateBranchLogCmd(&rootNode, changes)
+	if err != nil {
+		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
+	}
+
 	err = migratePaging(&rootNode, changes)
 	if err != nil {
 		return nil, false, fmt.Errorf("Couldn't migrate config file at `%s`: %w", path, err)
@@ -572,6 +585,110 @@ func migrateAllBranchesLogCmd(rootNode *yaml.Node, changes *ChangesSet) error {
 
 		return nil
 	})
+}
+
+// git.allBranchesLogs replaced git.allBranchesLogCmds, a list of commands. Turn
+// each command into an entry with a customLogCommand, and add an entry for
+// lazygit's own log after them, so that users find it. Empty and repeated
+// commands were ignored, so leave them out; if no command is left, remove the
+// list, so that the default applies. If the file has git.allBranchesLogs
+// already, leave both alone.
+func migrateAllBranchesLogCmds(rootNode *yaml.Node, changes *ChangesSet) error {
+	return yaml_utils.TransformNode(rootNode, []string{"git"}, func(gitNode *yaml.Node) error {
+		keyNode, valueNode := yaml_utils.LookupKey(gitNode, "allBranchesLogCmds")
+		if keyNode == nil || (valueNode.Kind != yaml.SequenceNode && valueNode.Tag != "!!null") {
+			return nil
+		}
+
+		if newKeyNode, _ := yaml_utils.LookupKey(gitNode, "allBranchesLogs"); newKeyNode != nil {
+			return nil
+		}
+
+		entries := customLogCommandEntries(valueNode.Content)
+		if len(entries) == 0 {
+			yaml_utils.RemoveKey(gitNode, "allBranchesLogCmds")
+			changes.Add("Removed 'git.allBranchesLogCmds', which had no commands")
+			return nil
+		}
+
+		keyNode.Value = "allBranchesLogs"
+		valueNode.Kind = yaml.SequenceNode
+		valueNode.Tag = "!!seq"
+		valueNode.Style = 0
+		valueNode.Content = append(entries, lazygitLogEntry())
+		changes.Add("Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'")
+		changes.Add("Added lazygit's own log to 'git.allBranchesLogs'")
+
+		return nil
+	})
+}
+
+// git.branchLogs replaced git.branchLogCmd, a single command. Turn it into a list
+// with an entry for the command, followed by an entry for lazygit's own log, so
+// that users find it. Remove an empty command, so that the default applies. If
+// the file has git.branchLogs already, leave both alone.
+func migrateBranchLogCmd(rootNode *yaml.Node, changes *ChangesSet) error {
+	return yaml_utils.TransformNode(rootNode, []string{"git"}, func(gitNode *yaml.Node) error {
+		keyNode, valueNode := yaml_utils.LookupKey(gitNode, "branchLogCmd")
+		if keyNode == nil || valueNode.Kind != yaml.ScalarNode {
+			return nil
+		}
+
+		if newKeyNode, _ := yaml_utils.LookupKey(gitNode, "branchLogs"); newKeyNode != nil {
+			return nil
+		}
+
+		// The value node becomes the list, so the entry needs a node of its own
+		// for the command
+		command := *valueNode
+		entries := customLogCommandEntries([]*yaml.Node{&command})
+		if len(entries) == 0 {
+			yaml_utils.RemoveKey(gitNode, "branchLogCmd")
+			changes.Add("Removed empty 'git.branchLogCmd'")
+			return nil
+		}
+
+		keyNode.Value = "branchLogs"
+		valueNode.Kind = yaml.SequenceNode
+		valueNode.Tag = "!!seq"
+		valueNode.Style = 0
+		valueNode.Value = ""
+		valueNode.LineComment = ""
+		valueNode.Content = append(entries, lazygitLogEntry())
+		changes.Add("Converted 'git.branchLogCmd' to 'git.branchLogs'")
+		changes.Add("Added lazygit's own log to 'git.branchLogs'")
+
+		return nil
+	})
+}
+
+// lazygitLogEntry returns an entry of a list of logs for the log that lazygit
+// draws itself: one without a customLogCommand
+func lazygitLogEntry() *yaml.Node {
+	return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+}
+
+// customLogCommandEntries turns the nodes of commands into the entries of a list
+// of logs, leaving out empty and repeated commands
+func customLogCommandEntries(commandNodes []*yaml.Node) []*yaml.Node {
+	var entries []*yaml.Node
+	seen := set.New[string]()
+	for _, commandNode := range commandNodes {
+		if !hasNonNullScalarValue(commandNode) || seen.Includes(commandNode.Value) {
+			continue
+		}
+		seen.Add(commandNode.Value)
+
+		entries = append(entries, &yaml.Node{
+			Kind: yaml.MappingNode,
+			Tag:  "!!map",
+			Content: []*yaml.Node{
+				{Kind: yaml.ScalarNode, Tag: "!!str", Value: "customLogCommand"},
+				commandNode,
+			},
+		})
+	}
+	return entries
 }
 
 // Migrate the single 'paging' node to an array of 'pagers'. This is not the final structure, we

@@ -990,23 +990,32 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 			return
 		}
 
-		var selectionRange *localCommitSelectionRange
+		var selectionRanges []*localCommitSelectionRange
 		var commitJump *commitJump
 		var jumpToCommitIdx *int
 		jumpLanded := false
 		if commitSelection == types.KeepCommitSelectionByHash {
 			// The selection that the panel is to get once its commits arrive
 			// matters more than the one it has until then
-			selectionRange, commitJump = self.localCommits.pendingSelection.take(self.c.Contexts().LocalCommits)
-			if selectionRange == nil {
+			selectionRanges, commitJump = self.localCommits.pendingSelection.take(self.c.Contexts().LocalCommits)
+			if selectionRanges == nil {
 				selectedIdx, rangeStartIdx, rangeSelectMode := self.c.Contexts().LocalCommits.GetSelectionRangeAndMode()
-				selectionRange = captureLocalCommitSelectionRange(self.c.Model().Commits, selectedIdx, rangeStartIdx, rangeSelectMode)
+				if selectionRange := captureLocalCommitSelectionRange(self.c.Model().Commits, selectedIdx, rangeStartIdx, rangeSelectMode); selectionRange != nil {
+					selectionRanges = []*localCommitSelectionRange{selectionRange}
+				}
 			}
 			jumpToCommitIdx = findNewConflictedCommit(self.c.Model().Commits, commits)
 			if jumpToCommitIdx == nil {
 				jumpToCommitIdx = findNewBisectCommitToSelect(self.c.Model().BisectInfo, bisectInfo, commits)
 			}
 		}
+
+		// The commits of other branches can be above the head commit in the
+		// whole git graph, so select the head commit when the panel first
+		// shows the commits of a repo. Turning on the whole git graph later
+		// keeps the selected commit; it is still in the graph.
+		firstLoadOfWholeGraph := captured.showWholeGitGraph &&
+			self.localCommits.loadedInRepoGeneration != env.generation
 
 		self.localCommits.pendingSelection.drop()
 		self.c.Model().BisectInfo = bisectInfo
@@ -1024,26 +1033,43 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 
 		switch commitSelection {
 		case types.SelectHeadCommit:
-			if headCommitIdx := models.HeadCommitIdx(commits); headCommitIdx >= 0 {
-				self.c.Contexts().LocalCommits.SetSelection(headCommitIdx)
-			}
+			self.selectHeadCommit(commits, commitLog.RefHash(), more != nil)
 		case types.KeepCommitSelectionByHash:
 			if jumpToCommitIdx != nil {
 				self.c.Contexts().LocalCommits.SetSelection(*jumpToCommitIdx)
-			} else if selectionRange != nil {
-				selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, selectionRange)
+			} else if firstLoadOfWholeGraph && commitJump == nil {
+				self.selectHeadCommit(commits, commitLog.RefHash(), more != nil)
+			} else if selectionRanges != nil {
+				idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commits, selectionRanges)
 				if found {
-					self.c.Contexts().LocalCommits.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selectionRange.mode)
+					self.c.Contexts().LocalCommits.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selectionRanges[idx].mode)
 					if commitJump != nil {
-						commitJump.onSelected()
+						commitJump.onSelected(idx)
 						jumpLanded = true
 					}
-				} else if more != nil {
-					// The selected commits may be among those that are still
-					// to come
-					self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, selectionRange, commitJump)
-				} else if commitJump != nil {
-					commitJump.onMissing()
+				} else {
+					if selectionRange, ok := lo.Find(selectionRanges, func(selectionRange *localCommitSelectionRange) bool {
+						return selectionRange.onCurrentBranch
+					}); ok {
+						// A rebase rewrote the selected commits, so select
+						// the ones at their place. With the whole git graph
+						// shown, the current branch can be elsewhere in the
+						// list now, but its commits keep their order.
+						selectedIdx, rangeStartIdx := selectionRange.atSamePlaceInCurrentBranch(commits)
+						self.c.Contexts().LocalCommits.SetSelectionRangeAndMode(selectedIdx, rangeStartIdx, selectionRange.mode)
+					} else if commitJump == nil {
+						// The selected commits of another branch are gone,
+						// because the whole git graph isn't shown anymore, or
+						// the branch was deleted
+						self.selectHeadCommit(commits, commitLog.RefHash(), more != nil)
+					}
+					if more != nil {
+						// The selected commits may be among those that are
+						// still to come
+						self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, selectionRanges, commitJump)
+					} else if commitJump != nil {
+						commitJump.onMissing()
+					}
 				}
 			}
 		case types.KeepCommitSelectionIndex:
@@ -1077,12 +1103,46 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 	return nil
 }
 
+// selectHeadCommit selects the head commit among commits in the commits panel.
+// With the whole git graph shown, the commits of other branches can come
+// before it, so it may not be among the commits that are loaded so far. Then
+// it selects the head commit once it arrives, given its hash, unless the user
+// moves on before. It must be called on the UI thread.
+func (self *RefreshHelper) selectHeadCommit(commits []*models.Commit, headHash string, hasMore bool) {
+	if headCommitIdx := models.HeadCommitIdx(commits); headCommitIdx >= 0 {
+		self.c.Contexts().LocalCommits.SetSelection(headCommitIdx)
+	} else if hasMore && headHash != "" {
+		self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, []*localCommitSelectionRange{{
+			selectedHash:   headHash,
+			rangeStartHash: headHash,
+			mode:           traits.RangeSelectModeNone,
+		}}, nil)
+	}
+}
+
 type localCommitSelectionRange struct {
 	selectedHash     string
 	selectedIsTODO   bool
 	rangeStartHash   string
 	rangeStartIsTODO bool
 	mode             traits.RangeSelectMode
+
+	// Whether the selected commits are commits of the current branch, and
+	// where they are among these commits (see models.CurrentBranchCommits)
+	onCurrentBranch     bool
+	selectedBranchIdx   int
+	rangeStartBranchIdx int
+}
+
+// atSamePlaceInCurrentBranch returns the indices of the commits in commits that
+// are where the selected commits were among the commits of the current branch.
+// Only valid if onCurrentBranch is true.
+func (self *localCommitSelectionRange) atSamePlaceInCurrentBranch(commits []*models.Commit) (int, int) {
+	branchCommits := models.NewCurrentBranchCommits(commits)
+	listIndex := func(idx int) int {
+		return branchCommits.ListIndex(max(0, min(idx, len(branchCommits.Commits)-1)))
+	}
+	return listIndex(self.selectedBranchIdx), listIndex(self.rangeStartBranchIdx)
 }
 
 func captureLocalCommitSelectionRange(
@@ -1095,12 +1155,17 @@ func captureLocalCommitSelectionRange(
 		return nil
 	}
 
+	branchCommits := models.NewCurrentBranchCommits(commits)
 	return &localCommitSelectionRange{
 		selectedHash:     commits[selectedIdx].Hash(),
 		selectedIsTODO:   commits[selectedIdx].IsTODO(),
 		rangeStartHash:   commits[rangeStartIdx].Hash(),
 		rangeStartIsTODO: commits[rangeStartIdx].IsTODO(),
 		mode:             mode,
+
+		onCurrentBranch:     !commits[selectedIdx].NotOnCurrentBranch && !commits[rangeStartIdx].NotOnCurrentBranch,
+		selectedBranchIdx:   branchCommits.IndexOf(selectedIdx),
+		rangeStartBranchIdx: branchCommits.IndexOf(rangeStartIdx),
 	}
 }
 
@@ -1109,14 +1174,31 @@ func findLocalCommitSelectionRange(
 	selectionRange *localCommitSelectionRange,
 ) (int, int, bool) {
 	selectedIdx, foundSelected := findCommitByHashPreferringTODOStatus(
-		commits, selectionRange.selectedHash, selectionRange.selectedIsTODO)
+		commits, selectionRange.selectedHash, selectionRange.selectedIsTODO, selectionRange.onCurrentBranch)
 	rangeStartIdx, foundRangeStart := findCommitByHashPreferringTODOStatus(
-		commits, selectionRange.rangeStartHash, selectionRange.rangeStartIsTODO)
+		commits, selectionRange.rangeStartHash, selectionRange.rangeStartIsTODO, selectionRange.onCurrentBranch)
 	if !foundSelected || !foundRangeStart {
 		return 0, 0, false
 	}
 
 	return selectedIdx, rangeStartIdx, true
+}
+
+// findFirstLocalCommitSelectionRange finds the one of selectionRanges whose
+// selected commit comes first in commits (see findLocalCommitSelectionRange).
+// It returns its index among selectionRanges, and the indices of its commits.
+func findFirstLocalCommitSelectionRange(
+	commits []*models.Commit,
+	selectionRanges []*localCommitSelectionRange,
+) (int, int, int, bool) {
+	firstIdx, firstSelectedIdx, firstRangeStartIdx, foundAny := 0, 0, 0, false
+	for idx, selectionRange := range selectionRanges {
+		selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, selectionRange)
+		if found && (!foundAny || selectedIdx < firstSelectedIdx) {
+			firstIdx, firstSelectedIdx, firstRangeStartIdx, foundAny = idx, selectedIdx, rangeStartIdx, true
+		}
+	}
+	return firstIdx, firstSelectedIdx, firstRangeStartIdx, foundAny
 }
 
 // findCommitByHashPreferringTODOStatus finds the commit with the given hash.
@@ -1126,21 +1208,30 @@ func findLocalCommitSelectionRange(
 // only one commit has the hash, it is returned regardless of its TODO status,
 // so that a selected commit which turned into a TODO entry across the refresh is
 // still found (e.g. when starting an interactive rebase that stops to edit it).
-func findCommitByHashPreferringTODOStatus(commits []*models.Commit, hash string, isTODO bool) (int, bool) {
-	fallbackIdx := -1
+//
+// If onCurrentBranch is true, a commit of the current branch comes first,
+// whatever its TODO status. With the whole git graph shown during a rebase,
+// the branch that is being rebased still points at the old commits, so the
+// list has them too, but as commits of another branch.
+func findCommitByHashPreferringTODOStatus(commits []*models.Commit, hash string, isTODO bool, onCurrentBranch bool) (int, bool) {
+	bestIdx, bestScore := -1, -1
 	for idx, commit := range commits {
 		if commit.Hash() != hash {
 			continue
 		}
-		if commit.IsTODO() == isTODO {
-			return idx, true
+		score := 0
+		if onCurrentBranch && !commit.NotOnCurrentBranch {
+			score += 2
 		}
-		if fallbackIdx == -1 {
-			fallbackIdx = idx
+		if commit.IsTODO() == isTODO {
+			score++
+		}
+		if score > bestScore {
+			bestIdx, bestScore = idx, score
 		}
 	}
 
-	return fallbackIdx, fallbackIdx != -1
+	return bestIdx, bestIdx != -1
 }
 
 func hasRestorableCommitHash(commits []*models.Commit, idx int) bool {
@@ -1367,8 +1458,8 @@ func (self *RefreshHelper) captureCommitFilesState() capturedCommitFilesState {
 		return capturedCommitFilesState{}
 	}
 
-	from, to := commitFilesContext.GetFromAndToForDiff()
-	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(from)
+	from, to, reverse := commitFilesContext.GetFromToAndReverseForDiff()
+	from, reverse = self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(from, reverse)
 	return capturedCommitFilesState{
 		load:      self.commitFileLoads.start(),
 		from:      from,
@@ -1715,6 +1806,9 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 		// No operation is in progress (any more), so forget that we started one.
 		// This also covers an operation that was finished or aborted externally.
 		repoState.SetMergeOrRebaseStartedInLazygit(false)
+	}
+	if !workingTreeState.SquashMerging {
+		env.git.Status.RemoveStaleSquashMergeHead()
 	}
 
 	if workingTreeState.Any() && len(conflictedPaths) == 0 {

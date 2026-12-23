@@ -62,7 +62,7 @@ func TestOldPathOf(t *testing.T) {
 	}
 }
 
-func TestOldLineOfLine(t *testing.T) {
+func TestChangedLines(t *testing.T) {
 	runner := oscommands.NewFakeRunner(t).
 		ExpectGitArgs([]string{
 			"diff", "--no-ext-diff", "--no-color", "--unified=0", "--ignore-all-space", "--find-renames=50%",
@@ -73,13 +73,15 @@ func TestOldLineOfLine(t *testing.T) {
 		}, "", nil)
 	instance := NewDiffCommands(buildGitCommon(commonDeps{runner: runner}))
 
-	oldLine, ok, err := instance.OldLineOfLine(DiffBetweenRevisions("abc^", "abc"), "old.txt", "new.txt", 10, true)
+	changes, err := instance.ChangedLines(DiffBetweenRevisions("abc^", "abc"), "old.txt", "new.txt", true)
 	assert.NoError(t, err)
+	oldLine, ok := changes.OldLineNumber(10)
 	assert.True(t, ok)
 	assert.Equal(t, 8, oldLine)
 
-	oldLine, ok, err = instance.OldLineOfLine(DiffOfUnstagedChanges(), "file.txt", "file.txt", 10, false)
+	changes, err = instance.ChangedLines(DiffOfUnstagedChanges(), "file.txt", "file.txt", false)
 	assert.NoError(t, err)
+	oldLine, ok = changes.OldLineNumber(10)
 	assert.True(t, ok)
 	assert.Equal(t, 10, oldLine)
 
@@ -106,6 +108,36 @@ func TestOldLinesOfLines(t *testing.T) {
 	_, ok, err = instance.OldLinesOfLines(DiffOfUncommittedChanges(), "file.txt", "file.txt", models.LineRange{Start: 4, End: 5})
 	assert.NoError(t, err)
 	assert.False(t, ok)
+
+	runner.CheckForMissingCalls()
+}
+
+func TestChangedLinesOfConflictSide(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{
+			"diff", "--no-ext-diff", "--no-color", "--unified=0", "-2", "--", "file.txt",
+		}, "* Unmerged path file.txt\ndiff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n@@ -2,0 +3 @@\n+<<<<<<< HEAD\n@@ -3,0 +5,4 @@\n+=======\n+theirs\n+>>>>>>> branch\n", nil)
+	instance := NewDiffCommands(buildGitCommon(commonDeps{runner: runner}))
+
+	changes, err := instance.ChangedLinesOfConflictSide(2, "file.txt")
+	assert.NoError(t, err)
+	oldLine, ok := changes.OldLineNumber(4)
+	assert.True(t, ok)
+	assert.Equal(t, 3, oldLine)
+
+	runner.CheckForMissingCalls()
+}
+
+func TestChangedLinesBetweenStages(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{
+			"diff", "--no-ext-diff", "--no-color", "--unified=0", ":1:file.txt", ":3:file.txt",
+		}, "diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n@@ -3,3 +2,0 @@\n-a\n-b\n-c\n", nil)
+	instance := NewDiffCommands(buildGitCommon(commonDeps{runner: runner}))
+
+	changes, err := instance.ChangedLinesBetweenStages("file.txt", 1, 3)
+	assert.NoError(t, err)
+	assert.Equal(t, []int{3, 4, 5}, changes.LinesDeletedAfter(2))
 
 	runner.CheckForMissingCalls()
 }

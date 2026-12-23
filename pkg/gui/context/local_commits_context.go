@@ -199,12 +199,13 @@ func updateRefBranches(
 		return nil
 	}
 
+	headHash := branchstack.TopHashOfCurrentBranch(commits)
 	branchesByHash := map[string][]string{}
 	for _, branch := range branches {
 		if branchstack.IsStackBranch(branch, currentBranchName, mainBranches) &&
 			// Our rebase daemon deletes the update-ref todos of the branches
 			// that point at the head commit
-			branch.CommitHash != commits[0].Hash() &&
+			branch.CommitHash != headHash &&
 			// git creates no update-ref todos for branches that are checked out
 			// in another worktree
 			!git_commands.CheckedOutByOtherWorktree(branch, worktrees) {
@@ -215,8 +216,9 @@ func updateRefBranches(
 	mergedLocally := branchstack.CommitsMergedIntoLocalMainBranch(commits, branches, mainBranches)
 	return lo.Map(commits, func(commit *models.Commit, _ int) []string {
 		// The commits list doesn't mark the branches at commits that are merged
-		// into a main branch, be it its remote branch or the local one
-		if commit.Status == models.StatusMerged || mergedLocally.Includes(commit.Hash()) {
+		// into a main branch, be it its remote branch or the local one, nor at
+		// the commits of other branches in the whole git graph
+		if commit.Status == models.StatusMerged || mergedLocally.Includes(commit.Hash()) || commit.NotOnCurrentBranch {
 			return nil
 		}
 		return branchesByHash[commit.Hash()]
@@ -584,6 +586,11 @@ func (self *LocalCommitsContext) RefForAdjustingLineNumberInDiff() string {
 	if commits == nil {
 		return ""
 	}
+	// The diff of a pending revert shows the files as the revert leaves them,
+	// which is as they were before its commit
+	if commits[0].IsPendingRevert() {
+		return commits[0].ParentRefName()
+	}
 	return commits[0].Hash()
 }
 
@@ -634,15 +641,8 @@ func shouldShowGraph(c *ContextCommon) bool {
 }
 
 func commitGraphSymbolSet(c *ContextCommon) graph.SymbolSet {
-	switch c.UserConfig().Gui.CommitGraphStyle {
-	case "detailed":
-		return graph.BranchDrawingSymbols
-	case "auto":
-		if graph.TerminalDrawsBranchDrawingSymbols(c.GocuiGui().Terminal()) {
-			return graph.BranchDrawingSymbols
-		}
-	}
-	return graph.BoxDrawingSymbols
+	terminalName, terminalVersion := c.GocuiGui().Terminal()
+	return graph.SymbolSetForStyle(c.UserConfig().Gui.CommitGraphStyle, terminalName, terminalVersion)
 }
 
 // searchModelCommits returns the matches of searchStr in the commits from index

@@ -116,6 +116,20 @@ var terminalsWithBranchDrawingSymbols = map[string][]int{
 	"rex":     {0, 0, 0},
 }
 
+// SymbolSetForStyle returns the symbols to draw the graph with for a value of
+// gui.commitGraphStyle, in the terminal with the given name and version
+func SymbolSetForStyle(commitGraphStyle string, terminalName string, terminalVersion string) SymbolSet {
+	switch commitGraphStyle {
+	case "detailed":
+		return BranchDrawingSymbols
+	case "auto":
+		if TerminalDrawsBranchDrawingSymbols(terminalName, terminalVersion) {
+			return BranchDrawingSymbols
+		}
+	}
+	return BoxDrawingSymbols
+}
+
 // TerminalDrawsBranchDrawingSymbols says whether a terminal is known to draw
 // the branch drawing symbols itself, given the name and version it reports
 func TerminalDrawsBranchDrawingSymbols(name, version string) bool {

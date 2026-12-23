@@ -35,6 +35,8 @@ func NewRebaseCommands(
 }
 
 func (self *RebaseCommands) RewordCommit(commits []*models.Commit, index int, summary string, description string) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &index)
+
 	// This check is currently unreachable (handled in LocalCommitsController.reword),
 	// but kept as a safeguard in case this method is used elsewhere.
 	if self.config.NeedsGpgSubprocessForCommit() {
@@ -56,6 +58,8 @@ func (self *RebaseCommands) RewordCommit(commits []*models.Commit, index int, su
 }
 
 func (self *RebaseCommands) RewordCommitInEditor(commits []*models.Commit, index int) (*oscommands.CmdObj, error) {
+	commits = onlyCommitsOfCurrentBranch(commits, &index)
+
 	changes := []daemon.ChangeTodoAction{{
 		Hash:      commits[index].Hash(),
 		NewAction: todo.Reword,
@@ -87,6 +91,8 @@ func (self *RebaseCommands) AddCommitCoAuthor(commits []*models.Commit, start, e
 }
 
 func (self *RebaseCommands) GenericAmend(commits []*models.Commit, start, end int, f func(commit *models.Commit) error) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &start, &end)
+
 	if start == end && models.IsHeadCommit(commits, start) {
 		// we've selected the top commit so no rebase is required
 		return f(commits[start])
@@ -124,6 +130,8 @@ func (self *RebaseCommands) GenericAmend(commits []*models.Commit, start, end in
 func (self *RebaseCommands) MoveCommitsTo(
 	commits []*models.Commit, startIdx int, endIdx int, destinationIdx int, branchesAbove []string,
 ) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &startIdx, &endIdx, &destinationIdx)
+
 	// The commit at destinationIdx needs to be part of the rebase only if some
 	// of the branches pointing at it are to move; otherwise, the moved commits
 	// can go first in the rebase todo.
@@ -153,6 +161,8 @@ func (self *RebaseCommands) MoveCommitsTo(
 }
 
 func (self *RebaseCommands) InteractiveRebase(commits []*models.Commit, startIdx int, endIdx int, action todo.TodoCommand, flag string) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &startIdx, &endIdx)
+
 	baseIndex := endIdx + 1
 	if action == todo.Squash || action == todo.Fixup {
 		baseIndex++
@@ -309,6 +319,8 @@ func (self *RebaseCommands) getHashOfLastCommitMade() (string, error) {
 
 // AmendTo amends the given commit with whatever files are staged
 func (self *RebaseCommands) AmendTo(commits []*models.Commit, commitIndex int) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &commitIndex)
+
 	commit := commits[commitIndex]
 
 	// The fixup commit is squashed into the commit right away, so skip the
@@ -335,6 +347,8 @@ func (self *RebaseCommands) AmendTo(commits []*models.Commit, commitIndex int) e
 }
 
 func (self *RebaseCommands) MoveFixupCommitDown(commits []*models.Commit, targetCommitIndex int) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &targetCommitIndex)
+
 	fixupHash, err := self.getHashOfLastCommitMade()
 	if err != nil {
 		return err
@@ -427,6 +441,8 @@ func (self *RebaseCommands) SquashAllAboveFixupCommits(commit *models.Commit) er
 func (self *RebaseCommands) BeginInteractiveRebaseForCommit(
 	commits []*models.Commit, commitIndex int, keepCommitsThatBecomeEmpty bool,
 ) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &commitIndex)
+
 	if commitIndex < len(commits) && commits[commitIndex].IsMerge() {
 		if self.config.NeedsGpgSubprocessForCommit() {
 			return errors.New(self.Tr.DisabledForGPG)
@@ -445,6 +461,8 @@ func (self *RebaseCommands) BeginInteractiveRebaseForCommit(
 func (self *RebaseCommands) BeginInteractiveRebaseForCommitRange(
 	commits []*models.Commit, start, end int, keepCommitsThatBecomeEmpty bool,
 ) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &start, &end)
+
 	if len(commits)-1 < end {
 		return errors.New("index outside of range of commits")
 	}
@@ -620,13 +638,15 @@ func skipEditor(cmdObj *oscommands.CmdObj) *oscommands.CmdObj {
 
 // DiscardOldFileChanges discards changes to a file from an old commit
 func (self *RebaseCommands) DiscardOldFileChanges(commits []*models.Commit, commitIndex int, filePaths []string) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &commitIndex)
+
 	if err := self.BeginInteractiveRebaseForCommit(commits, commitIndex, false); err != nil {
 		return err
 	}
 
 	for _, filePath := range filePaths {
 		doesFileExistInPreviousCommit := false
-		if commitIndex < len(commits)-1 {
+		if !commits[commitIndex].IsFirstCommit() {
 			// check if file exists in previous commit (this command returns an empty string if the file doesn't exist)
 			cmdArgs := NewGitCmd("ls-tree").Arg("--name-only", "HEAD^", "--", filePath).ToArgv()
 			output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
@@ -674,6 +694,8 @@ func (self *RebaseCommands) CherryPickCommits(commits []*models.Commit) error {
 }
 
 func (self *RebaseCommands) DropMergeCommit(commits []*models.Commit, commitIndex int) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &commitIndex)
+
 	return self.PrepareInteractiveRebaseCommand(PrepareInteractiveRebaseCommandOpts{
 		baseHashOrRoot: getBaseHashOrRoot(commits, commitIndex+1),
 		instruction:    daemon.NewDropMergeCommitInstruction(commits[commitIndex].Hash()),

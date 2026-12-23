@@ -164,6 +164,9 @@ type GuiConfig struct {
 	FileTreeSortCaseSensitive bool `yaml:"fileTreeSortCaseSensitive"`
 	// If true, show the number of lines changed per file in the Files view
 	ShowNumstatInFilesView bool `yaml:"showNumstatInFilesView"`
+	// If true, the Files view shows the files with unstaged changes and the files with staged changes in two separate sections. A file that has both appears in both sections.
+	// The main view then shows only the changes of the selected row's section, so 'splitDiff' doesn't apply to the Files view.
+	SeparateStagedAndUnstagedFiles bool `yaml:"separateStagedAndUnstagedFiles"`
 	// If true, show a random tip in the command log when Lazygit starts
 	ShowRandomTip bool `yaml:"showRandomTip"`
 	// If true, show the command log
@@ -341,13 +344,34 @@ type GitConfig struct {
 	FetchAll bool `yaml:"fetchAll"`
 	// If true, lazygit will automatically stage files that used to have merge conflicts but no longer do; and it will also ask you if you want to continue a merge or rebase if you've resolved all conflicts. If false, it won't do either of these things.
 	AutoStageResolvedConflicts bool `yaml:"autoStageResolvedConflicts"`
-	// Command used when displaying the current branch git log in the main window
-	BranchLogCmd string `yaml:"branchLogCmd"`
-	// Commands used to display git log of all branches in the main window, they will be cycled in order of appearance (array of strings)
-	AllBranchesLogCmds []string `yaml:"allBranchesLogCmds"`
+	// The logs that the main window shows for the branch, remote branch or tag that is selected in its panel. With more than one, `|` and `\` cycle through them. Each entry has the following format:
+	// [dev] The following documentation is duplicated from the BranchLogConfig struct below.
+	//
+	//   # A name for the log, shown in the title of the main view.
+	//   name: ""
+	//
+	//   # The command that prints the log. In git.branchLogs, '{{branchName}}'
+	//   # stands for the selected branch, remote branch or tag. Without a
+	//   # command, lazygit shows the log itself, with the commit graph of the
+	//   # commits panel.
+	//   customLogCommand: ""
+	//
+	//   # Whether long lines of the log wrap. Turn this off for a log with a
+	//   # graph, because a line that wraps breaks up the graph. Only for a
+	//   # customLogCommand; the lines of lazygit's own log never wrap.
+	//   wrapLines: true
+	//
+	//   # If true, lazygit's own log follows only the first parent of each
+	//   # merge commit, as git log --first-parent does. In the log of a branch
+	//   # that other branches were merged into, it shows the merge commits, but
+	//   # not the commits that they brought in. Not for a customLogCommand.
+	//   firstParent: false
+	BranchLogs []BranchLogConfig `yaml:"branchLogs"`
+	// The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. The entries have the same format as those of branchLogs.
+	AllBranchesLogs []BranchLogConfig `yaml:"allBranchesLogs"`
 	// If true, git diffs are rendered with the `--ignore-all-space` flag, which ignores whitespace changes. Can be toggled from within Lazygit with `<ctrl+w>`.
 	IgnoreWhitespaceInDiffView bool `yaml:"ignoreWhitespaceInDiffView"`
-	// The number of lines of context to show around each diff hunk. Can be changed from within Lazygit with the `{` and `}` keys.
+	// The number of lines of context to show around each diff hunk. Can be changed from within Lazygit with the `{` and `}` keys. The `&` key toggles between this and showing whole files.
 	DiffContextSize uint64 `yaml:"diffContextSize"`
 	// The threshold for considering a file to be renamed, in percent. Can be changed from within Lazygit with the `(` and `)` keys.
 	RenameSimilarityThreshold int `yaml:"renameSimilarityThreshold" jsonschema:"minimum=0,maximum=100"`
@@ -410,6 +434,27 @@ type DiffRendererConfig struct {
 	Args []string `yaml:"args"`
 }
 
+// [dev] This documentation is duplicated in the GitConfig struct. If you make changes here, make them there too.
+type BranchLogConfig struct {
+	// A name for the log, shown in the title of the main view.
+	Name string `yaml:"name,omitempty"`
+	// The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag. Without a command, lazygit shows the log itself, with the commit graph of the commits panel.
+	CustomLogCommand string `yaml:"customLogCommand,omitempty"`
+	// Whether long lines of the log wrap. Turn this off for a log with a graph, because a line that wraps breaks up the graph. Only for a customLogCommand; the lines of lazygit's own log never wrap. Default: true
+	// [dev] Pointer to bool so that we can distinguish unset (nil) from false.
+	WrapLines *bool `yaml:"wrapLines,omitempty"`
+	// If true, lazygit's own log follows only the first parent of each merge commit, as git log --first-parent does. In the log of a branch that other branches were merged into, it shows the merge commits, but not the commits that they brought in. Not for a customLogCommand.
+	FirstParent bool `yaml:"firstParent,omitempty"`
+}
+
+func (self *BranchLogConfig) WrapsLines() bool {
+	if self.CustomLogCommand == "" {
+		return false
+	}
+
+	return self.WrapLines == nil || *self.WrapLines
+}
+
 type CommitConfig struct {
 	// If true, pass '--signoff' flag when committing
 	SignOff bool `yaml:"signOff"`
@@ -441,7 +486,7 @@ type LogConfig struct {
 	//
 	// Can be toggled from within lazygit with `Log menu -> Show git graph` (`<ctrl+l>` in the commits window by default).
 	ShowGraph string `yaml:"showGraph" jsonschema:"enum=always,enum=never,enum=when-maximised"`
-	// displays the whole git graph by default in the commits view (equivalent to passing the `--all` argument to `git log`)
+	// displays the whole git graph by default in the commits view: the commits of all local and remote branches and of all tags, not only those of the checked-out branch
 	ShowWholeGraph bool `yaml:"showWholeGraph"`
 }
 
@@ -582,6 +627,7 @@ type KeybindingUniversalConfig struct {
 	ToggleWhitespaceInDiffView        Keybinding `yaml:"toggleWhitespaceInDiffView"`
 	IncreaseContextInDiffView         Keybinding `yaml:"increaseContextInDiffView"`
 	DecreaseContextInDiffView         Keybinding `yaml:"decreaseContextInDiffView"`
+	ToggleWholeFileInDiffView         Keybinding `yaml:"toggleWholeFileInDiffView"`
 	IncreaseRenameSimilarityThreshold Keybinding `yaml:"increaseRenameSimilarityThreshold"`
 	DecreaseRenameSimilarityThreshold Keybinding `yaml:"decreaseRenameSimilarityThreshold"`
 	OpenDiffTool                      Keybinding `yaml:"openDiffTool"`
@@ -686,14 +732,15 @@ type KeybindingCommitFilesConfig struct {
 }
 
 type KeybindingMainConfig struct {
-	PrevHunk         Keybinding `yaml:"prevHunk"`
-	NextHunk         Keybinding `yaml:"nextHunk"`
-	PrevFile         Keybinding `yaml:"prevFile"`
-	NextFile         Keybinding `yaml:"nextFile"`
-	ToggleSelectHunk Keybinding `yaml:"toggleSelectHunk"`
-	PickBothHunks    Keybinding `yaml:"pickBothHunks"`
-	EditSelectHunk   Keybinding `yaml:"editSelectHunk"`
-	ShowOriginOfLine Keybinding `yaml:"showOriginOfLine"`
+	PrevHunk             Keybinding `yaml:"prevHunk"`
+	NextHunk             Keybinding `yaml:"nextHunk"`
+	PrevFile             Keybinding `yaml:"prevFile"`
+	NextFile             Keybinding `yaml:"nextFile"`
+	ToggleSelectHunk     Keybinding `yaml:"toggleSelectHunk"`
+	PickBothHunks        Keybinding `yaml:"pickBothHunks"`
+	EditSelectHunk       Keybinding `yaml:"editSelectHunk"`
+	ShowOriginOfLine     Keybinding `yaml:"showOriginOfLine"`
+	FindMatchingDiffLine Keybinding `yaml:"findMatchingDiffLine"`
 }
 
 type KeybindingSubmodulesConfig struct {
@@ -937,6 +984,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 			FileTreeSortOrder:                   "mixed",
 			FileTreeSortCaseSensitive:           true,
 			ShowNumstatInFilesView:              false,
+			SeparateStagedAndUnstagedFiles:      true,
 			ShowRandomTip:                       true,
 			ShowIcons:                           false,
 			NerdFontsVersion:                    "",
@@ -993,8 +1041,8 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 			AutoForwardBranches:          "onlyMainBranches",
 			FetchAll:                     true,
 			AutoStageResolvedConflicts:   true,
-			BranchLogCmd:                 "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --",
-			AllBranchesLogCmds:           []string{"git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"},
+			BranchLogs:                   []BranchLogConfig{{}},
+			AllBranchesLogs:              []BranchLogConfig{{}},
 			IgnoreWhitespaceInDiffView:   false,
 			DiffContextSize:              3,
 			RenameSimilarityThreshold:    50,
@@ -1109,6 +1157,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				ToggleWhitespaceInDiffView:        Keybinding{"<ctrl+w>"},
 				IncreaseContextInDiffView:         Keybinding{"}"},
 				DecreaseContextInDiffView:         Keybinding{"{"},
+				ToggleWholeFileInDiffView:         Keybinding{"&"},
 				IncreaseRenameSimilarityThreshold: Keybinding{")"},
 				DecreaseRenameSimilarityThreshold: Keybinding{"("},
 				OpenDiffTool:                      Keybinding{"<ctrl+t>"},
@@ -1205,14 +1254,15 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				CheckoutCommitFile: Keybinding{"c"},
 			},
 			Main: KeybindingMainConfig{
-				PrevHunk:         Keybinding{"<left>", "h"},
-				NextHunk:         Keybinding{"<right>", "l"},
-				PrevFile:         Keybinding{"N"},
-				NextFile:         Keybinding{"n"},
-				ToggleSelectHunk: Keybinding{"a"},
-				PickBothHunks:    Keybinding{"b"},
-				EditSelectHunk:   Keybinding{"E"},
-				ShowOriginOfLine: Keybinding{"<enter>"},
+				PrevHunk:             Keybinding{"<left>", "h"},
+				NextHunk:             Keybinding{"<right>", "l"},
+				PrevFile:             Keybinding{"N"},
+				NextFile:             Keybinding{"n"},
+				ToggleSelectHunk:     Keybinding{"a"},
+				PickBothHunks:        Keybinding{"b"},
+				EditSelectHunk:       Keybinding{"E"},
+				ShowOriginOfLine:     Keybinding{"<enter>"},
+				FindMatchingDiffLine: Keybinding{"M"},
 			},
 			Submodules: KeybindingSubmodulesConfig{
 				Init:     Keybinding{"i"},

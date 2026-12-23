@@ -92,21 +92,8 @@ func (self *DiffHelper) GetUpdateTaskForRenderingCommitsDiff(commit *models.Comm
 		return types.NewMainViewDiffTask(cmdObj.GetCmd(), mode)
 	}
 
-	cmdObj := self.c.Git().Commit.ShowCmdObj(commit.Hash(), self.FilterPathsForCommit(commit), mode)
+	cmdObj := self.c.Git().Commit.ShowCmdObj(commit.Hash(), commit.IsPendingRevert(), self.FilterPathsForCommit(commit), mode)
 	return types.NewMainViewDiffTask(cmdObj.GetCmd(), mode)
-}
-
-// PlainDiffBetweenRefs returns the diff of the given files between two refs as git
-// writes it, without colour or a diff renderer's involvement — what a panel showing
-// a commit's diff hands out as the diff behind its rendering (see
-// types.FocusedMainViewDiffSource). It honours diffing mode, so that the diff is of
-// the same two ends the main view is showing.
-func (self *DiffHelper) PlainDiffBetweenRefs(from string, to string, paths []string) string {
-	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(from)
-	// An error means there is no diff to be had, which for our purposes is the same
-	// as an empty one.
-	diff, _ := self.c.Git().WorkingTree.ShowFileDiffCmdObj(from, to, reverse, paths, git_commands.DiffModePlain).RunWithOutput()
-	return diff
 }
 
 func (self *DiffHelper) FilterPathsForCommit(commit *models.Commit) []string {
@@ -214,7 +201,7 @@ func (self *DiffHelper) WithDiffModeCheck(f func()) {
 }
 
 func (self *DiffHelper) IgnoringWhitespaceSubTitle() string {
-	if self.c.UserConfig().Git.IgnoreWhitespaceInDiffView {
+	if self.c.State().GetDiffOptionsManager().IgnoresWhitespace() {
 		return self.c.Tr.IgnoreWhitespaceDiffViewSubTitle
 	}
 
@@ -223,7 +210,7 @@ func (self *DiffHelper) IgnoringWhitespaceSubTitle() string {
 
 func (self *DiffHelper) OpenDiffToolForRef(selectedRef models.Ref) error {
 	to := selectedRef.RefName()
-	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff("")
+	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff("", false)
 	_, err := self.c.RunSubprocess(self.c.Git().Diff.OpenDiffToolCmdObj(
 		git_commands.DiffToolCmdOptions{
 			Filepath:    ".",

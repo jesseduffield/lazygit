@@ -54,12 +54,7 @@ func (self *RenameSimilarityThresholdController) Increase() error {
 		return err
 	}
 
-	old_size := self.c.UserConfig().Git.RenameSimilarityThreshold
-
-	if old_size < 100 {
-		self.c.UserConfig().Git.RenameSimilarityThreshold = min(100, old_size+5)
-	}
-
+	self.c.State().GetDiffOptionsManager().IncreaseRenameSimilarityThreshold()
 	return self.applyChange()
 }
 
@@ -68,17 +63,12 @@ func (self *RenameSimilarityThresholdController) Decrease() error {
 		return err
 	}
 
-	old_size := self.c.UserConfig().Git.RenameSimilarityThreshold
-
-	if old_size > 5 {
-		self.c.UserConfig().Git.RenameSimilarityThreshold = max(5, old_size-5)
-	}
-
+	self.c.State().GetDiffOptionsManager().DecreaseRenameSimilarityThreshold()
 	return self.applyChange()
 }
 
 func (self *RenameSimilarityThresholdController) applyChange() error {
-	self.c.Toast(fmt.Sprintf(self.c.Tr.RenameSimilarityThresholdChanged, self.c.UserConfig().Git.RenameSimilarityThreshold))
+	self.c.Toast(fmt.Sprintf(self.c.Tr.RenameSimilarityThresholdChanged, self.c.State().GetDiffOptionsManager().RenameSimilarityThreshold()))
 
 	currentContext := self.c.Context().CurrentSide()
 	switch currentContext.GetKey() {

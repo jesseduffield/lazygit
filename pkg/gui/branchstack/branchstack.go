@@ -19,6 +19,18 @@ func IsStackBranch(branch *models.Branch, currentBranchName string, mainBranches
 		!lo.Contains(mainBranches, branch.Name)
 }
 
+// TopHashOfCurrentBranch returns the hash of the first of the given commits that
+// isn't a commit of another branch (see models.Commit.NotOnCurrentBranch), or ""
+// if there is none. Outside of a rebase, this is the head commit of the current
+// branch; during a rebase, it is the topmost rebase todo.
+func TopHashOfCurrentBranch(commits []*models.Commit) string {
+	commit, found := lo.Find(commits, func(commit *models.Commit) bool { return !commit.NotOnCurrentBranch })
+	if !found {
+		return ""
+	}
+	return commit.Hash()
+}
+
 // Returns the branches stacked below the branch with the given name: those
 // whose tip is one of the given commits of the branch that hasn't been
 // merged into a main branch yet. The branch itself and the main branches
@@ -32,7 +44,8 @@ func IsStackBranch(branch *models.Branch, currentBranchName string, mainBranches
 // is itself a main branch, nothing is stacked below it.
 //
 // Only the commits passed in are looked at, so a branch whose tip is further
-// down the history than the loaded commits is not found.
+// down the history than the loaded commits is not found. In the whole git graph
+// of the commits panel, the commits of other branches don't count either.
 func BranchesBelow(
 	commits []*models.Commit,
 	branches []*models.Branch,
@@ -50,7 +63,7 @@ func BranchesBelow(
 
 	result := []*models.Branch{}
 	for _, commit := range commits {
-		if commit.IsTODO() || commit.Status == models.StatusMerged || mergedLocally.Includes(commit.Hash()) {
+		if commit.IsTODO() || commit.NotOnCurrentBranch || commit.Status == models.StatusMerged || mergedLocally.Includes(commit.Hash()) {
 			continue
 		}
 		result = append(result, branchesByTip[commit.Hash()]...)

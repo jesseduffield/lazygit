@@ -136,13 +136,150 @@ M  file1
 		t.Run(s.name, func(t *testing.T) {
 			common := common.NewDummyCommon()
 			common.UserConfig().Gui.ShowRootItemInFileTree = s.showRootItem
-			viewModel := filetree.NewFileTree(func() []*models.File { return s.files }, common, true)
+			common.UserConfig().Gui.SeparateStagedAndUnstagedFiles = false
+			viewModel := filetree.NewSectionedFileTree(func() []*models.File { return s.files }, common, true)
 			viewModel.SetTree()
 			for _, path := range s.collapsedPaths {
-				viewModel.ToggleCollapsed(path)
+				viewModel.ToggleCollapsed(path, filetree.NoSection)
 			}
 			result := RenderFileTree(viewModel, nil, false, s.showLineChanges, &config.CustomIconsConfig{}, s.showRootItem, common.Tr)
 			assert.EqualValues(t, s.expected, result)
+		})
+	}
+}
+
+// fileWithStatus returns a file with the given path and short status, e.g. "MM".
+func fileWithStatus(path string, shortStatus string) *models.File {
+	file := &models.File{Path: path}
+	models.SetStatusFields(file, shortStatus)
+	return file
+}
+
+func newSectionedFileTree(files []*models.File, statusFilter filetree.FileTreeDisplayFilter) (*filetree.SectionedFileTree, *common.Common) {
+	common := common.NewDummyCommon()
+	common.UserConfig().Gui.SeparateStagedAndUnstagedFiles = true
+	tree := filetree.NewSectionedFileTree(func() []*models.File { return files }, common, true)
+	tree.SetTree()
+	tree.SetStatusFilter(statusFilter)
+	return tree, common
+}
+
+func TestRenderFileTreeInSections(t *testing.T) {
+	oldColorLevel := color.ForceSetColorLevel(terminfo.ColorLevelNone)
+	defer color.ForceSetColorLevel(oldColorLevel)
+
+	tree, common := newSectionedFileTree([]*models.File{
+		fileWithStatus("dir/unstaged", " M"),
+		fileWithStatus("dir/both", "MM"),
+		fileWithStatus("added", "A "),
+		fileWithStatus("deleted", " D"),
+		fileWithStatus("untracked", "??"),
+	}, filetree.DisplayAll)
+
+	result := RenderFileTree(tree, nil, false, false, &config.CustomIconsConfig{}, true, common.Tr)
+
+	assert.EqualValues(t, toStringSlice(`
+▼ /
+  D deleted
+  ▼ dir
+    M both
+    M unstaged
+  ? untracked
+▼ /
+  A added
+  ▼ dir
+    M both
+`), result)
+}
+
+func TestRenderFileTreeInSectionsWithConflicts(t *testing.T) {
+	oldColorLevel := color.ForceSetColorLevel(terminfo.ColorLevelNone)
+	defer color.ForceSetColorLevel(oldColorLevel)
+
+	tree, common := newSectionedFileTree([]*models.File{
+		fileWithStatus("conflicted", "DU"),
+		fileWithStatus("unstaged", " M"),
+		fileWithStatus("staged", "M "),
+	}, filetree.DisplayAll)
+
+	result := RenderFileTree(tree, nil, false, false, &config.CustomIconsConfig{}, true, common.Tr)
+
+	// While the unstaged section has a conflicted file, its status column is two
+	// wide
+	assert.EqualValues(t, toStringSlice(`
+▼ /
+  DU conflicted
+   M unstaged
+M staged
+`), result)
+}
+
+func TestChangesOnBothSides(t *testing.T) {
+	files := []*models.File{
+		fileWithStatus("unstaged", " M"),
+		fileWithStatus("both", "MM"),
+		fileWithStatus("mixed/unstaged", " M"),
+		fileWithStatus("mixed/staged", "M "),
+		fileWithStatus("staged/file", "M "),
+	}
+
+	scenarios := []struct {
+		name         string
+		statusFilter filetree.FileTreeDisplayFilter
+		expected     []string
+	}{
+		{
+			name:         "all files",
+			statusFilter: filetree.DisplayAll,
+			expected: []string{
+				".: unstaged, staged",
+				"both: unstaged, staged",
+				"mixed: unstaged, staged",
+				"mixed/unstaged: unstaged",
+				"unstaged: unstaged",
+				".: unstaged, staged",
+				"both: unstaged, staged",
+				"mixed: unstaged, staged",
+				"mixed/staged: staged",
+				"staged: staged",
+				"staged/file: staged",
+			},
+		},
+		{
+			name:         "only staged files",
+			statusFilter: filetree.DisplayStaged,
+			expected: []string{
+				".: unstaged, staged",
+				"both: unstaged, staged",
+				"mixed: staged",
+				"mixed/staged: staged",
+				"staged: staged",
+				"staged/file: staged",
+			},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			tree, _ := newSectionedFileTree(files, s.statusFilter)
+			sections := tree.Sections()
+
+			result := []string{}
+			for i, section := range sections {
+				hasChangesOnBothSides := changesOnBothSides(section, &sections[1-i])
+				for _, node := range section.Root.Flatten(section.CollapsedPaths)[1:] {
+					hasUnstagedChanges, hasStagedChanges := hasChangesOnBothSides(node)
+					sides := []string{}
+					if hasUnstagedChanges {
+						sides = append(sides, "unstaged")
+					}
+					if hasStagedChanges {
+						sides = append(sides, "staged")
+					}
+					result = append(result, filetree.NewFileNode(node).GetPath()+": "+strings.Join(sides, ", "))
+				}
+			}
+			assert.Equal(t, s.expected, result)
 		})
 	}
 }

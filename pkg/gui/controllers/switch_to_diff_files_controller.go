@@ -51,16 +51,20 @@ func (self *SwitchToDiffFilesController) diffTarget() *commitDiffTarget {
 		return nil
 	}
 	refRange := self.context.GetSelectedRefRangeForDiffFiles()
-	from, to := context.FromAndToForDiff(ref, refRange)
-	return &commitDiffTarget{from: from, to: to, canRebase: self.canRebase(ref, refRange)}
+	from, to, reverse := context.FromToAndReverseForDiff(ref, refRange)
+	return &commitDiffTarget{from: from, to: to, reverse: reverse, canRebase: self.canRebase(ref, refRange)}
 }
 
 // canRebase reports whether the given selection is one lazygit may rewrite: the panel
-// has to allow it in the first place, a range of commits can't be rewritten as one,
-// and in diffing mode what the main view shows is a diff against another ref rather
-// than the commit itself, unless that other ref is the selected commit.
+// has to allow it in the first place, a rebase of the current branch can't change a
+// commit of another branch, a range of commits can't be rewritten as one, and in
+// diffing mode what the main view shows is a diff against another ref rather than the
+// commit itself, unless that other ref is the selected commit.
 func (self *SwitchToDiffFilesController) canRebase(ref models.Ref, refRange *types.RefRange) bool {
 	if !self.context.CanRebase() {
+		return false
+	}
+	if commit, ok := ref.(*models.Commit); ok && commit.NotOnCurrentBranch {
 		return false
 	}
 	if self.c.Modes().Diffing.Active() {

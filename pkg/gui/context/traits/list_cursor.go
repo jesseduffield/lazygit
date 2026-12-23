@@ -27,6 +27,10 @@ type ListCursor struct {
 	// Get the length of the list. We use this to clamp the selection so that
 	// the selected index is always valid
 	getLength func() int
+	// If set, a range selection stays within the first and last index that
+	// this returns for an index of the range. This keeps a range within one
+	// section of a list that has several.
+	getRangeBounds func(index int) (int, int)
 }
 
 func NewListCursor(getLength func() int) *ListCursor {
@@ -40,6 +44,24 @@ func NewListCursor(getLength func() int) *ListCursor {
 
 var _ types.IListCursor = (*ListCursor)(nil)
 
+func (self *ListCursor) SetRangeBounds(getRangeBounds func(index int) (int, int)) {
+	self.getRangeBounds = getRangeBounds
+}
+
+// clampToRangeBounds returns value clamped to the bounds that getRangeBounds
+// returns for index, if a range is being selected.
+func (self *ListCursor) clampToRangeBounds(value int, index int) int {
+	if self.getRangeBounds == nil || !self.IsSelectingRange() {
+		return value
+	}
+
+	start, end := self.getRangeBounds(index)
+	if end < start {
+		return value
+	}
+	return lo.Clamp(value, start, end)
+}
+
 func (self *ListCursor) GetSelectedLineIdx() int {
 	return self.selectedIdx
 }
@@ -50,7 +72,7 @@ func (self *ListCursor) GetSelectedLineIdx() int {
 // a list while in range select mode so that the selection ends up being between
 // the top of the list and the previous selection
 func (self *ListCursor) SetSelectedLineIdx(value int) {
-	self.selectedIdx = self.clampValue(value)
+	self.selectedIdx = self.clampToRangeBounds(self.clampValue(value), self.rangeStartIdx)
 }
 
 // Sets the selected index and cancels the range. You almost always want to use
@@ -71,6 +93,7 @@ func (self *ListCursor) SetSelectionRangeAndMode(selectedIdx, rangeStartIdx int,
 	} else {
 		self.rangeSelectMode = mode
 	}
+	self.selectedIdx = self.clampToRangeBounds(self.selectedIdx, self.rangeStartIdx)
 }
 
 // Returns the selectedIdx, the rangeStartIdx, and the mode of the current selection.
@@ -113,7 +136,10 @@ func (self *ListCursor) MoveSelection(delta int) {
 // To be called when the model might have shrunk so that our selection is not out of bounds
 func (self *ListCursor) ClampSelection() {
 	self.selectedIdx = self.clampValue(self.selectedIdx)
-	self.rangeStartIdx = self.clampValue(self.rangeStartIdx)
+	// If the model changed, the start of the range may be outside the bounds of
+	// the selected index now; leave the selected index where it is, and shrink
+	// the range.
+	self.rangeStartIdx = self.clampToRangeBounds(self.clampValue(self.rangeStartIdx), self.selectedIdx)
 }
 
 func (self *ListCursor) Len() int {

@@ -3,6 +3,7 @@ package helpers
 import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/mergeconflicts"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 )
 
@@ -99,6 +100,17 @@ func (self *MergeConflictsHelper) SwitchToMerge(file *models.File) error {
 
 	self.c.Context().Push(self.c.Contexts().MergeConflicts, types.OnFocusOpts{})
 	return nil
+}
+
+// SelectPlace selects the hunk of place in the merge conflicts view, if the
+// file still has its conflict, and renders the view
+func (self *MergeConflictsHelper) SelectPlace(place mergeconflicts.Place) {
+	self.context().GetMutex().Lock()
+	defer self.context().GetMutex().Unlock()
+
+	self.context().SetUserScrolling(false)
+	self.context().GetState().SelectPlace(place)
+	self.context().RenderAndFocus()
 }
 
 func (self *MergeConflictsHelper) context() *context.MergeConflictsContext {

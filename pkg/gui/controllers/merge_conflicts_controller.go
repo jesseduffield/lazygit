@@ -3,6 +3,7 @@ package controllers
 import (
 	"os"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/mergeconflicts"
@@ -76,6 +77,13 @@ func (self *MergeConflictsController) GetKeybindings(opts types.KeybindingsOpts)
 			Description:     self.c.Tr.EditFile,
 			Tooltip:         self.c.Tr.EditFileTooltip,
 			DisplayOnScreen: true,
+		},
+		{
+			Keys:              opts.GetKeys(opts.Config.Main.ShowOriginOfLine),
+			Handler:           self.withLock(self.showOriginOfHunk),
+			GetDisabledReason: self.showOriginOfHunkDisabledReason,
+			Description:       self.c.Tr.ShowOriginOfHunk,
+			Tooltip:           self.c.Tr.ShowOriginOfHunkTooltip,
 		},
 		{
 			Keys:        opts.GetKeys(opts.Config.Universal.OpenFile),
@@ -180,6 +188,26 @@ func (self *MergeConflictsController) Escape() error {
 func (self *MergeConflictsController) HandleEditFile() error {
 	lineNumber := self.context().GetState().GetSelectedLine()
 	return self.c.Helpers().Files.EditFileAtLine(self.context().GetState().GetPath(), lineNumber)
+}
+
+// showOriginOfHunk selects the commit that last changed the lines of the
+// selected hunk, and the lines in its diff
+func (self *MergeConflictsController) showOriginOfHunk() error {
+	state := self.context().GetState()
+	if state.NoConflicts() {
+		return nil
+	}
+	first, last, _ := state.SelectedConflictLines()
+	return self.c.Helpers().ConflictOrigin.ShowOriginOfHunk(state.GetPath(), state.SelectedPlace(), state.SelectedLines(),
+		models.LineRange{Start: first, End: last})
+}
+
+func (self *MergeConflictsController) showOriginOfHunkDisabledReason() *types.DisabledReason {
+	self.context().GetMutex().Lock()
+	defer self.context().GetMutex().Unlock()
+
+	state := self.context().GetState()
+	return self.c.Helpers().ConflictOrigin.ShowOriginOfHunkDisabledReason(state.Selection(), len(state.SelectedLines()) == 0)
 }
 
 func (self *MergeConflictsController) HandleOpenFile() error {

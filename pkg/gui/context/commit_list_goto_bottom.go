@@ -21,6 +21,10 @@ import (
 //   - the commits that aren't merged into a main branch yet
 //   - the remote commits of a divergence view, which are above the local ones
 //
+// With the whole git graph shown, the commits of other branches can be among
+// these. The sections are those of the current branch then, and the command
+// stops at the head commit first, if commits of other branches are above it.
+//
 // During a bisect, it stops at the bottommost commit marked bad, at the commit
 // to test, and at the topmost commit marked good instead. The commits list
 // doesn't color the commits by whether they are merged during a bisect, so the
@@ -37,8 +41,22 @@ func indexForGotoBottomInCommits(
 
 	stops := []int{}
 
-	if headIdx := models.HeadCommitIdx(commits); headIdx > 0 {
-		stops = append(stops, headIdx-1)
+	if _, firstCommitIdx, found := lo.FindIndexOf(commits, func(c *models.Commit) bool {
+		return !c.IsTODO()
+	}); found && firstCommitIdx > 0 {
+		stops = append(stops, firstCommitIdx-1)
+	}
+
+	if headIdx := models.HeadCommitIdx(commits); headIdx > 0 &&
+		lo.SomeBy(commits[:headIdx], func(c *models.Commit) bool { return c.NotOnCurrentBranch }) {
+		stops = append(stops, headIdx)
+	}
+
+	// The commit of the current branch above the given one, where its section
+	// begins, or -1 if there is none
+	commitAbove := func(idx int) int {
+		_, above, _ := lo.FindLastIndexOf(commits[:idx], func(c *models.Commit) bool { return !c.NotOnCurrentBranch })
+		return above
 	}
 
 	tipsOfBranchesBelow := set.NewFromSlice(lo.Map(branchesBelow, func(branch *models.Branch, _ int) string {
@@ -52,14 +70,14 @@ func indexForGotoBottomInCommits(
 				stops = append(stops, idx-1)
 			}
 		} else if tipsOfBranchesBelow.Includes(commit.Hash()) {
-			stops = append(stops, idx-1)
+			stops = append(stops, commitAbove(idx))
 		}
 	}
 
 	if _, idx, found := lo.FindIndexOf(commits, func(c *models.Commit) bool {
-		return c.Status == models.StatusMerged
+		return !c.NotOnCurrentBranch && c.Status == models.StatusMerged
 	}); found {
-		stops = append(stops, idx-1)
+		stops = append(stops, commitAbove(idx))
 	}
 
 	if _, idx, found := lo.FindIndexOf(commits, func(c *models.Commit) bool {

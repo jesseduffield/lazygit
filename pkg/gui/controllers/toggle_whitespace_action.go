@@ -5,7 +5,7 @@ type ToggleWhitespaceAction struct {
 }
 
 func (self *ToggleWhitespaceAction) Call() error {
-	self.c.UserConfig().Git.IgnoreWhitespaceInDiffView = !self.c.UserConfig().Git.IgnoreWhitespaceInDiffView
+	self.c.State().GetDiffOptionsManager().ToggleIgnoreWhitespace()
 
 	// You toggle this to see whether what you are looking at is more than
 	// reindentation, so that is the thing to keep in front of you — even though

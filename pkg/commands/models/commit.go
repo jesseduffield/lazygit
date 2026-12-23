@@ -62,11 +62,16 @@ type Commit struct {
 	Status     CommitStatus
 	Action     todo.TodoCommand
 	Divergence Divergence // set to DivergenceNone unless we are showing the divergence view
+
+	// In a log of all branches, whether the ref that the log is for (usually
+	// HEAD) can't reach the commit. A rebase of the current branch can't
+	// change such a commit.
+	NotOnCurrentBranch bool
 }
 
 type rareCommitFields struct {
-	tags      []string
-	extraInfo string // something like 'HEAD -> master, tag: v0.15.2'
+	tags        []string
+	decorations []Decoration
 
 	// When filtering by path, the paths that were changed in this commit; nil
 	// when not filtering by path.
@@ -93,23 +98,26 @@ type NewCommitOpts struct {
 	Action        todo.TodoCommand
 	ActionFlag    string
 	Tags          []string
-	ExtraInfo     string
+	Decorations   []Decoration
 	AuthorName    string
 	AuthorEmail   string
 	UnixTimestamp int64
 	Divergence    Divergence
 	Parents       []string
 	PatchFile     string
+
+	// See Commit.NotOnCurrentBranch
+	NotOnCurrentBranch bool
 }
 
 func NewCommit(hashPool *utils.StringPool, opts NewCommitOpts) *Commit {
 	var rare *rareCommitFields
-	if len(opts.Tags) > 0 || opts.ExtraInfo != "" || opts.ActionFlag != "" || opts.PatchFile != "" {
+	if len(opts.Tags) > 0 || len(opts.Decorations) > 0 || opts.ActionFlag != "" || opts.PatchFile != "" {
 		rare = &rareCommitFields{
-			tags:       opts.Tags,
-			extraInfo:  opts.ExtraInfo,
-			actionFlag: opts.ActionFlag,
-			patchFile:  opts.PatchFile,
+			tags:        opts.Tags,
+			decorations: opts.Decorations,
+			actionFlag:  opts.ActionFlag,
+			patchFile:   opts.PatchFile,
 		}
 	}
 
@@ -124,6 +132,8 @@ func NewCommit(hashPool *utils.StringPool, opts NewCommitOpts) *Commit {
 		Divergence:    opts.Divergence,
 		parents:       lo.Map(opts.Parents, func(s string, _ int) *string { return hashPool.Add(s) }),
 		rare:          rare,
+
+		NotOnCurrentBranch: opts.NotOnCurrentBranch,
 	}
 }
 
@@ -134,11 +144,17 @@ func (c *Commit) Tags() []string {
 	return c.rare.tags
 }
 
-func (c *Commit) ExtraInfo() string {
+func (c *Commit) Decorations() []Decoration {
 	if c.rare == nil {
-		return ""
+		return nil
 	}
-	return c.rare.extraInfo
+	return c.rare.decorations
+}
+
+// ExtraInfo returns the decorations of the commit as git log shows them, e.g.
+// "(HEAD -> master, tag: v0.15.2)"
+func (c *Commit) ExtraInfo() string {
+	return DecorationsText(c.Decorations())
 }
 
 func (c *Commit) FilterPaths() []string {
@@ -173,8 +189,8 @@ func (c *Commit) SetTags(tags []string) {
 	c.updateRare(func(rare *rareCommitFields) { rare.tags = tags })
 }
 
-func (c *Commit) SetExtraInfo(extraInfo string) {
-	c.updateRare(func(rare *rareCommitFields) { rare.extraInfo = extraInfo })
+func (c *Commit) SetDecorations(decorations []Decoration) {
+	c.updateRare(func(rare *rareCommitFields) { rare.decorations = decorations })
 }
 
 func (c *Commit) SetFilterPaths(filterPaths []string) {
@@ -267,13 +283,24 @@ func (c *Commit) IsTODO() bool {
 	return c.Action != ActionNone
 }
 
-func IsHeadCommit(commits []*Commit, index int) bool {
-	return !commits[index].IsTODO() && (index == 0 || commits[index-1].IsTODO())
+// IsPendingRevert reports whether this is a todo of a revert that is in
+// progress, rather than the commit that it reverts. The revert applies the diff
+// of that commit the other way round.
+func (c *Commit) IsPendingRevert() bool {
+	return c.Action == todo.Revert
 }
 
+func IsHeadCommit(commits []*Commit, index int) bool {
+	return HeadCommitIdx(commits) == index
+}
+
+// HeadCommitIdx returns the index of the commit that the ref of the log points
+// to (HEAD, usually), or -1 if it isn't among the commits. It is the first
+// commit that is neither a rebase todo nor a commit of another branch, because
+// git log lists the children of a commit before the commit.
 func HeadCommitIdx(commits []*Commit) int {
 	for index, commit := range commits {
-		if !commit.IsTODO() {
+		if !commit.IsTODO() && !commit.NotOnCurrentBranch {
 			return index
 		}
 	}

@@ -385,7 +385,7 @@ func (self *BasicCommitsController) canCopyCommits(selectedCommits []*models.Com
 
 func (self *BasicCommitsController) openDiffTool(commit *models.Commit) error {
 	to := commit.RefName()
-	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(commit.ParentRefName())
+	from, reverse := self.c.Modes().Diffing.GetFromAndReverseArgsForDiff(commit.ParentRefName(), commit.IsPendingRevert())
 	_, err := self.c.RunSubprocess(self.c.Git().Diff.OpenDiffToolCmdObj(
 		git_commands.DiffToolCmdOptions{
 			Filepath:    ".",
@@ -399,28 +399,46 @@ func (self *BasicCommitsController) openDiffTool(commit *models.Commit) error {
 }
 
 func (self *BasicCommitsController) canSelectCommitsOfCurrentBranch() *types.DisabledReason {
-	if index := self.findFirstCommitAfterCurrentBranch(); index <= 0 {
+	if _, _, ok := self.findCommitsOfCurrentBranch(); !ok {
 		return &types.DisabledReason{Text: self.c.Tr.NoCommitsThisBranch}
 	}
 
 	return nil
 }
 
-func (self *BasicCommitsController) findFirstCommitAfterCurrentBranch() int {
-	_, index, ok := lo.FindIndexOf(self.context.GetCommits(), func(c *models.Commit) bool {
-		return c.IsMerge() || c.Status == models.StatusMerged
-	})
+// findCommitsOfCurrentBranch returns the indices of the first and the last
+// commit of the current branch that aren't on a main branch yet: from the top
+// of the branch down to the commit above its first merge commit, or above its
+// first commit that is on a main branch. With the whole git graph shown, the
+// commits of other branches can be above these commits, and between them too.
+// It returns false if there are none.
+func (self *BasicCommitsController) findCommitsOfCurrentBranch() (int, int, bool) {
+	commits := self.context.GetCommits()
+	onCurrentBranch := func(c *models.Commit) bool { return !c.NotOnCurrentBranch }
 
+	_, first, ok := lo.FindIndexOf(commits, onCurrentBranch)
 	if !ok {
-		return 0
+		return 0, 0, false
 	}
 
-	return index
+	_, end, ok := lo.FindIndexOf(commits, func(c *models.Commit) bool {
+		return onCurrentBranch(c) && (c.IsMerge() || c.Status == models.StatusMerged)
+	})
+	if !ok {
+		return 0, 0, false
+	}
+
+	_, last, ok := lo.FindLastIndexOf(commits[:end], onCurrentBranch)
+	if !ok {
+		return 0, 0, false
+	}
+
+	return first, last, true
 }
 
 func (self *BasicCommitsController) selectCommitsOfCurrentBranch() error {
-	index := self.findFirstCommitAfterCurrentBranch()
-	if index <= 0 {
+	first, last, ok := self.findCommitsOfCurrentBranch()
+	if !ok {
 		return nil
 	}
 
@@ -431,7 +449,7 @@ func (self *BasicCommitsController) selectCommitsOfCurrentBranch() error {
 	}
 	// Create the range from bottom to top, so that when you cancel the range,
 	// the head commit is selected
-	self.context.SetSelectionRangeAndMode(0, index-1, mode)
+	self.context.SetSelectionRangeAndMode(first, last, mode)
 	self.context.HandleFocus(types.OnFocusOpts{})
 	return nil
 }

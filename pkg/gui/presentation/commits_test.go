@@ -181,6 +181,144 @@ func TestGetCommitListDisplayStrings(t *testing.T) {
 						`),
 		},
 		{
+			testName: "don't show local branch head for head commit if updateRefs is off, even if commits of other branches are above it",
+			commitOpts: []models.NewCommitOpts{
+				{Name: "commit0", Hash: "hash0", NotOnCurrentBranch: true},
+				{Name: "commit1", Hash: "hash1"},
+				{Name: "commit2", Hash: "hash2"},
+			},
+			branches: []*models.Branch{
+				{Name: "current-branch", CommitHash: "hash1", Head: true},
+				{Name: "other-branch", CommitHash: "hash1", Head: false},
+			},
+			currentBranchName:         "current-branch",
+			hasUpdateRefConfig:        false,
+			startIdx:                  0,
+			endIdx:                    3,
+			showGraph:                 false,
+			bisectInfo:                git_commands.NewNullBisectInfo(),
+			cherryPickedCommitHashSet: set.New[string](),
+			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+			expected: formatExpected(`
+		hash0 commit0
+		hash1 HEAD commit1
+		hash2 commit2
+						`),
+		},
+		{
+			testName: "don't show branch heads at the commits of other branches in the whole git graph",
+			commitOpts: []models.NewCommitOpts{
+				{Name: "commit0", Hash: "hash0", NotOnCurrentBranch: true},
+				{Name: "commit1", Hash: "hash1"},
+				{Name: "commit2", Hash: "hash2"},
+				{Name: "commit3", Hash: "hash3", NotOnCurrentBranch: true},
+			},
+			branches: []*models.Branch{
+				{Name: "other-branch", CommitHash: "hash0", Head: false},
+				{Name: "current-branch", CommitHash: "hash1", Head: true},
+				{Name: "stacked-branch", CommitHash: "hash2", Head: false},
+				{Name: "another-branch", CommitHash: "hash3", Head: false},
+			},
+			currentBranchName:         "current-branch",
+			hasUpdateRefConfig:        true,
+			startIdx:                  0,
+			endIdx:                    4,
+			showGraph:                 false,
+			bisectInfo:                git_commands.NewNullBisectInfo(),
+			cherryPickedCommitHashSet: set.New[string](),
+			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+			expected: formatExpected(`
+		hash0 commit0
+		hash1 HEAD commit1
+		hash2 * commit2
+		hash3 commit3
+						`),
+		},
+		{
+			testName: "show the names of branches in the whole git graph",
+			commitOpts: []models.NewCommitOpts{
+				{
+					Name: "commit0", Hash: "hash0", NotOnCurrentBranch: true, Tags: []string{"v1.0"},
+					Decorations: []models.Decoration{
+						{Kind: models.DecorationLocalBranch, Name: "other-branch"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/other-branch"},
+						{Kind: models.DecorationTag, Name: "v1.0"},
+					},
+				},
+				{
+					Name: "commit1", Hash: "hash1",
+					Decorations: []models.Decoration{
+						{Kind: models.DecorationHead, Name: "HEAD", Branch: "current-branch"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/current-branch"},
+					},
+				},
+				{
+					Name: "commit2", Hash: "hash2",
+					Decorations: []models.Decoration{{Kind: models.DecorationLocalBranch, Name: "stacked-branch"}},
+				},
+				{
+					Name: "commit3", Hash: "hash3", Status: models.StatusMerged,
+					Decorations: []models.Decoration{
+						{Kind: models.DecorationLocalBranch, Name: "master"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/master"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/HEAD"},
+					},
+				},
+			},
+			branches: []*models.Branch{
+				{Name: "other-branch", CommitHash: "hash0", Head: false},
+				{Name: "current-branch", CommitHash: "hash1", Head: true},
+				{Name: "stacked-branch", CommitHash: "hash2", Head: false},
+				{Name: "master", CommitHash: "hash3", Head: false},
+			},
+			currentBranchName:         "current-branch",
+			hasUpdateRefConfig:        true,
+			startIdx:                  0,
+			endIdx:                    4,
+			showGraph:                 false,
+			bisectInfo:                git_commands.NewNullBisectInfo(),
+			cherryPickedCommitHashSet: set.New[string](),
+			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+			expected: formatExpected(`
+		hash0 other-branch origin/other-branch v1.0 commit0
+		hash1 HEAD origin/current-branch commit1
+		hash2 * stacked-branch commit2
+		hash3 master origin/master commit3
+						`),
+		},
+		{
+			testName: "don't show the names of branches without commits of other branches",
+			commitOpts: []models.NewCommitOpts{
+				{
+					Name: "commit1", Hash: "hash1",
+					Decorations: []models.Decoration{
+						{Kind: models.DecorationHead, Name: "HEAD", Branch: "current-branch"},
+						{Kind: models.DecorationRemoteBranch, Name: "origin/current-branch"},
+					},
+				},
+				{
+					Name: "commit2", Hash: "hash2",
+					Decorations: []models.Decoration{{Kind: models.DecorationLocalBranch, Name: "stacked-branch"}},
+				},
+			},
+			branches: []*models.Branch{
+				{Name: "current-branch", CommitHash: "hash1", Head: true},
+				{Name: "stacked-branch", CommitHash: "hash2", Head: false},
+			},
+			currentBranchName:         "current-branch",
+			hasUpdateRefConfig:        true,
+			startIdx:                  0,
+			endIdx:                    2,
+			showGraph:                 false,
+			bisectInfo:                git_commands.NewNullBisectInfo(),
+			cherryPickedCommitHashSet: set.New[string](),
+			now:                       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+			expected: formatExpected(`
+		hash1 commit1
+		hash2 * commit2
+						`),
+		},
+		{
 			testName: "don't show local branch head for head commit if updateRefs is off",
 			commitOpts: []models.NewCommitOpts{
 				{Name: "commit1", Hash: "hash1"},
@@ -719,4 +857,22 @@ func TestCommitListCacheCommitsMergedIntoLocalMainBranch(t *testing.T) {
 	assert.Equal(t, []string{"b"}, cache.merged.get(commits, branches, mainBranches).ToSlice())
 
 	assert.Equal(t, []string{}, cache.merged.get(commits, branches, []string{"main"}).ToSlice())
+}
+
+func TestCommitListCacheCommitsOfOtherBranches(t *testing.T) {
+	hashPool := &utils.StringPool{}
+	allCommits := []*models.Commit{
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a"}),
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "b"}),
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "c", NotOnCurrentBranch: true}),
+	}
+
+	cache := NewCommitListCache()
+	assert.False(t, cache.otherBranches.get(allCommits[:2]))
+
+	// More commits appended to the same list
+	assert.True(t, cache.otherBranches.get(allCommits))
+
+	// A different list
+	assert.False(t, cache.otherBranches.get([]*models.Commit{models.NewCommit(hashPool, models.NewCommitOpts{Hash: "d"})}))
 }

@@ -74,6 +74,8 @@ type Gui struct {
 
 	diffRendererConfig *config.DiffRendererConfigManager
 
+	diffOptionsManager *config.DiffOptionsManager
+
 	CustomCommandsClient *custom_commands.Client
 
 	// Unlike the other modes, the cherry-picking mode is shared by all repo
@@ -212,6 +214,10 @@ func (self *StateAccessor) GetDiffRendererConfigManager() *config.DiffRendererCo
 	return self.gui.diffRendererConfig
 }
 
+func (self *StateAccessor) GetDiffOptionsManager() *config.DiffOptionsManager {
+	return self.gui.diffOptionsManager
+}
+
 func (self *StateAccessor) GetShowExtrasWindow() bool {
 	return self.gui.ShowExtrasWindow
 }
@@ -268,6 +274,9 @@ type GuiRepoState struct {
 	Modes *types.Modes
 
 	MainPanes types.MainPanes
+	// The logs that the user can cycle through, if the main view shows one of
+	// them
+	MainViewLogs *types.MainViewLogs
 
 	SearchState *types.SearchState
 	// Lets us not load everything at once. Written and read from refresh
@@ -377,6 +386,10 @@ func (self *GuiRepoState) GetMainPanes() types.MainPanes {
 	return self.MainPanes
 }
 
+func (self *GuiRepoState) GetMainViewLogs() *types.MainViewLogs {
+	return self.MainViewLogs
+}
+
 func (gui *Gui) onSwitchToNewRepo(startArgs appTypes.StartArgs, contextKey types.ContextKey) error {
 	err := gui.onNewRepo(startArgs, contextKey)
 	if err == nil && gui.UserConfig().Git.AutoFetch && gui.UserConfig().Refresher.FetchInterval > 0 {
@@ -397,6 +410,7 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 		gui.os,
 		git_config.NewStdCachedGitConfig(gui.Log),
 		gui.diffRendererConfig,
+		gui.diffOptionsManager,
 	)
 	if err != nil {
 		return err
@@ -581,6 +595,7 @@ func (gui *Gui) toastIgnoredConfigFiles() {
 func (gui *Gui) onUserConfigLoaded() error {
 	userConfig := gui.Config.GetUserConfig()
 	gui.Common.SetUserConfig(userConfig)
+	gui.diffOptionsManager.ResetToConfig(userConfig)
 
 	if gui.previousLanguageConfig != userConfig.Gui.Language {
 		tr, err := i18n.NewTranslationSetFromConfig(gui.Log, userConfig.Gui.Language)
@@ -940,6 +955,7 @@ func NewGui(
 	gui.loadSidePanelSizes()
 
 	gui.diffRendererConfig = config.NewDiffRendererConfigManager(func() *config.UserConfig { return gui.UserConfig() })
+	gui.diffOptionsManager = config.NewDiffOptionsManager(gui.UserConfig())
 
 	return gui, nil
 }

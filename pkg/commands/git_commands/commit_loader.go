@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -70,8 +69,12 @@ type CommitLogOptions struct {
 	IncludeRebaseCommits bool
 	RefName              string     // e.g. "HEAD" or "my_branch"
 	RefForPushedStatus   models.Ref // the ref to use for determining pushed/unpushed status
-	// determines if we show the whole git graph i.e. pass the '--all' flag
+	// Whether to log the commits of all branches and tags too, not only those
+	// of RefName (see allRefsArgs)
 	All bool
+	// If true, follow only the first parent of merge commits, as git log
+	// --first-parent does
+	FirstParent bool
 	// If non-empty, show divergence from this ref (left-right log)
 	RefToShowDivergenceFrom string
 	MainBranches            *MainBranches
@@ -138,28 +141,18 @@ func (self *CommitLoader) extractCommitFromLine(hashPool *utils.StringPool, line
 	if showDivergence {
 		divergence = lo.Ternary(split[5] == "<", models.DivergenceLeft, models.DivergenceRight)
 	}
-	extraInfo := strings.TrimSpace(split[6])
+	decorations := parseDecorations(strings.TrimSpace(split[6]))
+	var tags []string
+	for _, decoration := range decorations {
+		if decoration.Kind == models.DecorationTag {
+			tags = append(tags, decoration.Name)
+		}
+	}
 
-	// message (and the \x00 before it) might not be present if extraInfo is extremely long
+	// message (and the \x00 before it) might not be present if the decorations are extremely long
 	message := ""
 	if len(split) > 7 {
 		message = split[7]
-	}
-
-	var tags []string
-
-	if extraInfo != "" {
-		extraInfoFields := strings.SplitSeq(extraInfo, ",")
-		for extraInfoField := range extraInfoFields {
-			extraInfoField = strings.TrimSpace(extraInfoField)
-			re := regexp.MustCompile(`tag: (.+)`)
-			tagMatch := re.FindStringSubmatch(extraInfoField)
-			if len(tagMatch) > 1 {
-				tags = append(tags, strings.Clone(tagMatch[1]))
-			}
-		}
-
-		extraInfo = "(" + extraInfo + ")"
 	}
 
 	unitTimestampInt, _ := strconv.Atoi(unixTimestamp)
@@ -175,7 +168,7 @@ func (self *CommitLoader) extractCommitFromLine(hashPool *utils.StringPool, line
 		Hash:          hash,
 		Name:          strings.Clone(message),
 		Tags:          tags,
-		ExtraInfo:     extraInfo,
+		Decorations:   decorations,
 		UnixTimestamp: int64(unitTimestampInt),
 		AuthorName:    *self.authorPool.Add(authorName),
 		AuthorEmail:   *self.authorPool.Add(authorEmail),
@@ -245,7 +238,7 @@ func (self *CommitLoader) getHydratedTodoCommits(
 		cmdObj := self.cmd.New(
 			NewGitCmd("show").
 				Config("log.showSignature=false").
-				Arg("--no-patch", "--oneline", "--abbrev=20", prettyFormat).
+				Arg("--no-patch", "--oneline", "--abbrev=20", prettyFormat, decorateFull).
 				Arg(commitHashesToFetch...).
 				ToArgv(),
 		).DontLog()
@@ -487,22 +480,110 @@ func commitStatus(hash string, unpushedCommitHashes *set.Set[string], unmergedCo
 	return models.StatusMerged
 }
 
-func (self *CommitLoader) getReachableHashes(refName string, notRefNames []string) *set.Set[string] {
-	output, _, err := self.cmd.New(
+// getUnmergedHashes returns the hashes of the commits of the log of opts that
+// aren't on any of mainBranches, or nil if there are no main branches. The
+// statuses of the commits are computed from it (see commitStatus). Closing
+// stop terminates git; stop may be nil.
+func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches []string, stop <-chan struct{}) *set.Set[string] {
+	if len(mainBranches) == 0 {
+		return nil
+	}
+
+	if opts.All {
+		return self.getReachableHashes(stop, append([]string{opts.RefName}, allRefsArgs...), mainBranches)
+	}
+
+	return self.getReachableHashes(stop, []string{opts.RefName}, mainBranches)
+}
+
+// getUnpushedHashes returns the hashes of the commits of the log of opts that
+// aren't on the upstream of opts.RefForPushedStatus or on any of mainBranches,
+// or nil if hasUnpushedHashes is false for opts. The statuses of the commits
+// are computed from it (see commitStatus). Closing stop terminates git; stop
+// may be nil.
+//
+// A log of all branches has no single upstream. There, a commit is unpushed if
+// it is on a local branch that has an upstream, and on none of these
+// upstreams. As in the log of a single branch, the commits of a branch without
+// an upstream are never unpushed.
+func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches []string, stop <-chan struct{}) *set.Set[string] {
+	if !hasUnpushedHashes(opts) {
+		return nil
+	}
+
+	if opts.All {
+		branches, upstreams := self.getLocalBranchesWithUpstreams()
+		if len(branches) == 0 {
+			return set.New[string]()
+		}
+		return self.getReachableHashes(stop, branches, append(upstreams, mainBranches...))
+	}
+
+	return self.getReachableHashes(stop, []string{opts.RefForPushedStatus.FullRefName()},
+		append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
+}
+
+// hasUnpushedHashes returns whether the commits of the log of opts can be
+// unpushed, rather than only merged or pushed
+func hasUnpushedHashes(opts CommitLogOptions) bool {
+	return opts.All || opts.RefForPushedStatus != nil
+}
+
+// getLocalBranchesWithUpstreams returns the full names of the local branches
+// whose upstream exists, and the full names of these upstreams
+func (self *CommitLoader) getLocalBranchesWithUpstreams() ([]string, []string) {
+	output, err := self.cmd.New(
+		NewGitCmd("for-each-ref").
+			Arg("--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes").
+			ToArgv(),
+	).
+		DontLog().
+		RunWithOutput()
+	if err != nil {
+		return nil, nil
+	}
+
+	lines := utils.SplitLines(output)
+	existingRefs := set.NewFromSlice(lo.Map(lines, func(line string, _ int) string {
+		refName, _, _ := strings.Cut(line, "\x00")
+		return refName
+	}))
+
+	var branches, upstreams []string
+	for _, line := range lines {
+		refName, upstream, _ := strings.Cut(line, "\x00")
+		if upstream != "" && existingRefs.Includes(upstream) {
+			branches = append(branches, refName)
+			upstreams = append(upstreams, upstream)
+		}
+	}
+	return branches, upstreams
+}
+
+// getReachableHashes returns the hashes of the commits that are reachable from
+// any of refNames but not from any of notRefNames. Closing stop terminates git,
+// and the result is then of no use; stop may be nil.
+func (self *CommitLoader) getReachableHashes(stop <-chan struct{}, refNames []string, notRefNames []string) *set.Set[string] {
+	hashes := set.New[string]()
+	err := self.cmd.New(
 		NewGitCmd("rev-list").
-			Arg(refName).
+			Arg(refNames...).
 			Arg(lo.Map(notRefNames, func(name string, _ int) string {
 				return "^" + name
 			})...).
 			ToArgv(),
 	).
+		TerminateWhenClosed(stop).
 		DontLog().
-		RunWithOutputs()
+		RunAndProcessLines(func(line string) (bool, error) {
+			hashes.Add(line)
+			return false, nil
+		})
 	if err != nil {
 		return set.New[string]()
 	}
 
-	return set.NewFromSlice(utils.SplitLines(output))
+	return hashes
 }
 
 // getLogCmd gets the git log. extraArgs are more options for it.
@@ -527,9 +608,11 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 	cmdArgs := cmd.
 		Arg(refSpec).
 		Arg("--"+gitLogOrder).
-		ArgIf(opts.All, "--all").
+		ArgIf(opts.All, allRefsArgs...).
+		ArgIf(opts.FirstParent, "--first-parent").
 		Arg("--oneline").
 		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
+		Arg(decorateFull).
 		Arg("--abbrev=40").
 		ArgIf(opts.FilterAuthor != "", "--author="+opts.FilterAuthor).
 		ArgIf(opts.Skip > 0, fmt.Sprintf("--skip=%d", opts.Skip)).
@@ -546,6 +629,12 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 	return self.cmd.New(cmdArgs).DontLog()
 }
 
+// The refs whose commits a log with CommitLogOptions.All shows besides those of
+// RefName. Unlike --all, they leave out the refs that aren't branches or tags,
+// such as the stash, notes, and the prefetched remote branches of git
+// maintenance.
+var allRefsArgs = []string{"--branches", "--remotes", "--tags"}
+
 const (
 	prettyFormatFields = `%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s`
 	prettyFormat       = `--pretty=format:` + string(commitMarker) + prettyFormatFields
@@ -555,4 +644,10 @@ const (
 	// it can't be written as a NUL character, because an argument of a
 	// command can't contain one.
 	lineLogPrettyFormat = `--pretty=format:%x00` + prettyFormatFields
+
+	// Makes the decorations (%D) name the refs in full, whatever git's
+	// log.decorate config says, so that parseDecorations can tell local
+	// branches from remote ones. Every command that outputs prettyFormat must
+	// pass it.
+	decorateFull = "--decorate=full"
 )

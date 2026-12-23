@@ -2,9 +2,11 @@ package controllers
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/constants"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
@@ -15,6 +17,11 @@ import (
 type StatusController struct {
 	baseController
 	c *ControllerCommon
+
+	// Whether the user has switched the main view to the log of all branches.
+	// Until the focus moves to another side panel, the main view shows the log
+	// whenever it is rendered, rather than what gui.statusPanelView says.
+	showsAllBranchesLog bool
 }
 
 var _ types.IController = &StatusController{}
@@ -51,12 +58,18 @@ func (self *StatusController) GetKeybindings(opts types.KeybindingsOpts) []*type
 			DisplayOnScreen: true,
 		},
 		{
-			Keys:        opts.GetKeys(opts.Config.Status.AllBranchesLogGraph),
+			Keys: slices.Concat(
+				opts.GetKeys(opts.Config.Status.AllBranchesLogGraph),
+				opts.GetKeys(opts.Config.Universal.CycleDiffRenderers),
+			),
 			Handler:     func() error { self.switchToOrRotateAllBranchesLogs(); return nil },
 			Description: self.c.Tr.AllBranchesLogGraph,
 		},
 		{
-			Keys:        opts.GetKeys(opts.Config.Status.AllBranchesLogGraphReverse),
+			Keys: slices.Concat(
+				opts.GetKeys(opts.Config.Status.AllBranchesLogGraphReverse),
+				opts.GetKeys(opts.Config.Universal.CycleDiffRenderersReverse),
+			),
 			Handler:     func() error { self.switchToOrRotateAllBranchesLogsBackward(); return nil },
 			Description: self.c.Tr.AllBranchesLogGraphReverse,
 		},
@@ -77,6 +90,11 @@ func (self *StatusController) GetMouseKeybindings(opts types.KeybindingsOpts) []
 
 func (self *StatusController) GetOnRenderToMain() func() {
 	return func() {
+		if self.showsAllBranchesLog {
+			self.showAllBranchLogs()
+			return
+		}
+
 		switch self.c.UserConfig().Gui.StatusPanelView {
 		case "dashboard":
 			self.showDashboard()
@@ -84,6 +102,16 @@ func (self *StatusController) GetOnRenderToMain() func() {
 			self.showAllBranchLogs()
 		default:
 			self.showDashboard()
+		}
+	}
+}
+
+func (self *StatusController) GetOnFocusLost() func(types.OnFocusLostOpts) {
+	return func(opts types.OnFocusLostOpts) {
+		// The focus may also move into the main view or into a popup, and come
+		// back from there
+		if newContext := self.c.ContextForKey(opts.NewContextKey); newContext != nil && newContext.GetKind() == types.SIDE_CONTEXT {
+			self.showsAllBranchesLog = false
 		}
 	}
 }
@@ -145,18 +173,32 @@ func (self *StatusController) editConfig() error {
 }
 
 func (self *StatusController) showAllBranchLogs() {
-	cmdObj := self.c.Git().Branch.AllBranchesLogCmdObj()
-	task := types.NewRunDiffRendererTask(cmdObj.GetCmd())
-
-	title := self.c.Tr.LogTitle
-	if i, n := self.c.Git().Branch.GetAllBranchesLogIdxAndCount(); n > 1 {
-		title = fmt.Sprintf(self.c.Tr.LogXOfYTitle, i+1, n)
+	log, i, n := self.c.Git().Branch.AllBranchesLog()
+	var task types.UpdateTask
+	if log.CustomLogCommand == "" {
+		task = self.c.Helpers().BranchLog.CommitLogTask(git_commands.CommitLogOptions{
+			RefName:     "HEAD",
+			All:         true,
+			FirstParent: log.FirstParent,
+		}, nil)
+	} else {
+		cmdObj := self.c.Git().Branch.AllBranchesLogCmdObj(log)
+		task = types.NewRunCommandTask(cmdObj.GetCmd())
 	}
+
 	self.c.RenderToMainViews(types.RefreshMainOpts{
 		Pair: self.c.MainViewPairs().Normal,
 		Main: &types.ViewUpdateOpts{
-			Title: title,
-			Task:  task,
+			Title:    presentation.LogTitle(self.c.Tr, self.c.Tr.LogTitle, log.Name, i, n),
+			Task:     task,
+			DontWrap: !log.WrapsLines(),
+			Logs: &types.MainViewLogs{
+				Count: n,
+				Cycle: func(delta int) {
+					self.c.Git().Branch.CycleAllBranchesLogs(delta)
+					self.showAllBranchLogs()
+				},
+			},
 		},
 	})
 }
@@ -168,8 +210,9 @@ func (self *StatusController) switchToOrRotateAllBranchesLogs() {
 	// if we currently are looking at a branch log. Otherwise, we should just show
 	// the current index (if we are coming from the dashboard).
 	if self.c.Views().Main.Title != self.c.Tr.StatusTitle {
-		self.c.Git().Branch.RotateAllBranchesLogIdx()
+		self.c.Git().Branch.CycleAllBranchesLogs(1)
 	}
+	self.showsAllBranchesLog = true
 	self.showAllBranchLogs()
 }
 
@@ -180,8 +223,9 @@ func (self *StatusController) switchToOrRotateAllBranchesLogsBackward() {
 	// if we currently are looking at a branch log. Otherwise, we should just show
 	// the current index (if we are coming from the dashboard).
 	if self.c.Views().Main.Title != self.c.Tr.StatusTitle {
-		self.c.Git().Branch.RotateAllBranchesLogIdxBackward()
+		self.c.Git().Branch.CycleAllBranchesLogs(-1)
 	}
+	self.showsAllBranchesLog = true
 	self.showAllBranchLogs()
 }
 

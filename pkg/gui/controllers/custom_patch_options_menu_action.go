@@ -47,7 +47,8 @@ func (self *CustomPatchOptionsMenuAction) Call() error {
 		},
 	}
 
-	if self.c.Git().Patch.PatchBuilder.CanRebase && self.c.Git().Status.WorkingTreeState().None() {
+	if self.c.Git().Patch.PatchBuilder.CanRebase && self.c.Git().Status.WorkingTreeState().None() &&
+		!self.isPatchFromCommitOfOtherBranch() {
 		var disabledReasonForMergeCommit *types.DisabledReason
 		if self.isPatchFromMergeCommit() {
 			disabledReasonForMergeCommit = &types.DisabledReason{Text: self.c.Tr.NotSupportedForPatchFromMergeCommit}
@@ -88,6 +89,9 @@ func (self *CustomPatchOptionsMenuAction) Call() error {
 				disabledReason := disabledReasonForMergeCommit
 				if selectedCommit.IsMerge() {
 					disabledReason = &types.DisabledReason{Text: self.c.Tr.CannotMovePatchToMergeCommit}
+				}
+				if selectedCommit.NotOnCurrentBranch {
+					disabledReason = &types.DisabledReason{Text: self.c.Tr.OnlyForCommitsOfCurrentBranch}
 				}
 				if self.c.Contexts().LocalCommits.AreMultipleItemsSelected() {
 					disabledReason = &types.DisabledReason{Text: self.c.Tr.RangeSelectNotSupported}
@@ -130,6 +134,15 @@ func (self *CustomPatchOptionsMenuAction) getPatchCommitIndex() int {
 		}
 	}
 	return -1
+}
+
+// isPatchFromCommitOfOtherBranch reports whether the commit that the patch was
+// built from is a commit of another branch, which a rebase of the current branch
+// can't change. This is the case if the commit was on the current branch when the
+// patch was built, but another branch was checked out since.
+func (self *CustomPatchOptionsMenuAction) isPatchFromCommitOfOtherBranch() bool {
+	commitIndex := self.getPatchCommitIndex()
+	return commitIndex != -1 && self.c.Model().Commits[commitIndex].NotOnCurrentBranch
 }
 
 func (self *CustomPatchOptionsMenuAction) isPatchFromMergeCommit() bool {

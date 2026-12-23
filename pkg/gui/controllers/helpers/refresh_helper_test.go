@@ -30,6 +30,40 @@ func TestCaptureLocalCommitSelectionRange(t *testing.T) {
 				selectedHash:   "b",
 				rangeStartHash: "a",
 				mode:           traits.RangeSelectModeSticky,
+
+				onCurrentBranch:     true,
+				selectedBranchIdx:   1,
+				rangeStartBranchIdx: 0,
+			},
+		},
+		{
+			name:          "captures where the selected commits are among the commits of the current branch",
+			commits:       []*models.Commit{makeCommitOfOtherBranch("x"), makeCommits("a")[0], makeCommitOfOtherBranch("y"), makeCommits("b")[0]},
+			selectedIdx:   3,
+			rangeStartIdx: 1,
+			expected: &localCommitSelectionRange{
+				selectedHash:   "b",
+				rangeStartHash: "a",
+				mode:           traits.RangeSelectModeSticky,
+
+				onCurrentBranch:     true,
+				selectedBranchIdx:   1,
+				rangeStartBranchIdx: 0,
+			},
+		},
+		{
+			name:          "captures that a selected commit isn't on the current branch",
+			commits:       []*models.Commit{makeCommitOfOtherBranch("x"), makeCommits("a")[0]},
+			selectedIdx:   0,
+			rangeStartIdx: 1,
+			expected: &localCommitSelectionRange{
+				selectedHash:   "x",
+				rangeStartHash: "a",
+				mode:           traits.RangeSelectModeSticky,
+
+				onCurrentBranch:     false,
+				selectedBranchIdx:   0,
+				rangeStartBranchIdx: 0,
 			},
 		},
 		{
@@ -150,6 +184,74 @@ func TestFindLocalCommitSelectionRange(t *testing.T) {
 			assert.Equal(t, testCase.expected, actual)
 		})
 	}
+}
+
+func TestFindFirstLocalCommitSelectionRange(t *testing.T) {
+	commits := makeCommits("a", "b", "c", "d")
+	selection := func(selectedHash string, rangeStartHash string) *localCommitSelectionRange {
+		return &localCommitSelectionRange{selectedHash: selectedHash, rangeStartHash: rangeStartHash}
+	}
+
+	idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commits,
+		[]*localCommitSelectionRange{selection("x", "x"), selection("c", "d"), selection("b", "b")})
+	assert.True(t, found)
+	assert.Equal(t, 2, idx)
+	assert.Equal(t, 1, selectedIdx)
+	assert.Equal(t, 1, rangeStartIdx)
+
+	_, _, _, found = findFirstLocalCommitSelectionRange(commits,
+		[]*localCommitSelectionRange{selection("x", "x"), selection("c", "y")})
+	assert.False(t, found)
+}
+
+func TestFindLocalCommitSelectionRangeOfCurrentBranch(t *testing.T) {
+	// During a rebase with the whole git graph shown, the branch that is being
+	// rebased still points at the old commits
+	commits := []*models.Commit{
+		makeTodoCommitWithHash("b", todo.Pick),
+		makeCommitOfOtherBranch("b"),
+		makeCommits("a")[0],
+	}
+
+	selectionRange := localCommitSelectionRange{
+		selectedHash:   "b",
+		rangeStartHash: "b",
+		mode:           traits.RangeSelectModeNone,
+	}
+	selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, &selectionRange)
+	assert.True(t, found)
+	assert.Equal(t, 1, selectedIdx)
+	assert.Equal(t, 1, rangeStartIdx)
+
+	selectionRange.onCurrentBranch = true
+	selectedIdx, rangeStartIdx, found = findLocalCommitSelectionRange(commits, &selectionRange)
+	assert.True(t, found)
+	assert.Equal(t, 0, selectedIdx)
+	assert.Equal(t, 0, rangeStartIdx)
+}
+
+func TestLocalCommitSelectionRangeAtSamePlaceInCurrentBranch(t *testing.T) {
+	selectionRange := localCommitSelectionRange{
+		onCurrentBranch:     true,
+		selectedBranchIdx:   2,
+		rangeStartBranchIdx: 1,
+	}
+
+	commits := []*models.Commit{
+		makeCommitOfOtherBranch("x"),
+		makeCommits("a")[0],
+		makeCommitOfOtherBranch("y"),
+		makeCommits("b")[0],
+		makeCommits("c")[0],
+	}
+	selectedIdx, rangeStartIdx := selectionRange.atSamePlaceInCurrentBranch(commits)
+	assert.Equal(t, 4, selectedIdx)
+	assert.Equal(t, 3, rangeStartIdx)
+
+	// If the current branch has fewer commits now, it selects the last one
+	selectedIdx, rangeStartIdx = selectionRange.atSamePlaceInCurrentBranch(commits[:4])
+	assert.Equal(t, 3, selectedIdx)
+	assert.Equal(t, 3, rangeStartIdx)
 }
 
 func TestFindNewConflictedCommit(t *testing.T) {
@@ -367,6 +469,10 @@ func makeCommits(hashes ...string) []*models.Commit {
 	return lo.Map(hashes, func(hash string, _ int) *models.Commit {
 		return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hash})
 	})
+}
+
+func makeCommitOfOtherBranch(hash string) *models.Commit {
+	return models.NewCommit(&utils.StringPool{}, models.NewCommitOpts{Hash: hash, NotOnCurrentBranch: true})
 }
 
 func makeTodoCommit(action todo.TodoCommand) *models.Commit {

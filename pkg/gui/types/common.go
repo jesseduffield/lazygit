@@ -493,6 +493,7 @@ type IStateAccessor interface {
 	GetRepoPathStack() *utils.Stack[RepoLocation]
 	GetRepoState() IRepoStateAccessor
 	GetDiffRendererConfigManager() *config.DiffRendererConfigManager
+	GetDiffOptionsManager() *config.DiffOptionsManager
 	GetShowExtrasWindow() bool
 	SetShowExtrasWindow(bool)
 	GetSidePanelSizes() map[config.SidePanelLayout][]config.SidePanelSize
@@ -524,6 +525,7 @@ type IRepoStateAccessor interface {
 	GetSearchState() *SearchState
 	SetMainPanes(MainPanes)
 	GetMainPanes() MainPanes
+	GetMainViewLogs() *MainViewLogs
 	GetMergeOrRebaseStartedInLazygit() bool
 	SetMergeOrRebaseStartedInLazygit(bool)
 	GetCommitGraphOffered() bool

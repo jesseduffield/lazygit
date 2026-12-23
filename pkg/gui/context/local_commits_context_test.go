@@ -1,6 +1,7 @@
 package context
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -266,6 +267,9 @@ func TestUpdateRefBranches(t *testing.T) {
 	commit := func(hash string, status models.CommitStatus) *models.Commit {
 		return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hash, Status: status})
 	}
+	commitOfOtherBranch := func(hash string, status models.CommitStatus) *models.Commit {
+		return models.NewCommit(hashPool, models.NewCommitOpts{Hash: hash, Status: status, NotOnCurrentBranch: true})
+	}
 	branch := func(name string, hash string) *models.Branch {
 		return &models.Branch{Name: name, CommitHash: hash}
 	}
@@ -297,4 +301,26 @@ func TestUpdateRefBranches(t *testing.T) {
 		updateRefBranches(commits, branches, "current", []string{"master"}, worktrees),
 	)
 	assert.Nil(t, updateRefBranches(nil, branches, "current", []string{"master"}, worktrees))
+
+	// In the whole git graph, the commits of other branches can be above the
+	// head commit
+	commits = []*models.Commit{
+		commitOfOtherBranch("x", models.StatusUnpushed),
+		commit("e", models.StatusUnpushed),
+		commit("d", models.StatusUnpushed),
+		commit("c", models.StatusUnpushed),
+		commit("b", models.StatusUnpushed),
+		commit("a", models.StatusMerged),
+	}
+	assert.Equal(t,
+		[][]string{nil, nil, nil, {"stacked-1", "stacked-2"}, nil, nil},
+		updateRefBranches(commits, branches, "current", []string{"master"}, worktrees),
+	)
+
+	// The branches at the commits of other branches aren't stacked below the
+	// current one
+	assert.Equal(t,
+		[][]string{nil, nil, nil, {"stacked-1", "stacked-2"}, nil, nil},
+		updateRefBranches(commits, slices.Concat(branches, []*models.Branch{branch("other", "x")}), "current", []string{"master"}, worktrees),
+	)
 }

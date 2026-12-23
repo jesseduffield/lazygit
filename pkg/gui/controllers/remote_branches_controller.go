@@ -116,22 +116,19 @@ func (self *RemoteBranchesController) GetKeybindings(opts types.KeybindingsOpts)
 func (self *RemoteBranchesController) GetOnRenderToMain() func() {
 	return func() {
 		self.c.Helpers().Diff.WithDiffModeCheck(func() {
-			var task types.UpdateTask
 			remoteBranch := self.context().GetSelected()
 			if remoteBranch == nil {
-				task = types.NewRenderStringTask("No branches for this remote")
-			} else {
-				cmdObj := self.c.Git().Branch.GetGraphCmdObj(remoteBranch.FullRefName())
-				task = types.NewRunCommandTask(cmdObj.GetCmd())
+				self.c.RenderToMainViews(types.RefreshMainOpts{
+					Pair: self.c.MainViewPairs().Normal,
+					Main: &types.ViewUpdateOpts{
+						Title: "Remote Branch",
+						Task:  types.NewRenderStringTask("No branches for this remote"),
+					},
+				})
+				return
 			}
 
-			self.c.RenderToMainViews(types.RefreshMainOpts{
-				Pair: self.c.MainViewPairs().Normal,
-				Main: &types.ViewUpdateOpts{
-					Title: "Remote Branch",
-					Task:  task,
-				},
-			})
+			self.c.Helpers().BranchLog.RenderLog(remoteBranch, "Remote Branch", nil)
 		})
 	}
 }

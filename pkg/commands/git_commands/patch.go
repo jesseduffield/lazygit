@@ -134,6 +134,8 @@ type ApplyPatchOpts struct {
 	Cached   bool
 	Index    bool
 	Reverse  bool
+	// Only find out whether the patch applies, without applying it
+	Check bool
 }
 
 func (self *PatchCommands) ApplyCustomPatch(reverse bool, turnAddedFilesIntoDiffAgainstEmptyFile bool) error {
@@ -161,10 +163,17 @@ func (self *PatchCommands) applyPatchFile(filepath string, opts ApplyPatchOpts) 
 		ArgIf(opts.Cached, "--cached").
 		ArgIf(opts.Index, "--index").
 		ArgIf(opts.Reverse, "--reverse").
+		ArgIf(opts.Check, "--check").
 		Arg(filepath).
 		ToArgv()
 
-	return self.cmd.New(cmdArgs).Run()
+	cmdObj := self.cmd.New(cmdArgs)
+	if opts.Check {
+		// Asking whether something can be done isn't doing it, so it isn't something
+		// for the command log.
+		cmdObj = cmdObj.DontLog()
+	}
+	return cmdObj.Run()
 }
 
 func (self *PatchCommands) SaveTemporaryPatch(patch string) (string, error) {
@@ -178,6 +187,8 @@ func (self *PatchCommands) SaveTemporaryPatch(patch string) (string, error) {
 
 // DeletePatchesFromCommit applies a patch in reverse for a commit
 func (self *PatchCommands) DeletePatchesFromCommit(commits []*models.Commit, commitIndex int) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &commitIndex)
+
 	if err := self.rebase.BeginInteractiveRebaseForCommit(commits, commitIndex, false); err != nil {
 		return err
 	}
@@ -203,6 +214,8 @@ func (self *PatchCommands) DeletePatchesFromCommit(commits []*models.Commit, com
 }
 
 func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, sourceCommitIdx int, destinationCommitIdx int) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &sourceCommitIdx, &destinationCommitIdx)
+
 	if sourceCommitIdx < destinationCommitIdx {
 		// The patch is applied twice below. Take it only once, because the user
 		// can change it while this runs.
@@ -316,6 +329,8 @@ func (self *PatchCommands) MovePatchToSelectedCommit(commits []*models.Commit, s
 }
 
 func (self *PatchCommands) MovePatchIntoIndex(commits []*models.Commit, commitIdx int, stash bool) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &commitIdx)
+
 	if stash {
 		if err := self.stash.Push(fmt.Sprintf(self.Tr.AutoStashForMovingPatchToIndex, commits[commitIdx].ShortHash())); err != nil {
 			return err
@@ -376,6 +391,8 @@ func (self *PatchCommands) PullPatchIntoNewCommit(
 	commitSummary string,
 	commitDescription string,
 ) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &commitIdx)
+
 	if err := self.rebase.BeginInteractiveRebaseForCommit(commits, commitIdx, false); err != nil {
 		return err
 	}
@@ -419,6 +436,8 @@ func (self *PatchCommands) PullPatchIntoNewCommitBefore(
 	commitSummary string,
 	commitDescription string,
 ) error {
+	commits = onlyCommitsOfCurrentBranch(commits, &commitIdx)
+
 	// The patch is applied twice below. Take it only once, because the user can
 	// change it while this runs.
 	patch := self.PatchBuilder.PatchToApply(false, false)

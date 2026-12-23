@@ -260,7 +260,7 @@ func (self *FileLoader) gitStatus(opts GitStatusOptions) ([]FileStatus, error) {
 		ArgIfElse(
 			opts.NoRenames,
 			"--no-renames",
-			fmt.Sprintf("--find-renames=%d%%", self.UserConfig().Git.RenameSimilarityThreshold),
+			fmt.Sprintf("--find-renames=%d%%", self.diffOptionsManager.RenameSimilarityThreshold()),
 		).
 		ToArgv()
 

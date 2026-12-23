@@ -2,11 +2,13 @@ package git_commands
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/mgutz/str"
 	"github.com/samber/lo"
@@ -14,7 +16,29 @@ import (
 
 type BranchCommands struct {
 	*GitCommon
-	allBranchesLogCmdIndex int // keeps track of current all branches log command
+	branchLog      logPicker
+	allBranchesLog logPicker
+}
+
+// logPicker keeps track of the log that the user has picked from a list of logs
+// in the config, by cycling through them
+type logPicker struct {
+	index int
+}
+
+// picked returns the log that the user has picked from logs, and its index
+func (self *logPicker) picked(logs []config.BranchLogConfig) (config.BranchLogConfig, int) {
+	if self.index >= len(logs) {
+		self.index = 0
+	}
+
+	return logs[self.index], self.index
+}
+
+// cycle picks the next log of logs, or the previous one if delta is -1
+func (self *logPicker) cycle(logs []config.BranchLogConfig, delta int) {
+	n := len(logs)
+	self.index = (self.index + delta + n) % n
 }
 
 func NewBranchCommands(gitCommon *GitCommon) *BranchCommands {
@@ -165,20 +189,26 @@ func (self *BranchCommands) Checkout(branch string, options CheckoutOptions) err
 		Run()
 }
 
-// GetGraph gets the color-formatted graph of the log for the given branch
-// Currently it limits the result to 100 commits, but when we get async stuff
-// working we can do lazy loading
-func (self *BranchCommands) GetGraph(branchName string) (string, error) {
-	return self.GetGraphCmdObj(branchName).DontLog().RunWithOutput()
+// BranchLog returns the log of git.branchLogs that the user has picked, its
+// index, and the number of logs
+func (self *BranchCommands) BranchLog() (config.BranchLogConfig, int, int) {
+	logs := self.UserConfig().Git.BranchLogs
+	log, index := self.branchLog.picked(logs)
+	return log, index, len(logs)
 }
 
-func (self *BranchCommands) GetGraphCmdObj(branchName string) *oscommands.CmdObj {
-	branchLogCmdTemplate := self.UserConfig().Git.BranchLogCmd
+// CycleBranchLogs picks the next log of git.branchLogs, or the previous one if
+// delta is -1
+func (self *BranchCommands) CycleBranchLogs(delta int) {
+	self.branchLog.cycle(self.UserConfig().Git.BranchLogs, delta)
+}
+
+func (self *BranchCommands) BranchLogCmdObj(log config.BranchLogConfig, branchName string) *oscommands.CmdObj {
 	templateValues := map[string]string{
 		"branchName": self.cmd.Quote(branchName),
 	}
 
-	resolvedTemplate := utils.ResolvePlaceholderString(branchLogCmdTemplate, templateValues)
+	resolvedTemplate := utils.ResolvePlaceholderString(log.CustomLogCommand, templateValues)
 
 	return self.cmd.New(str.ToArgv(resolvedTemplate)).DontLog()
 }
@@ -283,16 +313,27 @@ func (self *BranchCommands) Merge(branchName string, variant MergeVariant) error
 
 // SquashMerge stages the changes of the given branch, and makes message the
 // message for committing them. "git merge --squash" suggests a log of the
-// branch's commits in SQUASH_MSG; "git commit" uses this file.
+// branch's commits in SQUASH_MSG; "git commit" uses this file. The message
+// replaces the log, which named the merged commit, so record that commit in a
+// file of our own (see squashMergeHeadFile).
 func (self *BranchCommands) SquashMerge(branchName string, message string) error {
+	mergedHash, hashErr := self.cmd.New(
+		NewGitCmd("rev-parse").Arg("--verify", branchName+"^{commit}").ToArgv(),
+	).DontLog().RunWithOutput()
 	mergeErr := self.Merge(branchName, MERGE_VARIANT_SQUASH)
 
 	// If the merge failed without writing SQUASH_MSG, it didn't start. Writing
 	// the file would make it look like a squash merge is in progress.
-	squashMsgPath := filepath.Join(self.repoPaths.WorktreeGitDirPath(), "SQUASH_MSG")
+	gitDir := self.repoPaths.WorktreeGitDirPath()
+	squashMsgPath := filepath.Join(gitDir, "SQUASH_MSG")
 	if exists, _ := self.os.FileExists(squashMsgPath); exists {
 		if err := self.os.CreateFileWithContent(squashMsgPath, message+"\n"); err != nil {
 			return err
+		}
+		if hashErr == nil {
+			if err := os.WriteFile(filepath.Join(gitDir, squashMergeHeadFile), []byte(mergedHash), 0o644); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -313,6 +354,34 @@ func (self *BranchCommands) FastForwardMerge(refName string, worktreeGitDir stri
 	return self.cmd.New(cmdArgs).Run()
 }
 
+// MergeBases returns the best common ancestors of the two commits, of which
+// there can be several
+func (self *BranchCommands) MergeBases(commit1 string, commit2 string) ([]string, error) {
+	cmdArgs := NewGitCmd("merge-base").
+		Arg("--all", commit1, commit2).
+		ToArgv()
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+	return lo.WithoutEmpty(strings.Split(output, "\n")), nil
+}
+
+// RefsPointingAt returns the full names of the local branches, remote
+// branches and tags that point at the commit with the given hash, in that
+// order
+func (self *BranchCommands) RefsPointingAt(hash string) ([]string, error) {
+	cmdArgs := NewGitCmd("for-each-ref").
+		Arg("--points-at="+hash, "--format=%(refname)").
+		Arg("refs/heads", "refs/remotes", "refs/tags").
+		ToArgv()
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+	return lo.WithoutEmpty(strings.Split(output, "\n")), nil
+}
+
 // Returns whether the first ref is an ancestor of the second one, which also
 // means that the second one can be fast-forward merged into the first one
 func (self *BranchCommands) IsAncestor(ancestorRefName string, refName string) bool {
@@ -324,38 +393,22 @@ func (self *BranchCommands) IsAncestor(ancestorRefName string, refName string) b
 	return err == nil
 }
 
-// Only choose between non-empty, non-identical commands
-func (self *BranchCommands) allBranchesLogCandidates() []string {
-	return lo.Uniq(lo.WithoutEmpty(self.UserConfig().Git.AllBranchesLogCmds))
+// AllBranchesLog returns the log of git.allBranchesLogs that the user has
+// picked, its index, and the number of logs
+func (self *BranchCommands) AllBranchesLog() (config.BranchLogConfig, int, int) {
+	logs := self.UserConfig().Git.AllBranchesLogs
+	log, index := self.allBranchesLog.picked(logs)
+	return log, index, len(logs)
 }
 
-func (self *BranchCommands) AllBranchesLogCmdObj() *oscommands.CmdObj {
-	candidates := self.allBranchesLogCandidates()
-
-	if self.allBranchesLogCmdIndex >= len(candidates) {
-		self.allBranchesLogCmdIndex = 0
-	}
-
-	i := self.allBranchesLogCmdIndex
-	return self.cmd.New(str.ToArgv(candidates[i])).DontLog()
+// CycleAllBranchesLogs picks the next log of git.allBranchesLogs, or the
+// previous one if delta is -1
+func (self *BranchCommands) CycleAllBranchesLogs(delta int) {
+	self.allBranchesLog.cycle(self.UserConfig().Git.AllBranchesLogs, delta)
 }
 
-func (self *BranchCommands) RotateAllBranchesLogIdx() {
-	n := len(self.allBranchesLogCandidates())
-	i := self.allBranchesLogCmdIndex
-	self.allBranchesLogCmdIndex = (i + 1) % n
-}
-
-func (self *BranchCommands) RotateAllBranchesLogIdxBackward() {
-	n := len(self.allBranchesLogCandidates())
-	i := self.allBranchesLogCmdIndex
-	self.allBranchesLogCmdIndex = (i - 1 + n) % n
-}
-
-func (self *BranchCommands) GetAllBranchesLogIdxAndCount() (int, int) {
-	n := len(self.allBranchesLogCandidates())
-	i := self.allBranchesLogCmdIndex
-	return i, n
+func (self *BranchCommands) AllBranchesLogCmdObj(log config.BranchLogConfig) *oscommands.CmdObj {
+	return self.cmd.New(str.ToArgv(log.CustomLogCommand)).DontLog()
 }
 
 func (self *BranchCommands) IsBranchMerged(branch *models.Branch, mainBranches *MainBranches) (bool, error) {

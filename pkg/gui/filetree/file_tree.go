@@ -38,23 +38,6 @@ type ITree[T any] interface {
 	GetVisualDepth(index int) int
 }
 
-type IFileTree interface {
-	ITree[models.File]
-
-	FilterFiles(test func(*models.File) bool) []*models.File
-	SetStatusFilter(filter FileTreeDisplayFilter)
-	RememberConflictedPaths(paths []string)
-	ForceShowUntracked() bool
-	Get(index int) *FileNode
-	GetFile(path string) *models.File
-	GetAllItems() []*FileNode
-	GetAllFiles() []*models.File
-	GetStatusFilter() FileTreeDisplayFilter
-	GetRoot() *FileNode
-	SetTextFilter(filter string, useFuzzySearch bool)
-	GetTextFilter() string
-}
-
 type FileTree struct {
 	getFiles func() []*models.File
 	tree     *Node[models.File]
@@ -69,9 +52,11 @@ type FileTree struct {
 	collapsedPaths  *CollapsedPaths
 	textFilter      string
 	useFuzzySearch  bool
+	// If not nil, only the files that pass it are in the tree, whatever the
+	// filters above say. This is how a section of the files panel picks its
+	// files.
+	sectionFilter func(*models.File) bool
 }
-
-var _ IFileTree = &FileTree{}
 
 func NewFileTree(getFiles func() []*models.File, common *common.Common, showTree bool) *FileTree {
 	return &FileTree{
@@ -113,6 +98,10 @@ func (self *FileTree) getFilesForDisplay() []*models.File {
 		})
 	default:
 		panic(fmt.Sprintf("Unexpected files display filter: %d", self.filter))
+	}
+
+	if self.sectionFilter != nil {
+		files = lo.Filter(files, func(file *models.File, _ int) bool { return self.sectionFilter(file) })
 	}
 
 	if self.textFilter != "" {

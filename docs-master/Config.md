@@ -273,6 +273,13 @@ gui:
   # If true, show the number of lines changed per file in the Files view
   showNumstatInFilesView: false
 
+  # If true, the Files view shows the files with unstaged changes and the files
+  # with staged changes in two separate sections. A file that has both appears in
+  # both sections.
+  # The main view then shows only the changes of the selected row's section, so
+  # 'splitDiff' doesn't apply to the Files view.
+  separateStagedAndUnstagedFiles: true
+
   # If true, show a random tip in the command log when Lazygit starts
   showRandomTip: true
 
@@ -496,13 +503,37 @@ git:
   # of these things.
   autoStageResolvedConflicts: true
 
-  # Command used when displaying the current branch git log in the main window
-  branchLogCmd: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
+  # The logs that the main window shows for the branch, remote branch or tag that
+  # is selected in its panel. With more than one, `|` and `\` cycle through them.
+  # Each entry has the following format:
+  #
+  #   # A name for the log, shown in the title of the main view.
+  #   name: ""
+  #
+  #   # The command that prints the log. In git.branchLogs, '{{branchName}}'
+  #   # stands for the selected branch, remote branch or tag. Without a
+  #   # command, lazygit shows the log itself, with the commit graph of the
+  #   # commits panel.
+  #   customLogCommand: ""
+  #
+  #   # Whether long lines of the log wrap. Turn this off for a log with a
+  #   # graph, because a line that wraps breaks up the graph. Only for a
+  #   # customLogCommand; the lines of lazygit's own log never wrap.
+  #   wrapLines: true
+  #
+  #   # If true, lazygit's own log follows only the first parent of each
+  #   # merge commit, as git log --first-parent does. In the log of a branch
+  #   # that other branches were merged into, it shows the merge commits, but
+  #   # not the commits that they brought in. Not for a customLogCommand.
+  #   firstParent: false
+  branchLogs:
+    - {}
 
-  # Commands used to display git log of all branches in the main window, they will
-  # be cycled in order of appearance (array of strings)
-  allBranchesLogCmds:
-    - git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium
+  # The logs of all branches that the status panel shows in the main window; they
+  # are cycled in order of appearance. The entries have the same format as those
+  # of branchLogs.
+  allBranchesLogs:
+    - {}
 
   # If true, git diffs are rendered with the `--ignore-all-space` flag, which
   # ignores whitespace changes. Can be toggled from within Lazygit with
@@ -510,7 +541,8 @@ git:
   ignoreWhitespaceInDiffView: false
 
   # The number of lines of context to show around each diff hunk. Can be changed
-  # from within Lazygit with the `{` and `}` keys.
+  # from within Lazygit with the `{` and `}` keys. The `&` key toggles between
+  # this and showing whole files.
   diffContextSize: 3
 
   # The threshold for considering a file to be renamed, in percent. Can be changed
@@ -553,8 +585,9 @@ git:
     # (`<ctrl+l>` in the commits window by default).
     showGraph: always
 
-    # displays the whole git graph by default in the commits view (equivalent to
-    # passing the `--all` argument to `git log`)
+    # displays the whole git graph by default in the commits view: the commits of
+    # all local and remote branches and of all tags, not only those of the
+    # checked-out branch
     showWholeGraph: false
 
   # How branches are sorted in the local branches view.
@@ -778,6 +811,7 @@ keybinding:
     toggleWhitespaceInDiffView: <ctrl+w>
     increaseContextInDiffView: '}'
     decreaseContextInDiffView: '{'
+    toggleWholeFileInDiffView: '&'
     increaseRenameSimilarityThreshold: )
     decreaseRenameSimilarityThreshold: (
     openDiffTool: <ctrl+t>
@@ -874,6 +908,7 @@ keybinding:
     pickBothHunks: b
     editSelectHunk: E
     showOriginOfLine: <enter>
+    findMatchingDiffLine: M
   submodules:
     init: i
     update: u
@@ -1330,16 +1365,40 @@ This would produce something like: `firstlast/2025/4/`
 
 ## Custom git log command
 
-You can override the `git log` command that's used to render the log of the selected branch like so:
+The main view shows the log of the selected branch as lazygit draws it, with the commit graph and the columns of the commits panel. You can show the output of a `git log` command of your own instead, like so:
 
 ```
 git:
-  branchLogCmd: "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium --oneline {{branchName}} --"
+  branchLogs:
+    - customLogCommand: "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium --oneline {{branchName}} --"
 ```
 
 Result:
 
 ![](https://i.imgur.com/Nibq35B.png)
+
+If you add more than one entry to `branchLogs`, you can cycle through them with `|` and `\` in the main view. An entry without a `customLogCommand` stands for lazygit's own log:
+
+```
+git:
+  branchLogs:
+    - name: graph
+    - name: messages
+      customLogCommand: "git log --graph --color=always --decorate --date=relative --pretty=medium {{branchName}} --"
+      wrapLines: false
+```
+
+The same goes for `allBranchesLogs`, the logs of all branches that the status panel shows; there you can also cycle with `a` and `A`.
+
+lazygit's own log can follow only the first parent of each merge commit, as `git log --first-parent` does. This shows the merge commits of a branch, but not the commits that they brought in:
+
+```
+git:
+  branchLogs:
+    - name: graph
+    - name: first parent
+      firstParent: true
+```
 
 ## Launching not in a repository behaviour
 
