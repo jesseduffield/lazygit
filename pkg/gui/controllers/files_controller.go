@@ -802,14 +802,6 @@ func (self *FilesController) context() *context.WorkingTreeContext {
 	return self.c.Contexts().Files
 }
 
-func (self *FilesController) getSelectedFile() *models.File {
-	node := self.context().GetSelected()
-	if node == nil {
-		return nil
-	}
-	return node.File
-}
-
 func (self *FilesController) enter() error {
 	return self.enterFile(-1)
 }
@@ -853,10 +845,6 @@ func (self *FilesController) enterFile(clickedViewLineIdx int) error {
 	if file.IsSubmodule(submoduleConfigs) {
 		submoduleConfig := file.SubmoduleConfig(submoduleConfigs)
 		return self.c.Helpers().Repos.EnterSubmodule(submoduleConfig)
-	}
-
-	if file.HasInlineMergeConflicts {
-		return self.switchToMerge()
 	}
 
 	return focusMainView(self.c, self.context(), clickedViewLineIdx)
@@ -1439,15 +1427,6 @@ func (self *FilesController) openDiffTool(node *filetree.FileNode) error {
 				Staged:      !node.GetHasUnstagedChanges(),
 			}),
 	)
-}
-
-func (self *FilesController) switchToMerge() error {
-	file := self.getSelectedFile()
-	if file == nil {
-		return nil
-	}
-
-	return self.c.Helpers().MergeConflicts.SwitchToMerge(file)
 }
 
 func (self *FilesController) createStashMenu() error {

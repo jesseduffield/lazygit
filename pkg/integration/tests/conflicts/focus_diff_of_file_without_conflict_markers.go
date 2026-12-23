@@ -28,11 +28,9 @@ var FocusDiffOfFileWithoutConflictMarkers = NewIntegrationTest(NewIntegrationTes
 			).
 			PressEnter()
 
-		/* EXPECTED:
 		t.Views().Main().
 			IsFocused().
 			PressEscape()
-		*/
 
 		t.Views().Files().
 			IsFocused()
