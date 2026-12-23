@@ -15,7 +15,7 @@ var BasicCommand = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"a"},
+				Key:     config.NewKeybinding("a"),
 				Context: "files",
 				Command: "touch myfile",
 			},
@@ -25,7 +25,7 @@ var BasicCommand = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Files().
 			IsEmpty().
 			IsFocused().
-			Press(config.Keybinding{"a"}).
+			Press(config.NewKeybinding("a")).
 			Lines(
 				Contains("myfile"),
 			)

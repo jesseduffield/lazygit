@@ -9,6 +9,7 @@ import (
 	"github.com/go-errors/errors"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/context/traits"
@@ -1531,19 +1532,19 @@ func (self *LocalCommitsController) amendAttribute(_ []*models.Commit, start, en
 			{
 				Label:   self.c.Tr.ResetAuthor,
 				OnPress: func() error { return self.resetAuthor(commits, start, end) },
-				Keys:    opts.GetKeys(opts.Config.AmendAttribute.ResetAuthor),
+				Keys:    config.GetValidatedKeyBindingKeys(opts.Config.AmendAttribute.ResetAuthor),
 				Tooltip: self.c.Tr.ResetAuthorTooltip,
 			},
 			{
 				Label:   self.c.Tr.SetAuthor,
 				OnPress: func() error { return self.setAuthor(commits, start, end) },
-				Keys:    opts.GetKeys(opts.Config.AmendAttribute.SetAuthor),
+				Keys:    config.GetValidatedKeyBindingKeys(opts.Config.AmendAttribute.SetAuthor),
 				Tooltip: self.c.Tr.SetAuthorTooltip,
 			},
 			{
 				Label:   self.c.Tr.AddCoAuthor,
 				OnPress: func() error { return self.addCoAuthor(commits, start, end) },
-				Keys:    opts.GetKeys(opts.Config.AmendAttribute.AddCoAuthor),
+				Keys:    config.GetValidatedKeyBindingKeys(opts.Config.AmendAttribute.AddCoAuthor),
 				Tooltip: self.c.Tr.AddCoAuthorTooltip,
 			},
 		},

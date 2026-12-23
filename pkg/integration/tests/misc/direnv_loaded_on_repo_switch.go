@@ -28,7 +28,7 @@ var DirenvLoadedOnRepoSwitch = NewIntegrationTest(NewIntegrationTestArgs{
 		})
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"X"},
+				Key:     config.NewKeybinding("X"),
 				Context: "files",
 				Command: `echo "VAR=$LG_DIRENV_TEST" > output.txt`,
 			},
@@ -61,7 +61,7 @@ echo "direnv: loading .envrc" >&2
 		// reaches the subprocess and ends up in output.txt.
 		t.Views().Files().
 			Focus().
-			Press(config.Keybinding{"X"}).
+			Press(config.NewKeybinding("X")).
 			Lines(
 				Contains("output.txt").IsSelected(),
 			)

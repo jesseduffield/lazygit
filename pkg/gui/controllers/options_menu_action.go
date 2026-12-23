@@ -32,7 +32,7 @@ func (self *OptionsMenuAction) Call() error {
 					if tooltip != "" {
 						tooltip += "\n\n"
 					}
-					keyLabels := lo.Map(binding.Keys, func(k gocui.Key, _ int) string { return config.LabelForKey(k) })
+					keyLabels := lo.Map(binding.Keys, func(k types.BindingKey, _ int) string { return config.LabelForKey(k.Key) })
 					tooltip += self.c.Tr.KeybindingsTooltip + strings.Join(keyLabels, ", ")
 				}
 				return &types.MenuItem{
@@ -45,7 +45,7 @@ func (self *OptionsMenuAction) Call() error {
 
 						return self.c.IGuiCommon.CallKeybindingHandler(binding)
 					},
-					Keys:           binding.Keys,
+					Keys:           lo.Map(binding.Keys, func(k types.BindingKey, _ int) gocui.Key { return k.Key }),
 					Tooltip:        tooltip,
 					DisabledReason: disabledReason,
 					Section:        section,

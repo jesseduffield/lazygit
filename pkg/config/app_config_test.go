@@ -1719,6 +1719,6 @@ func TestKeybindingListReplacesDefaultKeys(t *testing.T) {
 
 	universal := userConfig.Keybinding.Universal
 	assert.Equal(t,
-		[]Keybinding{{"i", "<up>"}, {"k", "<down>"}},
-		[]Keybinding{universal.PrevItem, universal.NextItem})
+		[][]string{{"i", "<up>"}, {"k", "<down>"}},
+		[][]string{universal.PrevItem.Keys, universal.NextItem.Keys})
 }

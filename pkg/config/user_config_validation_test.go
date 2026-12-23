@@ -115,7 +115,7 @@ func TestUserConfigValidate_enums(t *testing.T) {
 		{
 			name: "Keybindings",
 			setup: func(config *UserConfig, value string) {
-				config.Keybinding.Universal.Quit = Keybinding{value}
+				config.Keybinding.Universal.Quit = NewKeybinding(value)
 			},
 			testCases: []testCase{
 				{value: "", valid: true},
@@ -130,7 +130,7 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				labels := strings.Split(value, ",")
 				config.Keybinding.Universal.JumpToBlock = lo.Map(labels, func(label string, _ int) Keybinding {
-					return Keybinding{label}
+					return NewKeybinding(label)
 				})
 			},
 			testCases: []testCase{
@@ -147,7 +147,7 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:     Keybinding{value},
+						Key:     NewKeybinding(value),
 						Command: "echo 'hello'",
 					},
 				}
@@ -165,10 +165,10 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:         Keybinding{"X"},
+						Key:         NewKeybinding("X"),
 						Description: "My Custom Commands",
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{value}, Command: "echo 'hello'", Context: "global"},
+							{Key: NewKeybinding(value), Command: "echo 'hello'", Context: "global"},
 						},
 					},
 				}
@@ -186,12 +186,12 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:         Keybinding{"X"},
+						Key:         NewKeybinding("X"),
 						Description: "My Custom Commands",
 						Prompts: []CustomCommandPrompt{
 							{
 								Options: []CustomCommandMenuOption{
-									{Key: Keybinding{value}},
+									{Key: NewKeybinding(value)},
 								},
 							},
 						},
@@ -253,9 +253,9 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key: Keybinding{"X"},
+						Key: NewKeybinding("X"),
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{"1"}, Command: "echo 'hello'", Context: value},
+							{Key: NewKeybinding("1"), Command: "echo 'hello'", Context: value},
 						},
 					},
 				}
@@ -271,10 +271,10 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, _ string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:         Keybinding{"X"},
+						Key:         NewKeybinding("X"),
 						Description: "My Custom Commands",
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{"1"}, Command: "echo 'hello'", Context: "global"},
+							{Key: NewKeybinding("1"), Command: "echo 'hello'", Context: "global"},
 						},
 					},
 				}
@@ -288,10 +288,10 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, _ string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:     Keybinding{"X"},
+						Key:     NewKeybinding("X"),
 						Context: "global", // context is not allowed for submenus
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{"1"}, Command: "echo 'hello'", Context: "global"},
+							{Key: NewKeybinding("1"), Command: "echo 'hello'", Context: "global"},
 						},
 					},
 				}
@@ -305,10 +305,10 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, _ string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:         Keybinding{"X"},
+						Key:         NewKeybinding("X"),
 						LoadingText: "loading", // other properties are not allowed for submenus (using loadingText as an example)
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{"1"}, Command: "echo 'hello'", Context: "global"},
+							{Key: NewKeybinding("1"), Command: "echo 'hello'", Context: "global"},
 						},
 					},
 				}
@@ -334,6 +334,18 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUserConfigValidate_keybindingErrorMessages(t *testing.T) {
+	config := GetDefaultConfig()
+	config.Keybinding.Universal.Quit = NewKeybinding("q", "invalid_key")
+	assert.ErrorContains(t, config.Validate(),
+		"Unrecognized key 'invalid_key' for keybinding 'Universal.Quit[1]'")
+
+	config = GetDefaultConfig()
+	config.Keybinding.Universal.JumpToBlock[1] = NewKeybinding("invalid_key")
+	assert.ErrorContains(t, config.Validate(),
+		"Unrecognized key 'invalid_key' for keybinding 'Universal.JumpToBlock[1][0]'")
 }
 
 func TestUserConfigValidate_spinnerFrames(t *testing.T) {

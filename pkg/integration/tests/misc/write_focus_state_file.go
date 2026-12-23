@@ -14,7 +14,7 @@ var WriteFocusStateFile = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"X"},
+				Key:     config.NewKeybinding("X"),
 				Context: "files",
 				Command: `echo "VAR=$LAZYGIT_FOCUS_STATE_FILE" > output.txt`,
 			},
@@ -34,7 +34,7 @@ var WriteFocusStateFile = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Files().
 			Focus().
-			Press(config.Keybinding{"X"})
+			Press(config.NewKeybinding("X"))
 		t.FileSystem().FileContent("output.txt", Equals("VAR=\n"))
 	},
 })

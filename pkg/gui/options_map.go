@@ -17,7 +17,8 @@ import (
 )
 
 type OptionsMapMgr struct {
-	c *helpers.HelperCommon
+	c                 *helpers.HelperCommon
+	userKeyPrecedence *userKeyPrecedence
 }
 
 func (gui *Gui) renderContextOptionsMap() {
@@ -25,7 +26,7 @@ func (gui *Gui) renderContextOptionsMap() {
 	if gui.integrationTest != nil && gui.integrationTest.IsDemo() {
 		return
 	}
-	mgr := OptionsMapMgr{c: gui.c}
+	mgr := OptionsMapMgr{c: gui.c, userKeyPrecedence: gui.userKeyPrecedence}
 	if gui.helpers.SidePanelResize.IsActive() {
 		mgr.renderOptions(theme.OptionsFgColor.Sprint(gui.c.Tr.SidePanelResizeHint))
 		return
@@ -44,13 +45,23 @@ func (self *OptionsMapMgr) renderContextOptionsMap() {
 	currentContextBindings := currentContext.GetKeybindings(self.c.KeybindingsOpts())
 	globalBindings := self.c.Contexts().Global.GetKeybindings(self.c.KeybindingsOpts())
 
+	// Nil before the first resetKeybindings
+	if self.userKeyPrecedence != nil {
+		// removeKeysTakenByUser needs the view of each binding
+		for _, binding := range currentContextBindings {
+			binding.ViewName = currentContext.GetViewName()
+		}
+		self.userKeyPrecedence.removeKeysTakenByUser(currentContextBindings)
+		self.userKeyPrecedence.removeKeysTakenByUser(globalBindings)
+	}
+
 	currentContextKeys := set.NewFromSlice(
 		lo.FlatMap(currentContextBindings, func(binding *types.Binding, _ int) []gocui.Key {
-			return binding.Keys
+			return lo.Map(binding.Keys, func(key types.BindingKey, _ int) gocui.Key { return key.Key })
 		}))
 
 	allBindings := append(currentContextBindings, lo.Filter(globalBindings, func(b *types.Binding, _ int) bool {
-		return len(b.Keys) > 0 && !currentContextKeys.Includes(b.Keys[0])
+		return len(b.Keys) > 0 && !currentContextKeys.Includes(b.Keys[0].Key)
 	})...)
 
 	bindingsToDisplay := lo.Filter(allBindings, func(binding *types.Binding, _ int) bool {
@@ -68,7 +79,7 @@ func (self *OptionsMapMgr) renderContextOptionsMap() {
 		}
 
 		return bindingInfo{
-			key:         config.LabelForKey(binding.Keys[0]),
+			key:         config.LabelForKey(binding.Keys[0].Key),
 			description: binding.GetShortDescription(),
 			style:       displayStyle,
 		}

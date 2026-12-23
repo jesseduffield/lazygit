@@ -17,13 +17,13 @@ var ShowOutputInPanel = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"X"},
+				Key:     config.NewKeybinding("X"),
 				Context: "commits",
 				Command: "printf '%s' '{{ .SelectedLocalCommit.Name }}'",
 				Output:  "popup",
 			},
 			{
-				Key:         config.Keybinding{"Y"},
+				Key:         config.NewKeybinding("Y"),
 				Context:     "commits",
 				Command:     "printf '%s' '{{ .SelectedLocalCommit.Name }}'",
 				Output:      "popup",
@@ -37,7 +37,7 @@ var ShowOutputInPanel = NewIntegrationTest(NewIntegrationTestArgs{
 			Lines(
 				Contains("my change").IsSelected(),
 			).
-			Press(config.Keybinding{"X"})
+			Press(config.NewKeybinding("X"))
 
 		t.ExpectPopup().Alert().
 			// Uses cmd string as title if no outputTitle is provided
@@ -46,7 +46,7 @@ var ShowOutputInPanel = NewIntegrationTest(NewIntegrationTestArgs{
 			Confirm()
 
 		t.Views().Commits().
-			Press(config.Keybinding{"Y"})
+			Press(config.NewKeybinding("Y"))
 
 		hash := t.Git().GetCommitHash("HEAD")
 		t.ExpectPopup().Alert().

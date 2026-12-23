@@ -12,7 +12,7 @@ var Enter = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"e"},
+				Key:     config.NewKeybinding("e"),
 				Context: "files",
 				Command: "git commit --allow-empty -m \"empty commit\"",
 			},
@@ -44,7 +44,7 @@ var Enter = NewIntegrationTest(NewIntegrationTestArgs{
 		assertInSubmodule()
 
 		t.Views().Files().IsFocused().
-			Press(config.Keybinding{"e"}).
+			Press(config.NewKeybinding("e")).
 			Tap(func() {
 				t.Views().Commits().Content(Contains("empty commit"))
 			}).

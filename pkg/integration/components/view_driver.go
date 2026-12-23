@@ -649,7 +649,7 @@ func (self *ViewDriver) Focus() *ViewDriver {
 		if lo.Contains(window.viewNames, viewName) {
 			tabIndex := lo.IndexOf(window.viewNames, viewName)
 			// jump to the desired window
-			self.t.press(self.t.keys.Universal.JumpToBlock[windowIndex][0])
+			self.t.press(self.t.keys.Universal.JumpToBlock[windowIndex].Keys[0])
 
 			// assert we're in the window before continuing
 			self.t.assertWithRetries(func() (bool, string) {
@@ -663,11 +663,11 @@ func (self *ViewDriver) Focus() *ViewDriver {
 			currentViewTabIndex := lo.IndexOf(window.viewNames, currentViewName)
 			if tabIndex > currentViewTabIndex {
 				for range tabIndex - currentViewTabIndex {
-					self.t.press(self.t.keys.Universal.NextTab[0])
+					self.t.press(self.t.keys.Universal.NextTab.Keys[0])
 				}
 			} else if tabIndex < currentViewTabIndex {
 				for range currentViewTabIndex - tabIndex {
-					self.t.press(self.t.keys.Universal.PrevTab[0])
+					self.t.press(self.t.keys.Universal.PrevTab.Keys[0])
 				}
 			}
 
@@ -719,7 +719,7 @@ func (self *ViewDriver) IsActiveTab() *ViewDriver {
 func (self *ViewDriver) Press(key config.Keybinding) *ViewDriver {
 	self.IsFocused()
 
-	self.t.press(key[0])
+	self.t.press(key.Keys[0])
 
 	return self
 }
@@ -735,7 +735,7 @@ func (self *ViewDriver) Delay() *ViewDriver {
 func (self *ViewDriver) PressFast(key config.Keybinding) *ViewDriver {
 	self.IsFocused()
 
-	self.t.pressFast(key[0])
+	self.t.pressFast(key.Keys[0])
 
 	return self
 }
@@ -747,7 +747,7 @@ func (self *ViewDriver) PressRapidly(keys ...config.Keybinding) *ViewDriver {
 	self.IsFocused()
 
 	self.t.pressRapidly(lo.Map(keys, func(key config.Keybinding, _ int) string {
-		return key[0]
+		return key.Keys[0]
 	}))
 
 	return self

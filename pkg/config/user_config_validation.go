@@ -197,6 +197,16 @@ func validateEnum(name string, value string, allowedValues []string) error {
 }
 
 func validateKeybindingsRecurse(path string, node any) error {
+	if keybinding, ok := node.(Keybinding); ok {
+		for i, key := range keybinding.Keys {
+			if !isValidKeybindingKey(key) {
+				return fmt.Errorf("Unrecognized key '%s' for keybinding '%s[%d]'. For permitted values see %s",
+					key, path, i, constants.Links.Docs.CustomKeybindings)
+			}
+		}
+		return nil
+	}
+
 	value := reflect.ValueOf(node)
 	if value.Kind() == reflect.Struct {
 		for _, field := range reflect.VisibleFields(reflect.TypeOf(node)) {
@@ -218,12 +228,6 @@ func validateKeybindingsRecurse(path string, node any) error {
 				return err
 			}
 		}
-	} else if value.Kind() == reflect.String {
-		key := node.(string)
-		if !isValidKeybindingKey(key) {
-			return fmt.Errorf("Unrecognized key '%s' for keybinding '%s'. For permitted values see %s",
-				key, path, constants.Links.Docs.CustomKeybindings)
-		}
 	} else {
 		log.Fatalf("Unexpected type for property '%s': %s", path, value.Kind())
 	}
@@ -235,7 +239,7 @@ func validateKeybindings(keybindingConfig KeybindingConfig) error {
 }
 
 func validateCustomCommandKey(key Keybinding) error {
-	for _, k := range key {
+	for _, k := range key.Keys {
 		if !isValidKeybindingKey(k) {
 			return fmt.Errorf("Unrecognized key '%s' for custom command. For permitted values see %s",
 				k, constants.Links.Docs.CustomKeybindings)
@@ -300,7 +304,7 @@ func validateCustomCommands(customCommands []CustomCommand) error {
 				len(customCommand.OutputTitle) > 0 ||
 				customCommand.After != nil {
 				commandRef := ""
-				if len(customCommand.Key) > 0 {
+				if len(customCommand.Key.Keys) > 0 {
 					commandRef = fmt.Sprintf(" with key '%s'", customCommand.Key.String())
 				}
 				return fmt.Errorf("Error with custom command%s: it is not allowed to use both commandMenu and any of the other fields except key and description.", commandRef)
@@ -336,7 +340,7 @@ func validateCustomCommands(customCommands []CustomCommand) error {
 
 func validateCustomCommandPrompt(prompt CustomCommandPrompt) error {
 	for _, option := range prompt.Options {
-		for _, k := range option.Key {
+		for _, k := range option.Key.Keys {
 			if !isValidKeybindingKey(k) {
 				return fmt.Errorf("Unrecognized key '%s' for custom command prompt option. For permitted values see %s",
 					k, constants.Links.Docs.CustomKeybindings)

@@ -58,7 +58,9 @@ func (self *MenuController) GetKeybindings(opts types.KeybindingsOpts) []*types.
 			DisplayOnScreen: true,
 		},
 		{
-			Keys:    self.context().CloseKeys(),
+			Keys: lo.Map(self.context().CloseKeys(), func(key gocui.Key, _ int) types.BindingKey {
+				return types.BindingKey{Key: key}
+			}),
 			Handler: func() error { return self.context().OnMenuPress(nil) },
 		},
 	}
@@ -99,12 +101,12 @@ func (self *MenuController) physicalKeyBindings(opts types.KeybindingsOpts) []*t
 
 	bindings := []*types.Binding{}
 	for _, candidate := range candidates {
-		if lo.Contains(opts.GetKeys(candidate.configured), candidate.key) {
+		if lo.Contains(config.GetValidatedKeyBindingKeys(candidate.configured), candidate.key) {
 			// this key is the configured one, so it drives the menu already
 			continue
 		}
 
-		candidate.binding.Keys = []gocui.Key{candidate.key}
+		candidate.binding.Keys = []types.BindingKey{{Key: candidate.key}}
 		bindings = append(bindings, candidate.binding)
 	}
 

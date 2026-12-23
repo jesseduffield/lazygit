@@ -406,7 +406,7 @@ type OnFocusLostOpts struct {
 type ContextKey string
 
 type KeybindingsOpts struct {
-	GetKeys func(keys config.Keybinding) []gocui.Key
+	GetKeys func(keys config.Keybinding) []BindingKey
 	Config  config.KeybindingConfig
 	Guards  KeybindingGuards
 }

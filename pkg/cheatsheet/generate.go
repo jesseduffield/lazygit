@@ -21,7 +21,6 @@ import (
 	"github.com/jesseduffield/generics/maps"
 	"github.com/jesseduffield/lazygit/pkg/app"
 	"github.com/jesseduffield/lazygit/pkg/config"
-	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/i18n"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -209,9 +208,9 @@ func formatTitle(title string) string {
 	return fmt.Sprintf("\n## %s\n\n", title)
 }
 
-func keyLabels(keys []gocui.Key) string {
-	return strings.Join(lo.Map(keys, func(k gocui.Key, _ int) string {
-		return config.LabelForKey(k)
+func keyLabels(keys []types.BindingKey) string {
+	return strings.Join(lo.Map(keys, func(k types.BindingKey, _ int) string {
+		return config.LabelForKey(k.Key)
 	}), ", ")
 }
 
