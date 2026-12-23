@@ -924,14 +924,14 @@ func (self *BranchesController)newSvnBranch(selectedBranch *models.Branch) error
 			self.c.LogAction(self.c.Tr.NewSvnBranch)
 
 			return self.c.WithWaitingStatus(self.c.Tr.SvnFetchingStatus, func(task gocui.Task) error {
-				if err := self.c.Git().Svn.CreateBranch(branchName); err != nil {
+				if err := self.c.Git().Svn.CreateBranch(task, branchName); err != nil {
 					return fmt.Errorf("%s", utils.ResolvePlaceholderString(
 						self.c.Tr.SvnOperationFailed,
 						map[string]string{"error": err.Error()},
 					))
 				}
 
-				if err := self.c.Git().Svn.Fetch(); err != nil {
+				if err := self.c.Git().Svn.Fetch(task); err != nil {
 					return errors.New(self.c.Tr.SvnFetchFailed)
 				}
 

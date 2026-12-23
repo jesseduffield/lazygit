@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jesseduffield/generics/set"
@@ -60,6 +61,17 @@ type RefreshHelper struct {
 	reflogLoads loadSequence
 	// The same for the loads of the files and the submodules
 	fileLoads loadSequence
+	// fileRefreshToken is a monotonically increasing token used to cancel
+	// stale file refreshes in SVN repos. Each staging operation (press,
+	// toggleStagedAll) calls NextFilesRefreshToken() to get a new value and
+	// passes it via RefreshOptions.FilesRefreshToken. When a file refresh's
+	// UI-thread bounce is about to write Model().Files, it compares the token
+	// it was issued against the current value: a mismatch means a newer staging
+	// operation has superseded this one, so the bounce is dropped.
+	//
+	// A value of 0 means "no staging operation in flight " -- background timer
+	// refreshes (token=0) apply normally when no staging is active.
+	filesRefreshToken atomic.Int64
 	// The same for the loads of the stash entries
 	stashLoads loadSequence
 	// The same for the loads of the files of a commit
@@ -1531,8 +1543,10 @@ func (self *RefreshHelper) refreshTags(load int64, env refreshEnv) error {
 		self.c.Model().Tags = tags
 	})
 
-	// SVN automatic stale tag detection
-	if self.c.Git().Sync.GitCommon.IsSvnRepo() {
+	// SVN automatic stale tag detection. Skip ti for unattended/background
+	// refreshes: it hits the network (svn list) and must not fire a spinner on
+	// every background tick.
+	if self.c.Git().Sync.GitCommon.IsSvnRepo() && !env.background && !env.backgroundRoutine {
 		self.checkSvnTagStatusAsync()
 	}
 
@@ -1856,6 +1870,12 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 	}
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
+		if env.filesRefreshToken != self.filesRefreshToken.Load() {
+			return
+		}
+		if env.filesRefreshToken != 0 {
+			self.filesRefreshToken.Store(0)
+		}
 		if !self.fileLoads.apply(captured.load) {
 			return
 		}
@@ -2417,34 +2437,28 @@ func (self *RefreshHelper) savePullRequestsToCache(prs []*models.GithubPullReque
 }
 
 func (self *RefreshHelper) checkSvnTagStatusAsync() {
-	self.c.WithWaitingStatus(self.c.Tr.CheckingSvnStatus, func (task gocui.Task) error {
+	// No WithWaitingStatus here: this runs from the regular refresh flow, and
+	// nesting a spinner inside it makes the status line flicker on every
+	// refresh. Missing refs simply appear once the check finishes.
+	self.c.OnWorkerBackground(func(gocui.Task) error {
 		svnRemoteName := self.c.Git().Svn.GetSvnRemoteName()
 
-		pruned, err := self.c.Git().Svn.PruneStaleRefs("tags")
-		if err != nil {
-			return err
-		}
-		prunedSet := make(map[string]bool)
-		for _, p := range pruned {
-			prunedSet[p] = true
-		}
-		
+		// Detect refs that exist on the server but haven't been fetched. Do
+		// not delete stale local refs here: a partially reachable server must
+		// never cause data loss, and a background refresh shouldn't delete
+		// refs without the user asking for it.
 		missing, err := self.c.Git().Svn.GetMissingRefs("tags")
 		if err != nil {
+			if self.c.Git().Svn.ShouldNotifyAuthFailure(err) {
+				self.c.OnUIThread(func() error {
+					self.c.Toast(self.c.Tr.SvnAuthFailedHint)
+					return nil
+				})
+			}
 			return err
 		}
 		self.c.OnUIThread(func() error {
 			refsPrefix := "refs/remotes/" + svnRemoteName + "/"
-
-			if len(prunedSet) > 0 {
-				self.c.Model().Tags = lo.Filter(self.c.Model().Tags, func(t *models.Tag, _ int) bool {
-					if !t.IsSvnTag() {
-						return true
-					}
-					relPath := strings.TrimPrefix(t.FullRefName(), refsPrefix)
-					return !prunedSet[relPath]
-				})
-			}
 
 			existingNames := make(map[string]bool)
 			for _, t := range self.c.Model().Tags {

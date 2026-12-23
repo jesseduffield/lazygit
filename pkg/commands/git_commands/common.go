@@ -3,6 +3,7 @@ package git_commands
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/common"
@@ -40,7 +41,7 @@ func (self *GitCommon) detectGitSvnRepo() {
 	if self.cmd != nil {
 		output, err := self.cmd.New(
 			NewGitCmd("config").Arg("--get-regexp", `^svn-remote\..*\.url$`).ToArgv(),
-		).DontLog().RunwithOutput()
+		).DontLog().RunWithOutput()
 		if err == nil && strings.TrimSpace(output) != "" {
 			self.IsGitSvnRepo = true
 			if self.Common != nil {

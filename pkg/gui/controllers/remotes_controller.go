@@ -13,7 +13,6 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
-	"github.com/samber/lo"
 )
 
 type RemotesController struct {
@@ -400,6 +399,10 @@ func (self *RemotesController) fetchAndCheckout(remote *models.Remote, branchNam
 		
 		if self.c.Git().Sync.GitCommon.IsSvnRepo() && remote.Name == self.c.Git().Svn.GetSvnRemoteName() {
 			self.checkSvnBranchStatusAsync()
+		} else if self.c.Git().Sync.GitCommon.IsSvnRepo() && self.c.Git().Svn.IsSvnRemote(remote.Name) {
+			// Additional svn-remotes are supported for fetch/push/pull, but the
+			// svn list based missing-ref check only covers the primary one.
+			self.c.Log.Infof("skipping SVN status check for secondary svn-remote %s", remote.Name)
 		}
 		return err
 	})
@@ -407,40 +410,35 @@ func (self *RemotesController) fetchAndCheckout(remote *models.Remote, branchNam
 
 func (self *RemotesController) notGitSvnRemote() *types.DisabledReason {
 	remote := self.context().GetSelected()
-	if remote != nil && self.c.Git().Sync.GitCommon.IsSvnRepo() && remote.Name == self.c.Git().Svn.GetSvnRemoteName() {
+	if remote != nil && self.c.Git().Sync.GitCommon.IsSvnRepo() && self.c.Git().Svn.IsSvnRemote(remote.Name) {
 		return &types.DisabledReason{Text: "Cannot modify git-svn remote"}
 	}
 	return nil
 }
 
 func (self *RemotesController) checkSvnBranchStatusAsync() {
-	self.c.WithWaitingStatus(self.c.Tr.CheckingSvnStatus, func (task gocui.Task) error {
-		svnRemoteName := self.c.Git().Svn.GetSvnRemoteName()
+	// Run in the background without a spinner: the svn list call can be slow,
+	// and this is triggered both on panel entry and right after a fetch (which
+	// already has its own status), so a second blocking status would flicker.
+	self.c.OnWorkerBackground(func(gocui.Task) error {
+    svnRemoteName := self.c.Git().Svn.GetSvnRemoteName()
 
-		pruned, err := self.c.Git().Svn.PruneStaleRefs("branches")
-		if err != nil {
-			return err
-		}
-		prunedSet := make(map[string]bool)
-		for _, p := range pruned {
-			prunedSet[p] = true
-		}
-
+		// Detect refs that exist on the server but haven't been fetched. Do
+		// not delete stale local refs here: a partially reachable server must
+		// never cause data loss, and a background refresh shouldn't delete
+		// refs without the user asking for it.
 		missing, err := self.c.Git().Svn.GetMissingRefs("branches")
 		if err != nil {
+			if self.c.Git().Svn.ShouldNotifyAuthFailure(err) {
+				self.c.OnUIThread(func() error {
+					self.c.Toast(self.c.Tr.SvnAuthFailedHint)
+					return nil
+				})
+			}
 			return err
 		}
 
 		self.c.OnUIThread(func() error {
-			if len(prunedSet) > 0 {
-				self.c.Model().RemoteBranches = lo.Filter(self.c.Model().RemoteBranches, func(b *models.RemoteBranch, _ int) bool {
-					if b.RemoteName != svnRemoteName {
-						return true
-					}
-					return !prunedSet[b.Name]
-				})
-			}
-
 			existingNames := make(map[string]bool)
 			for _, b := range self.c.Model().RemoteBranches {
 				if b.RemoteName == svnRemoteName {

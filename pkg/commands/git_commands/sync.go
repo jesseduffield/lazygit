@@ -33,7 +33,7 @@ type PushOpts struct {
 }
 
 func (self *SyncCommands) PushCmdObj(task gocui.Task, opts PushOpts) (*oscommands.CmdObj, error) {
-	if self.IsGitSvnRepo {
+	if self.isSvnTarget(opts.Remote) {
 		cmdArgs := NewGitCmd("svn").Arg("dcommit").ToArgv()
 		return self.cmd.New(cmdArgs).PromptOnCredentialRequest(task), nil
 	}
@@ -60,10 +60,6 @@ func (self *SyncCommands) Push(task gocui.Task, opts PushOpts) error {
 		return err
 	}
 
-	if self.IsGitSvnRepo {
-		self.IndexLock().Lock()
-		defer self.IndexLock().Unlock()
-	}
 	return cmdObj.Run()
 }
 
@@ -75,10 +71,17 @@ func (self *SyncCommands) fetchCommandBuilder(fetchAll bool) *GitCommandBuilder 
 		Arg("--no-write-fetch-head")
 }
 
+// isSvnTarget reports whether a push/pull/fetch aimed at remoteName should be
+// served by git-svn. An empty remote means "the repo's default", which is the
+// svn-remote; an explicitly named different remote (e.g. a plain git remote in
+// the same repo) must use the normal git path.
+func (self *SyncCommands) isSvnTarget(remoteName string) bool {
+	return self.IsGitSvnRepo && (remoteName == "" || self.Svn.IsSvnRemote(remoteName))
+}
+
 func (self *SyncCommands) FetchCmdObj(task gocui.Task) *oscommands.CmdObj {
 	if self.IsGitSvnRepo {
-		cmdArgs := NewGitCmd("svn").Arg("fetch").ToArgv()
-		return self.cmd.New(cmdArgs).PromptOnCredentialRequest(task)
+		return self.Svn.FetchCmdObj(task)
 	}
 
 	cmdArgs := self.fetchCommandBuilder(self.UserConfig().Git.FetchAll).ToArgv()
@@ -89,20 +92,16 @@ func (self *SyncCommands) FetchCmdObj(task gocui.Task) *oscommands.CmdObj {
 }
 
 func (self *SyncCommands) Fetch(task gocui.Task) error {
-	if self.IsGitSvnRepo {
-		self.IndexLock().Lock()
-		defer self.IndexLock().Unlock()
+	err := self.FetchCmdObj(task).Run()
+	if self.IsGitSvnRepo && err == nil {
+		self.Svn.InvalidateStatusCache()
 	}
-	return self.FetchCmdObj(task).Run()
+	return err
 }
 
 func (self *SyncCommands) FetchBackgroundCmdObj() *oscommands.CmdObj {
 	if self.IsGitSvnRepo {
-		cmdArgs := NewGitCmd("svn").Arg("fetch").ToArgv()
-		cmdObj := self.cmd.New(cmdArgs)
-		cmdObj.DontLog().FailOnCredentialRequest()
-		cmdObj.SuppressOutputUnlessError()
-		return cmdObj
+		return self.Svn.FetchBackgroundCmdObj()
 	}
 	cmdArgs := self.fetchCommandBuilder(self.UserConfig().Git.FetchAll).ToArgv()
 
@@ -113,16 +112,11 @@ func (self *SyncCommands) FetchBackgroundCmdObj() *oscommands.CmdObj {
 }
 
 func (self *SyncCommands) FetchBackground() error {
-	if self.IsGitSvnRepo {
-		// git svn fetch internally calls `git update-index -refresh` which takes
-		// index.lock (mandatory, not suppressed by GIT_OPTIIONAL_LOCKS=0).
-		// Use Lock: if a user operation (git add/reset) is in progress, wait
-		// for it to finish (it's millisecond-level) rath than skipping.
-		// The background fetch spinner ("Fetching") is shown while waiting.
-		self.IndexLock().Lock()
-		defer self.IndexLock().Unlock()
+	err := self.FetchBackgroundCmdObj().Run()
+	if self.IsGitSvnRepo && err == nil {
+		self.Svn.InvalidateStatusCache()
 	}
-	return self.FetchBackgroundCmdObj().Run()
+	return err
 }
 
 type PullOptions struct {
@@ -134,10 +128,7 @@ type PullOptions struct {
 }
 
 func (self *SyncCommands) Pull(task gocui.Task, opts PullOptions) error {
-	if self.IsGitSvnRepo {
-		self.IndexLock().Lock()
-		defer self.IndexLock().Unlock()
-
+	if self.isSvnTarget(opts.RemoteName) {
 		cmdArgs := NewGitCmd("svn").Arg("rebase").ToArgv()
 		return self.cmd.New(cmdArgs).PromptOnCredentialRequest(task).Run()
 	}
@@ -193,14 +184,8 @@ func (self *SyncCommands) FetchRemoteBranches(
 }
 
 func (self *SyncCommands) FetchRemote(task gocui.Task, remoteName string) error {
-	if self.IsGitSvnRepo && remoteName == self.Svn.GetSvnRemoteName() {
-		self.IndexLock().Lock()
-		defer self.IndexLock().Unlock()
-
-		cmdArgs := NewGitCmd("svn").Arg("fetch").ToArgv()
-		err := self.cmd.New(cmdArgs).PromptOnCredentialRequest(task).Run()
-		self.Svn.InvalidateStatusCache()
-		return err
+	if self.isSvnTarget(remoteName) {
+		return self.Svn.Fetch(task)
 	}
 	cmdArgs := self.fetchCommandBuilder(false).
 		Arg(remoteName).

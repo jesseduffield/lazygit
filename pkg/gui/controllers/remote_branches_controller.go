@@ -1,13 +1,14 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
-	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
@@ -138,8 +139,26 @@ func (self *RemoteBranchesController) context() *context.RemoteBranchesContext {
 }
 
 func (self *RemoteBranchesController) delete(selectedBranches []*models.RemoteBranch) error {
-	if len(selectedBranches) > 0 && self.c.Git().Sync.GitCommon.IsSvnRepo() && selectedBranches[0].RemoteName == self.c.Git().Svn.GetSvnRemoteName() {
-		return self.deleteSvnRemoteBranches(selectedBranches)
+	if self.c.Git().Sync.GitCommon.IsSvnRepo() {
+		anySvn, allSvn := false, true
+		for _, branch := range selectedBranches {
+			if self.c.Git().Svn.IsSvnRemote(branch.RemoteName) {
+				anySvn = true
+			} else {
+				allSvn = false
+			}
+		}
+		if anySvn {
+			if !allSvn {
+				return errors.New("cannot delete a mix of git-svn and regular remote branches at once")
+			}
+			// The svn delete path resolves paths through the primary
+			// svn-remote's mappings; secondary svn-remotes are out of scope.
+			if selectedBranches[0].RemoteName == self.c.Git().Svn.GetSvnRemoteName() {
+				return errors.New("deleting branches of a secondary svn-remote is not supported")
+			}
+			return self.deleteSvnRemoteBranches(selectedBranches)
+		}
 	}
 	return self.c.Helpers().BranchesHelper.ConfirmDeleteRemote(selectedBranches, true)
 }
@@ -274,7 +293,7 @@ func (self *RemoteBranchesController) confirmDeleteSvnBoth(selectedBranches []*m
 		Title: self.c.Tr.SvnDeleteBranchTitle,
 		Prompt: prompt,
 		HandleConfirm: func() error {
-			return self.c.WithWaitingStatus(self.c.Tr.DeletingStatus, func(task gocui.Task,) error {
+			return self.c.WithWaitingStatus(self.c.Tr.DeletingStatus, func(task gocui.Task) error {
 				for _, branch := range selectedBranches {
 					if err := self.c.Git().Svn.DeleteServerBranch(task, branch.Name); err != nil {
 						return fmt.Errorf("%s", utils.ResolvePlaceholderString(

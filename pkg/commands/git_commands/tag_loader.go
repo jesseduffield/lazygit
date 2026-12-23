@@ -68,7 +68,19 @@ func (self *TagLoader) GetTags() ([]*models.Tag, error) {
 			}
 		}
 	}
-	return tags, nil
+
+	// Multiple tags mappings (or overlapping mappings) can yield the same ref.
+	seen := make(map[string]bool, len(tags))
+	deduped := tags[:0]
+	for _, tag := range tags {
+		key := tag.FullRefName()
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		deduped = append(deduped, tag)
+	}
+	return deduped, nil
 }
 
 // getTagsFromPath 从指定 refs 路径下获取所有 tag 引用

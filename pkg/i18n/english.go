@@ -1172,6 +1172,7 @@ type TranslationSet struct {
 	SvnDeleteBranchTitle                     string
 	SvnFetchingStatus                        string
 	CheckingSvnStatus                        string
+	SvnAuthFailedHint                        string
 }
 
 type Bisect struct {
@@ -2518,6 +2519,7 @@ func EnglishTranslationSet() *TranslationSet {
 		SvnDeleteBranchTitle:                     "Delete SVN Remote Branch",
 		SvnFetchingStatus:                        "Fetching from SVN ...",
 		CheckingSvnStatus:                        "Checking SVN branch status ...",
+		SvnAuthFailedHint:                        "SVN authentication failed. Fetch or pull to enter your credentials.",
 
 		Actions: Actions{
 			// TODO: combine this with the original keybinding descriptions (those are all in lowercase atm)
