@@ -10,6 +10,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/controllers/helpers"
 	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -705,18 +706,20 @@ func (self *WorkingTreeDiffActions) hasMergeConflicts(path string) bool {
 	return file != nil && file.HasMergeConflicts
 }
 
-// showLineOrigin selects the commit of one of origins in the commits panel, which has
-// every commit that the working tree is built on, and the line of the origin in the
-// commit's diff. The focus moves to the diff of the commits panel.
+// showLineOrigin selects the commit of one of origins, and the line of the origin in the
+// commit's diff. The commits panel has every commit that the working tree is built on.
+// For a line of a file with merge conflicts that came from the branch being merged, it
+// goes to the commits of that branch in the sub-commits panel instead. The focus moves
+// to the diff of the panel.
 //
-// The jump is recorded in the jump history of the commits panel, together with the
-// commits that the panel had selected. Going back there selects them again, so that
-// the panel doesn't stay far down in the history.
+// The jump is recorded in the jump history of the panel, together with the commits that
+// the panel had selected. Going back there selects them again, so that the panel doesn't
+// stay far down in the history.
 func (self *WorkingTreeDiffActions) showLineOrigin(
-	pane types.DiffPaneContext, line types.DiffLineInfo, origins []git_commands.LineOrigin,
+	pane types.DiffPaneContext, line types.DiffLineInfo, origins helpers.LineOrigins,
 ) {
-	commits := self.c.Contexts().LocalCommits
-	from := self.c.Helpers().CommitJump.PlaceOfSelection(commits, line)
+	list := self.c.Helpers().LineOrigin.CommitListOfWorkingTreeLines(origins)
+	from := self.c.Helpers().CommitJump.PlaceOfSelection(list, line)
 	from.Diff = lo.Ternary(self.showsStagedSide(pane), context.JumpDiffOfStagedChanges, context.JumpDiffOfUnstagedChanges)
-	self.c.Helpers().LineOrigin.ShowOriginInCommitList(commits, origins, from)
+	self.c.Helpers().LineOrigin.ShowOriginInCommitList(list, origins, from)
 }

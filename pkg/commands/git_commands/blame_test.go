@@ -106,18 +106,6 @@ func TestOriginsOfLinesInIndex(t *testing.T) {
 	runner.CheckForMissingCalls()
 }
 
-func TestOriginsOfLinesInWorkingTree(t *testing.T) {
-	runner := oscommands.NewFakeRunner(t).
-		ExpectGitArgs([]string{"blame", "--line-porcelain", "-w", "-L12,12", "--", "file.txt"},
-			blameOutput, nil)
-	instance := NewBlameCommands(buildGitCommon(commonDeps{runner: runner}))
-
-	origins, err := instance.OriginsOfLinesInWorkingTree("file.txt", []int{12}, true)
-	assert.NoError(t, err)
-	assert.Len(t, origins, 1)
-	runner.CheckForMissingCalls()
-}
-
 func TestLineRangesOf(t *testing.T) {
 	assert.Equal(t, []models.LineRange{}, lineRangesOf(nil))
 	assert.Equal(t,

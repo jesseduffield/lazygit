@@ -1257,7 +1257,7 @@ func (self *MainViewController) showOriginOfLine() error {
 		return nil
 	}
 
-	return self.c.Helpers().LineOrigin.FindOriginsOfLines(diff, lines, func(origins []git_commands.LineOrigin) {
+	return self.c.Helpers().LineOrigin.FindOriginsOfLines(diff, lines, func(origins helpers.LineOrigins) {
 		if self.c.Context().Current() != self.context {
 			return
 		}
@@ -1397,11 +1397,10 @@ type lineOriginSource interface {
 	hasMergeConflicts(path string) bool
 
 	// showLineOrigin selects the commit of one of origins in a list of commits, and the
-	// line of the origin in the commit's diff. origins come from different commits; it
-	// goes to the one whose commit comes first in the list. line is the line of the diff
-	// that pane shows that the jump starts from; the jump from there is recorded in the
-	// jump history of the list.
-	showLineOrigin(pane types.DiffPaneContext, line types.DiffLineInfo, origins []git_commands.LineOrigin)
+	// line of the origin in the commit's diff. It goes to the origin whose commit comes
+	// first in the list. line is the line of the diff that pane shows that the jump
+	// starts from; the jump from there is recorded in the jump history of the list.
+	showLineOrigin(pane types.DiffPaneContext, line types.DiffLineInfo, origins helpers.LineOrigins)
 }
 
 // pullRequestDiff returns the commits whose diff this pane is showing, and the branch

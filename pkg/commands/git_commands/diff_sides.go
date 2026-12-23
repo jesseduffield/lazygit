@@ -2,6 +2,7 @@ package git_commands
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
@@ -151,15 +152,56 @@ func (self *DiffCommands) ChangedLinesBetweenStages(path string, fromStage int, 
 	return patch.Parse(output), nil
 }
 
+// PathOfConflictSide returns the path that a file with conflicts has in the
+// commit that its version in the given stage of the index came from. path is
+// the path of the file in the working tree. The path in the commit is another
+// one if one of the sides of the conflicts renamed the file: the index has all
+// versions of the file at the new path.
+func (self *DiffCommands) PathOfConflictSide(stage int, path string, commit string) (string, error) {
+	blob, err := self.blobAt(fmt.Sprintf(":%d:%s", stage, path))
+	if err != nil {
+		return "", err
+	}
+	// Listing the files of the commit can take a while in a large repo, so
+	// try the path that the file most likely has first
+	if blobInCommit, err := self.blobAt(commit + ":" + path); err == nil && blobInCommit == blob {
+		return path, nil
+	}
+
+	output, err := self.cmd.New(
+		NewGitCmd("ls-tree").Arg("-r", "-z", "--full-tree", commit).ToArgv()).DontLog().RunWithOutput()
+	if err != nil {
+		return "", err
+	}
+	for entry := range strings.SplitSeq(output, "\x00") {
+		// An entry is the mode, the type and the hash of a file, and its path:
+		//	100644 blob 0ff3bbb9c8bba2291654cd64067fa417ff54c508	file.txt
+		object, pathInCommit, _ := strings.Cut(entry, "\t")
+		if strings.HasSuffix(object, " "+blob) {
+			return pathInCommit, nil
+		}
+	}
+	return path, nil
+}
+
+// blobAt returns the hash of the version of a file that rev names, for example
+// "HEAD:file.txt" or ":2:file.txt"
+func (self *DiffCommands) blobAt(rev string) (string, error) {
+	output, err := self.cmd.New(
+		NewGitCmd("rev-parse").Arg("--verify", "--quiet", rev).ToArgv()).DontLog().RunWithOutput()
+	return strings.TrimSpace(output), err
+}
+
 // ChangedLinesOfConflictSide is ChangedLines for the diff from a version of a
 // file with conflicts in the given stage of the index to the file in the
 // working tree, which has the conflicts. Stages 1, 2 and 3 are the base and
 // the two sides of the conflicts. The diff maps the lines of the working tree
 // that came from that version to their numbers in it. path is the path of the
 // file in the working tree.
-func (self *DiffCommands) ChangedLinesOfConflictSide(stage int, path string) (*patch.Patch, error) {
+func (self *DiffCommands) ChangedLinesOfConflictSide(stage int, path string, ignoreWhitespace bool) (*patch.Patch, error) {
 	cmdArgs := NewGitCmd("diff").
 		Arg("--no-ext-diff", "--no-color", "--unified=0").
+		ArgIf(ignoreWhitespace, "--ignore-all-space").
 		Arg(fmt.Sprintf("-%d", stage)).
 		Arg("--", path).
 		ToArgv()
