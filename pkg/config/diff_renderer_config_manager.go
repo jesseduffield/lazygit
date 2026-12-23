@@ -30,7 +30,7 @@ func NewDiffRendererConfigManager(getUserConfig func() *UserConfig) *DiffRendere
 func (self *DiffRendererConfigManager) currentDiffRendererConfig() *DiffRendererConfig {
 	diffRenderers := self.getUserConfig().Git.DiffRenderers
 	if len(diffRenderers) == 0 {
-		return nil
+		return &DiffRendererConfig{Type: "rawGit"}
 	}
 
 	// Guard against the diff renderer index being out of range, which can happen if the user
@@ -57,11 +57,7 @@ func (self *DiffRendererConfig) getType() DiffRendererType {
 }
 
 func (self *DiffRendererConfigManager) GetDiffRendererType() DiffRendererType {
-	currentDiffRendererConfig := self.currentDiffRendererConfig()
-	if currentDiffRendererConfig == nil {
-		return DiffRendererType_RawGit
-	}
-	return currentDiffRendererConfig.getType()
+	return self.currentDiffRendererConfig().getType()
 }
 
 // DiffRendererValues are what the command of a diff renderer can refer to.
@@ -76,7 +72,7 @@ type DiffRendererValues struct {
 
 func (self *DiffRendererConfigManager) GetStdinFilterCommand(values DiffRendererValues) (string, error) {
 	currentDiffRendererConfig := self.currentDiffRendererConfig()
-	if currentDiffRendererConfig == nil || currentDiffRendererConfig.getType() != DiffRendererType_StdinFilter {
+	if currentDiffRendererConfig.getType() != DiffRendererType_StdinFilter {
 		return "", nil
 	}
 
@@ -85,7 +81,7 @@ func (self *DiffRendererConfigManager) GetStdinFilterCommand(values DiffRenderer
 
 func (self *DiffRendererConfigManager) GetColorArg() string {
 	currentDiffRendererConfig := self.currentDiffRendererConfig()
-	if currentDiffRendererConfig == nil || currentDiffRendererConfig.getType() != DiffRendererType_StdinFilter {
+	if currentDiffRendererConfig.getType() != DiffRendererType_StdinFilter {
 		return "always"
 	}
 
@@ -98,7 +94,7 @@ func (self *DiffRendererConfigManager) GetColorArg() string {
 
 func (self *DiffRendererConfigManager) GetExternalDiffCommand(values DiffRendererValues) (string, error) {
 	currentDiffRendererConfig := self.currentDiffRendererConfig()
-	if currentDiffRendererConfig == nil || currentDiffRendererConfig.getType() != DiffRendererType_ExtDiff {
+	if currentDiffRendererConfig.getType() != DiffRendererType_ExtDiff {
 		return "", nil
 	}
 
@@ -140,7 +136,7 @@ func (self *DiffRendererConfig) resolveCommand(values DiffRendererValues) (strin
 
 func (self *DiffRendererConfigManager) GetRawGitArgs() []string {
 	currentDiffRendererConfig := self.currentDiffRendererConfig()
-	if currentDiffRendererConfig == nil || currentDiffRendererConfig.getType() != DiffRendererType_RawGit {
+	if currentDiffRendererConfig.getType() != DiffRendererType_RawGit {
 		return nil
 	}
 	return currentDiffRendererConfig.Args
@@ -163,10 +159,6 @@ func (self *DiffRendererConfigManager) CurrentDiffRendererIndex() (int, int) {
 // to the user.
 func (self *DiffRendererConfigManager) CurrentDiffRendererName(tr *i18n.TranslationSet) string {
 	currentDiffRendererConfig := self.currentDiffRendererConfig()
-	if currentDiffRendererConfig == nil {
-		return tr.DefaultDiffRendererName
-	}
-
 	if name := currentDiffRendererConfig.displayName(); name != "" {
 		return name
 	}
