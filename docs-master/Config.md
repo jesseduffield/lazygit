@@ -400,7 +400,8 @@ gui:
 
 # Config relating to git
 git:
-  # Array of diff renderers. Each entry has the following format:
+  # Array of diff renderers. If it is empty, lazygit uses its builtin renderer.
+  # Each entry has the following format:
   #
   #   # The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff'
   #   # | 'rawGit' | 'builtin'

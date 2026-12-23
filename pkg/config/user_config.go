@@ -290,7 +290,7 @@ type SpinnerConfig struct {
 }
 
 type GitConfig struct {
-	// Array of diff renderers. Each entry has the following format:
+	// Array of diff renderers. If it is empty, lazygit uses its builtin renderer. Each entry has the following format:
 	// [dev] The following documentation is duplicated from the DiffRendererConfig struct below.
 	//
 	//   # The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff'

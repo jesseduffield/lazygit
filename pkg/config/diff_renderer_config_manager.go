@@ -30,7 +30,7 @@ func NewDiffRendererConfigManager(getUserConfig func() *UserConfig) *DiffRendere
 func (self *DiffRendererConfigManager) currentDiffRendererConfig() *DiffRendererConfig {
 	diffRenderers := self.getUserConfig().Git.DiffRenderers
 	if len(diffRenderers) == 0 {
-		return &DiffRendererConfig{Type: "rawGit"}
+		return &DiffRendererConfig{Type: "builtin"}
 	}
 
 	// Guard against the diff renderer index being out of range, which can happen if the user
@@ -167,7 +167,7 @@ func (self *DiffRendererConfigManager) CurrentDiffRendererName(tr *i18n.Translat
 		return tr.ExternalDiffDiffRendererName
 	}
 
-	return tr.DefaultDiffRendererName
+	return tr.RawGitDiffRendererName
 }
 
 func (self *DiffRendererConfig) displayName() string {

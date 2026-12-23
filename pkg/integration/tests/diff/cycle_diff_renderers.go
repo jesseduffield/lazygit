@@ -34,7 +34,7 @@ var CycleDiffRenderers = NewIntegrationTest(NewIntegrationTestArgs{
 		t.ExpectToast(Equals("Diff renderer: --color-words (3 of 4)"))
 
 		t.Views().Commits().Press(keys.Universal.CycleDiffRenderers)
-		t.ExpectToast(Equals("Diff renderer: (default) (4 of 4)"))
+		t.ExpectToast(Equals("Diff renderer: (raw git diff) (4 of 4)"))
 
 		// cycling forward past the last diff renderer wraps around to the first
 		t.Views().Commits().Press(keys.Universal.CycleDiffRenderers)
@@ -42,7 +42,7 @@ var CycleDiffRenderers = NewIntegrationTest(NewIntegrationTestArgs{
 
 		// cycling backward past the first diff renderer wraps around to the last
 		t.Views().Commits().Press(keys.Universal.CycleDiffRenderersReverse)
-		t.ExpectToast(Equals("Diff renderer: (default) (4 of 4)"))
+		t.ExpectToast(Equals("Diff renderer: (raw git diff) (4 of 4)"))
 
 		t.Views().Commits().Press(keys.Universal.CycleDiffRenderersReverse)
 		t.ExpectToast(Equals("Diff renderer: --color-words (3 of 4)"))

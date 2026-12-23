@@ -48,7 +48,7 @@ func TestCurrentDiffRendererName(t *testing.T) {
 		{
 			name:               "no name can be derived for raw diff",
 			diffRendererConfig: DiffRendererConfig{Type: "rawGit"},
-			expected:           tr.DefaultDiffRendererName,
+			expected:           tr.RawGitDiffRendererName,
 		},
 		{
 			name:               "the builtin renderer is named after its type",
@@ -220,11 +220,11 @@ func TestGetExternalDiffCommand(t *testing.T) {
 	}
 }
 
-func TestCurrentDiffRendererNameWithoutDiffRenderers(t *testing.T) {
+func TestBuiltinDiffRendererIsUsedWithoutDiffRenderers(t *testing.T) {
 	config := NewDiffRendererConfigManager(func() *UserConfig { return &UserConfig{} })
 
-	tr := i18n.EnglishTranslationSet()
-	assert.Equal(t, tr.DefaultDiffRendererName, config.CurrentDiffRendererName(tr))
+	assert.Equal(t, DiffRendererType_Builtin, config.GetDiffRendererType())
+	assert.Equal(t, "builtin", config.CurrentDiffRendererName(i18n.EnglishTranslationSet()))
 }
 
 func TestCycleDiffRenderers(t *testing.T) {

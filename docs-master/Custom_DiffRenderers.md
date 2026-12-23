@@ -1,10 +1,10 @@
 # Custom Diff Renderers
 
-Custom diff renderers are useful for showing a better rendering of a diff than git's builtin raw diff, and using one is strongly recommended (I personally prefer delta myself, but that's a matter of personal preference). There are four types of diff renderers that lazygit supports:
+By default, lazygit shows diffs with [its own renderer](#the-builtin-renderer). If you want something that it doesn't offer, such as syntax highlighting or a side-by-side view, you can use a different renderer instead. There are four types of diff renderers that lazygit supports:
 
 - **stdin filters**, e.g. [delta](#delta) and [diff-so-fancy](#diff-so-fancy). They take git's raw output as stdin and produce something nicer on stdout, and they are hooked up using git's GIT_PAGER mechanism. (These used to be called "custom pagers" in earlier lazygit versions.)
 - **external diff programs**, e.g. difftastic; these are called using git's `--ext-diff` flag, and they take over diff generation from git completely rather than post-processing git's output.
-- **git's raw output using custom arguments**; mainly useful for `--color-words` (or `--word-diff` if you are color blind).
+- **git's raw output**, optionally using custom arguments; these are mainly useful for `--color-words` (or `--word-diff` if you are color blind).
 - **lazygit's own diff renderer**; see [below](#the-builtin-renderer). It needs no additional program, and has no options.
 
 Diff renderers are configured with the `diffRenderers` array in the `git` section of lazygit's config file; it is an array because you can have multiple entries that you can cycle through with the `|` key. This can be useful if you usually prefer a particular diff renderer, but want to use a different one for certain kinds of diffs.
@@ -50,8 +50,8 @@ git:
     - type: rawGit
       args: [--color-words]
       name: color-words
-    - type: rawGit # git's default diff
-      name: default
+    - type: rawGit # git's own diff
+      name: raw
 ```
 
 ## The builtin renderer
@@ -62,11 +62,15 @@ git:
     - type: builtin
 ```
 
-This shows deleted and added lines with a colored background, and highlights the words that changed within a line. The colors are derived from the background color of your terminal; if your terminal doesn't tell lazygit about its background, set `gui.colorScheme`.
+This is the default if you don't configure any diff renderers, so you only need to list it if you want to cycle between it and others.
 
-If git's `diff.colorMoved` config is set, lines that were moved are shown in paler shades of red and green than other changes.
+If you prefer git's own diff, for example because you have customized its colors with git's `color.diff` config, use this:
 
-You can click the name of a file to open it in your editor, or the file name and line number above a hunk to open the file at that line.
+```yaml
+git:
+  diffRenderers:
+    - type: rawGit
+```
 
 ## Delta:
 

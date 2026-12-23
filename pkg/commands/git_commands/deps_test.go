@@ -60,6 +60,11 @@ func buildGitCommon(deps commonDeps) *GitCommon {
 	if gitCommon.Common.UserConfig() == nil {
 		gitCommon.Common.SetUserConfig(config.GetDefaultConfig())
 	}
+	// Most tests expect the arguments of a git command without the ones that the
+	// builtin diff renderer, which is the default, adds to them
+	if userConfig := gitCommon.Common.UserConfig(); len(userConfig.Git.DiffRenderers) == 0 {
+		userConfig.Git.DiffRenderers = []config.DiffRendererConfig{{Type: "rawGit"}}
+	}
 
 	gitCommon.diffRendererConfigManager = config.NewDiffRendererConfigManager(func() *config.UserConfig {
 		return gitCommon.Common.UserConfig()
