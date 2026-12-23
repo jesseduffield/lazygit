@@ -1,7 +1,6 @@
 package helpers
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,27 +10,6 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/samber/lo"
 )
-
-// diffFilePrefix marks the start of a file's section in a (possibly multi-file)
-// unified diff.
-const diffFilePrefix = "diff --git "
-
-// submodulePrefix opens the line a submodule's section of a diff starts with, which
-// stands in for the "diff --git" header a file of the repo gets.
-const submodulePrefix = "Submodule "
-
-// submoduleSectionPattern matches that line and captures the submodule's path. git
-// writes one of two kinds: the commit the submodule is checked out at has moved
-// ("Submodule sub a32f27c..2d9f921:", with "..." in place of ".." where the move is
-// no fast-forward, " (rewind)" where it goes backwards, and a message in brackets in
-// place of the colon where the two commits can't both be read), or its working tree
-// is dirty ("Submodule sub contains untracked content").
-//
-// The path is captured greedily: git writes it unquoted, so a path that itself ends
-// in something reading like a range of commits is told apart by taking the last such
-// range on the line.
-var submoduleSectionPattern = regexp.MustCompile(
-	`^Submodule (.+) (?:contains (?:untracked|modified) content|[0-9a-f]+\.{2,3}[0-9a-f]+(?: \(.*\))?:?)$`)
 
 // parsedDiffLine is what the parser recovers about a row of a rendered diff.
 // Path is the path as the diff header spells it, i.e. relative to the repo root;
@@ -206,7 +184,7 @@ func fileSectionBounds(bufferLines []string, targetIdx int) (start, end int) {
 // "diff --git" line to stop at, and the rows it puts between one file and the next
 // belong to neither.
 func fileSectionEnd(bufferLines []string, start int) int {
-	if submodulePath(bufferLines[start]) != "" {
+	if patch.SubmodulePath(bufferLines[start]) != "" {
 		end := start + 1
 		for end < len(bufferLines) && isSubmoduleLogLine(bufferLines[end]) {
 			end++
@@ -225,7 +203,7 @@ func fileSectionEnd(bufferLines []string, start int) int {
 // startsFileSection reports whether the line opens a section of a diff: git's header
 // for a file of the repo, or the line a submodule's section begins with.
 func startsFileSection(line string) bool {
-	return strings.HasPrefix(line, diffFilePrefix) || submodulePath(line) != ""
+	return strings.HasPrefix(line, patch.DiffFilePrefix) || patch.SubmodulePath(line) != ""
 }
 
 // isSubmoduleLogLine reports whether the line is one of the commits git lists under
@@ -233,23 +211,6 @@ func startsFileSection(line string) bool {
 // moved in, and the commit's subject.
 func isSubmoduleLogLine(line string) bool {
 	return strings.HasPrefix(line, "  > ") || strings.HasPrefix(line, "  < ")
-}
-
-// submodulePath returns the submodule whose section the given line opens, and "" for
-// every other line.
-//
-// A submodule gets no "diff --git" header and no hunks: git states which commits it
-// moved between and lists them, so that one line is all there is to take the path
-// from. The prefix is tested first so that the pattern is run over next to no lines
-// of a diff.
-func submodulePath(line string) string {
-	if !strings.HasPrefix(line, submodulePrefix) {
-		return ""
-	}
-	if match := submoduleSectionPattern.FindStringSubmatch(line); match != nil {
-		return match[1]
-	}
-	return ""
 }
 
 // parseFileSection parses one file's diff section (fileLines, starting at the line
@@ -274,7 +235,7 @@ func submodulePath(line string) string {
 func parseFileSection(fileLines []string, endsTheBuffer bool) []bufferLineParse {
 	result := make([]bufferLineParse, len(fileLines))
 
-	relPath := pathFromDiffHeader(fileLines)
+	relPath := patch.PathFromDiffHeader(fileLines)
 	if relPath == "" {
 		return result
 	}
@@ -320,47 +281,6 @@ func diffLineTypeForKind(kind patch.PatchLineKind) types.DiffLineType {
 	default:
 		return types.DiffLineOther
 	}
-}
-
-// pathFromDiffHeader extracts the new-file path of a single diff section. A
-// submodule's section states its path in the line it opens with. For a file of the
-// repo the path comes from the "+++ " line, falling back to the "--- " line when the
-// new path is /dev/null (a deleted file). A section without these lines has no hunks:
-// it is a rename or copy without a content change, a change of the file mode, or a
-// binary file. The path then comes from the "rename to" or "copy to" line, or failing
-// that from the "diff --git" line.
-func pathFromDiffHeader(fileLines []string) string {
-	if path := submodulePath(fileLines[0]); path != "" {
-		return path
-	}
-
-	var oldPath, newPath, copiedOrRenamedPath string
-	for _, line := range fileLines {
-		if strings.HasPrefix(line, "@@") {
-			break // past the header
-		}
-		switch {
-		case strings.HasPrefix(line, "+++ "):
-			newPath = patch.PathFromDiffHeaderField(strings.TrimPrefix(line, "+++ "))
-		case strings.HasPrefix(line, "--- "):
-			oldPath = patch.PathFromDiffHeaderField(strings.TrimPrefix(line, "--- "))
-		case strings.HasPrefix(line, "rename to "):
-			copiedOrRenamedPath, _ = patch.UnquoteDiffPath(strings.TrimPrefix(line, "rename to "))
-		case strings.HasPrefix(line, "copy to "):
-			copiedOrRenamedPath, _ = patch.UnquoteDiffPath(strings.TrimPrefix(line, "copy to "))
-		}
-	}
-
-	if newPath != "" && newPath != "/dev/null" {
-		return newPath
-	}
-	if oldPath != "" && oldPath != "/dev/null" {
-		return oldPath
-	}
-	if copiedOrRenamedPath != "" {
-		return copiedOrRenamedPath
-	}
-	return pathFromDiffGitLine(fileLines[0])
 }
 
 // parseDiffLineMetadata parses the payload of an OSC 1717 record, in which a
@@ -422,23 +342,4 @@ func diffLineTypeFromMetadata(typeField string) (types.DiffLineType, bool) {
 	default:
 		return types.DiffLineOther, false
 	}
-}
-
-// pathFromDiffGitLine extracts the path from a "diff --git" line of a file whose
-// path is the same on both sides. The two paths are separated by a space, but a
-// path may contain spaces too. So, like `git apply`, we split the line at the space
-// where the two halves name the same path once their prefixes are stripped. Either
-// half may be quoted.
-func pathFromDiffGitLine(line string) string {
-	rest := strings.TrimPrefix(line, diffFilePrefix)
-	for i, c := range rest {
-		if c != ' ' {
-			continue
-		}
-		path := patch.PathFromDiffHeaderField(rest[i+1:])
-		if path != "" && path == patch.PathFromDiffHeaderField(rest[:i]) {
-			return path
-		}
-	}
-	return ""
 }
