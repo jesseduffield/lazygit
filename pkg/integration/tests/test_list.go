@@ -64,6 +64,8 @@ var tests = []*components.IntegrationTest{
 	bisect.StartInCommitsPanel,
 	blame_from_command_line.BlameAddedLine,
 	blame_from_command_line.BlameLine,
+	blame_from_command_line.BlameLineDuringBisect,
+	blame_from_command_line.BlameLineDuringCherryPickWithConflicts,
 	blame_from_command_line.BlameLineOfCommitFarDown,
 	blame_from_command_line.BlameLineOfFileWithConflicts,
 	blame_from_command_line.BlameLineOfFileWithoutChanges,
