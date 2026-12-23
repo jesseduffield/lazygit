@@ -20,6 +20,7 @@ const (
 	DiffRendererType_StdinFilter DiffRendererType = iota
 	DiffRendererType_ExtDiff
 	DiffRendererType_RawGit
+	DiffRendererType_Builtin
 )
 
 func NewDiffRendererConfigManager(getUserConfig func() *UserConfig) *DiffRendererConfigManager {
@@ -49,6 +50,8 @@ func (self *DiffRendererConfig) getType() DiffRendererType {
 		return DiffRendererType_ExtDiff
 	case "rawGit":
 		return DiffRendererType_RawGit
+	case "builtin":
+		return DiffRendererType_Builtin
 	}
 	panic("invalid diff renderer type: " + self.Type)
 }
@@ -119,8 +122,8 @@ func (self *DiffRendererConfig) resolveCommand(values DiffRendererValues) (strin
 		variables["columnWidth"] = values.Width/2 - 6
 	case DiffRendererType_ExtDiff:
 		variables["diffContext"] = values.DiffContext
-	case DiffRendererType_RawGit:
-		// has no command
+	case DiffRendererType_RawGit, DiffRendererType_Builtin:
+		// have no command
 	}
 
 	funcs := template.FuncMap{}
@@ -181,6 +184,9 @@ func (self *DiffRendererConfig) displayName() string {
 	}
 	if self.getType() == DiffRendererType_RawGit && len(self.Args) > 0 {
 		return self.Args[0]
+	}
+	if self.getType() == DiffRendererType_Builtin {
+		return self.Type
 	}
 	return firstWord(string(self.Command))
 }

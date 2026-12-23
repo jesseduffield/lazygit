@@ -52,6 +52,8 @@ func (self *DiffCommands) ProbeDiffRendererEmitsMetadata() bool {
 		if command, err := manager.GetExternalDiffCommand(values); err == nil && command != "" {
 			return self.externalDiffEmitsMetadata(command)
 		}
+	case config.DiffRendererType_Builtin:
+		return true
 	case config.DiffRendererType_RawGit:
 		// git describes only the formats whose output can't be read back as a diff, and
 		// asked with the renderer's own arguments it answers for exactly the format

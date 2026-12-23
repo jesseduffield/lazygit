@@ -50,6 +50,11 @@ func TestCurrentDiffRendererName(t *testing.T) {
 			diffRendererConfig: DiffRendererConfig{Type: "rawGit"},
 			expected:           tr.DefaultDiffRendererName,
 		},
+		{
+			name:               "the builtin renderer is named after its type",
+			diffRendererConfig: DiffRendererConfig{Type: "builtin"},
+			expected:           "builtin",
+		},
 	}
 
 	for _, s := range scenarios {
