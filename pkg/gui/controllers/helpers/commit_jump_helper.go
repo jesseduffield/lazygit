@@ -166,6 +166,31 @@ func (self *CommitJumpHelper) PlaceOfSelection(list types.Context, line types.Di
 	return place
 }
 
+// PlaceOfHeadCommit returns the place in the jump history of list, which is the
+// commits panel or the sub-commits panel, that the head commit of list and line
+// are. If list has no commits, the place has none either. It must be called on
+// the UI thread.
+func (self *CommitJumpHelper) PlaceOfHeadCommit(list types.Context, line types.DiffLineInfo) context.JumpHistoryEntry {
+	place := context.JumpHistoryEntry{Line: line}
+	commits := self.refreshHelper.commitListFor(list).panel.commits()
+	if idx := models.HeadCommitIdx(commits); idx >= 0 {
+		place.SelectedHash, place.RangeStartHash = commits[idx].Hash(), commits[idx].Hash()
+	}
+	return place
+}
+
+// RecordJump records a jump from one place to another in the jump history of
+// list, which is the commits panel or the sub-commits panel. After a jump from
+// the working tree, the merge conflicts view goes back and forward through this
+// history: for a file with conflicts, going back leads there, no matter whether
+// the jump came from there or from a diff. It must be called on the UI thread.
+func (self *CommitJumpHelper) RecordJump(list types.Context, from context.JumpHistoryEntry, to context.JumpHistoryEntry) {
+	if from.Diff != context.JumpDiffOfCommits {
+		self.c.Contexts().MergeConflicts.SetLastJumpList(list)
+	}
+	self.JumpHistoryOf(list).Record(from, to)
+}
+
 // JumpHistoryOf returns the jump history of list, which is the commits panel or
 // the sub-commits panel. It must be called on the UI thread.
 func (self *CommitJumpHelper) JumpHistoryOf(list types.Context) *context.JumpHistory {

@@ -11,6 +11,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/controllers/helpers"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
@@ -556,7 +557,7 @@ func (self *CommitDiffActions) hasMergeConflicts(string) bool {
 // it goes back to the list, where the commits around the one that last changed the line
 // and its message are on screen.
 func (self *CommitDiffActions) showLineOrigin(
-	_ types.DiffPaneContext, line types.DiffLineInfo, origins []git_commands.LineOrigin,
+	_ types.DiffPaneContext, line types.DiffLineInfo, origins helpers.LineOrigins,
 ) {
 	list := self.lineOriginList()
 	self.c.Helpers().LineOrigin.ShowOriginInCommitList(list, origins, self.jumpStart(list, line))

@@ -237,7 +237,6 @@ func (self *ConflictOriginHelper) ShowOriginOfHunk(
 				}
 				return to
 			})
-			self.c.Contexts().MergeConflicts.SetLastJumpList(list)
 			self.lineOriginHelper.showPlacesInCommitList(list, places,
 				lo.Map(committed, func(origin hunkLineOrigin, _ int) git_commands.LineOrigin { return origin.LineOrigin }),
 				from)
@@ -248,9 +247,9 @@ func (self *ConflictOriginHelper) ShowOriginOfHunk(
 
 // JumpHistoryList returns the list of commits whose jump history the merge
 // conflicts view goes back and forward through: the list that the last jump
-// from there went to. This is the sub-commits panel after a jump from their
-// side of a merge, and the commits panel otherwise. It must be called on the UI
-// thread.
+// from there or from the diff of the files panel went to. This is the
+// sub-commits panel after a jump to a commit of the branch that a merge merges,
+// and the commits panel otherwise. It must be called on the UI thread.
 func (self *ConflictOriginHelper) JumpHistoryList() types.Context {
 	if list := self.c.Contexts().MergeConflicts.LastJumpList(); list != nil {
 		return list
@@ -288,7 +287,7 @@ func (self *ConflictOriginHelper) showsHunk(path string, place mergeconflicts.Pl
 func findOriginsOfLinesOfSide(
 	git *commands.GitCommand, side *conflictSide, path string, lines []int, ignoreWhitespace bool,
 ) ([]hunkLineOrigin, error) {
-	changes, err := git.Diff.ChangedLinesOfConflictSide(side.stage, path)
+	changes, err := git.Diff.ChangedLinesOfConflictSide(side.stage, path, false)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +344,7 @@ func findOriginsOfLinesInConflictStage(
 func findOriginsOfDeletedLines(
 	git *commands.GitCommand, side *conflictSide, path string, conflictLines models.LineRange, ignoreWhitespace bool,
 ) ([]hunkLineOrigin, error) {
-	changes, err := git.Diff.ChangedLinesOfConflictSide(side.stage, path)
+	changes, err := git.Diff.ChangedLinesOfConflictSide(side.stage, path, false)
 	if err != nil {
 		return nil, err
 	}

@@ -82,9 +82,11 @@ func (self *JumpHistoryController) Context() types.Context {
 
 // list returns the list of commits whose jump history the keys go through, or
 // nil if there is none. The files panel goes through the history of the
-// commits panel, which records its jumps. The merge conflicts view goes
-// through the history of the list that its last jump went to. The main view
-// goes through the history of the panel whose diff it shows.
+// commits panel, which records its jumps. For a line of a file with conflicts,
+// the sub-commits panel may do that instead, but going back from there leads to
+// the merge conflicts view. That view goes through the history of the list that
+// the last jump went to. The main view goes through the history of the panel
+// whose diff it shows.
 func (self *JumpHistoryController) list() types.Context {
 	panel := self.context
 	if panel.GetKey() == context.MERGE_CONFLICTS_CONTEXT_KEY {

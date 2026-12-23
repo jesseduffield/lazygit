@@ -14,8 +14,7 @@ type MergeConflictsContext struct {
 	c         *ContextCommon
 	mutex     deadlock.Mutex
 
-	// The list of commits that the last jump to the origin of a line went to
-	// from here, or nil if there was none
+	// See LastJumpList
 	lastJumpList types.Context
 }
 
@@ -70,8 +69,8 @@ func (self *MergeConflictsContext) SetLastJumpList(list types.Context) {
 }
 
 // LastJumpList returns the list of commits that the last jump to the origin of
-// a line went to from here, or nil if there was none. It must be called on the
-// UI thread.
+// a line went to from here or from the diff of the files panel, or nil if there
+// was none. It must be called on the UI thread.
 func (self *MergeConflictsContext) LastJumpList() types.Context {
 	return self.lastJumpList
 }

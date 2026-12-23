@@ -6,7 +6,7 @@ import (
 )
 
 var ShowOriginOfLineInFileWithConflicts = NewIntegrationTest(NewIntegrationTestArgs{
-	Description:  "Show the origin of lines of a file with merge conflicts from the diff of its directory. Going back focuses the merge conflicts view.",
+	Description:  "Show the origin of lines of a file with merge conflicts from the diff of its directory. For a line of the branch being merged, this is in the sub-commits panel. Going back focuses the merge conflicts view.",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(cfg *config.AppConfig) {
@@ -63,12 +63,83 @@ var ShowOriginOfLineInFileWithConflicts = NewIntegrationTest(NewIntegrationTestA
 			SelectedLines(
 				Contains("two feature"),
 			).
-			Press(keys.Main.ShowOriginOfLine).
-			Tap(func() {
-				// The commits panel doesn't have the commits of the merged branch
-				t.ExpectToast(MatchesRegexp(`The commit that last changed this line \([0-9a-f]+\) is not in the list of commits`))
-			}).
+			Press(keys.Main.ShowOriginOfLine)
+
+		// The commits panel doesn't have the commits of the merged branch
+		t.Views().SubCommits().
+			Title(Contains("feature")).
+			SelectedLine(Contains("change two on feature"))
+
+		t.Views().Main().
+			IsFocused().
+			Press(keys.Universal.JumpBack)
+
+		t.Views().Files().
+			SelectedLine(Contains("UU file.txt"))
+
+		t.Views().MergeConflicts().
+			IsFocused().
+			Press(keys.Universal.JumpForward)
+
+		t.Views().SubCommits().
+			SelectedLine(Contains("change two on feature"))
+
+		t.Views().Main().
+			IsFocused()
+
+		t.Views().Files().
+			Focus().
+			NavigateToLine(Equals("▼ dir")).
+			Press(keys.Universal.FocusMainView)
+
+		// The branch has both of these commits, and the commits panel only one
+		t.Views().Main().
+			IsFocused().
+			NavigateToLine(Contains("two feature")).
+			Press(keys.Universal.ToggleRangeSelect).
+			NavigateToLine(Contains("three")).
+			SelectedLines(
+				Contains("two feature"),
+				Contains("--2"),
+				Contains("three"),
+			).
+			Press(keys.Main.ShowOriginOfLine)
+
+		t.Views().SubCommits().
+			SelectedLine(Contains("change two on feature"))
+
+		t.Views().Main().
+			IsFocused()
+
+		t.Views().Files().
+			Focus().
+			Press(keys.Universal.FocusMainView)
+
+		// No list has both of these commits
+		t.Views().Main().
+			IsFocused().
+			NavigateToLine(Contains("two master")).
+			Press(keys.Universal.ToggleRangeSelect).
 			SelectNextItem().
+			SelectedLines(
+				Contains("two master"),
+				Contains("two feature"),
+			).
+			Press(keys.Main.ShowOriginOfLine)
+
+		t.Views().Commits().
+			SelectedLine(Contains("change two on master"))
+
+		t.Views().Main().
+			IsFocused()
+
+		t.Views().Files().
+			Focus().
+			Press(keys.Universal.FocusMainView)
+
+		t.Views().Main().
+			IsFocused().
+			NavigateToLine(Contains("--2")).
 			SelectedLines(
 				Contains("--2"),
 			).

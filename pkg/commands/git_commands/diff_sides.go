@@ -198,9 +198,10 @@ func (self *DiffCommands) blobAt(rev string) (string, error) {
 // the two sides of the conflicts. The diff maps the lines of the working tree
 // that came from that version to their numbers in it. path is the path of the
 // file in the working tree.
-func (self *DiffCommands) ChangedLinesOfConflictSide(stage int, path string) (*patch.Patch, error) {
+func (self *DiffCommands) ChangedLinesOfConflictSide(stage int, path string, ignoreWhitespace bool) (*patch.Patch, error) {
 	cmdArgs := NewGitCmd("diff").
 		Arg("--no-ext-diff", "--no-color", "--unified=0").
+		ArgIf(ignoreWhitespace, "--ignore-all-space").
 		Arg(fmt.Sprintf("-%d", stage)).
 		Arg("--", path).
 		ToArgv()

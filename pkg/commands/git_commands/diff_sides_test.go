@@ -179,11 +179,11 @@ func TestPathOfConflictSide(t *testing.T) {
 func TestChangedLinesOfConflictSide(t *testing.T) {
 	runner := oscommands.NewFakeRunner(t).
 		ExpectGitArgs([]string{
-			"diff", "--no-ext-diff", "--no-color", "--unified=0", "-2", "--", "file.txt",
+			"diff", "--no-ext-diff", "--no-color", "--unified=0", "--ignore-all-space", "-2", "--", "file.txt",
 		}, "* Unmerged path file.txt\ndiff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n@@ -2,0 +3 @@\n+<<<<<<< HEAD\n@@ -3,0 +5,4 @@\n+=======\n+theirs\n+>>>>>>> branch\n", nil)
 	instance := NewDiffCommands(buildGitCommon(commonDeps{runner: runner}))
 
-	changes, err := instance.ChangedLinesOfConflictSide(2, "file.txt")
+	changes, err := instance.ChangedLinesOfConflictSide(2, "file.txt", true)
 	assert.NoError(t, err)
 	oldLine, ok := changes.OldLineNumber(4)
 	assert.True(t, ok)
