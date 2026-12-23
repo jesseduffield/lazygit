@@ -26,13 +26,6 @@ type ConflictOriginHelper struct {
 	lineOriginHelper *LineOriginHelper
 	commitJumpHelper *CommitJumpHelper
 	subCommitsHelper *SubCommitsHelper
-
-	// The list of commits that the last jump went to
-	lastJumpList types.Context
-	// The ref that the sub-commits panel was opened for to show the commits
-	// that a merge merges, and the commit that the merge merges
-	mergedRef  models.Ref
-	mergedHash string
 }
 
 func NewConflictOriginHelper(
@@ -248,7 +241,7 @@ func (self *ConflictOriginHelper) ShowOriginOfHunk(
 				}
 				return to
 			})
-			self.lastJumpList = list
+			self.c.Contexts().MergeConflicts.SetLastJumpList(list)
 			self.lineOriginHelper.showPlacesInCommitList(list, places,
 				lo.Map(committed, func(origin hunkLineOrigin, _ int) git_commands.LineOrigin { return origin.LineOrigin }),
 				from)
@@ -263,10 +256,10 @@ func (self *ConflictOriginHelper) ShowOriginOfHunk(
 // side of a merge, and the commits panel otherwise. It must be called on the UI
 // thread.
 func (self *ConflictOriginHelper) JumpHistoryList() types.Context {
-	if self.lastJumpList == nil {
-		return self.c.Contexts().LocalCommits
+	if list := self.c.Contexts().MergeConflicts.LastJumpList(); list != nil {
+		return list
 	}
-	return self.lastJumpList
+	return self.c.Contexts().LocalCommits
 }
 
 // showCommitsOfMergedCommit opens the sub-commits panel for the commit with
@@ -279,7 +272,7 @@ func (self *ConflictOriginHelper) JumpHistoryList() types.Context {
 // the UI thread.
 func (self *ConflictOriginHelper) showCommitsOfMergedCommit(hash string, refNames []string) types.Context {
 	subCommits := self.c.Contexts().SubCommits
-	if self.mergedHash == hash && self.mergedRef != nil && subCommits.GetRef() == self.mergedRef {
+	if subCommits.GetMergedHash() == hash {
 		return subCommits
 	}
 
@@ -295,10 +288,10 @@ func (self *ConflictOriginHelper) showCommitsOfMergedCommit(hash string, refName
 		TitleRef:        ref.ShortRefName(),
 		Context:         branches,
 		ShowBranchHeads: branches.ShowBranchHeadsInSubCommits(),
+		MergedHash:      hash,
 	}); err != nil {
 		self.c.ErrorToast(err.Error())
 	}
-	self.mergedRef, self.mergedHash = ref, hash
 	return subCommits
 }
 

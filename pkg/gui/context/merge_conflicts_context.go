@@ -13,6 +13,10 @@ type MergeConflictsContext struct {
 	viewModel *ConflictsViewModel
 	c         *ContextCommon
 	mutex     deadlock.Mutex
+
+	// The list of commits that the last jump to the origin of a line went to
+	// from here, or nil if there was none
+	lastJumpList types.Context
 }
 
 type ConflictsViewModel struct {
@@ -57,6 +61,19 @@ func (self *MergeConflictsContext) SetState(state *mergeconflicts.State) {
 
 func (self *MergeConflictsContext) GetMutex() *deadlock.Mutex {
 	return &self.mutex
+}
+
+// SetLastJumpList sets the list of commits that LastJumpList returns. It must be
+// called on the UI thread.
+func (self *MergeConflictsContext) SetLastJumpList(list types.Context) {
+	self.lastJumpList = list
+}
+
+// LastJumpList returns the list of commits that the last jump to the origin of
+// a line went to from here, or nil if there was none. It must be called on the
+// UI thread.
+func (self *MergeConflictsContext) LastJumpList() types.Context {
+	return self.lastJumpList
 }
 
 func (self *MergeConflictsContext) SetUserScrolling(isScrolling bool) {

@@ -28,6 +28,8 @@ type ViewSubCommitsOpts struct {
 	TitleRef                string
 	Context                 types.Context
 	ShowBranchHeads         bool
+	// See SubCommitsViewModel.GetMergedHash
+	MergedHash string
 }
 
 func (self *SubCommitsHelper) ViewSubCommits(opts ViewSubCommitsOpts) error {
@@ -43,6 +45,7 @@ func (self *SubCommitsHelper) ViewSubCommits(opts ViewSubCommitsOpts) error {
 	subCommitsContext.SetRef(opts.Ref)
 	subCommitsContext.SetRefToShowDivergenceFrom(opts.RefToShowDivergenceFrom)
 	subCommitsContext.SetShowBranchHeads(opts.ShowBranchHeads)
+	subCommitsContext.SetMergedHash(opts.MergedHash)
 	subCommitsContext.JumpHistory().Clear()
 	subCommitsContext.ClearSearchString()
 	subCommitsContext.GetView().ClearSearch()

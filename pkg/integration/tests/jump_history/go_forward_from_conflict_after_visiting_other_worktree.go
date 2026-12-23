@@ -94,7 +94,6 @@ var GoForwardFromConflictAfterVisitingOtherWorktree = NewIntegrationTest(NewInte
 			IsFocused().
 			Press(keys.Universal.JumpForward)
 
-		/* EXPECTED:
 		t.Views().Main().
 			IsFocused().
 			SelectedLines(
@@ -103,7 +102,5 @@ var GoForwardFromConflictAfterVisitingOtherWorktree = NewIntegrationTest(NewInte
 
 		t.Views().SubCommits().
 			SelectedLine(Contains("change two on feature"))
-		ACTUAL: */
-		t.ExpectToast(Equals("Disabled: There is no jump to go forward to"))
 	},
 })
