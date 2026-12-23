@@ -311,7 +311,7 @@ func (self *Shell) CreateNCommitsWithRandomMessages(n int) *Shell {
 		file := RandomFiles[i]
 		self.CreateFileAndAdd(
 			file.Name,
-			file.Content,
+			file.Content+"\n",
 		).
 			Commit(RandomCommitMessages[i])
 	}
