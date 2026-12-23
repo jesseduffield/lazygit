@@ -71,7 +71,7 @@ func (self *BranchLogHelper) CommitLogTask(opts git_commands.CommitLogOptions, p
 	commitLog := presentation.NewCommitLog(self.c.Common, symbolSet, time.Now(), opts.FirstParent)
 
 	key := "log of " + opts.RefName
-	if opts.All {
+	if !opts.OtherRefs.IsEmpty() {
 		key = "log of all branches"
 	}
 

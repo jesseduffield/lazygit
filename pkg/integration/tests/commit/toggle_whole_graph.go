@@ -30,7 +30,8 @@ var ToggleWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.ExpectPopup().Menu().
 			Title(Equals("Commit Log Options")).
-			Select(Contains("Toggle show whole git graph")).
+			Select(Contains("[ ] Show other branches")).
+			Tooltip(Contains("The default can be changed in the config file with the key 'git.log.showWholeGraph'.")).
 			Confirm()
 
 		t.Views().Commits().
@@ -45,8 +46,14 @@ var ToggleWholeGraph = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.ExpectPopup().Menu().
 			Title(Equals("Commit Log Options")).
-			Select(Contains("Toggle show whole git graph")).
-			Confirm()
+			Lines(
+				Contains("o [✓] Show other branches").IsSelected(),
+				Contains("b     Which other branches to show"),
+				Contains("g     Show git graph"),
+				Contains("s     Commit sort order"),
+				Contains("Cancel"),
+			)
+		t.Views().Menu().Press(config.NewKeybinding("o"))
 
 		// The selected commit is gone, so the head commit gets selected
 		t.Views().Commits().

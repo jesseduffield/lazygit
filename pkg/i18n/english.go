@@ -1000,7 +1000,15 @@ type TranslationSet struct {
 	OpenLogMenu                              string
 	OpenLogMenuTooltip                       string
 	LogMenuTitle                             string
-	ToggleShowGitGraphAll                    string
+	ShowOtherBranches                        string
+	ShowOtherBranchesTooltip                 string
+	OtherBranchesUpstream                    string
+	OtherBranchesLocal                       string
+	OtherBranchesLocalAndUpstreams           string
+	OtherBranchesLocalAndRemote              string
+	OtherBranchesAll                         string
+	WhichOtherBranchesToShow                 string
+	WhichOtherBranchesToShowTooltip          string
 	CantShowWholeGraphOfLineRange            string
 	ShowGitGraph                             string
 	ShowGitGraphTooltip                      string
@@ -2339,7 +2347,15 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenLogMenu:                              "View log options",
 		OpenLogMenuTooltip:                       "View options for commit log e.g. changing sort order, hiding the git graph, showing the whole git graph.",
 		LogMenuTitle:                             "Commit Log Options",
-		ToggleShowGitGraphAll:                    "Toggle show whole git graph (all branches and tags)",
+		ShowOtherBranches:                        "Show other branches ({{.branches}})",
+		ShowOtherBranchesTooltip:                 "Show or hide the commits of other branches in the commit log.\n\nThe default can be changed in the config file with the key 'git.log.showWholeGraph'.",
+		OtherBranchesUpstream:                    "upstream of the checked-out branch",
+		OtherBranchesLocal:                       "local branches",
+		OtherBranchesLocalAndUpstreams:           "local branches and their upstreams",
+		OtherBranchesLocalAndRemote:              "local and remote branches",
+		OtherBranchesAll:                         "all branches and tags",
+		WhichOtherBranchesToShow:                 "Which other branches to show",
+		WhichOtherBranchesToShowTooltip:          "Choose which branches the commit log shows besides the checked-out one, and show them.\n\nThe default can be changed in the config file with the key 'git.log.wholeGraphBranches'.",
 		CantShowWholeGraphOfLineRange:            "Can't show the whole git graph while filtering by a range of lines",
 		ShowGitGraph:                             "Show git graph",
 		ShowGitGraphTooltip:                      "Show or hide the git graph in the commit log.\n\nThe default can be changed in the config file with the key 'git.log.showGraph'.",
@@ -2724,6 +2740,12 @@ keybinding:
 
 gui:
   separateStagedAndUnstagedFiles: false
+
+- The whole git graph (ctrl+L -> 'Show other branches' in the commits view) now shows only the local branches and their upstreams by default, rather than all local and remote branches and all tags; in a repository with many remote branches, that was too much to be useful. If you want to see all of them again, you can do so by adding the following to your config:
+
+git:
+  log:
+    wholeGraphBranches: all
 `,
 		},
 	}

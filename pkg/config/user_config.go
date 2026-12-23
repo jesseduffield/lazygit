@@ -484,8 +484,16 @@ type LogConfig struct {
 	//
 	// Can be toggled from within lazygit with `Log menu -> Show git graph` (`<ctrl+l>` in the commits window by default).
 	ShowGraph string `yaml:"showGraph" jsonschema:"enum=always,enum=never,enum=when-maximised"`
-	// displays the whole git graph by default in the commits view: the commits of all local and remote branches and of all tags, not only those of the checked-out branch
+	// Displays the whole git graph by default in the commits view: the commits of the branches that 'wholeGraphBranches' names, not only those of the checked-out branch
+	//
+	// Can be toggled from within lazygit with `Log menu -> Show other branches` (`<ctrl+l>` in the commits window by default).
 	ShowWholeGraph bool `yaml:"showWholeGraph"`
+	// Which branches the whole git graph shows besides the checked-out branch.
+	// One of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'
+	// 'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the local branches and their upstreams, and 'all' the local and remote branches and the tags.
+	//
+	// Can be changed from within Lazygit with `Log menu -> Which other branches to show` (`<ctrl+l>` in the commits window by default).
+	WholeGraphBranches string `yaml:"wholeGraphBranches" jsonschema:"enum=upstream,enum=local,enum=localAndUpstreams,enum=localAndRemote,enum=all"`
 }
 
 type CommitPrefixConfig struct {
@@ -972,9 +980,10 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				SquashMergeMessage: "Squash merge {{selectedRef}} into {{currentBranch}}",
 			},
 			Log: LogConfig{
-				Order:          "topo-order",
-				ShowGraph:      "always",
-				ShowWholeGraph: false,
+				Order:              "topo-order",
+				ShowGraph:          "always",
+				ShowWholeGraph:     false,
+				WholeGraphBranches: "localAndUpstreams",
 			},
 			LocalBranchSortOrder:         "date",
 			RemoteBranchSortOrder:        "date",

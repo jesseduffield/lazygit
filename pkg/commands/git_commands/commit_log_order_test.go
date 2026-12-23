@@ -28,7 +28,7 @@ func TestSortLikeGitLog(t *testing.T) {
 			createRandomHistory(repo, rng)
 			refTargets, err := loader.getRefTargets()
 			assert.NoError(t, err)
-			startPoints := refTargets.startPoints("HEAD")
+			startPoints := refTargets.startPoints("HEAD", AllBranchesAndTags)
 
 			commits := loadCommitsOfAllBranches(repo)
 			// sortLikeGitLog doesn't care about the order of its input
@@ -80,7 +80,7 @@ func TestSortLikeGitLogWithNestedTag(t *testing.T) {
 	// goes.
 	commits := loadCommitsOfAllBranches(repo)
 	assert.Len(t, commits, 3)
-	sorted, ok, err := loader.sortLikeGitLog(commits, "topo-order", refTargets.startPoints("HEAD"))
+	sorted, ok, err := loader.sortLikeGitLog(commits, "topo-order", refTargets.startPoints("HEAD", AllBranchesAndTags))
 	assert.NoError(t, err)
 	if ok {
 		expected := strings.Fields(repo.git("log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--format=%H"))

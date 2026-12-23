@@ -113,6 +113,22 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			},
 		},
 		{
+			name: "Git.Log.WholeGraphBranches",
+			setup: func(config *UserConfig, value string) {
+				config.Git.Log.WholeGraphBranches = value
+			},
+			testCases: []testCase{
+				{value: "upstream", valid: true},
+				{value: "local", valid: true},
+				{value: "localAndUpstreams", valid: true},
+				{value: "localAndRemote", valid: true},
+				{value: "all", valid: true},
+
+				{value: "", valid: false},
+				{value: "invalid_value", valid: false},
+			},
+		},
+		{
 			name: "Keybindings",
 			setup: func(config *UserConfig, value string) {
 				config.Keybinding.Universal.Quit = NewKeybinding(value)

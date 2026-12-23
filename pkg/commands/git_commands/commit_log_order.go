@@ -19,21 +19,26 @@ import (
 // sort_in_topological_order does, so that a log can change without git log
 // having to output all of its commits again.
 
-// startPoints returns the commits that the git log of a log of all branches
-// for refName starts at, in the order in which git log gets them: the commit
-// that refName points to, followed by those that the refs of allRefsArgs point
-// to, each kind sorted by the names of the refs. For an annotated tag, it is
-// the object that the tag points to. Older versions of git peel only one tag,
-// though, so for a tag that points to another tag, it is that other tag then.
-func (self *refTargets) startPoints(refName string) []string {
+// startPoints returns the commits that the git log of a log of several refs
+// for refName and otherRefs starts at, in the order in which git log gets them:
+// the commit that refName points to, followed by those that the refs of
+// otherRefs point to, each kind sorted by the names of the refs, and those that
+// the refs that otherRefs names one by one point to (see refNames). For an
+// annotated tag, it is the object that the tag points to. Older versions of git
+// peel only one tag, though, so for a tag that points to another tag, it is
+// that other tag then.
+func (self *refTargets) startPoints(refName string, otherRefs OtherRefs) []string {
 	names := slices.Sorted(maps.Keys(self.refs))
 	result := []string{self.target(refName)}
-	for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/"} {
+	for _, kind := range otherRefs.kinds() {
 		for _, name := range names {
-			if strings.HasPrefix(name, prefix) {
+			if strings.HasPrefix(name, kind.prefix) {
 				result = append(result, self.refs[name])
 			}
 		}
+	}
+	for _, name := range self.refNames(otherRefs) {
+		result = append(result, self.refs[name])
 	}
 	return result
 }
