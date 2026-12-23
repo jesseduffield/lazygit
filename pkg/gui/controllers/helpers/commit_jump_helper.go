@@ -256,8 +256,9 @@ func (self *CommitJumpHelper) focusMergeConflicts(file *models.File) bool {
 // showLineInFilesPanel focuses the diff of the files panel, with the file of
 // place selected, and the line of place selected in its unstaged or staged
 // changes. If the file has no changes on that side any more, it focuses the
-// other side. If the file isn't in the panel any more, it focuses the panel. It
-// must be called on the UI thread.
+// other side. If the file has merge conflicts, the panel shows these instead of
+// a diff, so it focuses their view. If the file isn't in the panel any more, it
+// focuses the panel. It must be called on the UI thread.
 func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntry) {
 	files := self.c.Contexts().Files
 	file := self.fileInFilesPanel(place.Line.Path)
@@ -276,6 +277,9 @@ func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntr
 	}
 
 	self.c.Context().Push(files, types.OnFocusOpts{})
+	if self.focusMergeConflicts(file) {
+		return
+	}
 	pane.ClearSearchString()
 	self.c.Context().Push(pane, types.OnFocusOpts{})
 	self.diffLineHelper.RevealDiffLineOnNextRender(pane, place.Line)

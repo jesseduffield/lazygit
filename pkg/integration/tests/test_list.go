@@ -553,6 +553,7 @@ var tests = []*components.IntegrationTest{
 	interactive_rebase.SwapInRebaseWithConflictAndEdit,
 	interactive_rebase.SwapWithConflict,
 	interactive_rebase.ViewFilesOfTodoEntries,
+	jump_history.GoBackToFileWithConflicts,
 	jump_history.JumpBackAfterJumpingFromAnotherCommit,
 	jump_history.JumpBackAndForward,
 	jump_history.JumpBackToARangeAndFromCommitFiles,
