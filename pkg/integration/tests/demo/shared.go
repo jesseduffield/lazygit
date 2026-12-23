@@ -19,4 +19,8 @@ func setDefaultDemoConfig(config *config.AppConfig) {
 	// The terminal that we record demos in doesn't tell us that it can draw the
 	// detailed graph; demo/settings.tape gives it a font for it
 	config.GetUserConfig().Gui.CommitGraphStyle = "detailed"
+	// The config of our integration tests changes the defaults of these two, but
+	// demos should show what users see
+	config.GetUserConfig().Gui.SeparateStagedAndUnstagedFiles = true
+	config.GetUserConfig().Git.DiffRenderers = nil
 }

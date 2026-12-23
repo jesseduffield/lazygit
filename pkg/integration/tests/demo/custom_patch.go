@@ -74,10 +74,10 @@ var CustomPatch = NewIntegrationTest(NewIntegrationTestArgs{
 			Wait(1000).
 			Press(keys.Universal.NextItem).
 			SelectedLines(
-				Contains("+func logRequest(path string) {"),
+				Equals("func logRequest(path string) {"),
 				Contains(`fmt.Println("request:", path)`),
-				Contains("+}"),
-				Equals("+"),
+				Equals("}"),
+				Equals(""),
 			).
 			Wait(500).
 			SetCaptionPrefix("Add the hunk to a custom patch").
