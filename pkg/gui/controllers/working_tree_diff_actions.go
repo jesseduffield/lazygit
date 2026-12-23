@@ -698,6 +698,13 @@ func (self *WorkingTreeDiffActions) lineOriginDiff(pane types.DiffPaneContext) (
 	return git_commands.DiffOfUnstagedChanges(), true
 }
 
+// hasMergeConflicts reports whether the file at the given absolute path has merge
+// conflicts, as the files panel has it.
+func (self *WorkingTreeDiffActions) hasMergeConflicts(path string) bool {
+	file := self.fileForDiffLinePath(path)
+	return file != nil && file.HasMergeConflicts
+}
+
 // showLineOrigin selects the commit of one of origins in the commits panel, which has
 // every commit that the working tree is built on, and the line of the origin in the
 // commit's diff. The focus moves to the diff of the commits panel.

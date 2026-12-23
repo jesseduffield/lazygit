@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
@@ -682,7 +683,12 @@ func (self *MainViewController) showOriginOfLineDisabledReason() *types.Disabled
 	if len(self.selectedLinesWithOrigin()) > 0 {
 		return nil
 	}
-	if len(self.selectedFileLines()) > 0 {
+	fileLines := self.selectedFileLines()
+	if lo.SomeBy(fileLines, func(line types.DiffLineInfo) bool { return line.Type == types.DiffLineDeleted }) {
+		// In a file without conflicts, a deleted line would have had an origin
+		return &types.DisabledReason{Text: self.c.Tr.NotAvailableForDeletedLineOfConflict}
+	}
+	if len(fileLines) > 0 {
 		return &types.DisabledReason{Text: self.c.Tr.LineAddedInThisDiff}
 	}
 	return &types.DisabledReason{Text: self.c.Tr.SelectDeletedOrContextLine}
@@ -1329,13 +1335,35 @@ func (self *MainViewController) selectedFileLines() []types.DiffLineInfo {
 // and that stand for lines that a commit before the diff may have changed last: the
 // lines that stand for lines on the old side of the diff (see
 // DiffLineHelper.LinesWithOldSideInBufferRange).
+//
+// The diff of a file with merge conflicts has several old sides, and a deleted line
+// doesn't say which of them it is on. The lines that the file does have may come from a
+// commit on any side, even if the diff shows them as added.
 func (self *MainViewController) selectedLinesWithOrigin() []types.DiffLineInfo {
 	view := self.context.GetView()
 	first, last, ok := view.SelectedBufferLineRange()
 	if !ok {
 		return nil
 	}
-	return self.c.Helpers().DiffLine.LinesWithOldSideInBufferRange(view, first, last)
+	linesWithOldSide := self.c.Helpers().DiffLine.LinesWithOldSideInBufferRange(view, first, last)
+
+	source := self.lineOriginSource()
+	if source == nil {
+		return linesWithOldSide
+	}
+	fileLines := self.selectedFileLines()
+	paths := lo.Uniq(lo.Map(fileLines, func(line types.DiffLineInfo, _ int) string { return line.Path }))
+	conflictedPaths := set.NewFromSlice(lo.Filter(paths, func(path string, _ int) bool { return source.hasMergeConflicts(path) }))
+	if conflictedPaths.Len() == 0 {
+		return linesWithOldSide
+	}
+	hasOldSide := set.NewFromSlice(linesWithOldSide)
+	return lo.Filter(fileLines, func(line types.DiffLineInfo, _ int) bool {
+		if conflictedPaths.Includes(line.Path) {
+			return line.Type != types.DiffLineDeleted
+		}
+		return hasOldSide.Includes(line)
+	})
 }
 
 // lineOriginSource returns the panel beneath as the thing that shows where the lines of
@@ -1363,6 +1391,10 @@ type lineOriginSource interface {
 	// lineOriginDiff returns the diff that pane shows. ok is false if the panel can't
 	// show where the lines of that diff came from.
 	lineOriginDiff(pane types.DiffPaneContext) (diff git_commands.DiffSides, ok bool)
+
+	// hasMergeConflicts reports whether the file at the given absolute path has merge
+	// conflicts. The diff then compares it to several versions at once.
+	hasMergeConflicts(path string) bool
 
 	// showLineOrigin selects the commit of one of origins in a list of commits, and the
 	// line of the origin in the commit's diff. origins come from different commits; it

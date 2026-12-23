@@ -111,6 +111,10 @@ func (self *LineOriginHelper) findOriginsOfLinesFor(
 // after all. A line that the diff adds without replacing any has no origin. A
 // file may have had another path there. The lines come file by file, as in a
 // diff, and are lines of files in the repo at worktreePath.
+//
+// The unstaged changes of a file with merge conflicts have no old side, because
+// the index has several versions of the file. Its lines are blamed as lines of
+// the working tree instead, where deleted lines have no origin.
 func findOriginsOfLines(
 	git *commands.GitCommand,
 	diff git_commands.DiffSides,
@@ -139,6 +143,16 @@ func findOriginsOfLinesInFile(
 	lines []types.DiffLineInfo,
 	ignoreWhitespace bool,
 ) ([]git_commands.LineOrigin, error) {
+	if diff == git_commands.DiffOfUnstagedChanges() {
+		hasConflicts, err := git.WorkingTree.HasMergeConflicts(path)
+		if err != nil {
+			return nil, err
+		}
+		if hasConflicts {
+			return findOriginsOfLinesInWorkingTree(git, path, lines, ignoreWhitespace)
+		}
+	}
+
 	oldPath, err := git.Diff.OldPathOf(diff, path)
 	if err != nil {
 		return nil, err
@@ -165,6 +179,20 @@ func findOriginsOfLinesInFile(
 	}
 
 	return git.Blame.OriginsOfLines(diff.OldRevision(), oldPath, oldLines, ignoreWhitespace)
+}
+
+// findOriginsOfLinesInWorkingTree is findOriginsOfLinesInFile for the unstaged
+// changes of a file with merge conflicts
+func findOriginsOfLinesInWorkingTree(
+	git *commands.GitCommand, path string, lines []types.DiffLineInfo, ignoreWhitespace bool,
+) ([]git_commands.LineOrigin, error) {
+	newLines := lo.FilterMap(lines, func(line types.DiffLineInfo, _ int) (int, bool) {
+		return line.NewLine, line.Type != types.DiffLineDeleted
+	})
+	if len(newLines) == 0 {
+		return nil, nil
+	}
+	return git.Blame.OriginsOfLinesInWorkingTree(path, newLines, ignoreWhitespace)
 }
 
 // originsOfCommits returns the first of origins of each commit, in the order of
@@ -204,7 +232,8 @@ func (self *LineOriginHelper) showPlacesInCommitList(
 // line of the unstaged changes, on their side of the index. So a line that they
 // change stands for the line of the index that it replaces, or for all lines
 // that its change replaces if none of them is similar enough to it (see
-// patch.Patch.OldLinesOfLine).
+// patch.Patch.OldLinesOfLine). In a file with merge conflicts, the line itself
+// is blamed (see findOriginsOfLines).
 //
 // The jump is recorded as one from the files panel, together with the head
 // commit, which the commits panel selects when lazygit starts. Going back there

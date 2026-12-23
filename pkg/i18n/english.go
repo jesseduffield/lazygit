@@ -372,6 +372,7 @@ type TranslationSet struct {
 	LineAddedInThisDiff                   string
 	SelectDeletedOrContextLine            string
 	NotAvailableForThisDiff               string
+	NotAvailableForDeletedLineOfConflict  string
 	LineNotCommittedYet                   string
 	LineOriginNotInList                   string
 	LineOriginsNotInList                  string
@@ -1707,6 +1708,7 @@ func EnglishTranslationSet() *TranslationSet {
 		LineAddedInThisDiff:                  "This line was added in the diff shown here",
 		SelectDeletedOrContextLine:           "Select a deleted line or a context line",
 		NotAvailableForThisDiff:              "Not available for this diff",
+		NotAvailableForDeletedLineOfConflict: "Not available for deleted lines of a file with merge conflicts",
 		LineNotCommittedYet:                  "This line hasn't been committed yet",
 		LineOriginNotInList:                  "The commit that last changed this line ({{.commit}}) is not in the list of commits",
 		LineOriginsNotInList:                 "None of the commits that last changed these lines is in the list of commits",
