@@ -879,6 +879,7 @@ type TranslationSet struct {
 	SelectionNotFoundInDiffToast          string
 	DiffLinesFileNotFound                 string
 	DiffLinesNotFound                     string
+	DiffLinesOfConflictedFile             string
 	DiscardStagedLinesBlocked             string
 	CommitNotInCommitsPanel               string
 	NoFilesStagedTitle                    string
@@ -2217,6 +2218,7 @@ func EnglishTranslationSet() *TranslationSet {
 		SelectionNotFoundInDiffToast:             "Nothing in the selection could be found in the diff",
 		DiffLinesFileNotFound:                    "Can't find the file '{{.path}}' that the selected lines belong to",
 		DiffLinesNotFound:                        "Can't find the selected lines in the diff of '{{.path}}'",
+		DiffLinesOfConflictedFile:                "Can't stage or discard individual lines of '{{.path}}', because it has merge conflicts. Resolve them, and then stage the whole file.",
 		DiscardStagedLinesBlocked:                "Can't discard the staged changes of {{.paths}}, because there are unstaged changes in the same place. Stage or discard those first.",
 		CommitNotInCommitsPanel:                  "Can't find commit {{.hash}} in the commits panel",
 		CommitPrefixPatternError:                 "Error in commitPrefix pattern",

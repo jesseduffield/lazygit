@@ -680,6 +680,7 @@ var tests = []*components.IntegrationTest{
 	main_view.ReportLinesMissingFromAFileChangedSince,
 	main_view.ReportLinesOfAFileMissingFromTheCommitsDiff,
 	main_view.ReportLinesOfAFileMissingFromTheFilesPanel,
+	main_view.ReportLinesOfAFileWithConflicts,
 	main_view.ResetAPatchBuiltFromACommitsDiff,
 	main_view.ResetPatchWithEscape,
 	main_view.ResetThePatchFromThePaneShowingIt,
