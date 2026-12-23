@@ -298,7 +298,8 @@ type fileDiffLines struct {
 // A directory's diff spans several files, and a patch is of one file, so the lines are
 // grouped by the file they belong to, in the order the diff shows the files. If a line
 // belongs to no file of the files panel, the diff and the panel disagree. Acting on the
-// other lines would do only part of what the user asked for, so this fails instead.
+// other lines would do only part of what the user asked for, so this fails instead. It
+// also fails if one of the files has merge conflicts.
 func (self *WorkingTreeDiffActions) diffLineSelection(
 	pane types.DiffPaneContext, firstBufferLine int, lastBufferLine int,
 ) (linesByFile []fileDiffLines, onStagedSide bool, err error) {
@@ -309,6 +310,9 @@ func (self *WorkingTreeDiffActions) diffLineSelection(
 		file := self.fileForDiffLinePath(path)
 		if file == nil {
 			return nil, false, diffLinesFileNotFoundError(self.c, path)
+		}
+		if file.HasInlineMergeConflicts {
+			return nil, false, diffLinesOfConflictedFileError(self.c, file.GetPath())
 		}
 		linesByFile = append(linesByFile, fileDiffLines{file: file, lines: infosByPath[path]})
 	}
@@ -692,6 +696,13 @@ func (self *WorkingTreeDiffActions) lineOriginDiff(pane types.DiffPaneContext) (
 		return git_commands.DiffOfStagedChanges(), true
 	}
 	return git_commands.DiffOfUnstagedChanges(), true
+}
+
+// hasMergeConflicts reports whether the file at the given absolute path has merge
+// conflicts, as the files panel has it.
+func (self *WorkingTreeDiffActions) hasMergeConflicts(path string) bool {
+	file := self.fileForDiffLinePath(path)
+	return file != nil && file.HasMergeConflicts
 }
 
 // showLineOrigin selects the commit of one of origins in the commits panel, which has

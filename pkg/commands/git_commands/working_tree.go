@@ -457,6 +457,14 @@ func (self *WorkingTreeCommands) NestedRepositoryHasUncommittedChanges(path stri
 	return strings.TrimSpace(output) != "", err
 }
 
+// HasMergeConflicts reports whether the index has the file at path in several
+// versions, because of merge conflicts that aren't resolved yet
+func (self *WorkingTreeCommands) HasMergeConflicts(path string) (bool, error) {
+	cmdArgs := NewGitCmd("ls-files").Arg("--unmerged", "--", path).ToArgv()
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	return output != "", err
+}
+
 // UntrackedFilesCmdObj returns the command that lists the untracked files in
 // the given directory, for the main view
 func (self *WorkingTreeCommands) UntrackedFilesCmdObj(dirPath string) *oscommands.CmdObj {

@@ -546,6 +546,11 @@ func (self *CommitDiffActions) lineOriginDiff(types.DiffPaneContext) (git_comman
 	return git_commands.DiffBetweenRevisions(target.from, target.to), true
 }
 
+// hasMergeConflicts is false: the diff is one of commits, which have no conflicts.
+func (self *CommitDiffActions) hasMergeConflicts(string) bool {
+	return false
+}
+
 // showLineOrigin selects the commit of one of origins in the list that lineOriginList
 // returns, and the line of the origin in the commit's diff. From the commit files panel,
 // it goes back to the list, where the commits around the one that last changed the line

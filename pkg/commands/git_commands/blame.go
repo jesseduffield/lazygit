@@ -90,6 +90,14 @@ func (self *BlameCommands) OriginsOfLinesInStage(stage int, path string, lines [
 	return originsOfLines(cmdObj, path, lines)
 }
 
+// OriginsOfLinesInWorkingTree is OriginsOfLines for the version of path in the
+// working tree. If path has merge conflicts, and a merge caused them, git blame
+// also finds the commits of the merged branch.
+func (self *BlameCommands) OriginsOfLinesInWorkingTree(path string, lines []int, ignoreWhitespace bool) ([]LineOrigin, error) {
+	cmdArgs := blameLinesCmdArgs(lines, ignoreWhitespace).Arg("--", path)
+	return originsOfLines(self.cmd.New(cmdArgs.ToArgv()).DontLog(), path, lines)
+}
+
 // LineDeletion is the commit that deleted a line, and where the line was
 // before that commit
 type LineDeletion struct {
