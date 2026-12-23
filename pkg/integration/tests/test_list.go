@@ -285,6 +285,7 @@ var tests = []*components.IntegrationTest{
 	conflicts.ConflictMarkerSizeResolve,
 	conflicts.ContinuePromptDismissedWhenResolvedExternally,
 	conflicts.Filter,
+	conflicts.FocusDiffOfFileWithoutConflictMarkers,
 	conflicts.FocusMergeView,
 	conflicts.MergeFileBoth,
 	conflicts.MergeFileCurrent,
