@@ -52,6 +52,8 @@ type hunk struct {
 	// How many lines of the hunk are still to come
 	oldLinesLeft []int
 	newLinesLeft int
+
+	lineNumberColumns lineNumberColumns
 }
 
 // isWholeFile returns whether the file doesn't exist on one of the two sides. It has
@@ -163,6 +165,9 @@ func (self *renderer) startHunk(line string) {
 		start, count, hasCount := strings.Cut(strings.TrimPrefix(oldRange, "-"), ",")
 		hunk.oldLines = append(hunk.oldLines, atoi(start))
 		hunk.oldLinesLeft = append(hunk.oldLinesLeft, lo.Ternary(hasCount, atoi(count), 1))
+	}
+	if self.options.LineNumbers {
+		hunk.lineNumberColumns = lineNumberColumnsOfHunk(hunk)
 	}
 	self.hunk = hunk
 
@@ -345,6 +350,7 @@ func (self *renderer) writeContentLine(line contentLine, emphasized []span) {
 	row.WriteString(self.recordOfLine(line))
 
 	normalStyle, emphasizedStyle := self.stylesOfLine(line)
+	row.WriteString(self.lineNumbers(line))
 	if len(self.hunk.oldLines) > 1 {
 		row.WriteString(styled(line.signs, normalStyle.with(self.palette.faint)))
 	}
@@ -406,7 +412,8 @@ func (self *renderer) stylesOfLine(line contentLine) (normal, emphasized style) 
 }
 
 func (self *renderer) writeNoNewlineNote(note string) {
-	self.writeRow(styled(note, self.palette.faint), false)
+	indentation := strings.Repeat(" ", self.hunk.lineNumberColumns.totalWidth())
+	self.writeRow(indentation+styled(note, self.palette.faint), false)
 }
 
 func (self *renderer) writeRow(row string, isBlank bool) {

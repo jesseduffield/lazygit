@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/jesseduffield/lazygit/pkg/gittest"
+	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/i18n"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
@@ -40,31 +41,51 @@ var namedPalette = palette{
 // goes on to the edge of the view. Rules are shortened to a single character. Records
 // and links are left out.
 func render(diff string) string {
-	result := renderWithRecords(diff)
-	return regexp.MustCompile(`\{.*?\}`).ReplaceAllString(result, "")
+	return withoutRecords(renderWithRecords(diff))
+}
+
+func withoutRecords(output string) string {
+	return regexp.MustCompile(`\{.*?\}`).ReplaceAllString(output, "")
 }
 
 // renderWithRecords is like render, but it has the OSC 1717 records as {type;new;old;path}
 func renderWithRecords(diff string) string {
-	reader := NewReader(strings.NewReader(diff), Options{Width: 100, Tr: i18n.EnglishTranslationSet()})
+	return makeReadable(renderWithNamedPalette(diff, Options{Width: 100, Tr: i18n.EnglishTranslationSet()}))
+}
+
+// renderWithLineNumbers is like render, but it has the line numbers. A link that opens
+// the editor at a certain line is shown as [line:text], and ¦ is where the line
+// continues if it wraps.
+func renderWithLineNumbers(diff string) string {
+	result := renderWithNamedPalette(diff, Options{Width: 100, LineNumbers: true, Tr: i18n.EnglishTranslationSet()})
+	result = regexp.MustCompile(`\x1b\]8;;lazygit-edit://file:(\d+)\x1b\\(.*?)\x1b\]8;;\x1b\\`).ReplaceAllString(result, "[$1:$2]")
+	return withoutRecords(makeReadable(result))
+}
+
+func renderWithNamedPalette(diff string, options Options) string {
+	reader := NewReader(strings.NewReader(diff), options)
 	reader.renderer.palette = namedPalette
 	output, err := io.ReadAll(reader)
 	if err != nil {
 		panic(err)
 	}
-	result := string(output)
+	return string(output)
+}
+
+func makeReadable(output string) string {
 	for _, replacement := range []struct{ pattern, with string }{
 		{`\x1b\]1717;1;(.*?)\x1b\\`, "{$1}"},
 		{`\x1b\]8;;.*?\x1b\\`, ""},
+		{regexp.QuoteMeta(gocui.WrapIndentMark), "¦"},
 		{`\x1b\[(?:\([\w-]+\);?)+m\x1b\[K\x1b\[0m`, "»"},
 		{`\x1b\[0m`, "</>"},
 		{`─+`, "─"},
 		{`\x1b\[\(([\w-]+)\)m`, "<$1>"},
 		{`\x1b\[\(([\w-]+)\);\(([\w-]+)\)m`, "<$1;$2>"},
 	} {
-		result = regexp.MustCompile(replacement.pattern).ReplaceAllString(result, replacement.with)
+		output = regexp.MustCompile(replacement.pattern).ReplaceAllString(output, replacement.with)
 	}
-	return result
+	return output
 }
 
 func TestRenderFiles(t *testing.T) {
@@ -497,6 +518,153 @@ func TestRuleOfFileHeaderGoesToTheEdgeOfTheView(t *testing.T) {
 			text := regexp.MustCompile(`\x1b\].*?\x1b\\|\x1b\[.*?m`).ReplaceAllString(string(output), "")
 			rows, _, _ := utils.WrapViewLinesToWidth(s.wrapLines, false, text, width, 0)
 			assert.Equal(t, s.expected, rows)
+		})
+	}
+}
+
+func TestRenderLineNumbers(t *testing.T) {
+	scenarios := []struct {
+		name     string
+		diff     string
+		expected string
+	}{
+		{
+			name: "changed file",
+			diff: `diff --git a/file b/file
+index 1111111..2222222 100644
+--- a/file
++++ b/file
+@@ -8,4 +9,4 @@
+ a
+-b
+-c
++d
++	e
+ f
+`,
+			expected: `<file>file</> <rule>─</>
+
+[9:<hunk>file@9</>]
+
+<faint>   [9:8]    [9:9] </>¦a
+<faint>   [10:9]      </>¦<del>b</>»
+<faint>  [10:10]      </>¦<del>c</>»
+<faint>       [10:10] </>¦<add>d</>»
+<faint>       [11:11] </>¦<add>    e</>»
+<faint>  [12:11]   [12:12] </>¦f
+`,
+		},
+		{
+			name: "file with many lines",
+			diff: `diff --git a/file b/file
+index 1111111..2222222 100644
+--- a/file
++++ b/file
+@@ -9999,2 +9998,2 @@
+ a
+-b
++c
+`,
+			expected: `<file>file</> <rule>─</>
+
+[9998:<hunk>file@9998</>]
+
+<faint> [9998:9999]  [9998:9998] </>¦a
+<faint>[9999:10000]       </>¦<del>b</>»
+<faint>       [9999:9999] </>¦<add>c</>»
+`,
+		},
+		{
+			name: "new file without a newline at the end",
+			diff: `diff --git a/file b/file
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/file
+@@ -0,0 +1 @@
++a
+\ No newline at end of file
+`,
+			expected: `<file>file</><file-note> new file</> <rule>─</>
+
+<faint>   [1:1] </>¦<add>a</>»
+     <faint>\ No newline at end of file</>
+`,
+		},
+		{
+			name: "deleted file",
+			diff: `diff --git a/file b/file
+deleted file mode 100644
+index 1111111..0000000
+--- a/file
++++ /dev/null
+@@ -1,2 +0,0 @@
+-a
+-b
+`,
+			expected: `<file>file</><file-note> deleted</> <rule>─</>
+
+<faint>   1 </>¦<del>a</>»
+<faint>   2 </>¦<del>b</>»
+`,
+		},
+		{
+			name: "merge commit",
+			diff: `diff --cc file
+index 1111111,2222222..3333333
+--- a/file
++++ b/file
+@@@ -1,3 -4,3 +4,3 @@@
+  a
+- the text of ours
+ -the text of theirs
+++the text of both
+  c
+`,
+			expected: `<file>file</> <rule>─</>
+
+[4:<hunk>file@4</>]
+
+<faint>   [4:4] </>¦<faint>  </>a
+<faint>     </>¦<del;faint>- </><del>the text of </><DEL>ours</>»
+<faint>     </>¦<del;faint> -</><del>the text of theirs</>»
+<faint>   [5:5] </>¦<add;faint>++</><add>the text of </><ADD>both</>»
+<faint>   [6:6] </>¦<faint>  </>c
+`,
+		},
+		{
+			name: "conflict",
+			diff: `diff --cc file
+index 1111111,2222222..0000000
+--- a/file
++++ b/file
+@@@ -1,1 -1,1 +1,7 @@@
+++<<<<<<< HEAD
+ +ours
+++||||||| 1234567
+++base
+++=======
++ theirs
+++>>>>>>> other
+`,
+			expected: `<file>file</> <rule>─</>
+
+[1:<hunk>file@1</>]
+
+<conflict> Current changes:</><conflict-note> HEAD</>»
+<faint>   [4:4] </>¦<del;faint>  </><del>base</>»
+<faint>   [2:2] </>¦<add;faint>  </><add>ours</>»
+<conflict> Incoming changes:</><conflict-note> other</>»
+<faint>   [4:4] </>¦<del;faint>  </><del>base</>»
+<faint>   [6:6] </>¦<add;faint>  </><add>theirs</>»
+<conflict-end>─</>
+`,
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			assert.Equal(t, s.expected, renderWithLineNumbers(s.diff))
 		})
 	}
 }

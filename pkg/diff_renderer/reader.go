@@ -19,6 +19,8 @@ type Options struct {
 	WrapLines bool
 	// The distance between tab stops, in columns
 	TabWidth int
+	// Whether to show line numbers next to the lines of the diff
+	LineNumbers bool
 	// Whether the terminal has a light background
 	LightBackground bool
 	// The terminal's background color as #rrggbb, or empty if we don't know it
