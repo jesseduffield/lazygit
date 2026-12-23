@@ -431,6 +431,10 @@ git:
   #   # applicable if the type is 'rawGit'.
   #   args: []
   #
+  #   # Whether to show line numbers next to the lines of the diff. Only
+  #   # applicable if the type is 'builtin'.
+  #   lineNumbers: false
+  #
   # See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md
   # for more information.
   diffRenderers: []

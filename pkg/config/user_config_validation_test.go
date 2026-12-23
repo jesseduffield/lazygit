@@ -474,6 +474,8 @@ func TestUserConfigValidate_diffRenderers(t *testing.T) {
 		{name: "builtin", diffRenderer: DiffRendererConfig{Type: "builtin"}, valid: true},
 		{name: "builtin with command", diffRenderer: DiffRendererConfig{Type: "builtin", Command: "delta"}, valid: false},
 		{name: "builtin with args", diffRenderer: DiffRendererConfig{Type: "builtin", Args: []string{"-x"}}, valid: false},
+		{name: "builtin with line numbers", diffRenderer: DiffRendererConfig{Type: "builtin", LineNumbers: true}, valid: true},
+		{name: "stdinFilter with line numbers", diffRenderer: DiffRendererConfig{Command: "delta", LineNumbers: true}, valid: false},
 		{name: "stdinFilter with a broken template", diffRenderer: DiffRendererConfig{Command: "delta {{if .width}}"}, valid: false},
 		{name: "external diff", diffRenderer: DiffRendererConfig{Type: "extDiff", Command: "difft"}, valid: true},
 		{name: "external diff without command", diffRenderer: DiffRendererConfig{Type: "extDiff"}, valid: true},

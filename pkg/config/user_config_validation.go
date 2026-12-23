@@ -155,6 +155,9 @@ func validateSkipHookPrefixes(prefixes []string) error {
 
 func validateDiffRenderers(diffRenderers []DiffRendererConfig) error {
 	for _, diffRenderer := range diffRenderers {
+		if diffRenderer.LineNumbers && diffRenderer.Type != "builtin" {
+			return errors.New("git.diffRenderers: 'lineNumbers' can only be used with diff renderer type 'builtin'.")
+		}
 		switch diffRenderer.Type {
 		case "stdinFilter", "":
 			if diffRenderer.Command == "" {

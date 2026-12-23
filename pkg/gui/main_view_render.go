@@ -250,6 +250,7 @@ func (gui *Gui) builtinRender(spec renderSpec) (startRender, onCloseRender) {
 		Width:           spec.width,
 		WrapLines:       spec.view.Wrap,
 		TabWidth:        spec.view.TabWidth,
+		LineNumbers:     gui.stateAccessor.GetDiffRendererConfigManager().ShowLineNumbers(),
 		LightBackground: gui.terminalHasLightBackground(),
 		BackgroundColor: gui.terminalBackgroundColor(),
 		Colors:          gui.g.Colors(),

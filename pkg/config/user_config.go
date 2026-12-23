@@ -321,6 +321,10 @@ type GitConfig struct {
 	//   # applicable if the type is 'rawGit'.
 	//   args: []
 	//
+	//   # Whether to show line numbers next to the lines of the diff. Only
+	//   # applicable if the type is 'builtin'.
+	//   lineNumbers: false
+	//
 	// See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md for more information.
 	DiffRenderers []DiffRendererConfig `yaml:"diffRenderers"`
 	// Config relating to committing
@@ -430,6 +434,8 @@ type DiffRendererConfig struct {
 	Command DiffRendererCommandType `yaml:"command"`
 	// Extra arguments (array of strings) passed to the git command. Only applicable if the type is 'rawGit'.
 	Args []string `yaml:"args"`
+	// Whether to show line numbers next to the lines of the diff. Only applicable if the type is 'builtin'.
+	LineNumbers bool `yaml:"lineNumbers"`
 }
 
 // [dev] This documentation is duplicated in the GitConfig struct. If you make changes here, make them there too.

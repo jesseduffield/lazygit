@@ -142,6 +142,11 @@ func (self *DiffRendererConfigManager) GetRawGitArgs() []string {
 	return currentDiffRendererConfig.Args
 }
 
+// ShowLineNumbers returns whether the builtin renderer should show line numbers.
+func (self *DiffRendererConfigManager) ShowLineNumbers() bool {
+	return self.currentDiffRendererConfig().LineNumbers
+}
+
 func (self *DiffRendererConfigManager) CycleDiffRenderers() {
 	self.diffRendererIndex = (self.diffRendererIndex + 1) % len(self.getUserConfig().Git.DiffRenderers)
 }

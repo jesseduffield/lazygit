@@ -374,6 +374,7 @@ var tests = []*components.IntegrationTest{
 	demo.Undo,
 	demo.WorktreeCreateFromBranches,
 	diff.BuiltinDiffRendererConflict,
+	diff.BuiltinDiffRendererLineNumbers,
 	diff.CopyToClipboard,
 	diff.CycleDiffRenderers,
 	diff.Diff,
