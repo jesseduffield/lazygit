@@ -113,7 +113,7 @@ Lazygit is not my fulltime job but it is a hefty part time job so if you want to
 
 ### Stage hunks or individual lines
 
-Press `0` on a changed file to focus its diff in the main view. The selection covers a whole hunk to begin with, so `<space>` stages that hunk and moves on to the next one. When you want only part of a hunk, press `a` for line-by-line selection and `v` to select a range of lines. What you staged shows up in the pane below. Press `<tab>` to move between the two panes; `<space>` unstages in the lower one. Press `c` to commit without leaving the diff.
+Press `0` on a changed file to focus its diff in the main view. The selection covers a whole hunk to begin with, so `<space>` stages that hunk and moves on to the next one. When you want only part of a hunk, press `a` for line-by-line selection and `v` to select a range of lines. What you staged shows up under "Staged changes" in the Files panel. Press `<tab>` to switch between the unstaged and the staged changes of the file; in the staged ones, `<space>` unstages. Press `c` to commit without leaving the diff.
 
 <!-- demo: stage_hunks_or_lines -->
 https://github.com/user-attachments/assets/f02dfaca-c64b-4836-953a-9c856c00f7c2
