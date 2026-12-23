@@ -168,8 +168,8 @@ func (gui *Gui) getRandomTip() string {
 		),
 		fmt.Sprintf(
 			"You can now navigate the side panels with '%s' and '%s'",
-			config.Universal.NextBlockAlt2,
-			config.Universal.PrevBlockAlt2,
+			config.Universal.NextBlock,
+			config.Universal.PrevBlock,
 		),
 
 		"You can use lazygit with a bare repo by passing the --git-dir and --work-tree arguments as you would for the git CLI",

@@ -2775,21 +2775,6 @@
             "\u003cctrl+c\u003e"
           ]
         },
-        "quit-alt1": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `quit` instead.",
-          "default": "\u003cctrl+c\u003e"
-        },
         "suspendApp": {
           "oneOf": [
             {
@@ -2879,36 +2864,6 @@
             "\u003cdown\u003e",
             "j"
           ]
-        },
-        "prevItem-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `prevItem` instead.",
-          "default": "k"
-        },
-        "nextItem-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `nextItem` instead.",
-          "default": "j"
         },
         "prevPage": {
           "oneOf": [
@@ -3000,36 +2955,6 @@
             "\u003cend\u003e"
           ]
         },
-        "gotoTop-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `gotoTop` instead.",
-          "default": "\u003chome\u003e"
-        },
-        "gotoBottom-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `gotoBottom` instead.",
-          "default": "\u003cend\u003e"
-        },
         "toggleRangeSelect": {
           "oneOf": [
             {
@@ -3107,66 +3032,6 @@
             "l",
             "\u003ctab\u003e"
           ]
-        },
-        "prevBlock-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `prevBlock` instead.",
-          "default": "h"
-        },
-        "nextBlock-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `nextBlock` instead.",
-          "default": "l"
-        },
-        "nextBlock-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `nextBlock` instead.",
-          "default": "\u003ctab\u003e"
-        },
-        "prevBlock-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `prevBlock` instead.",
-          "default": "\u003cbacktab\u003e"
         },
         "jumpToBlock": {
           "items": {
@@ -3457,21 +3322,6 @@
             "\u003cctrl+s\u003e"
           ]
         },
-        "confirmInEditor-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `confirmInEditor` instead.",
-          "default": "\u003cctrl+s\u003e"
-        },
         "remove": {
           "oneOf": [
             {
@@ -3577,66 +3427,6 @@
             "J",
             "\u003cctrl+d\u003e"
           ]
-        },
-        "scrollUpMain-alt1": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollUpMain` instead.",
-          "default": "K"
-        },
-        "scrollDownMain-alt1": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollDownMain` instead.",
-          "default": "J"
-        },
-        "scrollUpMain-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollUpMain` instead.",
-          "default": "\u003cctrl+u\u003e"
-        },
-        "scrollDownMain-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollDownMain` instead.",
-          "default": "\u003cctrl+d\u003e"
         },
         "executeShellCommand": {
           "oneOf": [
@@ -3866,21 +3656,6 @@
             "W",
             "\u003cctrl+e\u003e"
           ]
-        },
-        "diffingMenu-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `diffingMenu` instead.",
-          "default": "\u003cctrl+e\u003e"
         },
         "copyToClipboard": {
           "oneOf": [

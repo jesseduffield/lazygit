@@ -65,7 +65,6 @@ func customReflect(v *config.UserConfig) (*jsonschema.Schema, []*jsonschema.Sche
 	inlineKeybindingRefs(schema)
 	repeatedStructs := inlineSharedStructDefinitions(schema, "UserConfig")
 	defaultConfig := config.GetDefaultConfig()
-	defaultConfig.Keybinding.MergeLegacyAltKeybindings()
 	userConfigSchema := schema.Definitions["UserConfig"]
 
 	defaultValue := reflect.ValueOf(defaultConfig).Elem()

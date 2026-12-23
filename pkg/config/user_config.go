@@ -526,111 +526,80 @@ type KeybindingConfig struct {
 	CommitMessage  KeybindingCommitMessageConfig  `yaml:"commitMessage"`
 }
 
-// damn looks like we have some inconsistencies here with -alt and -alt1
 type KeybindingUniversalConfig struct {
-	Quit Keybinding `yaml:"quit"`
-	// Deprecated: add the key to `quit` instead.
-	QuitAlt1                     Keybinding `yaml:"quit-alt1"`
-	SuspendApp                   Keybinding `yaml:"suspendApp"`
-	Return                       Keybinding `yaml:"return"`
-	QuitWithoutChangingDirectory Keybinding `yaml:"quitWithoutChangingDirectory"`
-	TogglePanel                  Keybinding `yaml:"togglePanel"`
-	PrevItem                     Keybinding `yaml:"prevItem"`
-	NextItem                     Keybinding `yaml:"nextItem"`
-	// Deprecated: add the key to `prevItem` instead.
-	PrevItemAlt Keybinding `yaml:"prevItem-alt"`
-	// Deprecated: add the key to `nextItem` instead.
-	NextItemAlt Keybinding `yaml:"nextItem-alt"`
-	PrevPage    Keybinding `yaml:"prevPage"`
-	NextPage    Keybinding `yaml:"nextPage"`
-	ScrollLeft  Keybinding `yaml:"scrollLeft"`
-	ScrollRight Keybinding `yaml:"scrollRight"`
-	GotoTop     Keybinding `yaml:"gotoTop"`
-	GotoBottom  Keybinding `yaml:"gotoBottom"`
-	// Deprecated: add the key to `gotoTop` instead.
-	GotoTopAlt Keybinding `yaml:"gotoTop-alt"`
-	// Deprecated: add the key to `gotoBottom` instead.
-	GotoBottomAlt     Keybinding `yaml:"gotoBottom-alt"`
-	ToggleRangeSelect Keybinding `yaml:"toggleRangeSelect"`
-	RangeSelectDown   Keybinding `yaml:"rangeSelectDown"`
-	RangeSelectUp     Keybinding `yaml:"rangeSelectUp"`
-	PrevBlock         Keybinding `yaml:"prevBlock"`
-	NextBlock         Keybinding `yaml:"nextBlock"`
-	// Deprecated: add the key to `prevBlock` instead.
-	PrevBlockAlt Keybinding `yaml:"prevBlock-alt"`
-	// Deprecated: add the key to `nextBlock` instead.
-	NextBlockAlt Keybinding `yaml:"nextBlock-alt"`
-	// Deprecated: add the key to `nextBlock` instead.
-	NextBlockAlt2 Keybinding `yaml:"nextBlock-alt2"`
-	// Deprecated: add the key to `prevBlock` instead.
-	PrevBlockAlt2     Keybinding   `yaml:"prevBlock-alt2"`
-	JumpToBlock       []Keybinding `yaml:"jumpToBlock"`
-	FocusMainView     Keybinding   `yaml:"focusMainView"`
-	JumpToFile        Keybinding   `yaml:"jumpToFile"`
-	JumpBack          Keybinding   `yaml:"jumpBack"`
-	JumpForward       Keybinding   `yaml:"jumpForward"`
-	NextMatch         Keybinding   `yaml:"nextMatch"`
-	PrevMatch         Keybinding   `yaml:"prevMatch"`
-	StartSearch       Keybinding   `yaml:"startSearch"`
-	MoveWordLeft      Keybinding   `yaml:"moveWordLeft"`      // <alt+left> on Mac
-	MoveWordRight     Keybinding   `yaml:"moveWordRight"`     // <alt+right> on Mac
-	BackspaceWord     Keybinding   `yaml:"backspaceWord"`     // <alt+backspace> on Mac
-	ForwardDeleteWord Keybinding   `yaml:"forwardDeleteWord"` // <alt+delete> on Mac
-	OptionMenu        Keybinding   `yaml:"optionMenu"`
-	Select            Keybinding   `yaml:"select"`
-	GoInto            Keybinding   `yaml:"goInto"`
-	Confirm           Keybinding   `yaml:"confirm"`
-	ConfirmMenu       Keybinding   `yaml:"confirmMenu"`
-	ConfirmSuggestion Keybinding   `yaml:"confirmSuggestion"`
-	ConfirmInEditor   Keybinding   `yaml:"confirmInEditor"` // <meta+enter> on Mac
-	// Deprecated: add the key to `confirmInEditor` instead.
-	ConfirmInEditorAlt Keybinding `yaml:"confirmInEditor-alt"`
-	Remove             Keybinding `yaml:"remove"`
-	New                Keybinding `yaml:"new"`
-	NewWorktree        Keybinding `yaml:"newWorktree"`
-	Edit               Keybinding `yaml:"edit"`
-	OpenFile           Keybinding `yaml:"openFile"`
-	ScrollUpMain       Keybinding `yaml:"scrollUpMain"`
-	ScrollDownMain     Keybinding `yaml:"scrollDownMain"`
-	// Deprecated: add the key to `scrollUpMain` instead.
-	ScrollUpMainAlt1 Keybinding `yaml:"scrollUpMain-alt1"`
-	// Deprecated: add the key to `scrollDownMain` instead.
-	ScrollDownMainAlt1 Keybinding `yaml:"scrollDownMain-alt1"`
-	// Deprecated: add the key to `scrollUpMain` instead.
-	ScrollUpMainAlt2 Keybinding `yaml:"scrollUpMain-alt2"`
-	// Deprecated: add the key to `scrollDownMain` instead.
-	ScrollDownMainAlt2        Keybinding `yaml:"scrollDownMain-alt2"`
-	ExecuteShellCommand       Keybinding `yaml:"executeShellCommand"`
-	CreateRebaseOptionsMenu   Keybinding `yaml:"createRebaseOptionsMenu"`
-	Push                      Keybinding `yaml:"pushFiles"` // 'Files' appended for legacy reasons
-	Pull                      Keybinding `yaml:"pullFiles"` // 'Files' appended for legacy reasons
-	Refresh                   Keybinding `yaml:"refresh"`
-	CreatePatchOptionsMenu    Keybinding `yaml:"createPatchOptionsMenu"`
-	NextTab                   Keybinding `yaml:"nextTab"`
-	PrevTab                   Keybinding `yaml:"prevTab"`
-	NextScreenMode            Keybinding `yaml:"nextScreenMode"`
-	PrevScreenMode            Keybinding `yaml:"prevScreenMode"`
-	CycleDiffRenderers        Keybinding `yaml:"cycleDiffRenderers"`
-	CycleDiffRenderersReverse Keybinding `yaml:"cycleDiffRenderersReverse"`
-	Undo                      Keybinding `yaml:"undo"`
-	Redo                      Keybinding `yaml:"redo"`
-	FilteringMenu             Keybinding `yaml:"filteringMenu"`
-	DiffingMenu               Keybinding `yaml:"diffingMenu"`
-	// Deprecated: add the key to `diffingMenu` instead.
-	DiffingMenuAlt                    Keybinding `yaml:"diffingMenu-alt"`
-	CopyToClipboard                   Keybinding `yaml:"copyToClipboard"`
-	OpenRecentRepos                   Keybinding `yaml:"openRecentRepos"`
-	SubmitEditorText                  Keybinding `yaml:"submitEditorText"`
-	ExtrasMenu                        Keybinding `yaml:"extrasMenu"`
-	ToggleWhitespaceInDiffView        Keybinding `yaml:"toggleWhitespaceInDiffView"`
-	IncreaseContextInDiffView         Keybinding `yaml:"increaseContextInDiffView"`
-	DecreaseContextInDiffView         Keybinding `yaml:"decreaseContextInDiffView"`
-	ToggleWholeFileInDiffView         Keybinding `yaml:"toggleWholeFileInDiffView"`
-	IncreaseRenameSimilarityThreshold Keybinding `yaml:"increaseRenameSimilarityThreshold"`
-	DecreaseRenameSimilarityThreshold Keybinding `yaml:"decreaseRenameSimilarityThreshold"`
-	OpenDiffTool                      Keybinding `yaml:"openDiffTool"`
-	EditConfig                        Keybinding `yaml:"editConfig"`
-	ShowCommitMessage                 Keybinding `yaml:"showCommitMessage"`
+	Quit                              Keybinding   `yaml:"quit"`
+	SuspendApp                        Keybinding   `yaml:"suspendApp"`
+	Return                            Keybinding   `yaml:"return"`
+	QuitWithoutChangingDirectory      Keybinding   `yaml:"quitWithoutChangingDirectory"`
+	TogglePanel                       Keybinding   `yaml:"togglePanel"`
+	PrevItem                          Keybinding   `yaml:"prevItem"`
+	NextItem                          Keybinding   `yaml:"nextItem"`
+	PrevPage                          Keybinding   `yaml:"prevPage"`
+	NextPage                          Keybinding   `yaml:"nextPage"`
+	ScrollLeft                        Keybinding   `yaml:"scrollLeft"`
+	ScrollRight                       Keybinding   `yaml:"scrollRight"`
+	GotoTop                           Keybinding   `yaml:"gotoTop"`
+	GotoBottom                        Keybinding   `yaml:"gotoBottom"`
+	ToggleRangeSelect                 Keybinding   `yaml:"toggleRangeSelect"`
+	RangeSelectDown                   Keybinding   `yaml:"rangeSelectDown"`
+	RangeSelectUp                     Keybinding   `yaml:"rangeSelectUp"`
+	PrevBlock                         Keybinding   `yaml:"prevBlock"`
+	NextBlock                         Keybinding   `yaml:"nextBlock"`
+	JumpToBlock                       []Keybinding `yaml:"jumpToBlock"`
+	FocusMainView                     Keybinding   `yaml:"focusMainView"`
+	JumpToFile                        Keybinding   `yaml:"jumpToFile"`
+	JumpBack                          Keybinding   `yaml:"jumpBack"`
+	JumpForward                       Keybinding   `yaml:"jumpForward"`
+	NextMatch                         Keybinding   `yaml:"nextMatch"`
+	PrevMatch                         Keybinding   `yaml:"prevMatch"`
+	StartSearch                       Keybinding   `yaml:"startSearch"`
+	MoveWordLeft                      Keybinding   `yaml:"moveWordLeft"`      // <alt+left> on Mac
+	MoveWordRight                     Keybinding   `yaml:"moveWordRight"`     // <alt+right> on Mac
+	BackspaceWord                     Keybinding   `yaml:"backspaceWord"`     // <alt+backspace> on Mac
+	ForwardDeleteWord                 Keybinding   `yaml:"forwardDeleteWord"` // <alt+delete> on Mac
+	OptionMenu                        Keybinding   `yaml:"optionMenu"`
+	Select                            Keybinding   `yaml:"select"`
+	GoInto                            Keybinding   `yaml:"goInto"`
+	Confirm                           Keybinding   `yaml:"confirm"`
+	ConfirmMenu                       Keybinding   `yaml:"confirmMenu"`
+	ConfirmSuggestion                 Keybinding   `yaml:"confirmSuggestion"`
+	ConfirmInEditor                   Keybinding   `yaml:"confirmInEditor"` // <meta+enter> on Mac
+	Remove                            Keybinding   `yaml:"remove"`
+	New                               Keybinding   `yaml:"new"`
+	NewWorktree                       Keybinding   `yaml:"newWorktree"`
+	Edit                              Keybinding   `yaml:"edit"`
+	OpenFile                          Keybinding   `yaml:"openFile"`
+	ScrollUpMain                      Keybinding   `yaml:"scrollUpMain"`
+	ScrollDownMain                    Keybinding   `yaml:"scrollDownMain"`
+	ExecuteShellCommand               Keybinding   `yaml:"executeShellCommand"`
+	CreateRebaseOptionsMenu           Keybinding   `yaml:"createRebaseOptionsMenu"`
+	Push                              Keybinding   `yaml:"pushFiles"` // 'Files' appended for legacy reasons
+	Pull                              Keybinding   `yaml:"pullFiles"` // 'Files' appended for legacy reasons
+	Refresh                           Keybinding   `yaml:"refresh"`
+	CreatePatchOptionsMenu            Keybinding   `yaml:"createPatchOptionsMenu"`
+	NextTab                           Keybinding   `yaml:"nextTab"`
+	PrevTab                           Keybinding   `yaml:"prevTab"`
+	NextScreenMode                    Keybinding   `yaml:"nextScreenMode"`
+	PrevScreenMode                    Keybinding   `yaml:"prevScreenMode"`
+	CycleDiffRenderers                Keybinding   `yaml:"cycleDiffRenderers"`
+	CycleDiffRenderersReverse         Keybinding   `yaml:"cycleDiffRenderersReverse"`
+	Undo                              Keybinding   `yaml:"undo"`
+	Redo                              Keybinding   `yaml:"redo"`
+	FilteringMenu                     Keybinding   `yaml:"filteringMenu"`
+	DiffingMenu                       Keybinding   `yaml:"diffingMenu"`
+	CopyToClipboard                   Keybinding   `yaml:"copyToClipboard"`
+	OpenRecentRepos                   Keybinding   `yaml:"openRecentRepos"`
+	SubmitEditorText                  Keybinding   `yaml:"submitEditorText"`
+	ExtrasMenu                        Keybinding   `yaml:"extrasMenu"`
+	ToggleWhitespaceInDiffView        Keybinding   `yaml:"toggleWhitespaceInDiffView"`
+	IncreaseContextInDiffView         Keybinding   `yaml:"increaseContextInDiffView"`
+	DecreaseContextInDiffView         Keybinding   `yaml:"decreaseContextInDiffView"`
+	ToggleWholeFileInDiffView         Keybinding   `yaml:"toggleWholeFileInDiffView"`
+	IncreaseRenameSimilarityThreshold Keybinding   `yaml:"increaseRenameSimilarityThreshold"`
+	DecreaseRenameSimilarityThreshold Keybinding   `yaml:"decreaseRenameSimilarityThreshold"`
+	OpenDiffTool                      Keybinding   `yaml:"openDiffTool"`
+	EditConfig                        Keybinding   `yaml:"editConfig"`
+	ShowCommitMessage                 Keybinding   `yaml:"showCommitMessage"`
 }
 
 type KeybindingStatusConfig struct {
@@ -899,28 +868,6 @@ type IconProperties struct {
 	Color string `yaml:"color"`
 }
 
-// MergeLegacyAltKeybindings folds deprecated `*Alt*` fields into their
-// corresponding multi-key main field. New code should treat the main field
-// as the single source of truth; the alt fields will be removed in a future
-// release.
-func (c *KeybindingConfig) MergeLegacyAltKeybindings() {
-	mergeLegacyAlt(&c.Universal.Quit, c.Universal.QuitAlt1)
-	mergeLegacyAlt(&c.Universal.PrevItem, c.Universal.PrevItemAlt)
-	mergeLegacyAlt(&c.Universal.NextItem, c.Universal.NextItemAlt)
-	mergeLegacyAlt(&c.Universal.GotoTop, c.Universal.GotoTopAlt)
-	mergeLegacyAlt(&c.Universal.GotoBottom, c.Universal.GotoBottomAlt)
-	mergeLegacyAlt(&c.Universal.PrevBlock, c.Universal.PrevBlockAlt)
-	mergeLegacyAlt(&c.Universal.NextBlock, c.Universal.NextBlockAlt)
-	mergeLegacyAlt(&c.Universal.PrevBlock, c.Universal.PrevBlockAlt2)
-	mergeLegacyAlt(&c.Universal.NextBlock, c.Universal.NextBlockAlt2)
-	mergeLegacyAlt(&c.Universal.ConfirmInEditor, c.Universal.ConfirmInEditorAlt)
-	mergeLegacyAlt(&c.Universal.ScrollUpMain, c.Universal.ScrollUpMainAlt1)
-	mergeLegacyAlt(&c.Universal.ScrollUpMain, c.Universal.ScrollUpMainAlt2)
-	mergeLegacyAlt(&c.Universal.ScrollDownMain, c.Universal.ScrollDownMainAlt1)
-	mergeLegacyAlt(&c.Universal.ScrollDownMain, c.Universal.ScrollDownMainAlt2)
-	mergeLegacyAlt(&c.Universal.DiffingMenu, c.Universal.DiffingMenuAlt)
-}
-
 func GetDefaultConfig() *UserConfig {
 	// This is only for tests; we don't want to use the test runner's host platform in that case,
 	// but always use the fallback bindings
@@ -1072,33 +1019,24 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 		PromptToReturnFromSubprocess: true,
 		Keybinding: KeybindingConfig{
 			Universal: KeybindingUniversalConfig{
-				Quit:                              Keybinding{"q"},
-				QuitAlt1:                          Keybinding{"<ctrl+c>"},
+				Quit:                              Keybinding{"q", "<ctrl+c>"},
 				SuspendApp:                        Keybinding{"<ctrl+z>"},
 				Return:                            Keybinding{"<esc>"},
 				QuitWithoutChangingDirectory:      Keybinding{"Q"},
 				TogglePanel:                       Keybinding{"<tab>"},
-				PrevItem:                          Keybinding{"<up>"},
-				NextItem:                          Keybinding{"<down>"},
-				PrevItemAlt:                       Keybinding{"k"},
-				NextItemAlt:                       Keybinding{"j"},
+				PrevItem:                          Keybinding{"<up>", "k"},
+				NextItem:                          Keybinding{"<down>", "j"},
 				PrevPage:                          Keybinding{","},
 				NextPage:                          Keybinding{"."},
 				ScrollLeft:                        Keybinding{"H"},
 				ScrollRight:                       Keybinding{"L"},
-				GotoTop:                           Keybinding{"<"},
-				GotoBottom:                        Keybinding{">"},
-				GotoTopAlt:                        Keybinding{"<home>"},
-				GotoBottomAlt:                     Keybinding{"<end>"},
+				GotoTop:                           Keybinding{"<", "<home>"},
+				GotoBottom:                        Keybinding{">", "<end>"},
 				ToggleRangeSelect:                 Keybinding{"v"},
 				RangeSelectDown:                   Keybinding{"<shift+down>"},
 				RangeSelectUp:                     Keybinding{"<shift+up>"},
-				PrevBlock:                         Keybinding{"<left>"},
-				NextBlock:                         Keybinding{"<right>"},
-				PrevBlockAlt:                      Keybinding{"h"},
-				NextBlockAlt:                      Keybinding{"l"},
-				PrevBlockAlt2:                     Keybinding{"<backtab>"},
-				NextBlockAlt2:                     Keybinding{"<tab>"},
+				PrevBlock:                         Keybinding{"<left>", "h", "<backtab>"},
+				NextBlock:                         Keybinding{"<right>", "l", "<tab>"},
 				JumpToBlock:                       []Keybinding{{"1"}, {"2"}, {"3"}, {"4"}, {"5"}},
 				FocusMainView:                     Keybinding{"0"},
 				JumpToFile:                        Keybinding{"<ctrl+g>"},
@@ -1117,20 +1055,15 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				Confirm:                           Keybinding{"<enter>"},
 				ConfirmMenu:                       Keybinding{"<enter>"},
 				ConfirmSuggestion:                 Keybinding{"<enter>"},
-				ConfirmInEditor:                   Keybinding{platformKeyBinding(platform, map[string]string{"darwin": "<meta+enter>"}, "<ctrl+enter>")},
-				ConfirmInEditorAlt:                Keybinding{"<ctrl+s>"},
+				ConfirmInEditor:                   Keybinding{platformKeyBinding(platform, map[string]string{"darwin": "<meta+enter>"}, "<ctrl+enter>"), "<ctrl+s>"},
 				Remove:                            Keybinding{"d"},
 				New:                               Keybinding{"n"},
 				NewWorktree:                       Keybinding{"w"},
 				Edit:                              Keybinding{"e"},
 				OpenFile:                          Keybinding{"o"},
 				OpenRecentRepos:                   Keybinding{"<ctrl+r>"},
-				ScrollUpMain:                      Keybinding{"<pgup>"},
-				ScrollDownMain:                    Keybinding{"<pgdown>"},
-				ScrollUpMainAlt1:                  Keybinding{"K"},
-				ScrollDownMainAlt1:                Keybinding{"J"},
-				ScrollUpMainAlt2:                  Keybinding{"<ctrl+u>"},
-				ScrollDownMainAlt2:                Keybinding{"<ctrl+d>"},
+				ScrollUpMain:                      Keybinding{"<pgup>", "K", "<ctrl+u>"},
+				ScrollDownMain:                    Keybinding{"<pgdown>", "J", "<ctrl+d>"},
 				ExecuteShellCommand:               Keybinding{":"},
 				CreateRebaseOptionsMenu:           Keybinding{"m"},
 				Push:                              Keybinding{"P"},
@@ -1146,8 +1079,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				Undo:                              Keybinding{"z"},
 				Redo:                              Keybinding{"Z"},
 				FilteringMenu:                     Keybinding{"<ctrl+s>"},
-				DiffingMenu:                       Keybinding{"W"},
-				DiffingMenuAlt:                    Keybinding{"<ctrl+e>"},
+				DiffingMenu:                       Keybinding{"W", "<ctrl+e>"},
 				CopyToClipboard:                   Keybinding{"<ctrl+o>"},
 				SubmitEditorText:                  Keybinding{"<enter>"},
 				ExtrasMenu:                        Keybinding{"@"},
