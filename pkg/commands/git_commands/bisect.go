@@ -8,6 +8,7 @@ import (
 
 	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -59,26 +60,20 @@ func (self *BisectCommands) GetInfo() *BisectInfo {
 		info.oldTerm = splitContent[1]
 	}
 
-	bisectRefsDir := filepath.Join(gitDir, "refs", "bisect")
-	files, err := os.ReadDir(bisectRefsDir)
+	refsArgs := NewGitCmd("for-each-ref").
+		Arg("--format=%(objectname) %(refname:lstrip=2)").
+		Arg("refs/bisect").
+		ToArgv()
+	refs, _, err := self.cmd.New(refsArgs).DontLog().RunWithOutputs()
 	if err != nil {
 		self.Log.Infof("error getting git bisect info: %s", err.Error())
 		return info
 	}
 
 	info.statusMap = make(map[string]BisectStatus)
-	for _, file := range files {
+	for _, line := range utils.SplitLines(refs) {
 		status := BisectStatusSkipped
-		name := file.Name()
-		path := filepath.Join(bisectRefsDir, name)
-
-		fileContent, err := os.ReadFile(path)
-		if err != nil {
-			self.Log.Infof("error getting git bisect info: %s", err.Error())
-			return info
-		}
-
-		hash := strings.TrimSpace(string(fileContent))
+		hash, name, _ := strings.Cut(line, " ")
 
 		if name == info.newTerm {
 			status = BisectStatusNew

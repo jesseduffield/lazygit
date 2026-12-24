@@ -27,20 +27,12 @@ var InReftableRepo = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Commits().
 			IsFocused().
-			/* EXPECTED:
 			Lines(
 				Contains("CI commit-06").Contains("<-- bad"),
 				Contains("CI commit-05"),
 				Contains("CI commit-04").Contains("<-- current").IsSelected(),
 				Contains("CI commit-03"),
 				Contains("CI commit-02").Contains("<-- good"),
-				Contains("CI commit-01"),
-			)
-			ACTUAL: */
-			Lines(
-				Contains("CI commit-04").DoesNotContain("<--").IsSelected(),
-				Contains("CI commit-03"),
-				Contains("CI commit-02").DoesNotContain("<--"),
 				Contains("CI commit-01"),
 			)
 	},
