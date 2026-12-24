@@ -2155,6 +2155,7 @@ func (self *RefreshHelper) refreshStatus(env refreshEnv) {
 		if !self.statusLoads.apply(load) {
 			return
 		}
+		self.c.Model().WorkingTreeState = workingTreeState
 		linkedWorktreeName := self.worktreeHelper.GetLinkedWorktreeName()
 
 		status := presentation.FormatStatus(repoName, currentBranch, branchBeingRebased, types.ItemOperationNone, linkedWorktreeName, workingTreeState, self.c.Tr, self.c.UserConfig())

@@ -142,17 +142,16 @@ func (self *ModeHelper) Statuses() []ModeStatus {
 		},
 		{
 			IsActive: func() bool {
-				return !self.suppressWorkingTreeStateMode && self.c.Git().Status.WorkingTreeState().Any()
+				return !self.suppressWorkingTreeStateMode && self.c.Model().WorkingTreeState.Any()
 			},
 			InfoLabel: func() string {
-				workingTreeState := self.c.Git().Status.WorkingTreeState()
 				return self.withResetButton(
-					workingTreeState.Title(self.c.Tr), style.FgYellow,
+					self.c.Model().WorkingTreeState.Title(self.c.Tr), style.FgYellow,
 				)
 			},
 			CancelLabel: func() string {
 				return utils.ResolvePlaceholderString(self.c.Tr.AbortOperationTitle, map[string]string{
-					"operation": self.c.Git().Status.WorkingTreeState().OperationName(self.c.Tr),
+					"operation": self.c.Model().WorkingTreeState.OperationName(self.c.Tr),
 				})
 			},
 			Reset: self.mergeAndRebaseHelper.AbortMergeOrRebaseWithConfirm,
