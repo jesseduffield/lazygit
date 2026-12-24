@@ -29,7 +29,6 @@ var FilesOfFirstCommitInSha256Repo = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().CommitFiles().
 			IsFocused().
-			/* EXPECTED:
 			Lines(
 				Equals("▼ /").IsSelected(),
 				Equals("  A file1"),
@@ -39,7 +38,5 @@ var FilesOfFirstCommitInSha256Repo = NewIntegrationTest(NewIntegrationTestArgs{
 			Tap(func() {
 				t.Views().Main().Content(Contains("+content of file2"))
 			})
-			ACTUAL: */
-			IsEmpty()
 	},
 })

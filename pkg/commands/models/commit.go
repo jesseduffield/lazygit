@@ -8,8 +8,12 @@ import (
 	"github.com/stefanhaller/git-todo-parser/todo"
 )
 
-// Special commit hash for empty tree object
-const EmptyTreeCommitHash = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+// The hash of the empty tree object depends on the hash algorithm of the repo.
+// Git knows this object even if the repo doesn't contain it.
+const (
+	emptyTreeHashSha1   = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	emptyTreeHashSha256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+)
 
 type CommitStatus uint8
 
@@ -242,9 +246,19 @@ func (c *Commit) ShortRefName() string {
 
 func (c *Commit) ParentRefName() string {
 	if c.IsFirstCommit() {
-		return EmptyTreeCommitHash
+		return emptyTreeHash(c.Hash())
 	}
 	return c.RefName() + "^"
+}
+
+// emptyTreeHash returns the hash of the empty tree object in the repo that has
+// the given commit. The length of the commit's hash tells which hash algorithm
+// the repo uses.
+func emptyTreeHash(commitHash string) string {
+	if len(commitHash) == len(emptyTreeHashSha256) {
+		return emptyTreeHashSha256
+	}
+	return emptyTreeHashSha1
 }
 
 func (c *Commit) Parents() []string {
