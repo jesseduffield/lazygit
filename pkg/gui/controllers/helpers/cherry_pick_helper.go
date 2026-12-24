@@ -108,11 +108,7 @@ func (self *CherryPickHelper) Paste() error {
 				// be because there were conflicts. Don't clear the copied
 				// commits in this case, since we might want to abort and try
 				// pasting them again.
-				isInCherryPick, result := self.c.Git().Status.IsInCherryPick()
-				if result != nil {
-					return result
-				}
-				if !isInCherryPick {
+				if !self.c.Git().Status.IsInCherryPick() {
 					// DidPaste and the re-render touch mode state and contexts,
 					// so run them on the UI thread.
 					self.c.OnUIThread(func() error {

@@ -446,6 +446,11 @@ type Model struct {
 	RemoteBranches                      []*models.RemoteBranch
 	Tags                                []*models.Tag
 
+	// The state of the working tree at the time of the last refresh, whatever
+	// its scope was. This is for rendering; to find out what state an operation
+	// has left the working tree in, call Git().Status.WorkingTreeState().
+	WorkingTreeState models.WorkingTreeState
+
 	// Name of the currently checked out branch. This will be set even when
 	// we're on a detached head because we're rebasing or bisecting.
 	CheckedOutBranch string

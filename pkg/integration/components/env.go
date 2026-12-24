@@ -33,6 +33,9 @@ const (
 	TERM = "TERM"
 	// The hash algorithm of the repos that the tests create, "sha1" or "sha256"
 	GIT_DEFAULT_HASH = "GIT_DEFAULT_HASH"
+	// How the repos that the tests create store their refs, "files" or
+	// "reftable". Git versions before 2.45 ignore this.
+	GIT_DEFAULT_REF_FORMAT = "GIT_DEFAULT_REF_FORMAT"
 )
 
 // Tests will inherit these environment variables from the host environment, rather
@@ -43,6 +46,7 @@ var hostEnvironmentAllowlist = [...]string{
 	PATH,
 	TERM,
 	GIT_DEFAULT_HASH,
+	GIT_DEFAULT_REF_FORMAT,
 }
 
 // Returns a copy of the environment filtered by

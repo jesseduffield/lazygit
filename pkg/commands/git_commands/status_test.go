@@ -218,7 +218,7 @@ func TestRebaseStoppedBeforeCommittingPick(t *testing.T) {
 				assert.NoError(t, os.WriteFile(fullPath, []byte(content), 0o644))
 			}
 
-			assert.Equal(t, s.expected, rebaseStoppedBeforeCommittingPick(gitDir, '#'))
+			assert.Equal(t, s.expected, rebaseStoppedBeforeCommittingPick(oscommands.NewDummyCmdObjBuilder(oscommands.NewFakeRunner(t)), gitDir, '#'))
 		})
 	}
 }

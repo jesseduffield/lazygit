@@ -107,3 +107,9 @@ rtx local git 2.20.0
 The repos that the tests create use git's default hash algorithm. To run the tests with another one, set the `GIT_DEFAULT_HASH` env var, e.g. `GIT_DEFAULT_HASH=sha256 just e2e`. CI runs the whole suite with both sha1 and sha256.
 
 If your test fails only with sha256, check if it depends on the width of a line that contains a full commit hash.
+
+## Testing with reftable repos
+
+Git can store the refs of a repo in files or in a reftable. To run the tests with reftable repos, set the `GIT_DEFAULT_REF_FORMAT` env var: `GIT_DEFAULT_REF_FORMAT=reftable just e2e`. This needs git 2.45 or later. CI runs the whole suite with both formats.
+
+If your test fails only with reftable, check if lazygit or the test reads a ref such as `CHERRY_PICK_HEAD` as a file in the `.git` directory.
