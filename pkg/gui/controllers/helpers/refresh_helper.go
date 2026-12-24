@@ -604,7 +604,7 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 		})
 	}
 
-	self.refreshStatus(env)
+	refresh("status", func() { self.refreshStatus(env) })
 
 	waitAndFinalize := func() {
 		wg.Wait()
@@ -1595,8 +1595,8 @@ func (self *RefreshHelper) refreshBranches(captured capturedBranchState, waitFor
 		func() {
 			self.onUIThreadUnlessRepoChanged(env, func() {
 				self.c.Contexts().Branches.HandleRender()
-				self.refreshStatus(env)
 			})
+			self.refreshStatus(env)
 		})
 	if err != nil {
 		self.c.Log.Error(err)
