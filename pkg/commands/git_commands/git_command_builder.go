@@ -6,6 +6,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/config"
+	"github.com/jesseduffield/lazygit/pkg/diff_renderer"
 	"github.com/jesseduffield/lazygit/pkg/env"
 )
 
@@ -162,6 +163,12 @@ func (self *GitCommandBuilder) ParseableDiffPrefixes() *GitCommandBuilder {
 }
 
 func (self *GitCommandBuilder) AddCommonDiffArgs(diffRendererConfigManager *config.DiffRendererConfigManager, diffOptionsManager *config.DiffOptionsManager, mode DiffMode) *GitCommandBuilder {
+	if mode == DiffModeRendered && diffRendererConfigManager.GetDiffRendererType() == config.DiffRendererType_Builtin {
+		for _, gitConfig := range diff_renderer.GitConfigs() {
+			self.Config(gitConfig)
+		}
+	}
+
 	contextSize := diffOptionsManager.ContextSize()
 	useExtDiff := mode == DiffModeRendered && diffRendererConfigManager.GetDiffRendererType() == config.DiffRendererType_ExtDiff
 

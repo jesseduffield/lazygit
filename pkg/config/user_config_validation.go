@@ -155,6 +155,9 @@ func validateSkipHookPrefixes(prefixes []string) error {
 
 func validateDiffRenderers(diffRenderers []DiffRendererConfig) error {
 	for _, diffRenderer := range diffRenderers {
+		if diffRenderer.LineNumbers && diffRenderer.Type != "builtin" {
+			return errors.New("git.diffRenderers: 'lineNumbers' can only be used with diff renderer type 'builtin'.")
+		}
 		switch diffRenderer.Type {
 		case "stdinFilter", "":
 			if diffRenderer.Command == "" {
@@ -177,8 +180,15 @@ func validateDiffRenderers(diffRenderers []DiffRendererConfig) error {
 			if diffRenderer.Command != "" {
 				return errors.New("git.diffRenderers: 'command' cannot be used with diff renderer type 'rawGit'.")
 			}
+		case "builtin":
+			if diffRenderer.Command != "" {
+				return errors.New("git.diffRenderers: 'command' cannot be used with diff renderer type 'builtin'.")
+			}
+			if len(diffRenderer.Args) > 0 {
+				return errors.New("git.diffRenderers: 'args' cannot be used with diff renderer type 'builtin'.")
+			}
 		default:
-			return fmt.Errorf("git.diffRenderers: unknown type '%s'. Allowed values: stdinFilter, extDiff, rawGit", diffRenderer.Type)
+			return fmt.Errorf("git.diffRenderers: unknown type '%s'. Allowed values: stdinFilter, extDiff, rawGit, builtin", diffRenderer.Type)
 		}
 	}
 	return nil

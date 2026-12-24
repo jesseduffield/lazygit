@@ -4,10 +4,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/gittest"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -131,11 +131,8 @@ func TestIsTrackedByEnclosingRepo(t *testing.T) {
 
 	for _, s := range scenarios {
 		t.Run(s.testName, func(t *testing.T) {
-			// Keep the user's git config (e.g. a global gitignore) out of the test
-			globalConfig := repoFixture{t: t, dir: t.TempDir()}.writeFile("gitconfig")
-			t.Setenv("GIT_CONFIG_GLOBAL", globalConfig)
-			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-			unsetGitRepoEnvVars(t)
+			gittest.UseEmptyGitConfig(t)
+			gittest.UnsetGitRepoEnvVars(t)
 
 			path := s.setup(repoFixture{t: t, dir: t.TempDir()})
 
@@ -147,25 +144,6 @@ func TestIsTrackedByEnclosingRepo(t *testing.T) {
 			}
 			assert.Equal(t, s.expected, isTracked)
 		})
-	}
-}
-
-// Unsets the environment variables that point git to a particular repository,
-// for the rest of the test. For example, `git rebase --exec` sets GIT_DIR for
-// the commands it runs in a linked worktree. If the tests run there, the git
-// commands of the test would operate on that worktree's repository instead of
-// the one in the fixture's dir.
-func unsetGitRepoEnvVars(t *testing.T) {
-	t.Helper()
-	output, err := exec.Command("git", "rev-parse", "--local-env-vars").Output()
-	if !assert.NoError(t, err) {
-		t.FailNow()
-	}
-
-	for name := range strings.FieldsSeq(string(output)) {
-		// t.Setenv restores the original value when the test is done
-		t.Setenv(name, "")
-		assert.NoError(t, os.Unsetenv(name))
 	}
 }
 

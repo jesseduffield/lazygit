@@ -787,7 +787,12 @@ type TranslationSet struct {
 	CycleLogsReverseTooltip               string
 	CycleLogsDisabledReason               string
 	SelectedDiffRenderers                 string
-	DefaultDiffRendererName               string
+	RawGitDiffRendererName                string
+	DiffHeaderNewFile                     string
+	DiffHeaderDeletedFile                 string
+	DiffHeaderBinaryFile                  string
+	DiffHeaderCopiedFile                  string
+	DiffHeaderModeChange                  string
 	ExternalDiffDiffRendererName          string
 	StartSearch                           string
 	StartFilter                           string
@@ -2151,7 +2156,12 @@ func EnglishTranslationSet() *TranslationSet {
 		CycleLogsReverseTooltip:          "Choose the previous log in the list of configured logs.",
 		CycleLogsDisabledReason:          "No other logs configured",
 		SelectedDiffRenderers:            "Diff renderer: {{.name}} ({{.current}} of {{.total}})",
-		DefaultDiffRendererName:          "(default)",
+		RawGitDiffRendererName:           "(raw git diff)",
+		DiffHeaderNewFile:                "new file",
+		DiffHeaderDeletedFile:            "deleted",
+		DiffHeaderBinaryFile:             "binary file",
+		DiffHeaderCopiedFile:             "copied from {{.path}}",
+		DiffHeaderModeChange:             "mode {{.oldMode}} → {{.newMode}}",
 		ExternalDiffDiffRendererName:     "(external diff)",
 		StartSearch:                      "Search the current view by text",
 		StartFilter:                      "Filter the current view by text",

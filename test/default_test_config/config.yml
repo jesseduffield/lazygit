@@ -30,3 +30,7 @@ git:
   autoRefresh: false
   autoFetch: false
   autoDetectExternalChanges: false
+  # Most tests expect the diffs as git outputs them; the tests of the builtin
+  # renderer turn it on
+  diffRenderers:
+    - type: rawGit

@@ -290,11 +290,11 @@ type SpinnerConfig struct {
 }
 
 type GitConfig struct {
-	// Array of diff renderers. Each entry has the following format:
+	// Array of diff renderers. If it is empty, lazygit uses its builtin renderer. Each entry has the following format:
 	// [dev] The following documentation is duplicated from the DiffRendererConfig struct below.
 	//
 	//   # The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff'
-	//   # | 'rawGit'
+	//   # | 'rawGit' | 'builtin'
 	//   type: "stdinFilter"
 	//
 	//   # A name for the diff renderer, shown in the notification when cycling
@@ -309,7 +309,7 @@ type GitConfig struct {
 	//
 	//   # The command to use for rendering diffs. This is either a stdinFilter or
 	//   # an external diff command, depending on the type field; not applicable if
-	//   # the type is 'rawGit'.
+	//   # the type is 'rawGit' or 'builtin'.
 	//   # e.g.
 	//   # diff-so-fancy
 	//   # delta --dark --paging=never
@@ -320,6 +320,10 @@ type GitConfig struct {
 	//   # Extra arguments (array of strings) passed to the git command. Only
 	//   # applicable if the type is 'rawGit'.
 	//   args: []
+	//
+	//   # Whether to show line numbers next to the lines of the diff. Only
+	//   # applicable if the type is 'builtin'.
+	//   lineNumbers: false
 	//
 	// See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md for more information.
 	DiffRenderers []DiffRendererConfig `yaml:"diffRenderers"`
@@ -415,13 +419,13 @@ func (DiffRendererCommandType) JSONSchemaExtend(schema *jsonschema.Schema) {
 
 // [dev] This documentation is duplicated in the GitConfig struct. If you make changes here, make them there too.
 type DiffRendererConfig struct {
-	// The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff' | 'rawGit'
-	Type string `yaml:"type" jsonschema:"enum=stdinFilter,enum=extDiff,enum=rawGit"`
+	// The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff' | 'rawGit' | 'builtin'
+	Type string `yaml:"type" jsonschema:"enum=stdinFilter,enum=extDiff,enum=rawGit,enum=builtin"`
 	// A name for the diff renderer, shown in the notification when cycling renderers. If not set, the name is derived from the first word of the renderer command.
 	Name string `yaml:"name"`
 	// Value of the --color arg in the git diff command. Only used for type 'stdinFilter'. Some renderers want this to be set to 'always' and some want it set to 'never'.
 	ColorArg string `yaml:"colorArg" jsonschema:"enum=always,enum=never"`
-	// The command to use for rendering diffs. This is either a stdinFilter or an external diff command, depending on the type field; not applicable if the type is 'rawGit'.
+	// The command to use for rendering diffs. This is either a stdinFilter or an external diff command, depending on the type field; not applicable if the type is 'rawGit' or 'builtin'.
 	// e.g.
 	// diff-so-fancy
 	// delta --dark --paging=never
@@ -430,6 +434,8 @@ type DiffRendererConfig struct {
 	Command DiffRendererCommandType `yaml:"command"`
 	// Extra arguments (array of strings) passed to the git command. Only applicable if the type is 'rawGit'.
 	Args []string `yaml:"args"`
+	// Whether to show line numbers next to the lines of the diff. Only applicable if the type is 'builtin'.
+	LineNumbers bool `yaml:"lineNumbers"`
 }
 
 // [dev] This documentation is duplicated in the GitConfig struct. If you make changes here, make them there too.
