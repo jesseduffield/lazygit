@@ -12,7 +12,7 @@ var ClickAFileInTheDiffStat = NewIntegrationTest(NewIntegrationTestArgs{
 	Description:  "Jump to a file of a commit's diff by clicking the line that names it in the diffstat",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
-	Width:        100,
+	Width:        140,
 	Height:       30,
 	SetupConfig: func(config *config.AppConfig) {
 		config.GetUserConfig().Gui.UseHunkModeInDiffView = false
