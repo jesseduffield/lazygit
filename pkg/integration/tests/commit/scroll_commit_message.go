@@ -23,11 +23,11 @@ var ScrollCommitMessage = NewIntegrationTest(NewIntegrationTestArgs{
 			lines[i] = fmt.Sprintf("Line %d", i+1)
 		}
 		shell.EmptyCommit("Long message\n\n" + strings.Join(lines, "\n"))
-		shell.EmptyCommit("Short lines\n\n" + strings.Repeat("y", 70))
+		shell.EmptyCommit("Short lines\n\n" + strings.Repeat("y", 100))
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		// The message is indented by 4 columns, and the popup leaves the same
-		// margin on the right, so it is 70+4+4 columns wide, plus its frame
+		// margin on the right, so it is 100+4+4 columns wide, plus its frame
 		t.Views().Commits().
 			Focus().
 			Press(keys.Universal.NextScreenMode).
@@ -37,8 +37,8 @@ var ScrollCommitMessage = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().CommitMessageOverlay().
 			IsFocused().
-			HasWidth(80).
-			Content(Contains(strings.Repeat("y", 70))).
+			HasWidth(110).
+			Content(Contains(strings.Repeat("y", 100))).
 			PressEscape()
 
 		t.Views().Commits().

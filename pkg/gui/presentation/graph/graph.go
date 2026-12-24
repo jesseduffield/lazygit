@@ -96,7 +96,7 @@ type Pipe struct {
 
 var (
 	highlightStyle      = style.FgLightWhite.SetBold()
-	EmptyTreeCommitHash = models.EmptyTreeCommitHash
+	EmptyTreeCommitHash = "EMPTY TREE"
 	StartCommitHash     = "START"
 )
 

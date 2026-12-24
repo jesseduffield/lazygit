@@ -101,3 +101,9 @@ rtx plugin add git
 rtx install git 2.20.0
 rtx local git 2.20.0
 ```
+
+## Testing with sha256 repos
+
+The repos that the tests create use git's default hash algorithm. To run the tests with another one, set the `GIT_DEFAULT_HASH` env var, e.g. `GIT_DEFAULT_HASH=sha256 just e2e`. CI runs the whole suite with both sha1 and sha256.
+
+If your test fails only with sha256, check if it depends on the width of a line that contains a full commit hash.

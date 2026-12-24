@@ -621,7 +621,7 @@ git:
   remoteBranchSortOrder: date
 
   # When copying commit hashes to the clipboard, truncate them to this length. Set
-  # to 40 to disable truncation.
+  # to 0 to disable truncation.
   truncateCopiedCommitHashesTo: 12
 
 # Config relating to git worktrees

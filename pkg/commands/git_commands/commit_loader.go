@@ -615,7 +615,6 @@ func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) 
 		Arg("--oneline").
 		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
 		Arg(decorateFull).
-		Arg("--abbrev=40").
 		ArgIf(opts.FilterAuthor != "", "--author="+opts.FilterAuthor).
 		ArgIf(opts.Skip > 0, fmt.Sprintf("--skip=%d", opts.Skip)).
 		ArgIf(filterByPath, "--follow", "--name-status").
