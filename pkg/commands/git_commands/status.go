@@ -266,14 +266,14 @@ func (self *StatusCommands) RefsSnapshot() (string, error) {
 // process) and its content is exactly the symref-or-hash distinction we want
 // ("ref: refs/heads/foo" when attached, the raw hash when detached). The
 // reftable backend, however, doesn't keep a real .git/HEAD — it writes a fixed
-// stub ("ref: refs/heads/.invalid") that never reflects the actual HEAD. When
-// we see that stub (or the file is missing/unreadable) we fall back to
-// porcelain commands, which are backend-agnostic.
+// stub (ReftableHeadStub) that never reflects the actual HEAD. When we see that
+// stub (or the file is missing/unreadable) we fall back to porcelain commands,
+// which are backend-agnostic.
 func (self *StatusCommands) headSnapshot() (string, error) {
 	headPath := filepath.Join(self.repoPaths.WorktreeGitDirPath(), "HEAD")
 	if content, err := afero.ReadFile(self.Fs, headPath); err == nil {
 		head := strings.TrimSpace(string(content))
-		if head != "" && head != "ref: refs/heads/.invalid" {
+		if head != "" && head != ReftableHeadStub {
 			return head, nil
 		}
 	}
