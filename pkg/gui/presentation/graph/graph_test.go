@@ -1152,7 +1152,7 @@ func TestGetNextPipes(t *testing.T) {
 				Parents: []string{},
 			}),
 			expected: []Pipe{
-				{fromPos: 0, toPos: 0, fromHash: pool("root"), toHash: pool(models.EmptyTreeCommitHash), kind: STARTS, style: &style.FgDefault},
+				{fromPos: 0, toPos: 0, fromHash: pool("root"), toHash: &EmptyTreeCommitHash, kind: STARTS, style: &style.FgDefault},
 			},
 		},
 	}
