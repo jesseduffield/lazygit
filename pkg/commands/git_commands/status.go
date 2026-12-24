@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/spf13/afero"
 	"github.com/stefanhaller/git-todo-parser/todo"
@@ -155,7 +156,7 @@ func (self *StatusCommands) IsInCherryPick() bool {
 
 func (self *StatusCommands) hasCherryPickHead() bool {
 	gitDir := self.repoPaths.WorktreeGitDirPath()
-	cherryPickHead := readRootRef(gitDir, "CHERRY_PICK_HEAD")
+	cherryPickHead := readRootRef(self.cmd, gitDir, "CHERRY_PICK_HEAD")
 	return cherryPickHead != "" &&
 		!cherryPickHeadBelongsToRebase(gitDir, cherryPickHead, self.config.GetCoreCommentChar())
 }
@@ -189,8 +190,8 @@ func cherryPickHeadBelongsToRebase(gitDir string, cherryPickHead string, comment
 // could commit them (see cherryPickHeadBelongsToRebase). "git rebase
 // --continue" refuses to commit the changes in that case, because git didn't
 // write the message file that it writes when a pick conflicts.
-func rebaseStoppedBeforeCommittingPick(gitDir string, commentChar byte) bool {
-	cherryPickHead := readRootRef(gitDir, "CHERRY_PICK_HEAD")
+func rebaseStoppedBeforeCommittingPick(cmd oscommands.ICmdObjBuilder, gitDir string, commentChar byte) bool {
+	cherryPickHead := readRootRef(cmd, gitDir, "CHERRY_PICK_HEAD")
 	if cherryPickHead == "" {
 		return false
 	}
@@ -201,7 +202,7 @@ func rebaseStoppedBeforeCommittingPick(gitDir string, commentChar byte) bool {
 }
 
 func (self *StatusCommands) IsInRevert() bool {
-	return readRootRef(self.repoPaths.WorktreeGitDirPath(), "REVERT_HEAD") != "" ||
+	return readRootRef(self.cmd, self.repoPaths.WorktreeGitDirPath(), "REVERT_HEAD") != "" ||
 		self.sequencerCommand() == todo.Revert
 }
 

@@ -39,7 +39,7 @@ const (
 // sequencer.c).
 func getCurrentSequencerTodoState(cmd oscommands.ICmdObjBuilder, gitDir string) sequencerTodoState {
 	for _, ref := range []string{"CHERRY_PICK_HEAD", "REVERT_HEAD"} {
-		if readRootRef(gitDir, ref) != "" {
+		if readRootRef(cmd, gitDir, ref) != "" {
 			return sequencerTodoStarted
 		}
 	}

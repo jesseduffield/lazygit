@@ -35,10 +35,7 @@ var CherryPickConflictsInReftableRepo = NewIntegrationTest(NewIntegrationTestArg
 			Lines(
 				Contains("─── Pending cherry-picks"),
 				Contains("pick").Contains("add file2 on other"),
-				/* EXPECTED:
 				Contains("pick").Contains("<-- CONFLICT --- change file on other"),
-				ACTUAL: */
-				Contains("pick").Contains("change file on other").DoesNotContain("CONFLICT"),
 				Contains("─── Commits"),
 				Contains("change file on master"),
 				Contains("original"),
@@ -59,7 +56,6 @@ var CherryPickConflictsInReftableRepo = NewIntegrationTest(NewIntegrationTestArg
 			Select(Contains("continue")).
 			Confirm()
 
-		/* EXPECTED:
 		t.Views().Commits().
 			Lines(
 				Contains("add file2 on other"),
@@ -67,8 +63,5 @@ var CherryPickConflictsInReftableRepo = NewIntegrationTest(NewIntegrationTestArg
 				Contains("change file on master"),
 				Contains("original"),
 			)
-		ACTUAL: */
-		// Git applies the commit whose conflicts we have resolved again
-		t.Common().AcknowledgeConflicts()
 	},
 })

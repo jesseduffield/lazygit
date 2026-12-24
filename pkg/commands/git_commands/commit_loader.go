@@ -446,7 +446,7 @@ func (self *CommitLoader) getConflictedSequencerCommit(hashPool *utils.StringPoo
 	} else {
 		return nil
 	}
-	hash := readRootRef(self.repoPaths.WorktreeGitDirPath(), ref)
+	hash := readRootRef(self.cmd, self.repoPaths.WorktreeGitDirPath(), ref)
 	if hash == "" {
 		return nil
 	}

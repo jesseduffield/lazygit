@@ -26,7 +26,6 @@ var RevertWithConflictInReftableRepo = NewIntegrationTest(NewIntegrationTestArgs
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.Views().Commits().
-			/* EXPECTED:
 			Lines(
 				Contains("─── Pending reverts"),
 				Contains("revert").Contains("CI <-- CONFLICT --- add first line"),
@@ -35,16 +34,7 @@ var RevertWithConflictInReftableRepo = NewIntegrationTest(NewIntegrationTestArgs
 				Contains("CI ○ add first line"),
 				Contains("CI ○ add empty file"),
 			)
-			ACTUAL: */
-			Lines(
-				Contains("CI ○ add second line"),
-				Contains("CI ○ add first line"),
-				Contains("CI ○ add empty file"),
-			)
 
-		/* EXPECTED:
 		t.Views().Information().Content(Contains("Reverting (Reset)"))
-		ACTUAL: */
-		t.Views().Information().Content(DoesNotContain("Reverting"))
 	},
 })

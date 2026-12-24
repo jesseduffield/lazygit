@@ -94,7 +94,7 @@ func (self *BisectCommands) GetInfoForGitDir(gitDir string) *BisectInfo {
 		info.statusMap[hash] = status
 	}
 
-	info.current = readRootRef(gitDir, "BISECT_EXPECTED_REV")
+	info.current = readRootRef(self.cmd, gitDir, "BISECT_EXPECTED_REV")
 
 	return info
 }
