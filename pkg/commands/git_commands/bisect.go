@@ -94,13 +94,7 @@ func (self *BisectCommands) GetInfoForGitDir(gitDir string) *BisectInfo {
 		info.statusMap[hash] = status
 	}
 
-	currentContent, err := os.ReadFile(filepath.Join(gitDir, "BISECT_EXPECTED_REV"))
-	if err != nil {
-		self.Log.Infof("error getting git bisect info: %s", err.Error())
-		return info
-	}
-	currentHash := strings.TrimSpace(string(currentContent))
-	info.current = currentHash
+	info.current = readRootRef(gitDir, "BISECT_EXPECTED_REV")
 
 	return info
 }

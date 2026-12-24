@@ -435,29 +435,23 @@ func (self *CommitLoader) getSequencerCommits(hashPool *utils.StringPool) []*mod
 }
 
 func (self *CommitLoader) getConflictedSequencerCommit(hashPool *utils.StringPool, workingTreeState models.WorkingTreeState) *models.Commit {
-	var shaFile string
+	var ref string
 	var action todo.TodoCommand
 	if workingTreeState.CherryPicking {
-		shaFile = "CHERRY_PICK_HEAD"
+		ref = "CHERRY_PICK_HEAD"
 		action = todo.Pick
 	} else if workingTreeState.Reverting {
-		shaFile = "REVERT_HEAD"
+		ref = "REVERT_HEAD"
 		action = todo.Revert
 	} else {
 		return nil
 	}
-	bytesContent, err := self.readFile(filepath.Join(self.repoPaths.WorktreeGitDirPath(), shaFile))
-	if err != nil {
-		self.Log.Error(fmt.Sprintf("error occurred reading %s: %s", shaFile, err.Error()))
-		// we assume an error means the file doesn't exist so we just return
-		return nil
-	}
-	lines := strings.Split(string(bytesContent), "\n")
-	if len(lines) == 0 {
+	hash := readRootRef(self.repoPaths.WorktreeGitDirPath(), ref)
+	if hash == "" {
 		return nil
 	}
 	return models.NewCommit(hashPool, models.NewCommitOpts{
-		Hash:   lines[0],
+		Hash:   hash,
 		Status: models.StatusConflicted,
 		Action: action,
 	})

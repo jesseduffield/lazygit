@@ -28,8 +28,8 @@ func (self *StatusCommands) WorkingTreeState() models.WorkingTreeState {
 	result := models.WorkingTreeState{}
 	result.Rebasing, _ = self.IsInRebase()
 	result.Merging, _ = self.IsInMergeState()
-	result.CherryPicking, _ = self.IsInCherryPick()
-	result.Reverting, _ = self.IsInRevert()
+	result.CherryPicking = self.IsInCherryPick()
+	result.Reverting = self.IsInRevert()
 	result.ApplyingPatches, _ = self.IsApplyingPatches()
 	result.SquashMerging, _ = self.IsInSquashMerge()
 	return result
@@ -149,25 +149,15 @@ func (self *StatusCommands) RemoveStaleSquashMergeHead() {
 	_ = os.Remove(filepath.Join(self.repoPaths.WorktreeGitDirPath(), squashMergeHeadFile))
 }
 
-func (self *StatusCommands) IsInCherryPick() (bool, error) {
-	hasCherryPickHead, err := self.hasCherryPickHead()
-	if err != nil || hasCherryPickHead {
-		return hasCherryPickHead, err
-	}
-	return self.sequencerCommand() == todo.Pick, nil
+func (self *StatusCommands) IsInCherryPick() bool {
+	return self.hasCherryPickHead() || self.sequencerCommand() == todo.Pick
 }
 
-func (self *StatusCommands) hasCherryPickHead() (bool, error) {
+func (self *StatusCommands) hasCherryPickHead() bool {
 	gitDir := self.repoPaths.WorktreeGitDirPath()
-	exists, err := self.os.FileExists(filepath.Join(gitDir, "CHERRY_PICK_HEAD"))
-	if err != nil || !exists {
-		return exists, err
-	}
-	cherryPickHead, err := os.ReadFile(filepath.Join(gitDir, "CHERRY_PICK_HEAD"))
-	if err != nil {
-		return false, err
-	}
-	return !cherryPickHeadBelongsToRebase(gitDir, strings.TrimSpace(string(cherryPickHead)), self.config.GetCoreCommentChar()), nil
+	cherryPickHead := readRootRef(gitDir, "CHERRY_PICK_HEAD")
+	return cherryPickHead != "" &&
+		!cherryPickHeadBelongsToRebase(gitDir, cherryPickHead, self.config.GetCoreCommentChar())
 }
 
 // cherryPickHeadBelongsToRebase tells whether CHERRY_PICK_HEAD, whose value is
@@ -200,22 +190,19 @@ func cherryPickHeadBelongsToRebase(gitDir string, cherryPickHead string, comment
 // --continue" refuses to commit the changes in that case, because git didn't
 // write the message file that it writes when a pick conflicts.
 func rebaseStoppedBeforeCommittingPick(gitDir string, commentChar byte) bool {
-	cherryPickHead, err := os.ReadFile(filepath.Join(gitDir, "CHERRY_PICK_HEAD"))
-	if err != nil {
+	cherryPickHead := readRootRef(gitDir, "CHERRY_PICK_HEAD")
+	if cherryPickHead == "" {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(gitDir, "rebase-merge", "message")); err == nil {
 		return false
 	}
-	return cherryPickHeadBelongsToRebase(gitDir, strings.TrimSpace(string(cherryPickHead)), commentChar)
+	return cherryPickHeadBelongsToRebase(gitDir, cherryPickHead, commentChar)
 }
 
-func (self *StatusCommands) IsInRevert() (bool, error) {
-	hasRevertHead, err := self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "REVERT_HEAD"))
-	if err != nil || hasRevertHead {
-		return hasRevertHead, err
-	}
-	return self.sequencerCommand() == todo.Revert, nil
+func (self *StatusCommands) IsInRevert() bool {
+	return readRootRef(self.repoPaths.WorktreeGitDirPath(), "REVERT_HEAD") != "" ||
+		self.sequencerCommand() == todo.Revert
 }
 
 // sequencerCommand returns the command of the first todo of a cherry-pick or

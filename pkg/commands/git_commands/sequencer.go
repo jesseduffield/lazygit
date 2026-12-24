@@ -38,8 +38,8 @@ const (
 // when it decides whether "--skip" is possible (see rollback_is_safe in git's
 // sequencer.c).
 func getCurrentSequencerTodoState(cmd oscommands.ICmdObjBuilder, gitDir string) sequencerTodoState {
-	for _, file := range []string{"CHERRY_PICK_HEAD", "REVERT_HEAD"} {
-		if _, err := os.Stat(filepath.Join(gitDir, file)); err == nil {
+	for _, ref := range []string{"CHERRY_PICK_HEAD", "REVERT_HEAD"} {
+		if readRootRef(gitDir, ref) != "" {
 			return sequencerTodoStarted
 		}
 	}
