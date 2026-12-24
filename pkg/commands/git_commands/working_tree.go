@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/go-errors/errors"
@@ -470,6 +471,35 @@ func (self *WorkingTreeCommands) NestedRepositoryHasUncommittedChanges(path stri
 
 	output, err := ForOtherRepo(self.cmd.New(cmdArgs)).DontLog().RunWithOutput()
 	return strings.TrimSpace(output) != "", err
+}
+
+// ConflictStages returns the stages in which the index has versions of the file
+// at path, if the file has merge conflicts that aren't resolved yet. Stages 1, 2
+// and 3 are the base and the two sides of the conflicts. If a side deleted the
+// file, for example, the index has no version for it. For a file without
+// conflicts, it returns no stages.
+func (self *WorkingTreeCommands) ConflictStages(path string) ([]int, error) {
+	cmdArgs := NewGitCmd("ls-files").Arg("--unmerged", "-z", "--", path).ToArgv()
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+
+	stages := []int{}
+	for entry := range strings.SplitSeq(strings.TrimSuffix(output, "\x00"), "\x00") {
+		// An entry is the mode, the hash and the stage of a version, and the path:
+		//	100644 0ff3bbb9c8bba2291654cd64067fa417ff54c508 1	file.txt
+		version, _, found := strings.Cut(entry, "\t")
+		if !found {
+			continue
+		}
+		stage, err := strconv.Atoi(version[strings.LastIndex(version, " ")+1:])
+		if err != nil {
+			return nil, fmt.Errorf("unexpected output of git ls-files: %q", entry)
+		}
+		stages = append(stages, stage)
+	}
+	return stages, nil
 }
 
 // UntrackedFilesCmdObj returns the command that lists the untracked files in

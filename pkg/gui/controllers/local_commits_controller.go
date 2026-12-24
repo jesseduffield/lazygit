@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/go-errors/errors"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/context/traits"
@@ -1531,19 +1533,19 @@ func (self *LocalCommitsController) amendAttribute(_ []*models.Commit, start, en
 			{
 				Label:   self.c.Tr.ResetAuthor,
 				OnPress: func() error { return self.resetAuthor(commits, start, end) },
-				Keys:    opts.GetKeys(opts.Config.AmendAttribute.ResetAuthor),
+				Keys:    config.GetValidatedKeyBindingKeys(opts.Config.AmendAttribute.ResetAuthor),
 				Tooltip: self.c.Tr.ResetAuthorTooltip,
 			},
 			{
 				Label:   self.c.Tr.SetAuthor,
 				OnPress: func() error { return self.setAuthor(commits, start, end) },
-				Keys:    opts.GetKeys(opts.Config.AmendAttribute.SetAuthor),
+				Keys:    config.GetValidatedKeyBindingKeys(opts.Config.AmendAttribute.SetAuthor),
 				Tooltip: self.c.Tr.SetAuthorTooltip,
 			},
 			{
 				Label:   self.c.Tr.AddCoAuthor,
 				OnPress: func() error { return self.addCoAuthor(commits, start, end) },
-				Keys:    opts.GetKeys(opts.Config.AmendAttribute.AddCoAuthor),
+				Keys:    config.GetValidatedKeyBindingKeys(opts.Config.AmendAttribute.AddCoAuthor),
 				Tooltip: self.c.Tr.AddCoAuthorTooltip,
 			},
 		},
@@ -1957,98 +1959,195 @@ func (self *LocalCommitsController) handleOpenLogMenu() error {
 		Title: self.c.Tr.LogMenuTitle,
 		Items: []*types.MenuItem{
 			{
-				Label:          self.c.Tr.ToggleShowGitGraphAll,
+				Label: utils.ResolvePlaceholderString(self.c.Tr.ShowOtherBranches, map[string]string{
+					"branches": self.wholeGraphBranchesLabel(self.c.UserConfig().Git.Log.WholeGraphBranches),
+				}),
+				Tooltip:        self.c.Tr.ShowOtherBranchesTooltip,
+				Widget:         types.MakeMenuCheckBox(self.context().GetShowWholeGitGraph()),
+				Keys:           menuKey('o'),
 				DisabledReason: self.canShowWholeGitGraph(),
 				OnPress: func() error {
 					self.context().SetShowWholeGitGraph(!self.context().GetShowWholeGitGraph())
-
-					return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
-						self.c.RefreshFromWorker(
-							types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}},
-						)
-						return nil
-					})
+					return self.reloadCommits()
+				},
+			},
+			{
+				Label:          self.c.Tr.WhichOtherBranchesToShow,
+				Tooltip:        self.c.Tr.WhichOtherBranchesToShowTooltip,
+				Keys:           menuKey('b'),
+				OpensMenu:      true,
+				DisabledReason: self.canShowWholeGitGraph(),
+				OnPress: func() error {
+					return self.openLogSubmenu(self.wholeGraphBranchesOptions(), self.c.UserConfig().Git.Log.WholeGraphBranches,
+						func(value string) error {
+							self.c.UserConfig().Git.Log.WholeGraphBranches = value
+							self.context().SetShowWholeGitGraph(true)
+							return self.reloadCommits()
+						})
+				},
+			},
+			{
+				Label: fmt.Sprintf("%s (%d)", self.c.Tr.HandPickedRefs, len(self.c.Model().HandPickedRefs)),
+				Tooltip: utils.ResolvePlaceholderString(self.c.Tr.HandPickedRefsTooltip, map[string]string{
+					"action": self.c.Tr.ToggleShowInGraph,
+				}),
+				Keys:           menuKey('p'),
+				OpensMenu:      true,
+				DisabledReason: self.noHandPickedRefs(),
+				OnPress: func() error {
+					return self.openHandPickedRefsMenu(0)
 				},
 			},
 			{
 				Label:     self.c.Tr.ShowGitGraph,
 				Tooltip:   self.c.Tr.ShowGitGraphTooltip,
+				Keys:      menuKey('g'),
 				OpensMenu: true,
 				OnPress: func() error {
-					currentValue := self.c.UserConfig().Git.Log.ShowGraph
-					onPress := func(value string) func() error {
-						return func() error {
-							self.c.UserConfig().Git.Log.ShowGraph = value
-							self.c.PostRefreshUpdate(self.c.Contexts().LocalCommits)
-							self.c.PostRefreshUpdate(self.c.Contexts().SubCommits)
-							return nil
-						}
-					}
-					return self.c.Menu(types.CreateMenuOptions{
-						Title: self.c.Tr.LogMenuTitle,
-						Items: []*types.MenuItem{
-							{
-								Label:   "always",
-								OnPress: onPress("always"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "always"),
-							},
-							{
-								Label:   "never",
-								OnPress: onPress("never"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "never"),
-							},
-							{
-								Label:   "when maximised",
-								OnPress: onPress("when-maximised"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "when-maximised"),
-							},
-						},
+					return self.openLogSubmenu([]logMenuOption{
+						{label: "always", value: "always"},
+						{label: "never", value: "never"},
+						{label: "when maximised", value: "when-maximised"},
+					}, self.c.UserConfig().Git.Log.ShowGraph, func(value string) error {
+						self.c.UserConfig().Git.Log.ShowGraph = value
+						self.c.PostRefreshUpdate(self.c.Contexts().LocalCommits)
+						self.c.PostRefreshUpdate(self.c.Contexts().SubCommits)
+						return nil
 					})
 				},
 			},
 			{
 				Label:     self.c.Tr.SortCommits,
 				Tooltip:   self.c.Tr.SortCommitsTooltip,
+				Keys:      menuKey('s'),
 				OpensMenu: true,
 				OnPress: func() error {
-					currentValue := self.c.UserConfig().Git.Log.Order
-					onPress := func(value string) func() error {
-						return func() error {
-							self.c.UserConfig().Git.Log.Order = value
-							return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
-								self.c.RefreshFromWorker(
-									types.RefreshOptions{
-										Scope: []types.RefreshableView{types.COMMITS},
-									},
-								)
-								return nil
-							})
-						}
-					}
-
-					return self.c.Menu(types.CreateMenuOptions{
-						Title: self.c.Tr.LogMenuTitle,
-						Items: []*types.MenuItem{
-							{
-								Label:   "topological (topo-order)",
-								OnPress: onPress("topo-order"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "topo-order"),
-							},
-							{
-								Label:   "date-order",
-								OnPress: onPress("date-order"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "date-order"),
-							},
-							{
-								Label:   "author-date-order",
-								OnPress: onPress("author-date-order"),
-								Widget:  types.MakeMenuRadioButton(currentValue == "author-date-order"),
-							},
-						},
+					return self.openLogSubmenu([]logMenuOption{
+						{label: "topological (topo-order)", value: "topo-order"},
+						{label: "date-order", value: "date-order"},
+						{label: "author-date-order", value: "author-date-order"},
+					}, self.c.UserConfig().Git.Log.Order, func(value string) error {
+						self.c.UserConfig().Git.Log.Order = value
+						return self.reloadCommits()
 					})
 				},
 			},
 		},
+	})
+}
+
+// noHandPickedRefs says that the user didn't pick any refs for the commits panel
+// to show, or returns nil if they did
+func (self *LocalCommitsController) noHandPickedRefs() *types.DisabledReason {
+	if len(self.c.Model().HandPickedRefs) > 0 {
+		return nil
+	}
+	return &types.DisabledReason{Text: utils.ResolvePlaceholderString(self.c.Tr.NoHandPickedRefs, map[string]string{
+		"action": self.c.Tr.ToggleShowInGraph,
+	})}
+}
+
+// openHandPickedRefsMenu opens a menu of the hand-picked refs, with the one at
+// selectedIdx selected. Choosing one of them stops showing it, and opens the
+// menu again as long as there are others, so that the user can remove several
+// in a row.
+func (self *LocalCommitsController) openHandPickedRefsMenu(selectedIdx int) error {
+	refs := self.c.Model().HandPickedRefs
+	items := lo.Map(refs, func(name string, i int) *types.MenuItem {
+		return &types.MenuItem{
+			LabelColumns: self.handPickedRefColumns(name),
+			OnPress: func() error {
+				self.c.Helpers().HandPickedRefs.Remove([]string{name})
+				if len(self.c.Model().HandPickedRefs) == 0 {
+					return nil
+				}
+				// The one after it, or the one before it if it was the last
+				return self.openHandPickedRefsMenu(min(i, len(self.c.Model().HandPickedRefs)-1))
+			},
+		}
+	})
+	items = append(items, &types.MenuItem{
+		Label: self.c.Tr.RemoveAllHandPickedRefs,
+		Keys:  menuKey('d'),
+		OnPress: func() error {
+			self.c.Helpers().HandPickedRefs.Remove(refs)
+			return nil
+		},
+	})
+	return self.c.Menu(types.CreateMenuOptions{
+		Title:       self.c.Tr.HandPickedRefs,
+		Prompt:      self.c.Tr.HandPickedRefsPrompt,
+		Items:       items,
+		SelectedIdx: selectedIdx,
+	})
+}
+
+// handPickedRefColumns returns the columns of the menu item of the hand-picked
+// ref with the full name name: its short name, and its kind, in the color that
+// git log shows this kind of refs in
+func (self *LocalCommitsController) handPickedRefColumns(name string) []string {
+	if branch, ok := strings.CutPrefix(name, "refs/heads/"); ok {
+		return []string{branch, style.FgGreen.Sprint(self.c.Tr.HandPickedLocalBranch)}
+	}
+	if branch, ok := strings.CutPrefix(name, "refs/remotes/"); ok {
+		return []string{branch, style.FgRed.Sprint(self.c.Tr.HandPickedRemoteBranch)}
+	}
+	if tag, ok := strings.CutPrefix(name, "refs/tags/"); ok {
+		return []string{tag, style.FgYellow.Sprint(self.c.Tr.HandPickedTag)}
+	}
+	return []string{name, ""}
+}
+
+// reloadCommits loads the commits again for an option of the log menu that
+// changes which commits the log has
+func (self *LocalCommitsController) reloadCommits() error {
+	return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
+		self.c.RefreshFromWorker(
+			types.RefreshOptions{Scope: []types.RefreshableView{types.COMMITS}},
+		)
+		return nil
+	})
+}
+
+// wholeGraphBranchesOptions returns the values of git.log.wholeGraphBranches,
+// with their labels
+func (self *LocalCommitsController) wholeGraphBranchesOptions() []logMenuOption {
+	return []logMenuOption{
+		{label: self.c.Tr.OtherBranchesUpstream, value: "upstream"},
+		{label: self.c.Tr.OtherBranchesLocal, value: "local"},
+		{label: self.c.Tr.OtherBranchesLocalAndUpstreams, value: "localAndUpstreams"},
+		{label: self.c.Tr.OtherBranchesLocalAndRemote, value: "localAndRemote"},
+		{label: self.c.Tr.OtherBranchesAll, value: "all"},
+	}
+}
+
+// wholeGraphBranchesLabel returns the label of a value of
+// git.log.wholeGraphBranches
+func (self *LocalCommitsController) wholeGraphBranchesLabel(value string) string {
+	option, _ := lo.Find(self.wholeGraphBranchesOptions(), func(option logMenuOption) bool {
+		return option.value == value
+	})
+	return option.label
+}
+
+// logMenuOption is one of the values that a submenu of the log menu offers
+type logMenuOption struct {
+	label string
+	value string
+}
+
+// openLogSubmenu opens a submenu of the log menu that lets the user pick one of
+// options. Its radio buttons show which one is currentValue.
+func (self *LocalCommitsController) openLogSubmenu(options []logMenuOption, currentValue string, onPress func(value string) error) error {
+	return self.c.Menu(types.CreateMenuOptions{
+		Title: self.c.Tr.LogMenuTitle,
+		Items: lo.Map(options, func(option logMenuOption, _ int) *types.MenuItem {
+			return &types.MenuItem{
+				Label:   option.label,
+				OnPress: func() error { return onPress(option.value) },
+				Widget:  types.MakeMenuRadioButton(option.value == currentValue),
+			}
+		}),
 	})
 }
 

@@ -350,9 +350,10 @@
           "enum": [
             "stdinFilter",
             "extDiff",
-            "rawGit"
+            "rawGit",
+            "builtin"
           ],
-          "description": "The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff' | 'rawGit'"
+          "description": "The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff' | 'rawGit' | 'builtin'"
         },
         "name": {
           "type": "string",
@@ -368,7 +369,7 @@
         },
         "command": {
           "type": "string",
-          "description": "The command to use for rendering diffs. This is either a stdinFilter or an external diff command, depending on the type field; not applicable if the type is 'rawGit'.\ne.g.\ndiff-so-fancy\ndelta --dark --paging=never\nydiff -p cat\ndifft --color=always",
+          "description": "The command to use for rendering diffs. This is either a stdinFilter or an external diff command, depending on the type field; not applicable if the type is 'rawGit' or 'builtin'.\ne.g.\ndiff-so-fancy\ndelta --dark --paging=never\nydiff -p cat\ndifft --color=always",
           "examples": [
             "delta --dark --paging=never",
             "diff-so-fancy",
@@ -382,6 +383,10 @@
           },
           "type": "array",
           "description": "Extra arguments (array of strings) passed to the git command. Only applicable if the type is 'rawGit'."
+        },
+        "lineNumbers": {
+          "type": "boolean",
+          "description": "Whether to show line numbers next to the lines of the diff. Only applicable if the type is 'builtin'."
         }
       },
       "additionalProperties": false,
@@ -394,7 +399,7 @@
             "$ref": "#/$defs/DiffRendererConfig"
           },
           "type": "array",
-          "description": "Array of diff renderers. Each entry has the following format:\n\n  # The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff'\n  # | 'rawGit'\n  type: \"stdinFilter\"\n\n  # A name for the diff renderer, shown in the notification when cycling\n  # renderers. If not set, the name is derived from the first word of the\n  # renderer command.\n  name: \"\"\n\n  # Value of the --color arg in the git diff command. Only used for type\n  # 'stdinFilter'. Some renderers want this to be set to 'always' and some\n  # want it set to 'never'.\n  colorArg: \"always\"\n\n  # The command to use for rendering diffs. This is either a stdinFilter or\n  # an external diff command, depending on the type field; not applicable if\n  # the type is 'rawGit'.\n  # e.g.\n  # diff-so-fancy\n  # delta --dark --paging=never\n  # ydiff -p cat\n  # difft --color=always\n  command: \"\"\n\n  # Extra arguments (array of strings) passed to the git command. Only\n  # applicable if the type is 'rawGit'.\n  args: []\n\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md for more information."
+          "description": "Array of diff renderers. If it is empty, lazygit uses its builtin renderer. Each entry has the following format:\n\n  # The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff'\n  # | 'rawGit' | 'builtin'\n  type: \"stdinFilter\"\n\n  # A name for the diff renderer, shown in the notification when cycling\n  # renderers. If not set, the name is derived from the first word of the\n  # renderer command.\n  name: \"\"\n\n  # Value of the --color arg in the git diff command. Only used for type\n  # 'stdinFilter'. Some renderers want this to be set to 'always' and some\n  # want it set to 'never'.\n  colorArg: \"always\"\n\n  # The command to use for rendering diffs. This is either a stdinFilter or\n  # an external diff command, depending on the type field; not applicable if\n  # the type is 'rawGit' or 'builtin'.\n  # e.g.\n  # diff-so-fancy\n  # delta --dark --paging=never\n  # ydiff -p cat\n  # difft --color=always\n  command: \"\"\n\n  # Extra arguments (array of strings) passed to the git command. Only\n  # applicable if the type is 'rawGit'.\n  args: []\n\n  # Whether to show line numbers next to the lines of the diff. Only\n  # applicable if the type is 'builtin'.\n  lineNumbers: false\n\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md for more information."
         },
         "commit": {
           "$ref": "#/$defs/CommitConfig",
@@ -560,7 +565,7 @@
         },
         "truncateCopiedCommitHashesTo": {
           "type": "integer",
-          "description": "When copying commit hashes to the clipboard, truncate them to this length. Set to 40 to disable truncation.",
+          "description": "When copying commit hashes to the clipboard, truncate them to this length. Set to 0 to disable truncation.",
           "default": 12
         }
       },
@@ -1727,6 +1732,20 @@
             }
           ],
           "default": "s"
+        },
+        "toggleShowInGraph": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "e"
         }
       },
       "additionalProperties": false,
@@ -2775,21 +2794,6 @@
             "\u003cctrl+c\u003e"
           ]
         },
-        "quit-alt1": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `quit` instead.",
-          "default": "\u003cctrl+c\u003e"
-        },
         "suspendApp": {
           "oneOf": [
             {
@@ -2879,36 +2883,6 @@
             "\u003cdown\u003e",
             "j"
           ]
-        },
-        "prevItem-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `prevItem` instead.",
-          "default": "k"
-        },
-        "nextItem-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `nextItem` instead.",
-          "default": "j"
         },
         "prevPage": {
           "oneOf": [
@@ -3000,36 +2974,6 @@
             "\u003cend\u003e"
           ]
         },
-        "gotoTop-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `gotoTop` instead.",
-          "default": "\u003chome\u003e"
-        },
-        "gotoBottom-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `gotoBottom` instead.",
-          "default": "\u003cend\u003e"
-        },
         "toggleRangeSelect": {
           "oneOf": [
             {
@@ -3107,66 +3051,6 @@
             "l",
             "\u003ctab\u003e"
           ]
-        },
-        "prevBlock-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `prevBlock` instead.",
-          "default": "h"
-        },
-        "nextBlock-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `nextBlock` instead.",
-          "default": "l"
-        },
-        "nextBlock-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `nextBlock` instead.",
-          "default": "\u003ctab\u003e"
-        },
-        "prevBlock-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `prevBlock` instead.",
-          "default": "\u003cbacktab\u003e"
         },
         "jumpToBlock": {
           "items": {
@@ -3457,21 +3341,6 @@
             "\u003cctrl+s\u003e"
           ]
         },
-        "confirmInEditor-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `confirmInEditor` instead.",
-          "default": "\u003cctrl+s\u003e"
-        },
         "remove": {
           "oneOf": [
             {
@@ -3577,66 +3446,6 @@
             "J",
             "\u003cctrl+d\u003e"
           ]
-        },
-        "scrollUpMain-alt1": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollUpMain` instead.",
-          "default": "K"
-        },
-        "scrollDownMain-alt1": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollDownMain` instead.",
-          "default": "J"
-        },
-        "scrollUpMain-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollUpMain` instead.",
-          "default": "\u003cctrl+u\u003e"
-        },
-        "scrollDownMain-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollDownMain` instead.",
-          "default": "\u003cctrl+d\u003e"
         },
         "executeShellCommand": {
           "oneOf": [
@@ -3867,21 +3676,6 @@
             "\u003cctrl+e\u003e"
           ]
         },
-        "diffingMenu-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `diffingMenu` instead.",
-          "default": "\u003cctrl+e\u003e"
-        },
         "copyToClipboard": {
           "oneOf": [
             {
@@ -4092,8 +3886,20 @@
         },
         "showWholeGraph": {
           "type": "boolean",
-          "description": "displays the whole git graph by default in the commits view: the commits of all local and remote branches and of all tags, not only those of the checked-out branch",
+          "description": "Displays the whole git graph by default in the commits view: the commits of the branches that 'wholeGraphBranches' names, not only those of the checked-out branch\n\nCan be toggled from within lazygit with `Log menu -\u003e Show other branches` (`\u003cctrl+l\u003e` in the commits window by default).",
           "default": false
+        },
+        "wholeGraphBranches": {
+          "type": "string",
+          "enum": [
+            "upstream",
+            "local",
+            "localAndUpstreams",
+            "localAndRemote",
+            "all"
+          ],
+          "description": "Which branches the whole git graph shows besides the checked-out branch.\nOne of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'\n'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the local branches and their upstreams, and 'all' the local and remote branches and the tags.\n\nCan be changed from within Lazygit with `Log menu -\u003e Which other branches to show` (`\u003cctrl+l\u003e` in the commits window by default).",
+          "default": "localAndUpstreams"
         }
       },
       "additionalProperties": false,

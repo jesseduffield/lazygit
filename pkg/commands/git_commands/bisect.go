@@ -8,6 +8,7 @@ import (
 
 	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -24,10 +25,7 @@ func NewBisectCommands(gitCommon *GitCommon) *BisectCommands {
 // This command is pretty cheap to run so we're not storing the result anywhere.
 // But if it becomes problematic we can chang that.
 func (self *BisectCommands) GetInfo() *BisectInfo {
-	return self.GetInfoForGitDir(self.repoPaths.WorktreeGitDirPath())
-}
-
-func (self *BisectCommands) GetInfoForGitDir(gitDir string) *BisectInfo {
+	gitDir := self.repoPaths.WorktreeGitDirPath()
 	var err error
 	info := &BisectInfo{started: false, log: self.Log, newTerm: "bad", oldTerm: "good"}
 	// we return nil if we're not in a git bisect session.
@@ -62,26 +60,20 @@ func (self *BisectCommands) GetInfoForGitDir(gitDir string) *BisectInfo {
 		info.oldTerm = splitContent[1]
 	}
 
-	bisectRefsDir := filepath.Join(gitDir, "refs", "bisect")
-	files, err := os.ReadDir(bisectRefsDir)
+	refsArgs := NewGitCmd("for-each-ref").
+		Arg("--format=%(objectname) %(refname:lstrip=2)").
+		Arg("refs/bisect").
+		ToArgv()
+	refs, _, err := self.cmd.New(refsArgs).DontLog().RunWithOutputs()
 	if err != nil {
 		self.Log.Infof("error getting git bisect info: %s", err.Error())
 		return info
 	}
 
 	info.statusMap = make(map[string]BisectStatus)
-	for _, file := range files {
+	for _, line := range utils.SplitLines(refs) {
 		status := BisectStatusSkipped
-		name := file.Name()
-		path := filepath.Join(bisectRefsDir, name)
-
-		fileContent, err := os.ReadFile(path)
-		if err != nil {
-			self.Log.Infof("error getting git bisect info: %s", err.Error())
-			return info
-		}
-
-		hash := strings.TrimSpace(string(fileContent))
+		hash, name, _ := strings.Cut(line, " ")
 
 		if name == info.newTerm {
 			status = BisectStatusNew
@@ -94,13 +86,7 @@ func (self *BisectCommands) GetInfoForGitDir(gitDir string) *BisectInfo {
 		info.statusMap[hash] = status
 	}
 
-	currentContent, err := os.ReadFile(filepath.Join(gitDir, "BISECT_EXPECTED_REV"))
-	if err != nil {
-		self.Log.Infof("error getting git bisect info: %s", err.Error())
-		return info
-	}
-	currentHash := strings.TrimSpace(string(currentContent))
-	info.current = currentHash
+	info.current = readRootRef(self.cmd, gitDir, "BISECT_EXPECTED_REV")
 
 	return info
 }

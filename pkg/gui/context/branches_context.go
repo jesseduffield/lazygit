@@ -37,7 +37,8 @@ func NewBranchesContext(c *ContextCommon) *BranchesContext {
 		width := view.InnerWidth()
 		if view.OriginX() > 0 {
 			untruncatedWidth := presentation.GetBranchListUntruncatedWidth(
-				branches, c.State().GetItemOperation, prs, fullDescription, c.Tr, c.UserConfig(), c.Model().Worktrees)
+				branches, c.State().GetItemOperation, prs, fullDescription, c.Tr, c.UserConfig(), c.Model().Worktrees,
+				c.Model().HandPickedRefs)
 			width += min(view.OriginX(), max(0, untruncatedWidth-width))
 		}
 
@@ -51,6 +52,7 @@ func NewBranchesContext(c *ContextCommon) *BranchesContext {
 			c.Tr,
 			c.UserConfig(),
 			c.Model().Worktrees,
+			c.Model().HandPickedRefs,
 		)
 	}
 

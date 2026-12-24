@@ -400,10 +400,11 @@ gui:
 
 # Config relating to git
 git:
-  # Array of diff renderers. Each entry has the following format:
+  # Array of diff renderers. If it is empty, lazygit uses its builtin renderer.
+  # Each entry has the following format:
   #
   #   # The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff'
-  #   # | 'rawGit'
+  #   # | 'rawGit' | 'builtin'
   #   type: "stdinFilter"
   #
   #   # A name for the diff renderer, shown in the notification when cycling
@@ -418,7 +419,7 @@ git:
   #
   #   # The command to use for rendering diffs. This is either a stdinFilter or
   #   # an external diff command, depending on the type field; not applicable if
-  #   # the type is 'rawGit'.
+  #   # the type is 'rawGit' or 'builtin'.
   #   # e.g.
   #   # diff-so-fancy
   #   # delta --dark --paging=never
@@ -429,6 +430,10 @@ git:
   #   # Extra arguments (array of strings) passed to the git command. Only
   #   # applicable if the type is 'rawGit'.
   #   args: []
+  #
+  #   # Whether to show line numbers next to the lines of the diff. Only
+  #   # applicable if the type is 'builtin'.
+  #   lineNumbers: false
   #
   # See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md
   # for more information.
@@ -585,10 +590,23 @@ git:
     # (`<ctrl+l>` in the commits window by default).
     showGraph: always
 
-    # displays the whole git graph by default in the commits view: the commits of
-    # all local and remote branches and of all tags, not only those of the
+    # Displays the whole git graph by default in the commits view: the commits of
+    # the branches that 'wholeGraphBranches' names, not only those of the
     # checked-out branch
+    #
+    # Can be toggled from within lazygit with `Log menu -> Show other branches`
+    # (`<ctrl+l>` in the commits window by default).
     showWholeGraph: false
+
+    # Which branches the whole git graph shows besides the checked-out branch.
+    # One of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'
+    # 'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the
+    # local branches and their upstreams, and 'all' the local and remote branches
+    # and the tags.
+    #
+    # Can be changed from within Lazygit with `Log menu -> Which other branches to
+    # show` (`<ctrl+l>` in the commits window by default).
+    wholeGraphBranches: localAndUpstreams
 
   # How branches are sorted in the local branches view.
   # One of: 'date' (default) | 'recency' | 'alphabetical'
@@ -603,7 +621,7 @@ git:
   remoteBranchSortOrder: date
 
   # When copying commit hashes to the clipboard, truncate them to this length. Set
-  # to 40 to disable truncation.
+  # to 0 to disable truncation.
   truncateCopiedCommitHashesTo: 12
 
 # Config relating to git worktrees
@@ -862,6 +880,7 @@ keybinding:
     fetchRemote: f
     addForkRemote: F
     sortOrder: s
+    toggleShowInGraph: e
   commits:
     squashDown: s
     renameCommit: r
@@ -1247,19 +1266,17 @@ This is useful when running lazygit in a Linux container that you access over ss
 ```yaml
 keybinding:
   universal:
-    prevItem-alt: 'u'
-    nextItem-alt: 'e'
-    prevBlock-alt: 'n'
-    nextBlock-alt: 'i'
+    prevItem: ['<up>', 'u']
+    nextItem: ['<down>', 'e']
+    prevBlock: ['<left>', 'n', '<backtab>']
+    nextBlock: ['<right>', 'i', '<tab>']
     nextMatch: '='
     prevMatch: '-'
     new: 'k'
     edit: 'o'
     openFile: 'O'
-    scrollUpMain-alt1: 'U'
-    scrollDownMain-alt1: 'E'
-    scrollUpMain-alt2: '<c-u>'
-    scrollDownMain-alt2: '<c-e>'
+    scrollUpMain: ['<pgup>', 'U', '<c-u>']
+    scrollDownMain: ['<pgdown>', 'E', '<c-e>']
     undo: 'l'
     redo: '<c-r>'
     diffingMenu: 'M'

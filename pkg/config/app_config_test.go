@@ -169,13 +169,13 @@ func TestMigrationOfMovedKeys(t *testing.T) {
 			name: "Move worktree keybinding into the universal section",
 			input: `keybinding:
   universal:
-    quit: q
+    edit: e
   worktrees:
     viewWorktreeOptions: w
 `,
 			expected: `keybinding:
   universal:
-    quit: q
+    edit: e
     newWorktree: w
 `,
 			expectedDidChange: true,
@@ -254,7 +254,7 @@ func TestMigrateNullKeybindingsToDisabled(t *testing.T) {
 			name: "No change needed",
 			input: `keybinding:
   universal:
-    quit: q
+    edit: e
 `,
 			expectedDidChange: false,
 			expectedChanges:   []string{},
@@ -263,32 +263,32 @@ func TestMigrateNullKeybindingsToDisabled(t *testing.T) {
 			name: "Change one",
 			input: `keybinding:
   universal:
-    quit: null
+    edit: null
 `,
 			expected: `keybinding:
   universal:
-    quit: <disabled>
+    edit: <disabled>
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.quit'"},
+			expectedChanges:   []string{"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.edit'"},
 		},
 		{
 			name: "Change several",
 			input: `keybinding:
   universal:
-    quit: null
+    edit: null
     return: <esc>
     new: null
 `,
 			expected: `keybinding:
   universal:
-    quit: <disabled>
+    edit: <disabled>
     return: <esc>
     new: <disabled>
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
-				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.quit'",
+				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.edit'",
 				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.new'",
 			},
 		},
@@ -1439,4 +1439,286 @@ func TestDefaultLogOrderMigration(t *testing.T) {
 			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
 		})
 	}
+}
+
+func TestLegacyAltKeybindingsMigration(t *testing.T) {
+	merged := func(alt string, main string) string {
+		return "Merged 'keybinding.universal." + alt + "' into 'keybinding.universal." + main + "'"
+	}
+	added := func(key string, alt string, main string) string {
+		return "Added '" + key + "', the former default of 'keybinding.universal." + alt +
+			"', to 'keybinding.universal." + main + "'"
+	}
+
+	scenarios := []struct {
+		name              string
+		platform          string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "Empty input",
+			input:             "",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "A list is kept",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: [i, <up>]\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "A single key gets the former default of the -alt field",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: x # comment\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [x, <ctrl+c>] # comment\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{added("<ctrl+c>", "quit-alt1", "quit")},
+		},
+		{
+			name: "A single key gets the former defaults of two -alt fields",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    scrollDownMain: '<c-f>'\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    scrollDownMain: ['<c-f>', J, <ctrl+d>]\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				added("J", "scrollDownMain-alt1", "scrollDownMain"),
+				added("<ctrl+d>", "scrollDownMain-alt2", "scrollDownMain"),
+			},
+		},
+		{
+			name: "A disabled keybinding keeps the former default of the -alt field",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: <disabled>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: k\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{added("k", "prevItem-alt", "prevItem")},
+		},
+		{
+			name: "An -alt field is merged into a single key",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: i\n" +
+				"    nextItem: [k, <down>]\n" +
+				"    prevItem-alt: u\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: [i, u]\n" +
+				"    nextItem: [k, <down>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("prevItem-alt", "prevItem")},
+		},
+		{
+			name: "An -alt field is merged into a list, which keeps its style",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem:\n" +
+				"      - e\n" +
+				"      - <down>\n" +
+				"    nextItem-alt: n\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem:\n" +
+				"      - e\n" +
+				"      - <down>\n" +
+				"      - n\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("nextItem-alt", "nextItem")},
+		},
+		{
+			name: "An -alt field that is a list is merged",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit-alt1: [<ctrl+c>, x]\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <ctrl+c>, x]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("quit-alt1", "quit")},
+		},
+		{
+			name: "Keys are not repeated",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <ctrl+c>]\n" +
+				"    quit-alt1: <ctrl+c>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <ctrl+c>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("quit-alt1", "quit")},
+		},
+		{
+			name: "Keys are not repeated if they have different labels",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <c-c>]\n" +
+				"    quit-alt1: <ctrl+c>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <c-c>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("quit-alt1", "quit")},
+		},
+		{
+			name: "A single key that is the former default of the -alt field is kept",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: <c-c>\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "Without the main keybinding, its default key is used, and it takes the place of the -alt field",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextMatch: '='\n" +
+				"    prevItem-alt: 'u' # comment\n" +
+				"    prevMatch: '-'\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextMatch: '='\n" +
+				"    prevItem: [<up>, 'u'] # comment\n" +
+				"    prevMatch: '-'\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("prevItem-alt", "prevItem")},
+		},
+		{
+			name: "A disabled -alt field leaves the default key of the main keybinding",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem-alt: <disabled>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem: <down>\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("nextItem-alt", "nextItem")},
+		},
+		{
+			name: "A null -alt field is disabled",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem-alt: null\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem: <down>\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.nextItem-alt'",
+				merged("nextItem-alt", "nextItem"),
+			},
+		},
+		{
+			name: "One of two -alt fields",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevBlock-alt: n\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevBlock: [<left>, n, <backtab>]\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				merged("prevBlock-alt", "prevBlock"),
+				added("<backtab>", "prevBlock-alt2", "prevBlock"),
+			},
+		},
+		{
+			name: "Two -alt fields",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    scrollUpMain-alt1: U\n" +
+				"    undo: l\n" +
+				"    scrollUpMain-alt2: <c-u>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    scrollUpMain: [<pgup>, U, <c-u>]\n" +
+				"    undo: l\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				merged("scrollUpMain-alt1", "scrollUpMain"),
+				merged("scrollUpMain-alt2", "scrollUpMain"),
+			},
+		},
+		{
+			name: "Keys are quoted if needed",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    gotoBottom-alt: G\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    gotoBottom: ['>', G]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("gotoBottom-alt", "gotoBottom")},
+		},
+		{
+			name:     "The default key of the main keybinding depends on the platform",
+			platform: "darwin",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    confirmInEditor-alt: <c-y>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    confirmInEditor: [<meta+enter>, <c-y>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("confirmInEditor-alt", "confirmInEditor")},
+		},
+		{
+			name:     "The default key of the main keybinding on other platforms",
+			platform: "linux",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    confirmInEditor-alt: <c-y>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    confirmInEditor: [<ctrl+enter>, <c-y>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("confirmInEditor-alt", "confirmInEditor")},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			t.Setenv("LAZYGIT_KEYBINDING_PLATFORM", s.platform)
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestKeybindingListReplacesDefaultKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	assert.NoError(t, os.WriteFile(path, []byte("keybinding:\n"+
+		"  universal:\n"+
+		"    prevItem: [i, <up>]\n"+
+		"    nextItem: [k, <down>]\n"), 0o644))
+
+	userConfig, err := loadUserConfigWithDefaults([]*ConfigFile{
+		{Path: path, Policy: ConfigFilePolicyErrorIfMissing},
+	}, true)
+	assert.NoError(t, err)
+
+	universal := userConfig.Keybinding.Universal
+	assert.Equal(t,
+		[][]string{{"i", "<up>"}, {"k", "<down>"}},
+		[][]string{universal.PrevItem.Keys, universal.NextItem.Keys})
 }

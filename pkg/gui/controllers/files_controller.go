@@ -10,6 +10,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
@@ -831,14 +832,6 @@ func (self *FilesController) context() *context.WorkingTreeContext {
 	return self.c.Contexts().Files
 }
 
-func (self *FilesController) getSelectedFile() *models.File {
-	node := self.context().GetSelected()
-	if node == nil {
-		return nil
-	}
-	return node.File
-}
-
 func (self *FilesController) enter() error {
 	return self.enterFile(-1)
 }
@@ -882,10 +875,6 @@ func (self *FilesController) enterFile(clickedViewLineIdx int) error {
 	if file.IsSubmodule(submoduleConfigs) {
 		submoduleConfig := file.SubmoduleConfig(submoduleConfigs)
 		return self.c.Helpers().Repos.EnterSubmodule(submoduleConfig)
-	}
-
-	if file.HasInlineMergeConflicts {
-		return self.switchToMerge()
 	}
 
 	return focusMainView(self.c, self.context(), clickedViewLineIdx)
@@ -1487,15 +1476,6 @@ func (self *FilesController) openDiffTool(node *filetree.FileNode) error {
 	)
 }
 
-func (self *FilesController) switchToMerge() error {
-	file := self.getSelectedFile()
-	if file == nil {
-		return nil
-	}
-
-	return self.c.Helpers().MergeConflicts.SwitchToMerge(file)
-}
-
 func (self *FilesController) createStashMenu() error {
 	return self.c.Menu(types.CreateMenuOptions{
 		Title: self.c.Tr.StashOptions,
@@ -2014,7 +1994,7 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 				return nil
 			})
 		},
-		Keys: self.c.KeybindingsOpts().GetKeys(self.c.UserConfig().Keybinding.Files.ConfirmDiscard),
+		Keys: config.GetValidatedKeyBindingKeys(self.c.UserConfig().Keybinding.Files.ConfirmDiscard),
 		Tooltip: utils.ResolvePlaceholderString(
 			self.c.Tr.DiscardAllTooltip,
 			map[string]string{

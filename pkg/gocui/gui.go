@@ -819,6 +819,12 @@ func (g *Gui) Terminal() (string, string) {
 	return g.screen.Terminal()
 }
 
+// Colors returns the number of colors that the terminal can show, or 1<<24 if
+// it supports RGB colors.
+func (g *Gui) Colors() int {
+	return g.screen.Colors()
+}
+
 // SetPointerShape asks the terminal to show the mouse pointer in the given
 // shape, using a name from the CSS cursor property (e.g. "ew-resize"); ""
 // restores the default pointer. Terminals that don't support this ignore it.

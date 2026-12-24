@@ -12,7 +12,7 @@ var KeepTheHeaderOnScreenWhenGoingToAFile = NewIntegrationTest(NewIntegrationTes
 	Description:  "Going to a file in hunk mode keeps the file's header on screen, even when its first hunk doesn't fit below it",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
-	Width:        100,
+	Width:        140,
 	Height:       23,
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().Gui.UseHunkModeInDiffView = true

@@ -113,9 +113,25 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			},
 		},
 		{
+			name: "Git.Log.WholeGraphBranches",
+			setup: func(config *UserConfig, value string) {
+				config.Git.Log.WholeGraphBranches = value
+			},
+			testCases: []testCase{
+				{value: "upstream", valid: true},
+				{value: "local", valid: true},
+				{value: "localAndUpstreams", valid: true},
+				{value: "localAndRemote", valid: true},
+				{value: "all", valid: true},
+
+				{value: "", valid: false},
+				{value: "invalid_value", valid: false},
+			},
+		},
+		{
 			name: "Keybindings",
 			setup: func(config *UserConfig, value string) {
-				config.Keybinding.Universal.Quit = Keybinding{value}
+				config.Keybinding.Universal.Quit = NewKeybinding(value)
 			},
 			testCases: []testCase{
 				{value: "", valid: true},
@@ -130,7 +146,7 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				labels := strings.Split(value, ",")
 				config.Keybinding.Universal.JumpToBlock = lo.Map(labels, func(label string, _ int) Keybinding {
-					return Keybinding{label}
+					return NewKeybinding(label)
 				})
 			},
 			testCases: []testCase{
@@ -147,7 +163,7 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:     Keybinding{value},
+						Key:     NewKeybinding(value),
 						Command: "echo 'hello'",
 					},
 				}
@@ -165,10 +181,10 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:         Keybinding{"X"},
+						Key:         NewKeybinding("X"),
 						Description: "My Custom Commands",
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{value}, Command: "echo 'hello'", Context: "global"},
+							{Key: NewKeybinding(value), Command: "echo 'hello'", Context: "global"},
 						},
 					},
 				}
@@ -186,12 +202,12 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:         Keybinding{"X"},
+						Key:         NewKeybinding("X"),
 						Description: "My Custom Commands",
 						Prompts: []CustomCommandPrompt{
 							{
 								Options: []CustomCommandMenuOption{
-									{Key: Keybinding{value}},
+									{Key: NewKeybinding(value)},
 								},
 							},
 						},
@@ -253,9 +269,9 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, value string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key: Keybinding{"X"},
+						Key: NewKeybinding("X"),
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{"1"}, Command: "echo 'hello'", Context: value},
+							{Key: NewKeybinding("1"), Command: "echo 'hello'", Context: value},
 						},
 					},
 				}
@@ -271,10 +287,10 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, _ string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:         Keybinding{"X"},
+						Key:         NewKeybinding("X"),
 						Description: "My Custom Commands",
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{"1"}, Command: "echo 'hello'", Context: "global"},
+							{Key: NewKeybinding("1"), Command: "echo 'hello'", Context: "global"},
 						},
 					},
 				}
@@ -288,10 +304,10 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, _ string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:     Keybinding{"X"},
+						Key:     NewKeybinding("X"),
 						Context: "global", // context is not allowed for submenus
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{"1"}, Command: "echo 'hello'", Context: "global"},
+							{Key: NewKeybinding("1"), Command: "echo 'hello'", Context: "global"},
 						},
 					},
 				}
@@ -305,10 +321,10 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			setup: func(config *UserConfig, _ string) {
 				config.CustomCommands = []CustomCommand{
 					{
-						Key:         Keybinding{"X"},
+						Key:         NewKeybinding("X"),
 						LoadingText: "loading", // other properties are not allowed for submenus (using loadingText as an example)
 						CommandMenu: []CustomCommand{
-							{Key: Keybinding{"1"}, Command: "echo 'hello'", Context: "global"},
+							{Key: NewKeybinding("1"), Command: "echo 'hello'", Context: "global"},
 						},
 					},
 				}
@@ -334,6 +350,18 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUserConfigValidate_keybindingErrorMessages(t *testing.T) {
+	config := GetDefaultConfig()
+	config.Keybinding.Universal.Quit = NewKeybinding("q", "invalid_key")
+	assert.ErrorContains(t, config.Validate(),
+		"Unrecognized key 'invalid_key' for keybinding 'Universal.Quit[1]'")
+
+	config = GetDefaultConfig()
+	config.Keybinding.Universal.JumpToBlock[1] = NewKeybinding("invalid_key")
+	assert.ErrorContains(t, config.Validate(),
+		"Unrecognized key 'invalid_key' for keybinding 'Universal.JumpToBlock[1][0]'")
 }
 
 func TestUserConfigValidate_spinnerFrames(t *testing.T) {
@@ -443,6 +471,11 @@ func TestUserConfigValidate_diffRenderers(t *testing.T) {
 		{name: "stdinFilter with args", diffRenderer: DiffRendererConfig{Type: "stdinFilter", Command: "delta", Args: []string{"-x"}}, valid: false},
 		{name: "stdinFilter with a template", diffRenderer: DiffRendererConfig{Command: "delta --width={{width}}{{if gt .width 100}} --side-by-side{{end}}"}, valid: true},
 		{name: "stdinFilter with an unknown template variable", diffRenderer: DiffRendererConfig{Command: "delta --width={{.widht}}"}, valid: false},
+		{name: "builtin", diffRenderer: DiffRendererConfig{Type: "builtin"}, valid: true},
+		{name: "builtin with command", diffRenderer: DiffRendererConfig{Type: "builtin", Command: "delta"}, valid: false},
+		{name: "builtin with args", diffRenderer: DiffRendererConfig{Type: "builtin", Args: []string{"-x"}}, valid: false},
+		{name: "builtin with line numbers", diffRenderer: DiffRendererConfig{Type: "builtin", LineNumbers: true}, valid: true},
+		{name: "stdinFilter with line numbers", diffRenderer: DiffRendererConfig{Command: "delta", LineNumbers: true}, valid: false},
 		{name: "stdinFilter with a broken template", diffRenderer: DiffRendererConfig{Command: "delta {{if .width}}"}, valid: false},
 		{name: "external diff", diffRenderer: DiffRendererConfig{Type: "extDiff", Command: "difft"}, valid: true},
 		{name: "external diff without command", diffRenderer: DiffRendererConfig{Type: "extDiff"}, valid: true},

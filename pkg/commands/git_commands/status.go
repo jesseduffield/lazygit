@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/spf13/afero"
 	"github.com/stefanhaller/git-todo-parser/todo"
@@ -28,8 +29,8 @@ func (self *StatusCommands) WorkingTreeState() models.WorkingTreeState {
 	result := models.WorkingTreeState{}
 	result.Rebasing, _ = self.IsInRebase()
 	result.Merging, _ = self.IsInMergeState()
-	result.CherryPicking, _ = self.IsInCherryPick()
-	result.Reverting, _ = self.IsInRevert()
+	result.CherryPicking = self.IsInCherryPick()
+	result.Reverting = self.IsInRevert()
 	result.ApplyingPatches, _ = self.IsApplyingPatches()
 	result.SquashMerging, _ = self.IsInSquashMerge()
 	return result
@@ -129,6 +130,16 @@ func (self *StatusCommands) SquashMergeHead() string {
 	return strings.TrimSpace(string(content))
 }
 
+// MergeOrSquashMergeHead returns the commit that a merge or a squash merge in
+// progress merges (see MergeHead and SquashMergeHead), or "" if there is
+// neither
+func (self *StatusCommands) MergeOrSquashMergeHead() string {
+	if hash := self.MergeHead(); hash != "" {
+		return hash
+	}
+	return self.SquashMergeHead()
+}
+
 // RemoveStaleSquashMergeHead deletes the file in which lazygit records the
 // commit that a squash merge merges (see squashMergeHeadFile), if no squash
 // merge is in progress any more
@@ -139,25 +150,15 @@ func (self *StatusCommands) RemoveStaleSquashMergeHead() {
 	_ = os.Remove(filepath.Join(self.repoPaths.WorktreeGitDirPath(), squashMergeHeadFile))
 }
 
-func (self *StatusCommands) IsInCherryPick() (bool, error) {
-	hasCherryPickHead, err := self.hasCherryPickHead()
-	if err != nil || hasCherryPickHead {
-		return hasCherryPickHead, err
-	}
-	return self.sequencerCommand() == todo.Pick, nil
+func (self *StatusCommands) IsInCherryPick() bool {
+	return self.hasCherryPickHead() || self.sequencerCommand() == todo.Pick
 }
 
-func (self *StatusCommands) hasCherryPickHead() (bool, error) {
+func (self *StatusCommands) hasCherryPickHead() bool {
 	gitDir := self.repoPaths.WorktreeGitDirPath()
-	exists, err := self.os.FileExists(filepath.Join(gitDir, "CHERRY_PICK_HEAD"))
-	if err != nil || !exists {
-		return exists, err
-	}
-	cherryPickHead, err := os.ReadFile(filepath.Join(gitDir, "CHERRY_PICK_HEAD"))
-	if err != nil {
-		return false, err
-	}
-	return !cherryPickHeadBelongsToRebase(gitDir, strings.TrimSpace(string(cherryPickHead)), self.config.GetCoreCommentChar()), nil
+	cherryPickHead := readRootRef(self.cmd, gitDir, "CHERRY_PICK_HEAD")
+	return cherryPickHead != "" &&
+		!cherryPickHeadBelongsToRebase(gitDir, cherryPickHead, self.config.GetCoreCommentChar())
 }
 
 // cherryPickHeadBelongsToRebase tells whether CHERRY_PICK_HEAD, whose value is
@@ -189,23 +190,20 @@ func cherryPickHeadBelongsToRebase(gitDir string, cherryPickHead string, comment
 // could commit them (see cherryPickHeadBelongsToRebase). "git rebase
 // --continue" refuses to commit the changes in that case, because git didn't
 // write the message file that it writes when a pick conflicts.
-func rebaseStoppedBeforeCommittingPick(gitDir string, commentChar byte) bool {
-	cherryPickHead, err := os.ReadFile(filepath.Join(gitDir, "CHERRY_PICK_HEAD"))
-	if err != nil {
+func rebaseStoppedBeforeCommittingPick(cmd oscommands.ICmdObjBuilder, gitDir string, commentChar byte) bool {
+	cherryPickHead := readRootRef(cmd, gitDir, "CHERRY_PICK_HEAD")
+	if cherryPickHead == "" {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(gitDir, "rebase-merge", "message")); err == nil {
 		return false
 	}
-	return cherryPickHeadBelongsToRebase(gitDir, strings.TrimSpace(string(cherryPickHead)), commentChar)
+	return cherryPickHeadBelongsToRebase(gitDir, cherryPickHead, commentChar)
 }
 
-func (self *StatusCommands) IsInRevert() (bool, error) {
-	hasRevertHead, err := self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "REVERT_HEAD"))
-	if err != nil || hasRevertHead {
-		return hasRevertHead, err
-	}
-	return self.sequencerCommand() == todo.Revert, nil
+func (self *StatusCommands) IsInRevert() bool {
+	return readRootRef(self.cmd, self.repoPaths.WorktreeGitDirPath(), "REVERT_HEAD") != "" ||
+		self.sequencerCommand() == todo.Revert
 }
 
 // sequencerCommand returns the command of the first todo of a cherry-pick or
@@ -256,14 +254,14 @@ func (self *StatusCommands) RefsSnapshot() (string, error) {
 // process) and its content is exactly the symref-or-hash distinction we want
 // ("ref: refs/heads/foo" when attached, the raw hash when detached). The
 // reftable backend, however, doesn't keep a real .git/HEAD — it writes a fixed
-// stub ("ref: refs/heads/.invalid") that never reflects the actual HEAD. When
-// we see that stub (or the file is missing/unreadable) we fall back to
-// porcelain commands, which are backend-agnostic.
+// stub (ReftableHeadStub) that never reflects the actual HEAD. When we see that
+// stub (or the file is missing/unreadable) we fall back to porcelain commands,
+// which are backend-agnostic.
 func (self *StatusCommands) headSnapshot() (string, error) {
 	headPath := filepath.Join(self.repoPaths.WorktreeGitDirPath(), "HEAD")
 	if content, err := afero.ReadFile(self.Fs, headPath); err == nil {
 		head := strings.TrimSpace(string(content))
-		if head != "" && head != "ref: refs/heads/.invalid" {
+		if head != "" && head != ReftableHeadStub {
 			return head, nil
 		}
 	}

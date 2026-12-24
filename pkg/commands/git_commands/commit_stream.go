@@ -75,6 +75,14 @@ func (self *CommitLoader) startCommitStream(opts CommitLogOptions) *commitStream
 // before it has output anything, and the rev-lists for the statuses. It can't
 // show a divergence.
 func (self *CommitLoader) StreamCommits(opts CommitLogOptions, stop <-chan struct{}, onCommit func(*models.Commit) bool) error {
+	if opts.OtherRefs.namesRefs() {
+		refTargets, err := self.getRefTargets()
+		if err != nil {
+			return err
+		}
+		opts.refNames = refTargets.refNames(opts.OtherRefs)
+	}
+
 	// Find out the statuses while git log starts, which may take a while too
 	var unmergedHashes, unpushedHashes *set.Set[string]
 	statusesKnown := make(chan struct{})

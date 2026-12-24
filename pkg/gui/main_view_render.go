@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/config"
+	"github.com/jesseduffield/lazygit/pkg/diff_renderer"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/tasks"
@@ -49,7 +50,8 @@ func (gui *Gui) newRenderTask(view *gocui.View, cmd *exec.Cmd, prefix types.Pref
 	// whose markup we could not otherwise resolve.
 	cmd.Env = append(cmd.Env, "OSC1717=V1")
 
-	if gui.stateAccessor.GetDiffRendererConfigManager().GetDiffRendererType() == config.DiffRendererType_RawGit {
+	diffRendererType := gui.stateAccessor.GetDiffRendererConfigManager().GetDiffRendererType()
+	if diffRendererType == config.DiffRendererType_RawGit {
 		// If we're not using a custom diff renderer, then we don't need to use a pty
 		return gui.newCmdTask(view, cmd, prefix)
 	}
@@ -58,6 +60,14 @@ func (gui *Gui) newRenderTask(view *gocui.View, cmd *exec.Cmd, prefix types.Pref
 	// re-render of the same diff can be told from a render of another one. Take
 	// it before anything else can touch the command's arguments.
 	cmdStr := strings.Join(cmd.Args, " ")
+
+	if diffRendererType == config.DiffRendererType_Builtin {
+		gui.renderAfterLayout(view, func(reservation tasks.TaskReservation, width int) error {
+			spec := renderSpec{view: view, cmd: cmd, width: width}
+			return gui.newTaskForRender(reservation, spec, prefix, cmdStr, gui.builtinRender)
+		})
+		return nil
+	}
 
 	// The width to render at is only known after the layout, and with it the
 	// renderer command.
@@ -227,6 +237,31 @@ func (gui *Gui) pipedRender(spec renderSpec) (startRender, onCloseRender) {
 		}
 	}
 
+	return start, onClose
+}
+
+// builtinRender runs the command as it is, and renders the diff that it outputs
+// with lazygit's own diff renderer.
+//
+// Must be called on the UI thread, which is where the terminal's colors can be
+// asked for.
+func (gui *Gui) builtinRender(spec renderSpec) (startRender, onCloseRender) {
+	options := diff_renderer.Options{
+		Width:           spec.width,
+		WrapLines:       spec.view.Wrap,
+		TabWidth:        spec.view.TabWidth,
+		LineNumbers:     gui.stateAccessor.GetDiffRendererConfigManager().ShowLineNumbers(),
+		LightBackground: gui.terminalHasLightBackground(),
+		BackgroundColor: gui.terminalBackgroundColor(),
+		Colors:          gui.g.Colors(),
+		Tr:              gui.c.Tr,
+	}
+
+	startCommand, onClose := gui.plainRender(spec)
+	start := func() (tasks.Cmd, io.Reader) {
+		cmd, output := startCommand()
+		return cmd, diff_renderer.NewReader(output, options)
+	}
 	return start, onClose
 }
 

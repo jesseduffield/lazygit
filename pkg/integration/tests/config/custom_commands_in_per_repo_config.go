@@ -19,12 +19,12 @@ var CustomCommandsInPerRepoConfig = NewIntegrationTest(NewIntegrationTestArgs{
 
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"X"},
+				Key:     config.NewKeybinding("X"),
 				Context: "global",
 				Command: "printf 'global X' > file.txt",
 			},
 			{
-				Key:     config.Keybinding{"Y"},
+				Key:     config.NewKeybinding("Y"),
 				Context: "global",
 				Command: "printf 'global Y' > file.txt",
 			},
@@ -50,13 +50,13 @@ customCommands:
 			).Confirm()
 		t.Views().Status().Content(Contains("other → master"))
 
-		t.GlobalPress(config.Keybinding{"X"})
+		t.GlobalPress(config.NewKeybinding("X"))
 		t.FileSystem().FileContent("../other/file.txt", Equals("global X"))
 
-		t.GlobalPress(config.Keybinding{"Y"})
+		t.GlobalPress(config.NewKeybinding("Y"))
 		t.FileSystem().FileContent("../other/file.txt", Equals("local Y"))
 
-		t.GlobalPress(config.Keybinding{"Z"})
+		t.GlobalPress(config.NewKeybinding("Z"))
 		t.FileSystem().FileContent("../other/file.txt", Equals("local Z"))
 	},
 })

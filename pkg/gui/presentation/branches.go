@@ -38,11 +38,20 @@ func GetBranchListDisplayStrings(
 	tr *i18n.TranslationSet,
 	userConfig *config.UserConfig,
 	worktrees []*models.Worktree,
+	handPickedRefs types.HandPickedRefs,
 ) [][]string {
+	hasHandPickedColumn := hasHandPickedBranch(branches, handPickedRefs)
 	return lo.Map(branches, func(branch *models.Branch, _ int) []string {
 		diffed := branch.Name == diffName
-		return getBranchDisplayStrings(branch, getItemOperation(branch), fullDescription, diffed, viewWidth, tr, userConfig, worktrees, time.Now(), prs)
+		return getBranchDisplayStrings(branch, getItemOperation(branch), fullDescription, diffed, viewWidth, tr, userConfig, worktrees, time.Now(), prs,
+			handPickedRefs.Includes(branch), hasHandPickedColumn)
 	})
+}
+
+// hasHandPickedBranch returns whether one of branches is hand-picked. The rows
+// have a column for the hand-picked icon then.
+func hasHandPickedBranch(branches []*models.Branch, handPickedRefs types.HandPickedRefs) bool {
+	return lo.SomeBy(branches, func(branch *models.Branch) bool { return handPickedRefs.Includes(branch) })
 }
 
 // GetBranchListUntruncatedWidth returns the smallest view width at which no branch
@@ -55,10 +64,12 @@ func GetBranchListUntruncatedWidth(
 	tr *i18n.TranslationSet,
 	userConfig *config.UserConfig,
 	worktrees []*models.Worktree,
+	handPickedRefs types.HandPickedRefs,
 ) int {
 	now := time.Now()
+	hasHandPickedColumn := hasHandPickedBranch(branches, handPickedRefs)
 	return lo.Max(lo.Map(branches, func(branch *models.Branch, _ int) int {
-		parts := getBranchRowParts(branch, getItemOperation(branch), fullDescription, tr, userConfig, worktrees, now, prs)
+		parts := getBranchRowParts(branch, getItemOperation(branch), fullDescription, tr, userConfig, worktrees, now, prs, hasHandPickedColumn)
 		return parts.widthExceptName(parts.worktreeIcon) + utils.StringWidth(parts.displayName)
 	}))
 }
@@ -75,8 +86,10 @@ func getBranchDisplayStrings(
 	worktrees []*models.Worktree,
 	now time.Time,
 	prs map[string]*models.GithubPullRequest,
+	handPicked bool,
+	hasHandPickedColumn bool,
 ) []string {
-	parts := getBranchRowParts(b, itemOperation, fullDescription, tr, userConfig, worktrees, now, prs)
+	parts := getBranchRowParts(b, itemOperation, fullDescription, tr, userConfig, worktrees, now, prs, hasHandPickedColumn)
 	displayName := parts.displayName
 
 	// If the worktree name doesn't fit in the available width, omit it
@@ -110,7 +123,8 @@ func getBranchDisplayStrings(
 		recencyColor = style.FgGreen
 	}
 
-	res := make([]string, 0, 6)
+	res := make([]string, 0, 7)
+	res = append(res, lo.Ternary(handPicked, handPickedIcon(), ""))
 	res = append(res, recencyColor.Sprint(b.Recency))
 
 	var coloredPrIcon string
@@ -173,9 +187,11 @@ type branchRowParts struct {
 	displayName    string
 	showCommitHash bool
 	// Whether the rows have a column for pull request icons
-	hasPrColumn  bool
-	branchStatus string
-	divergence   string
+	hasPrColumn bool
+	// Whether the rows have a column for the icon of hand-picked branches
+	hasHandPickedColumn bool
+	branchStatus        string
+	divergence          string
 	// The icon for a branch that another worktree has checked out, with the
 	// worktree's name if it differs from the branch's, and the icon without the
 	// name for a row that is too narrow for it. Both are empty if no other worktree
@@ -193,14 +209,16 @@ func getBranchRowParts(
 	worktrees []*models.Worktree,
 	now time.Time,
 	prs map[string]*models.GithubPullRequest,
+	hasHandPickedColumn bool,
 ) branchRowParts {
 	parts := branchRowParts{
 		displayName:    b.Name,
 		showCommitHash: fullDescription || userConfig.Gui.ShowBranchCommitHash,
 		// if we have PRs then we assume that at least one branch in the list has one
-		hasPrColumn:  len(prs) > 0,
-		branchStatus: BranchStatus(b, itemOperation, tr, now, userConfig),
-		divergence:   divergenceStr(b, itemOperation, tr, userConfig),
+		hasPrColumn:         len(prs) > 0,
+		hasHandPickedColumn: hasHandPickedColumn,
+		branchStatus:        BranchStatus(b, itemOperation, tr, now, userConfig),
+		divergence:          divergenceStr(b, itemOperation, tr, userConfig),
 	}
 	if b.DisplayName != "" {
 		parts.displayName = b.DisplayName
@@ -239,6 +257,9 @@ func (self branchRowParts) widthExceptName(worktreeIcon string) int {
 	}
 	if self.hasPrColumn {
 		width += 2
+	}
+	if self.hasHandPickedColumn {
+		width += utils.StringWidth(handPickedIcon()) + 1
 	}
 	if len(self.branchStatus) > 0 {
 		width += utils.StringWidth(utils.Decolorise(self.branchStatus)) + 1

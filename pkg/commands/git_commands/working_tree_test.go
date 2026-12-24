@@ -927,3 +927,21 @@ func TestWorkingTreeCommands_AllRepoFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkingTreeCommands_ConflictStages(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{"ls-files", "--unmerged", "-z", "--", "file1.txt"},
+			"100644 59069c134c6f9358bef462a4cfc336a757538c1f 1\tfile1.txt\x00100644 4d385fd789d07d0e98969f1a0195056fb37ea1d8 3\tfile1.txt\x00", nil).
+		ExpectGitArgs([]string{"ls-files", "--unmerged", "-z", "--", "file2.txt"}, "", nil)
+	instance := buildWorkingTreeCommands(commonDeps{runner: runner})
+
+	stages, err := instance.ConflictStages("file1.txt")
+	assert.NoError(t, err)
+	assert.Equal(t, []int{1, 3}, stages)
+
+	stages, err = instance.ConflictStages("file2.txt")
+	assert.NoError(t, err)
+	assert.Empty(t, stages)
+
+	runner.CheckForMissingCalls()
+}

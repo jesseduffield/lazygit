@@ -48,14 +48,26 @@ jobs:
           - latest # We rely on github to have the latest version installed on their VMs
         race:
           - false
+        hash:
+          - sha1
+        ref-format:
+          - files
         # Additionally run the whole suite once under the race detector. Data
         # races live in lazygit's own Go code rather than in git, so a single
         # git version is enough; use the latest to skip the git-build steps.
         include:
           - git-version: latest
             race: true
+            hash: sha1
+            ref-format: files
+          # Also run the whole suite once with repos that use sha256 hashes and
+          # keep their refs in a reftable, like git 3.0 does by default
+          - git-version: latest
+            race: false
+            hash: sha256
+            ref-format: reftable
     runs-on: ubuntu-latest
-    name: "Integration Tests - git ${{matrix.git-version}}${{ matrix.race && ' (race)' || '' }}"
+    name: "Integration Tests - git ${{matrix.git-version}}${{ matrix.race && ' (race)' || '' }}${{ matrix.hash == 'sha256' && ' (sha256, reftable)' || '' }}"
     env:
       GOFLAGS: -mod=vendor
     steps:
@@ -97,6 +109,8 @@ jobs:
           # by default on the Linux runner, but we set it explicitly to be safe.
           LAZYGIT_RACE_DETECTOR: ${{ matrix.race && '1' || '' }}
           CGO_ENABLED: ${{ matrix.race && '1' || '' }}
+          GIT_DEFAULT_HASH: ${{ matrix.hash }}
+          GIT_DEFAULT_REF_FORMAT: ${{ matrix.ref-format }}
           # Append each test's duration to this file; run_integration_tests.sh
           # prints the slowest at the end, to spot slow/anomalous tests.
           LAZYGIT_TEST_TIMING: /tmp/test_timings.txt
@@ -172,7 +186,7 @@ jobs:
         # Run even if the formatting check failed, so that both sets of
         # problems are reported in a single CI run.
         if: ${{ !cancelled() }}
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           # If you change this, make sure to also update scripts/golangci-lint-shim.sh
           version: v2.15.0

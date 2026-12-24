@@ -1,8 +1,10 @@
 package types
 
 import (
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
+	"github.com/samber/lo"
 )
 
 // Binding - a keybinding mapping a key and modifier to a handler. The keypress
@@ -11,7 +13,7 @@ import (
 type Binding struct {
 	ViewName    string
 	Handler     func() error
-	Keys        []gocui.Key
+	Keys        []BindingKey
 	Description string
 	// DescriptionFunc is used instead of Description if non-nil, and is useful for dynamic
 	// descriptions that change depending on context. Important: this must not be an expensive call.
@@ -51,6 +53,22 @@ type Binding struct {
 	// invoke it. When left nil, the command is always enabled. Note that this
 	// function must not do expensive calls.
 	GetDisabledReason func() *DisabledReason
+}
+
+// A key that triggers a binding
+type BindingKey struct {
+	gocui.Key
+
+	// True if the user's config assigned the key to the binding, as opposed to
+	// it being one of the binding's default keys
+	IsUserAssigned bool
+}
+
+// The keys of a keybinding in the config, for a binding
+func BindingKeysFromConfig(keybinding config.Keybinding) []BindingKey {
+	return lo.Map(config.GetValidatedKeyBindingKeys(keybinding), func(key gocui.Key, _ int) BindingKey {
+		return BindingKey{Key: key, IsUserAssigned: keybinding.IsUserAssigned(key)}
+	})
 }
 
 func (b *Binding) IsDisabled() bool {

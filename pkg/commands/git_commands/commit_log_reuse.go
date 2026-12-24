@@ -38,16 +38,20 @@ type CommitLog struct {
 	unpushedHashes       *set.Set[string]
 	remoteUnmergedHashes *set.Set[string]
 
-	// In a log of all branches, the commits that the ref of the log can't
+	// In a log of several refs, the commits that the ref of the log can't
 	// reach; nil in other logs
 	otherBranchesHashes *set.Set[string]
-	// In a log of all branches, the commit that the ref of the log pointed
+	// In a log of several refs, the commit that the ref of the log pointed
 	// to; empty in other logs, or if git couldn't tell
 	refHash string
 
 	// What the refs pointed to when the commits got their decorations, or nil
 	// if we don't know, because a ref changed while they were loaded
 	refTargets *refTargets
+
+	// The refs of opts.OtherRefs.Refs that didn't exist when the log was
+	// loaded
+	missingRefs []string
 }
 
 // CommitCount returns the number of commits in the log
@@ -69,14 +73,14 @@ func (self *CommitLog) HasMoreToLoad() bool {
 // the first batch. Unlike HasMoreToLoad, it doesn't depend on the earlier log
 // whose commits this one reuses, which may have been loaded completely. It
 // returns false if git log didn't run, because the log reuses all commits of an
-// earlier log, or updates an earlier log of all branches in place.
+// earlier log, or updates an earlier log of several refs in place.
 func (self *CommitLog) FirstBatchTruncated() bool {
 	return self.firstBatchTruncated
 }
 
 // FirstBatchDuration returns how long git log took to output the first batch
 // of commits. It is zero if the log reuses all commits of an earlier log, or
-// updates an earlier log of all branches in place, and git log didn't run.
+// updates an earlier log of several refs in place, and git log didn't run.
 func (self *CommitLog) FirstBatchDuration() time.Duration {
 	return self.firstBatchDuration
 }
@@ -99,7 +103,13 @@ func (self *CommitLog) setStatuses(commits []*models.Commit) {
 	setCommitStatuses(self.unpushedHashes, self.unmergedHashes, commits[localStart:])
 }
 
-// RefHash returns the commit that the ref of a log of all branches pointed to
+// MissingRefs returns the refs of the Refs of the OtherRefs of the log that
+// didn't exist when it was loaded. The log doesn't show their commits.
+func (self *CommitLog) MissingRefs() []string {
+	return self.missingRefs
+}
+
+// RefHash returns the commit that the ref of a log of several refs pointed to
 // when the log was loaded, or "" for other logs. The commits of other branches
 // are those that this commit can't reach. The commit may not be among the
 // commits of the log yet, if more are still to come.
@@ -133,10 +143,10 @@ func (self *CommitLoader) resolveRef(refName string) string {
 
 // isReusableFor reports whether LoadCommitLog can reuse the commits of the log
 // for a log loaded with opts, the given git.log.order config and the given main
-// branches. The log may be one of another ref, but not a log of all branches
-// for the log of a single ref, or the other way round.
+// branches. The log may be one of another ref, or of other refs, but not a log
+// of several refs for the log of a single ref, or the other way round.
 func (self *CommitLog) isReusableFor(opts CommitLogOptions, order string, mainBranches []string) bool {
-	return self.order == order && self.refTargets != nil && self.opts.All == opts.All &&
+	return self.order == order && self.refTargets != nil && self.opts.OtherRefs.IsEmpty() == opts.OtherRefs.IsEmpty() &&
 		// The statuses of the commits were computed from the same kinds of
 		// sets
 		(self.unmergedHashes == nil) == (len(mainBranches) == 0) &&
@@ -151,6 +161,9 @@ type refTargets struct {
 	headRef string
 	// The commit that each ref points to; for a tag, the commit that it tags
 	refs map[string]string
+	// The full name of the upstream of each local branch that has one, also
+	// if the upstream doesn't exist
+	upstreams map[string]string
 }
 
 // target returns the commit that refName points to. refName is HEAD, the full
@@ -166,7 +179,36 @@ func (self *refTargets) target(refName string) string {
 }
 
 func (self *refTargets) equal(other *refTargets) bool {
-	return self.head == other.head && self.headRef == other.headRef && maps.Equal(self.refs, other.refs)
+	return self.head == other.head && self.headRef == other.headRef && maps.Equal(self.refs, other.refs) &&
+		maps.Equal(self.upstreams, other.upstreams)
+}
+
+// refNames returns the full names of the refs that otherRefs names one by one
+// rather than by their kinds, in the order in which the log gets them. It
+// leaves out those that don't exist.
+func (self *refTargets) refNames(otherRefs OtherRefs) []string {
+	var result []string
+	addUpstreamOf := func(branch string) {
+		if upstream, ok := self.upstreams[branch]; ok {
+			if _, exists := self.refs[upstream]; exists {
+				result = append(result, upstream)
+			}
+		}
+	}
+	if otherRefs.UpstreamOf != "" {
+		addUpstreamOf(otherRefs.UpstreamOf)
+	}
+	if otherRefs.UpstreamsOfLocalBranches {
+		for _, branch := range slices.Sorted(maps.Keys(self.upstreams)) {
+			addUpstreamOf(branch)
+		}
+	}
+	for _, name := range otherRefs.Refs {
+		if _, exists := self.refs[name]; exists {
+			result = append(result, name)
+		}
+	}
+	return lo.Uniq(result)
 }
 
 // changedCommits returns the commits whose decorations may differ between
@@ -206,24 +248,28 @@ func (self *CommitLoader) getRefTargets() (*refTargets, error) {
 	}
 
 	refsOutput, _, err := self.cmd.New(
-		NewGitCmd("for-each-ref").Arg("--format=%(refname)%00%(objectname)%00%(*objectname)").ToArgv(),
+		NewGitCmd("for-each-ref").Arg("--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)").ToArgv(),
 	).DontLog().RunWithOutputs()
 	if err != nil {
 		return nil, err
 	}
 	refs := map[string]string{}
+	upstreams := map[string]string{}
 	for _, line := range utils.SplitLines(refsOutput) {
 		fields := strings.Split(line, "\x00")
-		if len(fields) != 3 {
+		if len(fields) != 4 {
 			continue
 		}
 		refs[fields[0]] = fields[1]
 		if fields[2] != "" {
 			refs[fields[0]] = fields[2]
 		}
+		if fields[3] != "" {
+			upstreams[fields[0]] = fields[3]
+		}
 	}
 
-	return &refTargets{head: headLines[0], headRef: headLines[1], refs: refs}, nil
+	return &refTargets{head: headLines[0], headRef: headLines[1], refs: refs, upstreams: upstreams}, nil
 }
 
 // How far down the commits that it loaded before LoadCommitLog looks for a
@@ -249,11 +295,11 @@ const reuseSearchDepth = 2000
 //     above it followed by the previous commits from it on are the log of the
 //     ref.
 //
-// For an unfiltered log of all branches, it reuses all commits of a previous
-// log of all branches if HEAD and all refs still point to the same commits;
-// the log depends on nothing else. If some of them moved, and the previous
-// log has all of its commits, it updates that log in place (see
-// updateLogOfAllBranches). It can't splice logs of all branches: other refs
+// For an unfiltered log of several refs, it reuses all commits of a previous
+// log with the same OtherRefs if HEAD and all refs still point to the same
+// commits; the log depends on nothing else. Otherwise, if a previous log of
+// several refs has all of its commits, it updates that log in place (see
+// updateLogOfSeveralRefs). It can't splice logs of several refs: other refs
 // may point to the commits below a cut point, so these aren't necessarily the
 // ancestors of the cut point.
 //
@@ -269,11 +315,14 @@ func (self *CommitLoader) LoadCommitLog(
 	// its ancestors, or not all of them
 	reusable := opts.FilterPath == "" && opts.FilterAuthor == "" && opts.RefToShowDivergenceFrom == ""
 	var refTargetsBefore *refTargets
-	if reusable {
+	if reusable || opts.OtherRefs.namesRefs() {
 		var err error
 		refTargetsBefore, err = self.getRefTargets()
 		// For example, HEAD doesn't point to a commit yet
-		reusable = err == nil
+		reusable = reusable && err == nil
+	}
+	if refTargetsBefore != nil {
+		opts.refNames = refTargetsBefore.refNames(opts.OtherRefs)
 	}
 	if !reusable {
 		previous = nil
@@ -295,6 +344,12 @@ func (self *CommitLoader) LoadCommitLog(
 	})
 
 	log := &CommitLog{opts: opts, order: order}
+	if refTargetsBefore != nil {
+		log.missingRefs = lo.Reject(opts.OtherRefs.Refs, func(name string, _ int) bool {
+			_, exists := refTargetsBefore.refs[name]
+			return exists
+		})
+	}
 	var loaded loadedLog
 	var logErr error
 	wg := sync.WaitGroup{}
@@ -304,17 +359,19 @@ func (self *CommitLoader) LoadCommitLog(
 	wg.Go(utils.SafeFunc(func() {
 		log.unmergedHashes = self.getUnmergedHashes(opts, mainBranches, nil)
 		if len(mainBranches) > 0 && opts.RefToShowDivergenceFrom != "" {
-			log.remoteUnmergedHashes = self.getReachableHashes(nil, []string{opts.RefToShowDivergenceFrom}, mainBranches)
+			log.remoteUnmergedHashes = self.getReachableHashes(nil, []string{opts.RefToShowDivergenceFrom}, nil, mainBranches)
 		}
 	}))
-	if opts.All && len(previous) > 0 && previous[0].refTargets.equal(refTargetsBefore) {
-		// No ref moved since the previous log was loaded
+	if !opts.OtherRefs.IsEmpty() && len(previous) > 0 && previous[0].opts.OtherRefs.equal(opts.OtherRefs) &&
+		previous[0].refTargets.equal(refTargetsBefore) {
+		// The previous log is one of the same refs, and none of them moved
+		// since it was loaded
 		log.refHash = previous[0].refHash
 		log.otherBranchesHashes = previous[0].otherBranchesHashes
-	} else if opts.All {
+	} else if !opts.OtherRefs.IsEmpty() {
 		wg.Go(utils.SafeFunc(func() {
 			log.refHash = self.resolveRef(opts.RefName)
-			log.otherBranchesHashes = self.getReachableHashes(nil, allRefsArgs, []string{lo.CoalesceOrEmpty(log.refHash, opts.RefName)})
+			log.otherBranchesHashes = self.getReachableHashes(nil, opts.OtherRefs.args(), opts.refNames, []string{lo.CoalesceOrEmpty(log.refHash, opts.RefName)})
 		}))
 	}
 	log.unpushedHashes = self.getUnpushedHashes(opts, mainBranches, nil)
@@ -388,13 +445,13 @@ func (self *CommitLoader) loadOrReuseLog(
 	previous []*CommitLog,
 	refTargets *refTargets,
 ) (loadedLog, error) {
-	if opts.All {
+	if !opts.OtherRefs.IsEmpty() {
 		for _, previous := range previous {
-			if loaded, ok := self.reuseLogOfAllBranches(opts, previous, refTargets); ok {
+			if loaded, ok := self.reuseLogOfSeveralRefs(opts, previous, refTargets); ok {
 				return loaded, nil
 			}
 		}
-		// A log of all branches can't reuse part of another one (see
+		// A log of several refs can't reuse part of another one (see
 		// LoadCommitLog)
 		previous = nil
 	}
@@ -449,16 +506,16 @@ func (self *CommitLoader) loadOrReuseLog(
 	}, nil
 }
 
-// The most commits that updateLogOfAllBranches loads for a log of all branches
+// The most commits that updateLogOfSeveralRefs loads for a log of several refs
 // that it updates in place. If there are more, for example after a fetch, the
 // log is loaded afresh, and shows its first batch of commits sooner.
 const maxCommitsToAddInPlace = 10_000
 
-// reuseLogOfAllBranches returns the log of all branches for opts, made of the
-// commits of previous, an earlier log of all branches, and those that it
+// reuseLogOfSeveralRefs returns the log of several refs for opts, made of the
+// commits of previous, an earlier log of several refs, and those that it
 // doesn't have. It returns false if it can't make it this way.
-func (self *CommitLoader) reuseLogOfAllBranches(opts CommitLogOptions, previous *CommitLog, refTargets *refTargets) (loadedLog, bool) {
-	if previous.refTargets.equal(refTargets) {
+func (self *CommitLoader) reuseLogOfSeveralRefs(opts CommitLogOptions, previous *CommitLog, refTargets *refTargets) (loadedLog, bool) {
+	if previous.opts.OtherRefs.equal(opts.OtherRefs) && previous.refTargets.equal(refTargets) {
 		// The log depends on nothing else
 		return loadedLog{
 			commits:   previous.commits,
@@ -471,9 +528,9 @@ func (self *CommitLoader) reuseLogOfAllBranches(opts CommitLogOptions, previous 
 		return loadedLog{}, false
 	}
 
-	commits, newCommits, ok, err := self.updateLogOfAllBranches(opts, previous, refTargets)
+	commits, newCommits, ok, err := self.updateLogOfSeveralRefs(opts, previous, refTargets)
 	if err != nil {
-		self.Log.Warnf("Failed to update the log of all branches: %v", err)
+		self.Log.Warnf("Failed to update the log of several refs: %v", err)
 		return loadedLog{}, false
 	}
 	if !ok {
@@ -486,21 +543,21 @@ func (self *CommitLoader) reuseLogOfAllBranches(opts CommitLogOptions, previous 
 	}, true
 }
 
-// updateLogOfAllBranches returns the commits of the log of all branches for
-// opts, given previous, an earlier log of all branches that has all of its
+// updateLogOfSeveralRefs returns the commits of the log of several refs for
+// opts, given previous, an earlier log of several refs that has all of its
 // commits, and refTargets, which says what the refs point to now. The log has
 // the commits of previous that the refs can still reach, and newCommits, which
 // it loads: those that the refs can reach now and previous doesn't have. It
 // puts them in the order in which git log outputs them (see sortLikeGitLog).
 // This is much quicker than loading the log afresh, unless there are many new
 // commits; it returns false then, or if it can't tell the order.
-func (self *CommitLoader) updateLogOfAllBranches(
+func (self *CommitLoader) updateLogOfSeveralRefs(
 	opts CommitLogOptions,
 	previous *CommitLog,
 	refTargets *refTargets,
 ) ([]*models.Commit, []*models.Commit, bool, error) {
-	oldStartPoints := previous.refTargets.startPoints(previous.opts.RefName)
-	newStartPoints := refTargets.startPoints(opts.RefName)
+	oldStartPoints := previous.refTargets.startPoints(previous.opts.RefName, previous.opts.OtherRefs)
+	newStartPoints := refTargets.startPoints(opts.RefName, opts.OtherRefs)
 	oldStartPointSet := set.NewFromSlice(oldStartPoints)
 	newStartPointSet := set.NewFromSlice(newStartPoints)
 
@@ -551,7 +608,7 @@ func (self *CommitLoader) loadCommitsNotIn(opts CommitLogOptions, startPoints []
 
 	cmdObj := self.cmd.New(
 		NewGitCmd("log").
-			Arg("--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature").
+			Arg("--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature").
 			ToArgv(),
 	).SetStdin(revisionsForStdin(startPoints, notStartPoints)).DontLog()
 	var commits []*models.Commit
@@ -655,7 +712,7 @@ func (self *CommitLoader) updateReusedCommits(
 ) ([]*models.Commit, error) {
 	statusChanges := symmetricDifference(previous.unmergedHashes, log.unmergedHashes)
 	statusChanges.Add(symmetricDifference(previous.unpushedHashes, log.unpushedHashes).ToSlice()...)
-	// The ref of a log of all branches may have moved
+	// The ref of a log of several refs may have moved
 	otherBranchesChanges := symmetricDifference(previous.otherBranchesHashes, log.otherBranchesHashes)
 
 	decorations, err := self.getDecorations(hashPool, previous.refTargets.changedCommits(refTargets))
@@ -704,7 +761,7 @@ func (self *CommitLoader) getDecorations(hashPool *utils.StringPool, hashes *set
 
 	cmdObj := self.cmd.New(
 		NewGitCmd("log").
-			Arg("--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature").
+			Arg("--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature").
 			ToArgv(),
 	).SetStdin(strings.Join(hashes.ToSlice(), "\n")).DontLog()
 
@@ -806,15 +863,15 @@ func (self *CommitLogContinuation) Stop() {
 // restartLog starts a git log whose next commit is the one after the commits
 // of log. It lets git start at the first commit of log, because the ref of
 // the log may point elsewhere by now, and skip the commits that log has. A log
-// of all branches starts at all refs again, because it depends on them; it is
-// only reused if they didn't move.
+// of several refs starts at all of them again, because it depends on them; it
+// is only reused if they didn't move.
 // Git outputs the commits of a log in the same order every time, but
 // restartLog doesn't rely on that without a check: it lets git output the
 // last commit of log again, and compares it with the one that log has.
 func (self *CommitLoader) restartLog(log *CommitLog, stop <-chan struct{}) (*commitStream, batchStatus, error) {
 	last := len(log.commits) - 1
 	opts := log.opts
-	if !opts.All {
+	if opts.OtherRefs.IsEmpty() {
 		opts.RefName = log.commits[0].Hash()
 	}
 	opts.Skip = last

@@ -77,12 +77,6 @@ type headInfo struct {
 	hash string
 }
 
-// The branch git names in the HEAD file of a repo that keeps its refs in a
-// reftable. The refs live in a binary table there, and the name in HEAD
-// resolves nowhere, so that a reader of the file gets an error instead of a
-// stale answer.
-const reftablePlaceholderBranch = ".invalid"
-
 // readHeadInfo reads the HEAD file of the repo at repoPath to find out what it
 // has checked out, and reports whether that worked.
 func readHeadInfo(repoPath string) (headInfo, bool) {
@@ -97,10 +91,10 @@ func readHeadInfo(repoPath string) (headInfo, bool) {
 	}
 
 	head := strings.TrimSpace(string(content))
+	if head == git_commands.ReftableHeadStub {
+		return headInfo{}, false
+	}
 	if branch, ok := strings.CutPrefix(head, "ref: refs/heads/"); ok {
-		if branch == reftablePlaceholderBranch {
-			return headInfo{}, false
-		}
 		return headInfo{branch: branch}, true
 	}
 	return headInfo{hash: head}, true

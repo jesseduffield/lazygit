@@ -64,7 +64,7 @@ func (self *CommitDescriptionController) GetOnFocus() func(types.OnFocusOpts) {
 	return func(types.OnFocusOpts) {
 		footer := ""
 		keys := self.c.UserConfig().Keybinding.Universal.ConfirmInEditor
-		if len(keys) > 0 {
+		if len(keys.Keys) > 0 {
 			footer = utils.ResolvePlaceholderString(self.c.Tr.CommitDescriptionFooter,
 				map[string]string{
 					"confirmInEditorKeybinding": keys.String(),

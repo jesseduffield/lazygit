@@ -24,7 +24,7 @@ func NewSearchPromptController(
 func (self *SearchPromptController) GetKeybindings(opts types.KeybindingsOpts) []*types.Binding {
 	return []*types.Binding{
 		{
-			Keys:    []gocui.Key{gocui.NewKeyName(gocui.KeyEnter)},
+			Keys:    []types.BindingKey{{Key: gocui.NewKeyName(gocui.KeyEnter)}},
 			Handler: self.confirm,
 		},
 		{

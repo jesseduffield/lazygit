@@ -5,7 +5,6 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
-	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
@@ -20,27 +19,50 @@ type LineOriginHelper struct {
 	c *HelperCommon
 
 	commitJumpHelper *CommitJumpHelper
+	subCommitsHelper *SubCommitsHelper
 }
 
-func NewLineOriginHelper(c *HelperCommon, commitJumpHelper *CommitJumpHelper) *LineOriginHelper {
+func NewLineOriginHelper(
+	c *HelperCommon,
+	commitJumpHelper *CommitJumpHelper,
+	subCommitsHelper *SubCommitsHelper,
+) *LineOriginHelper {
 	return &LineOriginHelper{
 		c:                c,
 		commitJumpHelper: commitJumpHelper,
+		subCommitsHelper: subCommitsHelper,
 	}
+}
+
+// LineOrigins are the origins of lines of a diff
+type LineOrigins struct {
+	// An origin for each of the commits that last changed the lines: the
+	// origin of the first of the lines that the commit changed last
+	Commits []git_commands.LineOrigin
+	// If HEAD doesn't have all of the commits, but the commit that a merge or a
+	// squash merge in progress merges into it does, that commit; nil otherwise
+	merged *mergedCommit
+}
+
+// mergedCommit is the commit that a merge or a squash merge in progress merges
+// into HEAD
+type mergedCommit struct {
+	hash string
+	// The full names of the refs that point at the commit
+	refNames []string
 }
 
 // FindOriginsOfLines finds the commits that last changed the given lines of
 // diff, by blaming the lines on the old side of the diff. The lines are deleted
 // lines, context lines, or added lines that replace lines. They come file by
 // file, as in a diff. It does this on a worker, with a waiting status, and
-// calls show on the UI thread with an origin for each of the commits that it
-// found: the origin of the first of the lines that the commit changed last. If
-// no commit changed any of the lines, it calls reportError with a message that
-// says so. It must be called on the UI thread.
+// calls show on the UI thread with the origins that it found. If no commit
+// changed any of the lines, it calls reportError with a message that says so.
+// It must be called on the UI thread.
 func (self *LineOriginHelper) FindOriginsOfLines(
 	diff git_commands.DiffSides,
 	lines []types.DiffLineInfo,
-	show func([]git_commands.LineOrigin),
+	show func(LineOrigins),
 	reportError func(message string),
 ) error {
 	return self.findOriginsOfLinesFor(nil, diff, lines, show, reportError)
@@ -55,7 +77,7 @@ func (self *LineOriginHelper) findOriginsOfLinesFor(
 	waiting *waitingJump,
 	diff git_commands.DiffSides,
 	lines []types.DiffLineInfo,
-	show func([]git_commands.LineOrigin),
+	show func(LineOrigins),
 	reportError func(message string),
 ) error {
 	git := self.c.Git()
@@ -70,7 +92,17 @@ func (self *LineOriginHelper) findOriginsOfLinesFor(
 	ignoreWhitespace := self.c.State().GetDiffOptionsManager().IgnoresWhitespace()
 
 	return self.c.WithWaitingStatus(self.c.Tr.FindingOriginOfLineStatus, func(gocui.Task) error {
+		var committed []git_commands.LineOrigin
+		var merged *mergedCommit
 		origins, err := findOriginsOfLines(git, diff, worktreePath, lines, ignoreWhitespace)
+		if err == nil {
+			committed = originsOfCommits(origins)
+			// Only the unstaged changes can have lines of the merged commit: those of
+			// files with merge conflicts
+			if diff == git_commands.DiffOfUnstagedChanges() {
+				merged, err = findMergedCommitOfOrigins(git, committed)
+			}
+		}
 
 		// Waiting for this keeps the status up until a jump that has to wait
 		// for its commit shows a status of its own
@@ -92,12 +124,11 @@ func (self *LineOriginHelper) findOriginsOfLinesFor(
 			if err != nil {
 				return
 			}
-			committed := originsOfCommits(origins)
 			if len(committed) == 0 {
 				reportError(self.c.Tr.LineNotCommittedYet)
 				return
 			}
-			show(committed)
+			show(LineOrigins{Commits: committed, merged: merged})
 		})
 		return err
 	})
@@ -111,6 +142,11 @@ func (self *LineOriginHelper) findOriginsOfLinesFor(
 // after all. A line that the diff adds without replacing any has no origin. A
 // file may have had another path there. The lines come file by file, as in a
 // diff, and are lines of files in the repo at worktreePath.
+//
+// The unstaged changes of a file with merge conflicts have no old side, because
+// the index has several versions of the file. Its lines are blamed as lines of
+// the side of the conflicts that they came from instead, and deleted lines have
+// no origin.
 func findOriginsOfLines(
 	git *commands.GitCommand,
 	diff git_commands.DiffSides,
@@ -139,6 +175,16 @@ func findOriginsOfLinesInFile(
 	lines []types.DiffLineInfo,
 	ignoreWhitespace bool,
 ) ([]git_commands.LineOrigin, error) {
+	if diff == git_commands.DiffOfUnstagedChanges() {
+		conflictStages, err := git.WorkingTree.ConflictStages(path)
+		if err != nil {
+			return nil, err
+		}
+		if len(conflictStages) > 0 {
+			return findOriginsOfLinesWithConflicts(git, path, conflictStages, lines, ignoreWhitespace)
+		}
+	}
+
 	oldPath, err := git.Diff.OldPathOf(diff, path)
 	if err != nil {
 		return nil, err
@@ -167,6 +213,69 @@ func findOriginsOfLinesInFile(
 	return git.Blame.OriginsOfLines(diff.OldRevision(), oldPath, oldLines, ignoreWhitespace)
 }
 
+// findOriginsOfLinesWithConflicts is findOriginsOfLinesInFile for the unstaged
+// changes of a file with merge conflicts. conflictStages are the stages in which
+// the index has versions of the file.
+//
+// A line that both sides of the conflicts have is blamed on our side. The lines
+// that only their side has are blamed if a merge or a squash merge caused the
+// conflicts. In a rebase, a cherry-pick or a revert, they have no origin, and
+// neither do the conflict markers, the lines of the base, and the lines that
+// were edited since.
+func findOriginsOfLinesWithConflicts(
+	git *commands.GitCommand, path string, conflictStages []int, lines []types.DiffLineInfo, ignoreWhitespace bool,
+) ([]git_commands.LineOrigin, error) {
+	newLines := lo.FilterMap(lines, func(line types.DiffLineInfo, _ int) (int, bool) {
+		return line.NewLine, line.Type != types.DiffLineDeleted
+	})
+	if len(newLines) == 0 {
+		return nil, nil
+	}
+
+	// The origins of lines that aren't found on any side stay empty; these
+	// count as not committed
+	origins := make([]git_commands.LineOrigin, len(newLines))
+	blameInStage := func(stage int, mergedHash string) error {
+		changes, err := git.Diff.ChangedLinesOfConflictSide(stage, path, ignoreWhitespace)
+		if err != nil {
+			return err
+		}
+		stageLines := []int{}
+		indicesOfStageLines := []int{}
+		for i, line := range newLines {
+			if origins[i].IsCommitted() || changes.ChangesLine(line) {
+				continue
+			}
+			stageLine, _ := changes.OldLineNumber(line)
+			stageLines = append(stageLines, stageLine)
+			indicesOfStageLines = append(indicesOfStageLines, i)
+		}
+		if len(stageLines) == 0 {
+			return nil
+		}
+		stageOrigins, err := findOriginsOfLinesInConflictStage(git, stage, mergedHash, path, stageLines, ignoreWhitespace)
+		if err != nil {
+			return err
+		}
+		for i, origin := range stageOrigins {
+			origins[indicesOfStageLines[i]] = origin
+		}
+		return nil
+	}
+
+	if lo.Contains(conflictStages, 2) {
+		if err := blameInStage(2, ""); err != nil {
+			return nil, err
+		}
+	}
+	if mergedHash := git.Status.MergeOrSquashMergeHead(); mergedHash != "" && lo.Contains(conflictStages, 3) {
+		if err := blameInStage(3, mergedHash); err != nil {
+			return nil, err
+		}
+	}
+	return origins, nil
+}
+
 // originsOfCommits returns the first of origins of each commit, in the order of
 // origins. It leaves out the origins of lines that no commit has.
 func originsOfCommits(origins []git_commands.LineOrigin) []git_commands.LineOrigin {
@@ -175,16 +284,52 @@ func originsOfCommits(origins []git_commands.LineOrigin) []git_commands.LineOrig
 		func(origin git_commands.LineOrigin) string { return origin.Hash })
 }
 
+// findMergedCommitOfOrigins returns the commit that a merge or a squash merge in
+// progress merges into HEAD, if the commits of origins are all in its history,
+// but not all in the history of HEAD. Otherwise, it returns nil.
+func findMergedCommitOfOrigins(git *commands.GitCommand, origins []git_commands.LineOrigin) (*mergedCommit, error) {
+	hash := git.Status.MergeOrSquashMergeHead()
+	if hash == "" {
+		return nil, nil
+	}
+
+	hasAllCommits := func(rev string) bool {
+		return lo.EveryBy(origins, func(origin git_commands.LineOrigin) bool {
+			return git.Branch.IsAncestor(origin.Hash, rev)
+		})
+	}
+	if hasAllCommits("HEAD") || !hasAllCommits(hash) {
+		return nil, nil
+	}
+
+	refNames, err := git.Branch.RefsPointingAt(hash)
+	if err != nil {
+		return nil, err
+	}
+	return &mergedCommit{hash: hash, refNames: refNames}, nil
+}
+
+// CommitListOfWorkingTreeLines returns the list of commits to show origins in,
+// which are origins of lines of the working tree. This is the commits panel,
+// unless only the branch that a merge or a squash merge in progress merges has
+// their commits. For these, it opens the sub-commits panel of the branch, like a
+// jump from their side of a conflict does. It must be called on the UI thread.
+func (self *LineOriginHelper) CommitListOfWorkingTreeLines(origins LineOrigins) types.Context {
+	if origins.merged == nil {
+		return self.c.Contexts().LocalCommits
+	}
+	return self.subCommitsHelper.showCommitsOfMergedCommit(origins.merged.hash, origins.merged.refNames)
+}
+
 // ShowOriginInCommitList selects the commit of one of origins in list, which
 // is the commits panel or the sub-commits panel, and the line of the origin in
-// the commit's diff (see CommitJumpHelper.JumpTo). origins come from different
-// commits; it goes to the one whose commit comes first in list. It records the
-// jump in the jump history of list, as a jump from the place from. It must be
-// called on the UI thread.
+// the commit's diff (see CommitJumpHelper.JumpTo). It goes to the origin whose
+// commit comes first in list. It records the jump in the jump history of list,
+// as a jump from the place from. It must be called on the UI thread.
 func (self *LineOriginHelper) ShowOriginInCommitList(
-	list types.Context, origins []git_commands.LineOrigin, from context.JumpHistoryEntry,
+	list types.Context, origins LineOrigins, from context.JumpHistoryEntry,
 ) {
-	self.showPlacesInCommitList(list, self.placesOfOrigins(origins), origins, from)
+	self.showPlacesInCommitList(list, self.placesOfOrigins(origins.Commits), origins.Commits, from)
 }
 
 // showPlacesInCommitList is ShowOriginInCommitList for origins whose places
@@ -195,7 +340,7 @@ func (self *LineOriginHelper) showPlacesInCommitList(
 ) {
 	self.commitJumpHelper.JumpTo(list, places, self.waitingForOriginsMessage(origins),
 		func() { self.c.ErrorToast(self.originsNotInListMessage(origins)) },
-		func(to context.JumpHistoryEntry) { self.commitJumpHelper.JumpHistoryOf(list).Record(from, to) })
+		func(to context.JumpHistoryEntry) { self.commitJumpHelper.RecordJump(list, from, to) })
 }
 
 // ShowOriginOfFileLine shows where the given line of the file at path came
@@ -204,11 +349,13 @@ func (self *LineOriginHelper) showPlacesInCommitList(
 // line of the unstaged changes, on their side of the index. So a line that they
 // change stands for the line of the index that it replaces, or for all lines
 // that its change replaces if none of them is similar enough to it (see
-// patch.Patch.OldLinesOfLine).
+// patch.Patch.OldLinesOfLine). In a file with merge conflicts, the line itself
+// is blamed (see findOriginsOfLines).
 //
 // The jump is recorded as one from the files panel, together with the head
-// commit, which the commits panel selects when lazygit starts. Going back there
-// selects it again.
+// commit of the list that it goes to (see CommitListOfWorkingTreeLines), which
+// the commits panel selects when lazygit starts. Going back there selects it
+// again.
 //
 // Since showing the origin is what lazygit was started for, the jump waits in
 // the diff pane of the commits panel from the start (see
@@ -223,27 +370,19 @@ func (self *LineOriginHelper) ShowOriginOfFileLine(path string, line int) error 
 	}
 
 	fileLine := types.DiffLineInfo{Path: path, Type: types.DiffLineContext, NewLine: line}
-	commits := self.c.Contexts().LocalCommits
 	// Until git blame finds the commit, there is nothing to say in the pane;
 	// the status bar says what is going on
-	waiting := self.commitJumpHelper.waitIn(commits, "")
-	return self.findOriginsOfLinesFor(waiting, git_commands.DiffOfUnstagedChanges(), []types.DiffLineInfo{fileLine}, func(origins []git_commands.LineOrigin) {
-		self.commitJumpHelper.JumpTo(commits, self.placesOfOrigins(origins), self.waitingForOriginsMessage(origins),
-			func() { reportError(self.originsNotInListMessage(origins)) },
+	waiting := self.commitJumpHelper.waitIn(self.c.Contexts().LocalCommits, "")
+	return self.findOriginsOfLinesFor(waiting, git_commands.DiffOfUnstagedChanges(), []types.DiffLineInfo{fileLine}, func(origins LineOrigins) {
+		list := self.CommitListOfWorkingTreeLines(origins)
+		self.commitJumpHelper.JumpTo(list, self.placesOfOrigins(origins.Commits), self.waitingForOriginsMessage(origins.Commits),
+			func() { reportError(self.originsNotInListMessage(origins.Commits)) },
 			func(to context.JumpHistoryEntry) {
 				// The jump waited for the commits, if it had to, so the head commit
 				// is there now
-				head := ""
-				if idx := models.HeadCommitIdx(self.c.Model().Commits); idx >= 0 {
-					head = self.c.Model().Commits[idx].Hash()
-				}
-				from := context.JumpHistoryEntry{
-					SelectedHash:   head,
-					RangeStartHash: head,
-					Line:           fileLine,
-					Diff:           context.JumpDiffOfUnstagedChanges,
-				}
-				self.commitJumpHelper.JumpHistoryOf(commits).Record(from, to)
+				from := self.commitJumpHelper.PlaceOfHeadCommit(list, fileLine)
+				from.Diff = context.JumpDiffOfUnstagedChanges
+				self.commitJumpHelper.RecordJump(list, from, to)
 			})
 	}, reportError)
 }

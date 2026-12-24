@@ -12,6 +12,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/common"
+	"github.com/jesseduffield/lazygit/pkg/gittest"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
@@ -28,7 +29,7 @@ func TestSortLikeGitLog(t *testing.T) {
 			createRandomHistory(repo, rng)
 			refTargets, err := loader.getRefTargets()
 			assert.NoError(t, err)
-			startPoints := refTargets.startPoints("HEAD")
+			startPoints := refTargets.startPoints("HEAD", AllBranchesAndTags)
 
 			commits := loadCommitsOfAllBranches(repo)
 			// sortLikeGitLog doesn't care about the order of its input
@@ -80,7 +81,7 @@ func TestSortLikeGitLogWithNestedTag(t *testing.T) {
 	// goes.
 	commits := loadCommitsOfAllBranches(repo)
 	assert.Len(t, commits, 3)
-	sorted, ok, err := loader.sortLikeGitLog(commits, "topo-order", refTargets.startPoints("HEAD"))
+	sorted, ok, err := loader.sortLikeGitLog(commits, "topo-order", refTargets.startPoints("HEAD", AllBranchesAndTags))
 	assert.NoError(t, err)
 	if ok {
 		expected := strings.Fields(repo.git("log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--format=%H"))
@@ -93,15 +94,12 @@ func TestSortLikeGitLogWithNestedTag(t *testing.T) {
 // and a gitRepo for that directory
 func newCommitLoaderForGitRepoTest(t *testing.T) (*CommitLoader, gitRepo) {
 	t.Helper()
-	// Keep the user's git config out of the test
-	globalConfig := repoFixture{t: t, dir: t.TempDir()}.writeFile("gitconfig")
-	t.Setenv("GIT_CONFIG_GLOBAL", globalConfig)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	gittest.UseEmptyGitConfig(t)
 	t.Setenv("GIT_AUTHOR_NAME", "Author")
 	t.Setenv("GIT_AUTHOR_EMAIL", "author@example.com")
 	t.Setenv("GIT_COMMITTER_NAME", "Committer")
 	t.Setenv("GIT_COMMITTER_EMAIL", "committer@example.com")
-	unsetGitRepoEnvVars(t)
+	gittest.UnsetGitRepoEnvVars(t)
 	t.Chdir(t.TempDir())
 
 	loader := &CommitLoader{

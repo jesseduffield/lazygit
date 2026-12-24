@@ -45,7 +45,7 @@ func TestLoadCommitLogFromScratch(t *testing.T) {
 			opts:     CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
-				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--abbrev=40", "--no-show-signature", "--"}, "", nil),
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, "", nil),
 
 			expectedCommitOpts: []models.NewCommitOpts{},
 			expectedError:      nil,
@@ -56,7 +56,7 @@ func TestLoadCommitLogFromScratch(t *testing.T) {
 			opts:     CommitLogOptions{RefName: "refs/heads/mybranch", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
-				ExpectGitArgs([]string{"log", "refs/heads/mybranch", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--abbrev=40", "--no-show-signature", "--"}, "", nil),
+				ExpectGitArgs([]string{"log", "refs/heads/mybranch", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, "", nil),
 
 			expectedCommitOpts: []models.NewCommitOpts{},
 			expectedError:      nil,
@@ -70,7 +70,7 @@ func TestLoadCommitLogFromScratch(t *testing.T) {
 				// here it's seeing which commits are yet to be pushed
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}", "^refs/remotes/origin/master", "^refs/remotes/origin/main"}, "0eea75e8c631fba6b58135697835d58ba4c18dbc\n", nil).
 				// here it's actually getting all the commits in a formatted form, one per line
-				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--abbrev=40", "--no-show-signature", "--"}, commitsOutput, nil).
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, commitsOutput, nil).
 				// here it's testing which of the configured main branches have an upstream
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "master@{u}"}, "refs/remotes/origin/master", nil).       // this one does
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "main@{u}"}, "", errors.New("error")).                   // this one doesn't, so it checks origin instead
@@ -202,7 +202,7 @@ func TestLoadCommitLogFromScratch(t *testing.T) {
 				// here it's seeing which commits are yet to be pushed
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "0eea75e8c631fba6b58135697835d58ba4c18dbc\n", nil).
 				// here it's actually getting all the commits in a formatted form, one per line
-				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--abbrev=40", "--no-show-signature", "--"}, singleCommitOutput, nil).
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, singleCommitOutput, nil).
 				// here it's testing which of the configured main branches exist; neither does
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "master@{u}"}, "", errors.New("error")).
 				ExpectGitArgs([]string{"rev-parse", "--verify", "--quiet", "refs/remotes/origin/master"}, "", errors.New("error")).
@@ -238,7 +238,7 @@ func TestLoadCommitLogFromScratch(t *testing.T) {
 				// here it's seeing which commits are yet to be pushed
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}", "^refs/remotes/origin/master", "^refs/remotes/origin/develop", "^refs/remotes/origin/1.0-hotfixes"}, "0eea75e8c631fba6b58135697835d58ba4c18dbc\n", nil).
 				// here it's actually getting all the commits in a formatted form, one per line
-				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--abbrev=40", "--no-show-signature", "--"}, singleCommitOutput, nil).
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, singleCommitOutput, nil).
 				// here it's testing which of the configured main branches exist
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "master@{u}"}, "refs/remotes/origin/master", nil).
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "main@{u}"}, "", errors.New("error")).
@@ -273,7 +273,7 @@ func TestLoadCommitLogFromScratch(t *testing.T) {
 			opts:     CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, FilterPath: "src"},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
-				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--abbrev=40", "--follow", "--name-status", "--no-show-signature", "--", "src"}, "", nil),
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--follow", "--name-status", "--no-show-signature", "--", "src"}, "", nil),
 
 			expectedCommitOpts: []models.NewCommitOpts{},
 			expectedError:      nil,
@@ -312,7 +312,7 @@ func TestLoadCommitLogFromScratch(t *testing.T) {
 					scenario.runner.
 						ExpectGitArgs([]string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"},
 							"0eea75e8c631fba6b58135697835d58ba4c18dbc\nrefs/heads/mybranch\n", nil).
-						ExpectGitArgs([]string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"}, "", nil)
+						ExpectGitArgs([]string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}, "", nil)
 				}
 			}
 			commits, _, more, err := builder.LoadCommitLog(opts, 300)
@@ -935,7 +935,7 @@ diff --git a/old.txt b/old.txt
 		ExpectGitArgs([]string{
 			"-c", "diff.dstPrefix=b/", "-c", "diff.srcPrefix=a/", "-c", "diff.noprefix=false",
 			"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:%x00%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full",
-			"--abbrev=40", "--no-color", "-L3,6:new.txt", "--no-show-signature", "--",
+			"--no-color", "-L3,6:new.txt", "--no-show-signature", "--",
 		}, output, nil)
 	common := common.NewDummyCommon()
 	common.UserConfig().Git.Log.Order = "topo-order"
@@ -998,4 +998,146 @@ func TestGetLocalBranchesWithUpstreams(t *testing.T) {
 	assert.Equal(t, []string{"refs/heads/pushed", "refs/heads/tracking-local"}, branches)
 	assert.Equal(t, []string{"refs/remotes/origin/pushed", "refs/heads/local"}, upstreams)
 	runner.CheckForMissingCalls()
+}
+
+// TestLoadCommitLogOfUpstreams runs git in a real repository, and checks that a
+// log shows the commits of the upstreams that its OtherRefs ask for
+func TestLoadCommitLogOfUpstreams(t *testing.T) {
+	// base - m1 (main) - u1 (origin/main, the upstream of main)
+	//    \
+	//     f1 (feature, checked out) - u2 (origin/feature, the upstream of feature)
+	//    \
+	//     o1 (origin/other)
+	// The upstream of gone, origin/gone, doesn't exist.
+	setup := func(repo gitRepo) {
+		repo.git("init", "--quiet", "--initial-branch=main")
+		repo.git("remote", "add", "origin", "https://example.com/repo.git")
+		repo.commitAt("base", 1)
+		repo.commitAt("m1", 2)
+		repo.commitAt("u1", 3)
+		repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+		repo.git("reset", "--quiet", "--hard", "HEAD~")
+		repo.git("branch", "--quiet", "--set-upstream-to=origin/main")
+		repo.git("checkout", "--quiet", "--detach", "main~")
+		repo.commitAt("o1", 4)
+		repo.git("update-ref", "refs/remotes/origin/other", "HEAD")
+		repo.git("checkout", "--quiet", "-b", "feature", "main~")
+		repo.commitAt("f1", 5)
+		repo.commitAt("u2", 6)
+		repo.git("update-ref", "refs/remotes/origin/feature", "HEAD")
+		repo.git("reset", "--quiet", "--hard", "HEAD~")
+		repo.git("branch", "--quiet", "--set-upstream-to=origin/feature")
+		repo.git("branch", "--quiet", "gone", "main")
+		repo.git("config", "branch.gone.remote", "origin")
+		repo.git("config", "branch.gone.merge", "refs/heads/gone")
+	}
+
+	scenarios := []struct {
+		name      string
+		otherRefs OtherRefs
+		expected  []string
+	}{
+		{
+			name:      "upstream of the checked-out branch",
+			otherRefs: OtherRefs{UpstreamOf: "refs/heads/feature"},
+			expected:  []string{"u2", "f1", "base"},
+		},
+		{
+			name:      "upstream that doesn't exist",
+			otherRefs: OtherRefs{UpstreamOf: "refs/heads/gone"},
+			expected:  []string{"f1", "base"},
+		},
+		{
+			name:      "upstreams of local branches",
+			otherRefs: OtherRefs{UpstreamsOfLocalBranches: true},
+			expected:  []string{"u2", "f1", "u1", "m1", "base"},
+		},
+		{
+			name:      "local branches and their upstreams",
+			otherRefs: OtherRefs{LocalBranches: true, UpstreamsOfLocalBranches: true},
+			expected:  []string{"u2", "f1", "u1", "m1", "base"},
+		},
+		{
+			name:      "local and remote branches",
+			otherRefs: OtherRefs{LocalBranches: true, RemoteBranches: true, UpstreamOf: "refs/heads/feature"},
+			expected:  []string{"u2", "f1", "o1", "u1", "m1", "base"},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			loader, repo := newCommitLoaderForGitRepoTest(t)
+			loader.UserConfig().Git.Log.Order = "topo-order"
+			setup(repo)
+			opts := CommitLogOptions{
+				RefName:      "HEAD",
+				OtherRefs:    s.otherRefs,
+				MainBranches: NewMainBranches(loader.Common, loader.cmd),
+				HashPool:     &utils.StringPool{},
+			}
+			names := func(commits []*models.Commit) []string {
+				return lo.Map(commits, func(commit *models.Commit, _ int) string { return commit.Name })
+			}
+
+			commits, _, more, err := loader.LoadCommitLog(opts, 300, nil)
+			assert.NoError(t, err)
+			assert.Nil(t, more)
+			assert.Equal(t, s.expected, names(commits))
+
+			var streamed []*models.Commit
+			err = loader.StreamCommits(opts, nil, func(commit *models.Commit) bool {
+				streamed = append(streamed, commit)
+				return false
+			})
+			assert.NoError(t, err)
+			assert.Equal(t, s.expected, names(streamed))
+		})
+	}
+}
+
+// TestLoadCommitLogOfGivenRefs runs git in a real repository, and checks that a
+// log shows the commits of the refs that its OtherRefs name, and leaves out
+// those that don't exist
+func TestLoadCommitLogOfGivenRefs(t *testing.T) {
+	loader, repo := newCommitLoaderForGitRepoTest(t)
+	loader.UserConfig().Git.Log.Order = "topo-order"
+	// base - m1 (main, checked out)
+	//    \
+	//     o1 (origin/other) - t1 (tag v1)
+	repo.git("init", "--quiet", "--initial-branch=main")
+	repo.commitAt("base", 1)
+	repo.git("checkout", "--quiet", "--detach")
+	repo.commitAt("o1", 2)
+	repo.git("update-ref", "refs/remotes/origin/other", "HEAD")
+	repo.commitAt("t1", 3)
+	repo.git("tag", "--annotate", "--message", "v1", "v1")
+	repo.git("checkout", "--quiet", "main")
+	repo.commitAt("m1", 4)
+
+	opts := CommitLogOptions{
+		RefName: "HEAD",
+		OtherRefs: OtherRefs{
+			Refs: []string{"refs/remotes/origin/other", "refs/heads/missing", "refs/tags/v1"},
+		},
+		MainBranches: NewMainBranches(loader.Common, loader.cmd),
+		HashPool:     &utils.StringPool{},
+	}
+	names := func(commits []*models.Commit) []string {
+		return lo.Map(commits, func(commit *models.Commit, _ int) string { return commit.Name })
+	}
+	expected := []string{"m1", "t1", "o1", "base"}
+
+	commits, log, more, err := loader.LoadCommitLog(opts, 300, nil)
+	assert.NoError(t, err)
+	assert.Nil(t, more)
+	assert.Equal(t, expected, names(commits))
+	assert.Equal(t, []string{"refs/heads/missing"}, log.MissingRefs())
+
+	var streamed []*models.Commit
+	err = loader.StreamCommits(opts, nil, func(commit *models.Commit) bool {
+		streamed = append(streamed, commit)
+		return false
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, expected, names(streamed))
 }

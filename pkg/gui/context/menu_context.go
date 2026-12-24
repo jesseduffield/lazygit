@@ -273,7 +273,9 @@ func (self *MenuContext) GetKeybindings(opts types.KeybindingsOpts) []*types.Bin
 
 	menuItemBindings := lo.Map(menuItemsWithKeys, func(item *types.MenuItem, _ int) *types.Binding {
 		return &types.Binding{
-			Keys:    item.Keys,
+			Keys: lo.Map(item.Keys, func(key gocui.Key, _ int) types.BindingKey {
+				return types.BindingKey{Key: key}
+			}),
 			Handler: func() error { return self.OnMenuPress(item) },
 		}
 	})

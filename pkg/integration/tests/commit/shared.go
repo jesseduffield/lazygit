@@ -109,3 +109,33 @@ func checkBlockingHook(t *TestDriver, keys config.KeybindingConfig) {
 		IsFocused().
 		PressPrimaryAction()
 }
+
+// setupForWholeGraphBranchesTests makes a repo in which each value of
+// git.log.wholeGraphBranches shows other commits. feature is checked out; its
+// upstream origin/feature has a commit that feature doesn't have. The branch
+// local has no upstream, the remote branch origin/remote no local branch, and
+// the tag v1.0 no branch at all.
+func setupForWholeGraphBranchesTests(shell *Shell) {
+	shell.EmptyCommitWithDate("base", "2024-01-01T12:00:00")
+	shell.CloneIntoRemote("origin")
+
+	shell.NewBranch("feature")
+	shell.EmptyCommitWithDate("on feature", "2024-01-02T12:00:00")
+	shell.EmptyCommitWithDate("on origin/feature", "2024-01-06T12:00:00")
+	shell.PushBranchAndSetUpstream("origin", "feature")
+	shell.HardReset("HEAD^")
+
+	shell.NewBranchFrom("local", "master")
+	shell.EmptyCommitWithDate("on local branch", "2024-01-03T12:00:00")
+
+	shell.NewBranchFrom("remote", "master")
+	shell.EmptyCommitWithDate("on remote branch", "2024-01-04T12:00:00")
+	shell.PushBranch("origin", "remote")
+
+	shell.NewBranchFrom("tagged", "master")
+	shell.EmptyCommitWithDate("tagged", "2024-01-05T12:00:00")
+	shell.CreateLightweightTag("v1.0", "HEAD")
+
+	shell.Checkout("feature")
+	shell.RunCommand([]string{"git", "branch", "-D", "remote", "tagged"})
+}

@@ -166,6 +166,31 @@ func (self *CommitJumpHelper) PlaceOfSelection(list types.Context, line types.Di
 	return place
 }
 
+// PlaceOfHeadCommit returns the place in the jump history of list, which is the
+// commits panel or the sub-commits panel, that the head commit of list and line
+// are. If list has no commits, the place has none either. It must be called on
+// the UI thread.
+func (self *CommitJumpHelper) PlaceOfHeadCommit(list types.Context, line types.DiffLineInfo) context.JumpHistoryEntry {
+	place := context.JumpHistoryEntry{Line: line}
+	commits := self.refreshHelper.commitListFor(list).panel.commits()
+	if idx := models.HeadCommitIdx(commits); idx >= 0 {
+		place.SelectedHash, place.RangeStartHash = commits[idx].Hash(), commits[idx].Hash()
+	}
+	return place
+}
+
+// RecordJump records a jump from one place to another in the jump history of
+// list, which is the commits panel or the sub-commits panel. After a jump from
+// the working tree, the merge conflicts view goes back and forward through this
+// history: for a file with conflicts, going back leads there, no matter whether
+// the jump came from there or from a diff. It must be called on the UI thread.
+func (self *CommitJumpHelper) RecordJump(list types.Context, from context.JumpHistoryEntry, to context.JumpHistoryEntry) {
+	if from.Diff != context.JumpDiffOfCommits {
+		self.c.Contexts().MergeConflicts.SetLastJumpList(list)
+	}
+	self.JumpHistoryOf(list).Record(from, to)
+}
+
 // JumpHistoryOf returns the jump history of list, which is the commits panel or
 // the sub-commits panel. It must be called on the UI thread.
 func (self *CommitJumpHelper) JumpHistoryOf(list types.Context) *context.JumpHistory {
@@ -232,24 +257,33 @@ func (self *CommitJumpHelper) showMergeConflict(place context.JumpHistoryEntry) 
 		self.selectFileInFilesPanel(file, sideToShow(file, false))
 	}
 	self.c.Context().Push(self.c.Contexts().Files, types.OnFocusOpts{})
-	if file == nil || !file.HasInlineMergeConflicts {
-		return
+	if file != nil && self.focusMergeConflicts(file) {
+		self.mergeConflictsHelper.SelectPlace(place.Conflict)
+	}
+}
+
+// focusMergeConflicts focuses the merge conflicts view of file, which is
+// selected in the files panel, and returns whether it did. It doesn't if the
+// file has no conflicts, or none that the view can show. It must be called on
+// the UI thread.
+func (self *CommitJumpHelper) focusMergeConflicts(file *models.File) bool {
+	if !file.HasInlineMergeConflicts {
+		return false
 	}
 
 	if err := self.mergeConflictsHelper.SwitchToMerge(file); err != nil {
 		self.c.ErrorToast(err.Error())
-		return
+		return false
 	}
-	if self.c.Context().IsCurrent(self.c.Contexts().MergeConflicts) {
-		self.mergeConflictsHelper.SelectPlace(place.Conflict)
-	}
+	return self.c.Context().IsCurrent(self.c.Contexts().MergeConflicts)
 }
 
 // showLineInFilesPanel focuses the diff of the files panel, with the file of
 // place selected, and the line of place selected in its unstaged or staged
 // changes. If the file has no changes on that side any more, it focuses the
-// other side. If the file isn't in the panel any more, it focuses the panel. It
-// must be called on the UI thread.
+// other side. If the file has merge conflicts, the panel shows these instead of
+// a diff, so it focuses their view. If the file isn't in the panel any more, it
+// focuses the panel. It must be called on the UI thread.
 func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntry) {
 	files := self.c.Contexts().Files
 	file := self.fileInFilesPanel(place.Line.Path)
@@ -268,6 +302,9 @@ func (self *CommitJumpHelper) showLineInFilesPanel(place context.JumpHistoryEntr
 	}
 
 	self.c.Context().Push(files, types.OnFocusOpts{})
+	if self.focusMergeConflicts(file) {
+		return
+	}
 	pane.ClearSearchString()
 	self.c.Context().Push(pane, types.OnFocusOpts{})
 	self.diffLineHelper.RevealDiffLineOnNextRender(pane, place.Line)

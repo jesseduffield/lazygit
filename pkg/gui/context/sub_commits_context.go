@@ -179,6 +179,7 @@ type SubCommitsViewModel struct {
 	*ListViewModel[*models.Commit]
 
 	showBranchHeads bool
+	mergedHash      string
 }
 
 func (self *SubCommitsViewModel) SetRef(ref models.Ref) {
@@ -203,6 +204,17 @@ func (self *SubCommitsViewModel) SetShowBranchHeads(value bool) {
 
 func (self *SubCommitsViewModel) GetShowBranchHeads() bool {
 	return self.showBranchHeads
+}
+
+func (self *SubCommitsViewModel) SetMergedHash(hash string) {
+	self.mergedHash = hash
+}
+
+// GetMergedHash returns the commit that a merge in progress merges into HEAD,
+// if the panel was opened to show the commits that the merge merges, or ""
+// otherwise
+func (self *SubCommitsViewModel) GetMergedHash() string {
+	return self.mergedHash
 }
 
 // JumpHistory returns the history of the jumps to the origins of lines that

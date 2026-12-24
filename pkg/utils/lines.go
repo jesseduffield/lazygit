@@ -165,8 +165,9 @@ func (self *escapeSequenceTracker) consume(chr rune) bool {
 	}
 }
 
-// The width that the string takes up on screen, leaving out escape sequences
-func widthIgnoringEscapeSequences(s string) int {
+// WidthIgnoringEscapeSequences returns the width that the string takes up on screen,
+// leaving out escape sequences
+func WidthIgnoringEscapeSequences(s string) int {
 	tracker := escapeSequenceTracker{}
 	width := 0
 	for _, chr := range s {
@@ -251,7 +252,7 @@ func WrapViewLinesToWidth(wrap bool, editable bool, text string, width int, tabW
 						appendWrappedLine(line[offset:lastWhitespaceIndex])
 					}
 					offset = lastWhitespaceIndex + 1
-					n = widthIgnoringEscapeSequences(line[offset : i+1])
+					n = WidthIgnoringEscapeSequences(line[offset : i+1])
 				} else {
 					appendWrappedLine(line[offset:i])
 					offset = i

@@ -34,6 +34,7 @@ type RefreshHelper struct {
 	worktreeHelper       *WorktreeHelper
 	searchHelper         *SearchHelper
 	commitGraphHelper    *CommitGraphHelper
+	handPickedRefsHelper *HandPickedRefsHelper
 
 	// The commits panel. The sequence of its loads includes those of only the
 	// commits of a rebase.
@@ -96,6 +97,7 @@ func NewRefreshHelper(
 	worktreeHelper *WorktreeHelper,
 	searchHelper *SearchHelper,
 	commitGraphHelper *CommitGraphHelper,
+	handPickedRefsHelper *HandPickedRefsHelper,
 ) *RefreshHelper {
 	return &RefreshHelper{
 		c:                    c,
@@ -105,6 +107,7 @@ func NewRefreshHelper(
 		worktreeHelper:       worktreeHelper,
 		searchHelper:         searchHelper,
 		commitGraphHelper:    commitGraphHelper,
+		handPickedRefsHelper: handPickedRefsHelper,
 		localCommits:         newCommitList(c, commitsPanel{c}),
 		subCommits:           newCommitList(c, subCommitsPanel{c}),
 	}
@@ -633,7 +636,7 @@ func (self *RefreshHelper) performRefresh(options types.RefreshOptions, calledFr
 		})
 	}
 
-	self.refreshStatus(env)
+	refresh("status", func() { self.refreshStatus(env) })
 
 	waitAndFinalize := func() {
 		wg.Wait()
@@ -875,6 +878,8 @@ type capturedCommitState struct {
 	commitLog            *git_commands.CommitLog
 	subCommitLog         *git_commands.CommitLog
 	showWholeGitGraph    bool
+	wholeGraphBranches   string
+	handPickedRefs       []string
 	filterPath           string
 	filterLines          *models.LineRange
 	filterAuthor         string
@@ -892,12 +897,18 @@ func (self *RefreshHelper) captureCommitsState() capturedCommitState {
 	filterLines := self.c.Modes().Filtering.GetLines()
 	// git log -L can't start from more than one commit
 	showWholeGitGraph := self.c.Contexts().LocalCommits.GetShowWholeGitGraph() && filterLines == nil
+	var handPickedRefs []string
+	if filterLines == nil {
+		handPickedRefs = self.c.Model().HandPickedRefs
+	}
 
 	return capturedCommitState{
 		load:                 self.localCommits.loads.start(),
 		commitLog:            self.c.Model().CommitLog,
 		subCommitLog:         self.c.Model().SubCommitLog,
 		showWholeGitGraph:    showWholeGitGraph,
+		wholeGraphBranches:   self.c.UserConfig().Git.Log.WholeGraphBranches,
+		handPickedRefs:       handPickedRefs,
 		filterPath:           self.c.Modes().Filtering.GetPath(),
 		filterLines:          filterLines,
 		filterAuthor:         self.c.Modes().Filtering.GetAuthor(),
@@ -963,11 +974,37 @@ func (self *RefreshHelper) determineCheckedOutRef(env refreshEnv) models.Ref {
 	return nil
 }
 
+// otherRefsOfWholeGraph returns the refs whose commits the whole git graph shows
+// besides those of checkedOutRef, for the given git.log.wholeGraphBranches
+// config
+func otherRefsOfWholeGraph(branches string, checkedOutRef models.Ref) git_commands.OtherRefs {
+	switch branches {
+	case "upstream":
+		if checkedOutRef == nil {
+			return git_commands.OtherRefs{}
+		}
+		return git_commands.OtherRefs{UpstreamOf: checkedOutRef.FullRefName()}
+	case "local":
+		return git_commands.OtherRefs{LocalBranches: true}
+	case "localAndUpstreams":
+		return git_commands.OtherRefs{LocalBranches: true, UpstreamsOfLocalBranches: true}
+	case "localAndRemote":
+		return git_commands.OtherRefs{LocalBranches: true, RemoteBranches: true}
+	default:
+		return git_commands.AllBranchesAndTags
+	}
+}
+
 func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSelection types.CommitSelectionBehavior, env refreshEnv) error {
 	// Whatever it loads would be replaced by what we load now
 	self.localCommits.background.cancel(captured.load)
 
 	checkedOutRef := self.determineCheckedOutRef(env)
+	otherRefs := git_commands.OtherRefs{}
+	if captured.showWholeGitGraph {
+		otherRefs = otherRefsOfWholeGraph(captured.wholeGraphBranches, checkedOutRef)
+	}
+	otherRefs.Refs = captured.handPickedRefs
 	refName, bisectInfo := self.refForLog(env)
 	firstBatchSize := self.firstBatchSizeForLog(refName, bisectInfo, env)
 	loadStart := time.Now()
@@ -979,7 +1016,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 			IncludeRebaseCommits: true,
 			RefName:              refName,
 			RefForPushedStatus:   checkedOutRef,
-			All:                  captured.showWholeGitGraph,
+			OtherRefs:            otherRefs,
 			MainBranches:         captured.mainBranches,
 			HashPool:             captured.hashPool,
 		},
@@ -1016,20 +1053,30 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 					selectionRanges = []*localCommitSelectionRange{selectionRange}
 				}
 			}
-			jumpToCommitIdx = findNewConflictedCommit(self.c.Model().Commits, commits)
-			if jumpToCommitIdx == nil {
-				jumpToCommitIdx = findNewBisectCommitToSelect(self.c.Model().BisectInfo, bisectInfo, commits)
+			// If the user asked for a commit, for example with --blame, going there
+			// matters more than showing where a rebase or a bisect stopped
+			if commitJump == nil {
+				jumpToCommitIdx = findNewConflictedCommit(self.c.Model().Commits, commits)
+				if jumpToCommitIdx == nil {
+					jumpToCommitIdx = findNewBisectCommitToSelect(self.c.Model().BisectInfo, bisectInfo, commits)
+				}
 			}
 		}
 
 		// The commits of other branches can be above the head commit in the
-		// whole git graph, so select the head commit when the panel first
-		// shows the commits of a repo. Turning on the whole git graph later
-		// keeps the selected commit; it is still in the graph.
-		firstLoadOfWholeGraph := captured.showWholeGitGraph &&
+		// whole git graph, or with hand-picked refs, so select the head commit
+		// when the panel first shows the commits of a repo. Turning on the
+		// whole git graph later keeps the selected commit; it is still in the
+		// graph.
+		firstLoadOfSeveralRefs := !otherRefs.IsEmpty() &&
 			self.localCommits.loadedInRepoGeneration != env.generation
 
 		self.localCommits.pendingSelection.drop()
+		if missingRefs := commitLog.MissingRefs(); len(missingRefs) > 0 {
+			// Otherwise a ref of the same name that is created later would
+			// show up in the commits panel
+			self.handPickedRefsHelper.Forget(missingRefs)
+		}
 		self.c.Model().BisectInfo = bisectInfo
 		self.c.Model().Commits = commits
 		self.c.Model().CommitLog = commitLog
@@ -1049,7 +1096,7 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 		case types.KeepCommitSelectionByHash:
 			if jumpToCommitIdx != nil {
 				self.c.Contexts().LocalCommits.SetSelection(*jumpToCommitIdx)
-			} else if firstLoadOfWholeGraph && commitJump == nil {
+			} else if firstLoadOfSeveralRefs && commitJump == nil {
 				self.selectHeadCommit(commits, commitLog.RefHash(), more != nil)
 			} else if selectionRanges != nil {
 				idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commits, selectionRanges)
@@ -1587,8 +1634,8 @@ func (self *RefreshHelper) refreshBranches(captured capturedBranchState, waitFor
 		func() {
 			self.onUIThreadUnlessRepoChanged(env, func() {
 				self.c.Contexts().Branches.HandleRender()
-				self.refreshStatus(env)
 			})
+			self.refreshStatus(env)
 		})
 	if err != nil {
 		self.c.Log.Error(err)
@@ -2172,6 +2219,7 @@ func (self *RefreshHelper) refreshStatus(env refreshEnv) {
 		if !self.statusLoads.apply(load) {
 			return
 		}
+		self.c.Model().WorkingTreeState = workingTreeState
 		linkedWorktreeName := self.worktreeHelper.GetLinkedWorktreeName()
 
 		status := presentation.FormatStatus(repoName, currentBranch, branchBeingRebased, types.ItemOperationNone, linkedWorktreeName, workingTreeState, self.c.Tr, self.c.UserConfig())

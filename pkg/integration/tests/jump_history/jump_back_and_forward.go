@@ -116,7 +116,7 @@ var JumpBackAndForward = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("-five"),
 			).
 			Press(keys.Universal.JumpForward).
-			Press(config.Keybinding{"<alt+f>"})
+			Press(config.NewKeybinding("<alt+f>"))
 
 		t.Views().Commits().
 			SelectedLine(Contains("commit-01"))

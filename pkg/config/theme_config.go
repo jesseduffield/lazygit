@@ -3,10 +3,8 @@ package config
 import (
 	"fmt"
 	"maps"
-	"math"
 	"reflect"
 	"slices"
-	"strconv"
 
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
@@ -39,8 +37,8 @@ func themeDefaults(lightBackground bool, backgroundColor string) ThemeConfig {
 			// the background, so none of them works as a background for text.
 			// Some blue mixed into the background keeps the colored text on the
 			// selected line as readable as elsewhere.
-			SelectedLineBgColor:             []string{mixHexColors(backgroundColor, "#0064ff", 0.25)},
-			InactiveViewSelectedLineBgColor: []string{mixHexColors(backgroundColor, "#000000", 0.15)},
+			SelectedLineBgColor:             []string{utils.MixHexColors(backgroundColor, "#0064ff", 0.25)},
+			InactiveViewSelectedLineBgColor: []string{utils.MixHexColors(backgroundColor, "#000000", 0.15)},
 		}
 	}
 
@@ -49,24 +47,8 @@ func themeDefaults(lightBackground bool, backgroundColor string) ThemeConfig {
 		// text. Unlike a color derived from a dark background, it doesn't turn
 		// into black on terminals with only 8 colors.
 		SelectedLineBgColor:             []string{"blue"},
-		InactiveViewSelectedLineBgColor: []string{mixHexColors(backgroundColor, "#ffffff", 0.3)},
+		InactiveViewSelectedLineBgColor: []string{utils.MixHexColors(backgroundColor, "#ffffff", 0.3)},
 	}
-}
-
-// mixHexColors mixes two colors given as #rrggbb. amount is how much of b to
-// take: 0 gives a, 1 gives b.
-func mixHexColors(a, b string, amount float64) string {
-	channel := func(color string, i int) float64 {
-		value, _ := strconv.ParseUint(color[1+2*i:3+2*i], 16, 8)
-		return float64(value)
-	}
-
-	result := "#"
-	for i := range 3 {
-		mixed := channel(a, i) + (channel(b, i)-channel(a, i))*amount
-		result += fmt.Sprintf("%02x", int(math.Round(mixed)))
-	}
-	return result
 }
 
 // mergeThemes takes each field from the first of the themes that sets it. For

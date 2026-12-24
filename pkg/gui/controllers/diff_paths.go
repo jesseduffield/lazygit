@@ -167,6 +167,14 @@ func diffLinesNotFoundError(c *ControllerCommon, path string) error {
 		map[string]string{"path": path}))
 }
 
+// diffLinesOfConflictedFileError says that the lines of a file with merge conflicts
+// can't be acted on. Such a file has no version in the index that a patch of the lines
+// could apply to, and git shows its diff against both sides of the conflicts at once.
+func diffLinesOfConflictedFileError(c *ControllerCommon, path string) error {
+	return errors.New(utils.ResolvePlaceholderString(c.Tr.DiffLinesOfConflictedFile,
+		map[string]string{"path": path}))
+}
+
 // repoRelativePath turns the absolute path a diff line carries into the one git speaks
 // of the file: relative to the worktree, with forward slashes. It is "" for a path that
 // is no file of this repo, which a diff renderer's own naming of a line can produce.

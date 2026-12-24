@@ -372,6 +372,7 @@ type TranslationSet struct {
 	LineAddedInThisDiff                   string
 	SelectDeletedOrContextLine            string
 	NotAvailableForThisDiff               string
+	NotAvailableForDeletedLineOfConflict  string
 	LineNotCommittedYet                   string
 	LineOriginNotInList                   string
 	LineOriginsNotInList                  string
@@ -786,7 +787,12 @@ type TranslationSet struct {
 	CycleLogsReverseTooltip               string
 	CycleLogsDisabledReason               string
 	SelectedDiffRenderers                 string
-	DefaultDiffRendererName               string
+	RawGitDiffRendererName                string
+	DiffHeaderNewFile                     string
+	DiffHeaderDeletedFile                 string
+	DiffHeaderBinaryFile                  string
+	DiffHeaderCopiedFile                  string
+	DiffHeaderModeChange                  string
 	ExternalDiffDiffRendererName          string
 	StartSearch                           string
 	StartFilter                           string
@@ -879,6 +885,7 @@ type TranslationSet struct {
 	SelectionNotFoundInDiffToast          string
 	DiffLinesFileNotFound                 string
 	DiffLinesNotFound                     string
+	DiffLinesOfConflictedFile             string
 	DiscardStagedLinesBlocked             string
 	CommitNotInCommitsPanel               string
 	NoFilesStagedTitle                    string
@@ -998,7 +1005,26 @@ type TranslationSet struct {
 	OpenLogMenu                              string
 	OpenLogMenuTooltip                       string
 	LogMenuTitle                             string
-	ToggleShowGitGraphAll                    string
+	ShowOtherBranches                        string
+	ShowOtherBranchesTooltip                 string
+	OtherBranchesUpstream                    string
+	OtherBranchesLocal                       string
+	OtherBranchesLocalAndUpstreams           string
+	OtherBranchesLocalAndRemote              string
+	OtherBranchesAll                         string
+	WhichOtherBranchesToShow                 string
+	WhichOtherBranchesToShowTooltip          string
+	ToggleShowInGraph                        string
+	ToggleShowInGraphTooltip                 string
+	ShowUpstreamInGraph                      string
+	HandPickedRefs                           string
+	HandPickedRefsTooltip                    string
+	HandPickedRefsPrompt                     string
+	NoHandPickedRefs                         string
+	HandPickedLocalBranch                    string
+	HandPickedRemoteBranch                   string
+	HandPickedTag                            string
+	RemoveAllHandPickedRefs                  string
 	CantShowWholeGraphOfLineRange            string
 	ShowGitGraph                             string
 	ShowGitGraphTooltip                      string
@@ -1724,6 +1750,7 @@ func EnglishTranslationSet() *TranslationSet {
 		LineAddedInThisDiff:                  "This line was added in the diff shown here",
 		SelectDeletedOrContextLine:           "Select a deleted line or a context line",
 		NotAvailableForThisDiff:              "Not available for this diff",
+		NotAvailableForDeletedLineOfConflict: "Not available for deleted lines of a file with merge conflicts",
 		LineNotCommittedYet:                  "This line hasn't been committed yet",
 		LineOriginNotInList:                  "The commit that last changed this line ({{.commit}}) is not in the list of commits",
 		LineOriginsNotInList:                 "None of the commits that last changed these lines is in the list of commits",
@@ -2147,7 +2174,12 @@ func EnglishTranslationSet() *TranslationSet {
 		CycleLogsReverseTooltip:          "Choose the previous log in the list of configured logs.",
 		CycleLogsDisabledReason:          "No other logs configured",
 		SelectedDiffRenderers:            "Diff renderer: {{.name}} ({{.current}} of {{.total}})",
-		DefaultDiffRendererName:          "(default)",
+		RawGitDiffRendererName:           "(raw git diff)",
+		DiffHeaderNewFile:                "new file",
+		DiffHeaderDeletedFile:            "deleted",
+		DiffHeaderBinaryFile:             "binary file",
+		DiffHeaderCopiedFile:             "copied from {{.path}}",
+		DiffHeaderModeChange:             "mode {{.oldMode}} → {{.newMode}}",
 		ExternalDiffDiffRendererName:     "(external diff)",
 		StartSearch:                      "Search the current view by text",
 		StartFilter:                      "Filter the current view by text",
@@ -2235,6 +2267,7 @@ func EnglishTranslationSet() *TranslationSet {
 		SelectionNotFoundInDiffToast:             "Nothing in the selection could be found in the diff",
 		DiffLinesFileNotFound:                    "Can't find the file '{{.path}}' that the selected lines belong to",
 		DiffLinesNotFound:                        "Can't find the selected lines in the diff of '{{.path}}'",
+		DiffLinesOfConflictedFile:                "Can't stage or discard individual lines of '{{.path}}', because it has merge conflicts. Resolve them, and then stage the whole file.",
 		DiscardStagedLinesBlocked:                "Can't discard the staged changes of {{.paths}}, because there are unstaged changes in the same place. Stage or discard those first.",
 		CommitNotInCommitsPanel:                  "Can't find commit {{.hash}} in the commits panel",
 		CommitPrefixPatternError:                 "Error in commitPrefix pattern",
@@ -2353,7 +2386,26 @@ func EnglishTranslationSet() *TranslationSet {
 		OpenLogMenu:                              "View log options",
 		OpenLogMenuTooltip:                       "View options for commit log e.g. changing sort order, hiding the git graph, showing the whole git graph.",
 		LogMenuTitle:                             "Commit Log Options",
-		ToggleShowGitGraphAll:                    "Toggle show whole git graph (all branches and tags)",
+		ShowOtherBranches:                        "Show other branches ({{.branches}})",
+		ShowOtherBranchesTooltip:                 "Show or hide the commits of other branches in the commit log.\n\nThe default can be changed in the config file with the key 'git.log.showWholeGraph'.",
+		OtherBranchesUpstream:                    "upstream of the checked-out branch",
+		OtherBranchesLocal:                       "local branches",
+		OtherBranchesLocalAndUpstreams:           "local branches and their upstreams",
+		OtherBranchesLocalAndRemote:              "local and remote branches",
+		OtherBranchesAll:                         "all branches and tags",
+		WhichOtherBranchesToShow:                 "Which other branches to show",
+		WhichOtherBranchesToShowTooltip:          "Choose which branches the commit log shows besides the checked-out one, and show them.\n\nThe default can be changed in the config file with the key 'git.log.wholeGraphBranches'.",
+		ToggleShowInGraph:                        "Show/hide in commit graph",
+		ToggleShowInGraphTooltip:                 "Toggle showing the commits of the selected items in the commits panel, also while the whole git graph is off.",
+		ShowUpstreamInGraph:                      "Show {{.upstream}} in commit graph",
+		HandPickedRefs:                           "Hand-picked branches and tags",
+		HandPickedRefsTooltip:                    "The branches and tags that you picked for the commits panel to show, with '{{.action}}' in their panels. Choose one of them to stop showing it.",
+		HandPickedRefsPrompt:                     "Choose a branch or tag to stop showing it in the commits panel.",
+		NoHandPickedRefs:                         "You haven't picked any branches or tags for the commits panel to show. Pick them with '{{.action}}' in their panels.",
+		HandPickedLocalBranch:                    "local branch",
+		HandPickedRemoteBranch:                   "remote branch",
+		HandPickedTag:                            "tag",
+		RemoveAllHandPickedRefs:                  "Stop showing all of them",
 		CantShowWholeGraphOfLineRange:            "Can't show the whole git graph while filtering by a range of lines",
 		ShowGitGraph:                             "Show git graph",
 		ShowGitGraphTooltip:                      "Show or hide the git graph in the commit log.\n\nThe default can be changed in the config file with the key 'git.log.showGraph'.",
@@ -2757,6 +2809,12 @@ keybinding:
 
 gui:
   separateStagedAndUnstagedFiles: false
+
+- The whole git graph (ctrl+L -> 'Show other branches' in the commits view) now shows only the local branches and their upstreams by default, rather than all local and remote branches and all tags; in a repository with many remote branches, that was too much to be useful. If you want to see all of them again, you can do so by adding the following to your config:
+
+git:
+  log:
+    wholeGraphBranches: all
 `,
 		},
 	}

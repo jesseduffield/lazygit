@@ -62,6 +62,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 	mergeConflictsHelper := helpers.NewMergeConflictsHelper(helperCommon)
 	// The refresh helper needs the search helper, so it is created after it
 	var refreshHelper *helpers.RefreshHelper
+	handPickedRefsHelper := helpers.NewHandPickedRefsHelper(helperCommon)
 	searchHelper := helpers.NewSearchHelper(helperCommon, func(context types.Context) bool {
 		return refreshHelper.HasMoreToLoad(context)
 	})
@@ -74,6 +75,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 		worktreeHelper,
 		searchHelper,
 		helpers.NewCommitGraphHelper(helperCommon),
+		handPickedRefsHelper,
 	)
 	diffLineHelper := helpers.NewDiffLineHelper(helperCommon)
 	filesHelper := helpers.NewFilesHelper(helperCommon)
@@ -100,8 +102,8 @@ func (gui *Gui) resetHelpersAndControllers() {
 	)
 	commitJumpHelper := helpers.NewCommitJumpHelper(helperCommon, refreshHelper, diffLineHelper, appStatusHelper,
 		mergeConflictsHelper)
-	lineOriginHelper := helpers.NewLineOriginHelper(helperCommon, commitJumpHelper)
 	subCommitsHelper := helpers.NewSubCommitsHelper(helperCommon, refreshHelper)
+	lineOriginHelper := helpers.NewLineOriginHelper(helperCommon, commitJumpHelper, subCommitsHelper)
 	conflictOriginHelper := helpers.NewConflictOriginHelper(helperCommon, lineOriginHelper, commitJumpHelper,
 		subCommitsHelper)
 	requestsHelper := helpers.NewRequestsHelper(
@@ -155,6 +157,7 @@ func (gui *Gui) resetHelpersAndControllers() {
 		Worktree:             worktreeHelper,
 		SubCommits:           subCommitsHelper,
 		CommitMessageOverlay: helpers.NewCommitMessageOverlayHelper(helperCommon),
+		HandPickedRefs:       handPickedRefsHelper,
 	}
 
 	gui.CustomCommandsClient = custom_commands.NewClient(

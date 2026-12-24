@@ -126,7 +126,7 @@ func (self *TestDriver) mouseRelease() {
 // E.g. invoking a global keybinding from within a popup.
 // You probably shouldn't use this function, and should instead go through a view like t.Views().Commit().Focus().Press(...)
 func (self *TestDriver) GlobalPress(key config.Keybinding) {
-	self.press(key[0])
+	self.press(key.Keys[0])
 }
 
 // Presses the key and waits until lazygit has handled it, but not until it is
@@ -136,7 +136,7 @@ func (self *TestDriver) GlobalPress(key config.Keybinding) {
 // view, this doesn't check which view is focused, because that can't be done
 // while lazygit is busy.
 func (self *TestDriver) PressWithoutWaitingForIdle(key config.Keybinding) {
-	self.gui.PressKeyWithoutWaitingForIdle(key[0])
+	self.gui.PressKeyWithoutWaitingForIdle(key.Keys[0])
 }
 
 func (self *TestDriver) WaitUntilIdle() {

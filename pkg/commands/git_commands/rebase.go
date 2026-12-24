@@ -604,7 +604,7 @@ func (self *RebaseCommands) GenericMergeOrRebaseAction(operation models.Effectiv
 // them in that case. "git cherry-pick --continue" commits them with the author
 // and message of the pick, like the rebase would have.
 func (self *RebaseCommands) commitPickThatRebaseStoppedAt() error {
-	if !rebaseStoppedBeforeCommittingPick(self.repoPaths.WorktreeGitDirPath(), self.config.GetCoreCommentChar()) {
+	if !rebaseStoppedBeforeCommittingPick(self.cmd, self.repoPaths.WorktreeGitDirPath(), self.config.GetCoreCommentChar()) {
 		return nil
 	}
 

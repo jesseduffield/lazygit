@@ -290,11 +290,11 @@ type SpinnerConfig struct {
 }
 
 type GitConfig struct {
-	// Array of diff renderers. Each entry has the following format:
+	// Array of diff renderers. If it is empty, lazygit uses its builtin renderer. Each entry has the following format:
 	// [dev] The following documentation is duplicated from the DiffRendererConfig struct below.
 	//
 	//   # The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff'
-	//   # | 'rawGit'
+	//   # | 'rawGit' | 'builtin'
 	//   type: "stdinFilter"
 	//
 	//   # A name for the diff renderer, shown in the notification when cycling
@@ -309,7 +309,7 @@ type GitConfig struct {
 	//
 	//   # The command to use for rendering diffs. This is either a stdinFilter or
 	//   # an external diff command, depending on the type field; not applicable if
-	//   # the type is 'rawGit'.
+	//   # the type is 'rawGit' or 'builtin'.
 	//   # e.g.
 	//   # diff-so-fancy
 	//   # delta --dark --paging=never
@@ -320,6 +320,10 @@ type GitConfig struct {
 	//   # Extra arguments (array of strings) passed to the git command. Only
 	//   # applicable if the type is 'rawGit'.
 	//   args: []
+	//
+	//   # Whether to show line numbers next to the lines of the diff. Only
+	//   # applicable if the type is 'builtin'.
+	//   lineNumbers: false
 	//
 	// See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md for more information.
 	DiffRenderers []DiffRendererConfig `yaml:"diffRenderers"`
@@ -398,7 +402,7 @@ type GitConfig struct {
 	// One of: 'date' (default) | 'alphabetical'
 	// Can be changed from within Lazygit with the Sort Order menu (`s`) in the remote branches panel.
 	RemoteBranchSortOrder string `yaml:"remoteBranchSortOrder" jsonschema:"enum=date,enum=alphabetical"`
-	// When copying commit hashes to the clipboard, truncate them to this length. Set to 40 to disable truncation.
+	// When copying commit hashes to the clipboard, truncate them to this length. Set to 0 to disable truncation.
 	TruncateCopiedCommitHashesTo int `yaml:"truncateCopiedCommitHashesTo"`
 	// If true, will detect if git repository is created using git-svn, is so, will use git svn dcommit/rebase for push/pull operations.
 	EnableGitSvnCompat bool `yaml:"enableGitSvnCompat" jsonschema:"default=true"`
@@ -417,13 +421,13 @@ func (DiffRendererCommandType) JSONSchemaExtend(schema *jsonschema.Schema) {
 
 // [dev] This documentation is duplicated in the GitConfig struct. If you make changes here, make them there too.
 type DiffRendererConfig struct {
-	// The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff' | 'rawGit'
-	Type string `yaml:"type" jsonschema:"enum=stdinFilter,enum=extDiff,enum=rawGit"`
+	// The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff' | 'rawGit' | 'builtin'
+	Type string `yaml:"type" jsonschema:"enum=stdinFilter,enum=extDiff,enum=rawGit,enum=builtin"`
 	// A name for the diff renderer, shown in the notification when cycling renderers. If not set, the name is derived from the first word of the renderer command.
 	Name string `yaml:"name"`
 	// Value of the --color arg in the git diff command. Only used for type 'stdinFilter'. Some renderers want this to be set to 'always' and some want it set to 'never'.
 	ColorArg string `yaml:"colorArg" jsonschema:"enum=always,enum=never"`
-	// The command to use for rendering diffs. This is either a stdinFilter or an external diff command, depending on the type field; not applicable if the type is 'rawGit'.
+	// The command to use for rendering diffs. This is either a stdinFilter or an external diff command, depending on the type field; not applicable if the type is 'rawGit' or 'builtin'.
 	// e.g.
 	// diff-so-fancy
 	// delta --dark --paging=never
@@ -432,6 +436,8 @@ type DiffRendererConfig struct {
 	Command DiffRendererCommandType `yaml:"command"`
 	// Extra arguments (array of strings) passed to the git command. Only applicable if the type is 'rawGit'.
 	Args []string `yaml:"args"`
+	// Whether to show line numbers next to the lines of the diff. Only applicable if the type is 'builtin'.
+	LineNumbers bool `yaml:"lineNumbers"`
 }
 
 // [dev] This documentation is duplicated in the GitConfig struct. If you make changes here, make them there too.
@@ -486,8 +492,16 @@ type LogConfig struct {
 	//
 	// Can be toggled from within lazygit with `Log menu -> Show git graph` (`<ctrl+l>` in the commits window by default).
 	ShowGraph string `yaml:"showGraph" jsonschema:"enum=always,enum=never,enum=when-maximised"`
-	// displays the whole git graph by default in the commits view: the commits of all local and remote branches and of all tags, not only those of the checked-out branch
+	// Displays the whole git graph by default in the commits view: the commits of the branches that 'wholeGraphBranches' names, not only those of the checked-out branch
+	//
+	// Can be toggled from within lazygit with `Log menu -> Show other branches` (`<ctrl+l>` in the commits window by default).
 	ShowWholeGraph bool `yaml:"showWholeGraph"`
+	// Which branches the whole git graph shows besides the checked-out branch.
+	// One of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'
+	// 'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the local branches and their upstreams, and 'all' the local and remote branches and the tags.
+	//
+	// Can be changed from within Lazygit with `Log menu -> Which other branches to show` (`<ctrl+l>` in the commits window by default).
+	WholeGraphBranches string `yaml:"wholeGraphBranches" jsonschema:"enum=upstream,enum=local,enum=localAndUpstreams,enum=localAndRemote,enum=all"`
 }
 
 type CommitPrefixConfig struct {
@@ -528,111 +542,80 @@ type KeybindingConfig struct {
 	CommitMessage  KeybindingCommitMessageConfig  `yaml:"commitMessage"`
 }
 
-// damn looks like we have some inconsistencies here with -alt and -alt1
 type KeybindingUniversalConfig struct {
-	Quit Keybinding `yaml:"quit"`
-	// Deprecated: add the key to `quit` instead.
-	QuitAlt1                     Keybinding `yaml:"quit-alt1"`
-	SuspendApp                   Keybinding `yaml:"suspendApp"`
-	Return                       Keybinding `yaml:"return"`
-	QuitWithoutChangingDirectory Keybinding `yaml:"quitWithoutChangingDirectory"`
-	TogglePanel                  Keybinding `yaml:"togglePanel"`
-	PrevItem                     Keybinding `yaml:"prevItem"`
-	NextItem                     Keybinding `yaml:"nextItem"`
-	// Deprecated: add the key to `prevItem` instead.
-	PrevItemAlt Keybinding `yaml:"prevItem-alt"`
-	// Deprecated: add the key to `nextItem` instead.
-	NextItemAlt Keybinding `yaml:"nextItem-alt"`
-	PrevPage    Keybinding `yaml:"prevPage"`
-	NextPage    Keybinding `yaml:"nextPage"`
-	ScrollLeft  Keybinding `yaml:"scrollLeft"`
-	ScrollRight Keybinding `yaml:"scrollRight"`
-	GotoTop     Keybinding `yaml:"gotoTop"`
-	GotoBottom  Keybinding `yaml:"gotoBottom"`
-	// Deprecated: add the key to `gotoTop` instead.
-	GotoTopAlt Keybinding `yaml:"gotoTop-alt"`
-	// Deprecated: add the key to `gotoBottom` instead.
-	GotoBottomAlt     Keybinding `yaml:"gotoBottom-alt"`
-	ToggleRangeSelect Keybinding `yaml:"toggleRangeSelect"`
-	RangeSelectDown   Keybinding `yaml:"rangeSelectDown"`
-	RangeSelectUp     Keybinding `yaml:"rangeSelectUp"`
-	PrevBlock         Keybinding `yaml:"prevBlock"`
-	NextBlock         Keybinding `yaml:"nextBlock"`
-	// Deprecated: add the key to `prevBlock` instead.
-	PrevBlockAlt Keybinding `yaml:"prevBlock-alt"`
-	// Deprecated: add the key to `nextBlock` instead.
-	NextBlockAlt Keybinding `yaml:"nextBlock-alt"`
-	// Deprecated: add the key to `nextBlock` instead.
-	NextBlockAlt2 Keybinding `yaml:"nextBlock-alt2"`
-	// Deprecated: add the key to `prevBlock` instead.
-	PrevBlockAlt2     Keybinding   `yaml:"prevBlock-alt2"`
-	JumpToBlock       []Keybinding `yaml:"jumpToBlock"`
-	FocusMainView     Keybinding   `yaml:"focusMainView"`
-	JumpToFile        Keybinding   `yaml:"jumpToFile"`
-	JumpBack          Keybinding   `yaml:"jumpBack"`
-	JumpForward       Keybinding   `yaml:"jumpForward"`
-	NextMatch         Keybinding   `yaml:"nextMatch"`
-	PrevMatch         Keybinding   `yaml:"prevMatch"`
-	StartSearch       Keybinding   `yaml:"startSearch"`
-	MoveWordLeft      Keybinding   `yaml:"moveWordLeft"`      // <alt+left> on Mac
-	MoveWordRight     Keybinding   `yaml:"moveWordRight"`     // <alt+right> on Mac
-	BackspaceWord     Keybinding   `yaml:"backspaceWord"`     // <alt+backspace> on Mac
-	ForwardDeleteWord Keybinding   `yaml:"forwardDeleteWord"` // <alt+delete> on Mac
-	OptionMenu        Keybinding   `yaml:"optionMenu"`
-	Select            Keybinding   `yaml:"select"`
-	GoInto            Keybinding   `yaml:"goInto"`
-	Confirm           Keybinding   `yaml:"confirm"`
-	ConfirmMenu       Keybinding   `yaml:"confirmMenu"`
-	ConfirmSuggestion Keybinding   `yaml:"confirmSuggestion"`
-	ConfirmInEditor   Keybinding   `yaml:"confirmInEditor"` // <meta+enter> on Mac
-	// Deprecated: add the key to `confirmInEditor` instead.
-	ConfirmInEditorAlt Keybinding `yaml:"confirmInEditor-alt"`
-	Remove             Keybinding `yaml:"remove"`
-	New                Keybinding `yaml:"new"`
-	NewWorktree        Keybinding `yaml:"newWorktree"`
-	Edit               Keybinding `yaml:"edit"`
-	OpenFile           Keybinding `yaml:"openFile"`
-	ScrollUpMain       Keybinding `yaml:"scrollUpMain"`
-	ScrollDownMain     Keybinding `yaml:"scrollDownMain"`
-	// Deprecated: add the key to `scrollUpMain` instead.
-	ScrollUpMainAlt1 Keybinding `yaml:"scrollUpMain-alt1"`
-	// Deprecated: add the key to `scrollDownMain` instead.
-	ScrollDownMainAlt1 Keybinding `yaml:"scrollDownMain-alt1"`
-	// Deprecated: add the key to `scrollUpMain` instead.
-	ScrollUpMainAlt2 Keybinding `yaml:"scrollUpMain-alt2"`
-	// Deprecated: add the key to `scrollDownMain` instead.
-	ScrollDownMainAlt2        Keybinding `yaml:"scrollDownMain-alt2"`
-	ExecuteShellCommand       Keybinding `yaml:"executeShellCommand"`
-	CreateRebaseOptionsMenu   Keybinding `yaml:"createRebaseOptionsMenu"`
-	Push                      Keybinding `yaml:"pushFiles"` // 'Files' appended for legacy reasons
-	Pull                      Keybinding `yaml:"pullFiles"` // 'Files' appended for legacy reasons
-	Refresh                   Keybinding `yaml:"refresh"`
-	CreatePatchOptionsMenu    Keybinding `yaml:"createPatchOptionsMenu"`
-	NextTab                   Keybinding `yaml:"nextTab"`
-	PrevTab                   Keybinding `yaml:"prevTab"`
-	NextScreenMode            Keybinding `yaml:"nextScreenMode"`
-	PrevScreenMode            Keybinding `yaml:"prevScreenMode"`
-	CycleDiffRenderers        Keybinding `yaml:"cycleDiffRenderers"`
-	CycleDiffRenderersReverse Keybinding `yaml:"cycleDiffRenderersReverse"`
-	Undo                      Keybinding `yaml:"undo"`
-	Redo                      Keybinding `yaml:"redo"`
-	FilteringMenu             Keybinding `yaml:"filteringMenu"`
-	DiffingMenu               Keybinding `yaml:"diffingMenu"`
-	// Deprecated: add the key to `diffingMenu` instead.
-	DiffingMenuAlt                    Keybinding `yaml:"diffingMenu-alt"`
-	CopyToClipboard                   Keybinding `yaml:"copyToClipboard"`
-	OpenRecentRepos                   Keybinding `yaml:"openRecentRepos"`
-	SubmitEditorText                  Keybinding `yaml:"submitEditorText"`
-	ExtrasMenu                        Keybinding `yaml:"extrasMenu"`
-	ToggleWhitespaceInDiffView        Keybinding `yaml:"toggleWhitespaceInDiffView"`
-	IncreaseContextInDiffView         Keybinding `yaml:"increaseContextInDiffView"`
-	DecreaseContextInDiffView         Keybinding `yaml:"decreaseContextInDiffView"`
-	ToggleWholeFileInDiffView         Keybinding `yaml:"toggleWholeFileInDiffView"`
-	IncreaseRenameSimilarityThreshold Keybinding `yaml:"increaseRenameSimilarityThreshold"`
-	DecreaseRenameSimilarityThreshold Keybinding `yaml:"decreaseRenameSimilarityThreshold"`
-	OpenDiffTool                      Keybinding `yaml:"openDiffTool"`
-	EditConfig                        Keybinding `yaml:"editConfig"`
-	ShowCommitMessage                 Keybinding `yaml:"showCommitMessage"`
+	Quit                              Keybinding   `yaml:"quit"`
+	SuspendApp                        Keybinding   `yaml:"suspendApp"`
+	Return                            Keybinding   `yaml:"return"`
+	QuitWithoutChangingDirectory      Keybinding   `yaml:"quitWithoutChangingDirectory"`
+	TogglePanel                       Keybinding   `yaml:"togglePanel"`
+	PrevItem                          Keybinding   `yaml:"prevItem"`
+	NextItem                          Keybinding   `yaml:"nextItem"`
+	PrevPage                          Keybinding   `yaml:"prevPage"`
+	NextPage                          Keybinding   `yaml:"nextPage"`
+	ScrollLeft                        Keybinding   `yaml:"scrollLeft"`
+	ScrollRight                       Keybinding   `yaml:"scrollRight"`
+	GotoTop                           Keybinding   `yaml:"gotoTop"`
+	GotoBottom                        Keybinding   `yaml:"gotoBottom"`
+	ToggleRangeSelect                 Keybinding   `yaml:"toggleRangeSelect"`
+	RangeSelectDown                   Keybinding   `yaml:"rangeSelectDown"`
+	RangeSelectUp                     Keybinding   `yaml:"rangeSelectUp"`
+	PrevBlock                         Keybinding   `yaml:"prevBlock"`
+	NextBlock                         Keybinding   `yaml:"nextBlock"`
+	JumpToBlock                       []Keybinding `yaml:"jumpToBlock"`
+	FocusMainView                     Keybinding   `yaml:"focusMainView"`
+	JumpToFile                        Keybinding   `yaml:"jumpToFile"`
+	JumpBack                          Keybinding   `yaml:"jumpBack"`
+	JumpForward                       Keybinding   `yaml:"jumpForward"`
+	NextMatch                         Keybinding   `yaml:"nextMatch"`
+	PrevMatch                         Keybinding   `yaml:"prevMatch"`
+	StartSearch                       Keybinding   `yaml:"startSearch"`
+	MoveWordLeft                      Keybinding   `yaml:"moveWordLeft"`      // <alt+left> on Mac
+	MoveWordRight                     Keybinding   `yaml:"moveWordRight"`     // <alt+right> on Mac
+	BackspaceWord                     Keybinding   `yaml:"backspaceWord"`     // <alt+backspace> on Mac
+	ForwardDeleteWord                 Keybinding   `yaml:"forwardDeleteWord"` // <alt+delete> on Mac
+	OptionMenu                        Keybinding   `yaml:"optionMenu"`
+	Select                            Keybinding   `yaml:"select"`
+	GoInto                            Keybinding   `yaml:"goInto"`
+	Confirm                           Keybinding   `yaml:"confirm"`
+	ConfirmMenu                       Keybinding   `yaml:"confirmMenu"`
+	ConfirmSuggestion                 Keybinding   `yaml:"confirmSuggestion"`
+	ConfirmInEditor                   Keybinding   `yaml:"confirmInEditor"` // <meta+enter> on Mac
+	Remove                            Keybinding   `yaml:"remove"`
+	New                               Keybinding   `yaml:"new"`
+	NewWorktree                       Keybinding   `yaml:"newWorktree"`
+	Edit                              Keybinding   `yaml:"edit"`
+	OpenFile                          Keybinding   `yaml:"openFile"`
+	ScrollUpMain                      Keybinding   `yaml:"scrollUpMain"`
+	ScrollDownMain                    Keybinding   `yaml:"scrollDownMain"`
+	ExecuteShellCommand               Keybinding   `yaml:"executeShellCommand"`
+	CreateRebaseOptionsMenu           Keybinding   `yaml:"createRebaseOptionsMenu"`
+	Push                              Keybinding   `yaml:"pushFiles"` // 'Files' appended for legacy reasons
+	Pull                              Keybinding   `yaml:"pullFiles"` // 'Files' appended for legacy reasons
+	Refresh                           Keybinding   `yaml:"refresh"`
+	CreatePatchOptionsMenu            Keybinding   `yaml:"createPatchOptionsMenu"`
+	NextTab                           Keybinding   `yaml:"nextTab"`
+	PrevTab                           Keybinding   `yaml:"prevTab"`
+	NextScreenMode                    Keybinding   `yaml:"nextScreenMode"`
+	PrevScreenMode                    Keybinding   `yaml:"prevScreenMode"`
+	CycleDiffRenderers                Keybinding   `yaml:"cycleDiffRenderers"`
+	CycleDiffRenderersReverse         Keybinding   `yaml:"cycleDiffRenderersReverse"`
+	Undo                              Keybinding   `yaml:"undo"`
+	Redo                              Keybinding   `yaml:"redo"`
+	FilteringMenu                     Keybinding   `yaml:"filteringMenu"`
+	DiffingMenu                       Keybinding   `yaml:"diffingMenu"`
+	CopyToClipboard                   Keybinding   `yaml:"copyToClipboard"`
+	OpenRecentRepos                   Keybinding   `yaml:"openRecentRepos"`
+	SubmitEditorText                  Keybinding   `yaml:"submitEditorText"`
+	ExtrasMenu                        Keybinding   `yaml:"extrasMenu"`
+	ToggleWhitespaceInDiffView        Keybinding   `yaml:"toggleWhitespaceInDiffView"`
+	IncreaseContextInDiffView         Keybinding   `yaml:"increaseContextInDiffView"`
+	DecreaseContextInDiffView         Keybinding   `yaml:"decreaseContextInDiffView"`
+	ToggleWholeFileInDiffView         Keybinding   `yaml:"toggleWholeFileInDiffView"`
+	IncreaseRenameSimilarityThreshold Keybinding   `yaml:"increaseRenameSimilarityThreshold"`
+	DecreaseRenameSimilarityThreshold Keybinding   `yaml:"decreaseRenameSimilarityThreshold"`
+	OpenDiffTool                      Keybinding   `yaml:"openDiffTool"`
+	EditConfig                        Keybinding   `yaml:"editConfig"`
+	ShowCommitMessage                 Keybinding   `yaml:"showCommitMessage"`
 }
 
 type KeybindingStatusConfig struct {
@@ -684,6 +667,7 @@ type KeybindingBranchesConfig struct {
 	FetchRemote              Keybinding `yaml:"fetchRemote"`
 	AddForkRemote            Keybinding `yaml:"addForkRemote"`
 	SortOrder                Keybinding `yaml:"sortOrder"`
+	ToggleShowInGraph        Keybinding `yaml:"toggleShowInGraph"`
 }
 
 type KeybindingCommitsConfig struct {
@@ -901,28 +885,6 @@ type IconProperties struct {
 	Color string `yaml:"color"`
 }
 
-// MergeLegacyAltKeybindings folds deprecated `*Alt*` fields into their
-// corresponding multi-key main field. New code should treat the main field
-// as the single source of truth; the alt fields will be removed in a future
-// release.
-func (c *KeybindingConfig) MergeLegacyAltKeybindings() {
-	mergeLegacyAlt(&c.Universal.Quit, c.Universal.QuitAlt1)
-	mergeLegacyAlt(&c.Universal.PrevItem, c.Universal.PrevItemAlt)
-	mergeLegacyAlt(&c.Universal.NextItem, c.Universal.NextItemAlt)
-	mergeLegacyAlt(&c.Universal.GotoTop, c.Universal.GotoTopAlt)
-	mergeLegacyAlt(&c.Universal.GotoBottom, c.Universal.GotoBottomAlt)
-	mergeLegacyAlt(&c.Universal.PrevBlock, c.Universal.PrevBlockAlt)
-	mergeLegacyAlt(&c.Universal.NextBlock, c.Universal.NextBlockAlt)
-	mergeLegacyAlt(&c.Universal.PrevBlock, c.Universal.PrevBlockAlt2)
-	mergeLegacyAlt(&c.Universal.NextBlock, c.Universal.NextBlockAlt2)
-	mergeLegacyAlt(&c.Universal.ConfirmInEditor, c.Universal.ConfirmInEditorAlt)
-	mergeLegacyAlt(&c.Universal.ScrollUpMain, c.Universal.ScrollUpMainAlt1)
-	mergeLegacyAlt(&c.Universal.ScrollUpMain, c.Universal.ScrollUpMainAlt2)
-	mergeLegacyAlt(&c.Universal.ScrollDownMain, c.Universal.ScrollDownMainAlt1)
-	mergeLegacyAlt(&c.Universal.ScrollDownMain, c.Universal.ScrollDownMainAlt2)
-	mergeLegacyAlt(&c.Universal.DiffingMenu, c.Universal.DiffingMenuAlt)
-}
-
 func GetDefaultConfig() *UserConfig {
 	// This is only for tests; we don't want to use the test runner's host platform in that case,
 	// but always use the fallback bindings
@@ -1027,9 +989,10 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				SquashMergeMessage: "Squash merge {{selectedRef}} into {{currentBranch}}",
 			},
 			Log: LogConfig{
-				Order:          "topo-order",
-				ShowGraph:      "always",
-				ShowWholeGraph: false,
+				Order:              "topo-order",
+				ShowGraph:          "always",
+				ShowWholeGraph:     false,
+				WholeGraphBranches: "localAndUpstreams",
 			},
 			LocalBranchSortOrder:         "date",
 			RemoteBranchSortOrder:        "date",
@@ -1075,202 +1038,188 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 		PromptToReturnFromSubprocess: true,
 		Keybinding: KeybindingConfig{
 			Universal: KeybindingUniversalConfig{
-				Quit:                              Keybinding{"q"},
-				QuitAlt1:                          Keybinding{"<ctrl+c>"},
-				SuspendApp:                        Keybinding{"<ctrl+z>"},
-				Return:                            Keybinding{"<esc>"},
-				QuitWithoutChangingDirectory:      Keybinding{"Q"},
-				TogglePanel:                       Keybinding{"<tab>"},
-				PrevItem:                          Keybinding{"<up>"},
-				NextItem:                          Keybinding{"<down>"},
-				PrevItemAlt:                       Keybinding{"k"},
-				NextItemAlt:                       Keybinding{"j"},
-				PrevPage:                          Keybinding{","},
-				NextPage:                          Keybinding{"."},
-				ScrollLeft:                        Keybinding{"H"},
-				ScrollRight:                       Keybinding{"L"},
-				GotoTop:                           Keybinding{"<"},
-				GotoBottom:                        Keybinding{">"},
-				GotoTopAlt:                        Keybinding{"<home>"},
-				GotoBottomAlt:                     Keybinding{"<end>"},
-				ToggleRangeSelect:                 Keybinding{"v"},
-				RangeSelectDown:                   Keybinding{"<shift+down>"},
-				RangeSelectUp:                     Keybinding{"<shift+up>"},
-				PrevBlock:                         Keybinding{"<left>"},
-				NextBlock:                         Keybinding{"<right>"},
-				PrevBlockAlt:                      Keybinding{"h"},
-				NextBlockAlt:                      Keybinding{"l"},
-				PrevBlockAlt2:                     Keybinding{"<backtab>"},
-				NextBlockAlt2:                     Keybinding{"<tab>"},
-				JumpToBlock:                       []Keybinding{{"1"}, {"2"}, {"3"}, {"4"}, {"5"}},
-				FocusMainView:                     Keybinding{"0"},
-				JumpToFile:                        Keybinding{"<ctrl+g>"},
-				JumpBack:                          Keybinding{"<alt+left>", "<alt+b>"},
-				JumpForward:                       Keybinding{"<alt+right>", "<alt+f>"},
-				NextMatch:                         Keybinding{"n"},
-				PrevMatch:                         Keybinding{"N"},
-				StartSearch:                       Keybinding{"/"},
-				MoveWordLeft:                      Keybinding{platformKeyBinding(platform, map[string]string{"darwin": "<alt+left>"}, "<ctrl+left>")},
-				MoveWordRight:                     Keybinding{platformKeyBinding(platform, map[string]string{"darwin": "<alt+right>"}, "<ctrl+right>")},
-				BackspaceWord:                     Keybinding{platformKeyBinding(platform, map[string]string{"darwin": "<alt+backspace>"}, "<ctrl+backspace>")},
-				ForwardDeleteWord:                 Keybinding{platformKeyBinding(platform, map[string]string{"darwin": "<alt+delete>"}, "<ctrl+delete>")},
-				OptionMenu:                        Keybinding{"?"},
-				Select:                            Keybinding{"<space>"},
-				GoInto:                            Keybinding{"<enter>"},
-				Confirm:                           Keybinding{"<enter>"},
-				ConfirmMenu:                       Keybinding{"<enter>"},
-				ConfirmSuggestion:                 Keybinding{"<enter>"},
-				ConfirmInEditor:                   Keybinding{platformKeyBinding(platform, map[string]string{"darwin": "<meta+enter>"}, "<ctrl+enter>")},
-				ConfirmInEditorAlt:                Keybinding{"<ctrl+s>"},
-				Remove:                            Keybinding{"d"},
-				New:                               Keybinding{"n"},
-				NewWorktree:                       Keybinding{"w"},
-				Edit:                              Keybinding{"e"},
-				OpenFile:                          Keybinding{"o"},
-				OpenRecentRepos:                   Keybinding{"<ctrl+r>"},
-				ScrollUpMain:                      Keybinding{"<pgup>"},
-				ScrollDownMain:                    Keybinding{"<pgdown>"},
-				ScrollUpMainAlt1:                  Keybinding{"K"},
-				ScrollDownMainAlt1:                Keybinding{"J"},
-				ScrollUpMainAlt2:                  Keybinding{"<ctrl+u>"},
-				ScrollDownMainAlt2:                Keybinding{"<ctrl+d>"},
-				ExecuteShellCommand:               Keybinding{":"},
-				CreateRebaseOptionsMenu:           Keybinding{"m"},
-				Push:                              Keybinding{"P"},
-				Pull:                              Keybinding{"p"},
-				Refresh:                           Keybinding{"R"},
-				CreatePatchOptionsMenu:            Keybinding{"<ctrl+p>"},
-				NextTab:                           Keybinding{"]"},
-				PrevTab:                           Keybinding{"["},
-				NextScreenMode:                    Keybinding{"+"},
-				PrevScreenMode:                    Keybinding{"_"},
-				CycleDiffRenderers:                Keybinding{"|"},
-				CycleDiffRenderersReverse:         Keybinding{"\\"},
-				Undo:                              Keybinding{"z"},
-				Redo:                              Keybinding{"Z"},
-				FilteringMenu:                     Keybinding{"<ctrl+s>"},
-				DiffingMenu:                       Keybinding{"W"},
-				DiffingMenuAlt:                    Keybinding{"<ctrl+e>"},
-				CopyToClipboard:                   Keybinding{"<ctrl+o>"},
-				SubmitEditorText:                  Keybinding{"<enter>"},
-				ExtrasMenu:                        Keybinding{"@"},
-				ToggleWhitespaceInDiffView:        Keybinding{"<ctrl+w>"},
-				IncreaseContextInDiffView:         Keybinding{"}"},
-				DecreaseContextInDiffView:         Keybinding{"{"},
-				ToggleWholeFileInDiffView:         Keybinding{"&"},
-				IncreaseRenameSimilarityThreshold: Keybinding{")"},
-				DecreaseRenameSimilarityThreshold: Keybinding{"("},
-				OpenDiffTool:                      Keybinding{"<ctrl+t>"},
-				EditConfig:                        Keybinding{"<alt+shift+c>"},
-				ShowCommitMessage:                 Keybinding{"u"},
+				Quit:                              defaultKeybinding("q", "<ctrl+c>"),
+				SuspendApp:                        defaultKeybinding("<ctrl+z>"),
+				Return:                            defaultKeybinding("<esc>"),
+				QuitWithoutChangingDirectory:      defaultKeybinding("Q"),
+				TogglePanel:                       defaultKeybinding("<tab>"),
+				PrevItem:                          defaultKeybinding("<up>", "k"),
+				NextItem:                          defaultKeybinding("<down>", "j"),
+				PrevPage:                          defaultKeybinding(","),
+				NextPage:                          defaultKeybinding("."),
+				ScrollLeft:                        defaultKeybinding("H"),
+				ScrollRight:                       defaultKeybinding("L"),
+				GotoTop:                           defaultKeybinding("<", "<home>"),
+				GotoBottom:                        defaultKeybinding(">", "<end>"),
+				ToggleRangeSelect:                 defaultKeybinding("v"),
+				RangeSelectDown:                   defaultKeybinding("<shift+down>"),
+				RangeSelectUp:                     defaultKeybinding("<shift+up>"),
+				PrevBlock:                         defaultKeybinding("<left>", "h", "<backtab>"),
+				NextBlock:                         defaultKeybinding("<right>", "l", "<tab>"),
+				JumpToBlock:                       []Keybinding{defaultKeybinding("1"), defaultKeybinding("2"), defaultKeybinding("3"), defaultKeybinding("4"), defaultKeybinding("5")},
+				FocusMainView:                     defaultKeybinding("0"),
+				JumpToFile:                        defaultKeybinding("<ctrl+g>"),
+				JumpBack:                          defaultKeybinding("<alt+left>", "<alt+b>"),
+				JumpForward:                       defaultKeybinding("<alt+right>", "<alt+f>"),
+				NextMatch:                         defaultKeybinding("n"),
+				PrevMatch:                         defaultKeybinding("N"),
+				StartSearch:                       defaultKeybinding("/"),
+				MoveWordLeft:                      defaultKeybinding(platformKeyBinding(platform, map[string]string{"darwin": "<alt+left>"}, "<ctrl+left>")),
+				MoveWordRight:                     defaultKeybinding(platformKeyBinding(platform, map[string]string{"darwin": "<alt+right>"}, "<ctrl+right>")),
+				BackspaceWord:                     defaultKeybinding(platformKeyBinding(platform, map[string]string{"darwin": "<alt+backspace>"}, "<ctrl+backspace>")),
+				ForwardDeleteWord:                 defaultKeybinding(platformKeyBinding(platform, map[string]string{"darwin": "<alt+delete>"}, "<ctrl+delete>")),
+				OptionMenu:                        defaultKeybinding("?"),
+				Select:                            defaultKeybinding("<space>"),
+				GoInto:                            defaultKeybinding("<enter>"),
+				Confirm:                           defaultKeybinding("<enter>"),
+				ConfirmMenu:                       defaultKeybinding("<enter>"),
+				ConfirmSuggestion:                 defaultKeybinding("<enter>"),
+				ConfirmInEditor:                   defaultKeybinding(platformKeyBinding(platform, map[string]string{"darwin": "<meta+enter>"}, "<ctrl+enter>"), "<ctrl+s>"),
+				Remove:                            defaultKeybinding("d"),
+				New:                               defaultKeybinding("n"),
+				NewWorktree:                       defaultKeybinding("w"),
+				Edit:                              defaultKeybinding("e"),
+				OpenFile:                          defaultKeybinding("o"),
+				OpenRecentRepos:                   defaultKeybinding("<ctrl+r>"),
+				ScrollUpMain:                      defaultKeybinding("<pgup>", "K", "<ctrl+u>"),
+				ScrollDownMain:                    defaultKeybinding("<pgdown>", "J", "<ctrl+d>"),
+				ExecuteShellCommand:               defaultKeybinding(":"),
+				CreateRebaseOptionsMenu:           defaultKeybinding("m"),
+				Push:                              defaultKeybinding("P"),
+				Pull:                              defaultKeybinding("p"),
+				Refresh:                           defaultKeybinding("R"),
+				CreatePatchOptionsMenu:            defaultKeybinding("<ctrl+p>"),
+				NextTab:                           defaultKeybinding("]"),
+				PrevTab:                           defaultKeybinding("["),
+				NextScreenMode:                    defaultKeybinding("+"),
+				PrevScreenMode:                    defaultKeybinding("_"),
+				CycleDiffRenderers:                defaultKeybinding("|"),
+				CycleDiffRenderersReverse:         defaultKeybinding("\\"),
+				Undo:                              defaultKeybinding("z"),
+				Redo:                              defaultKeybinding("Z"),
+				FilteringMenu:                     defaultKeybinding("<ctrl+s>"),
+				DiffingMenu:                       defaultKeybinding("W", "<ctrl+e>"),
+				CopyToClipboard:                   defaultKeybinding("<ctrl+o>"),
+				SubmitEditorText:                  defaultKeybinding("<enter>"),
+				ExtrasMenu:                        defaultKeybinding("@"),
+				ToggleWhitespaceInDiffView:        defaultKeybinding("<ctrl+w>"),
+				IncreaseContextInDiffView:         defaultKeybinding("}"),
+				DecreaseContextInDiffView:         defaultKeybinding("{"),
+				ToggleWholeFileInDiffView:         defaultKeybinding("&"),
+				IncreaseRenameSimilarityThreshold: defaultKeybinding(")"),
+				DecreaseRenameSimilarityThreshold: defaultKeybinding("("),
+				OpenDiffTool:                      defaultKeybinding("<ctrl+t>"),
+				EditConfig:                        defaultKeybinding("<alt+shift+c>"),
+				ShowCommitMessage:                 defaultKeybinding("u"),
 			},
 			Status: KeybindingStatusConfig{
-				CheckForUpdate:             Keybinding{"u"},
-				RecentRepos:                Keybinding{"<enter>"},
-				AllBranchesLogGraph:        Keybinding{"a"},
-				AllBranchesLogGraphReverse: Keybinding{"A"},
+				CheckForUpdate:             defaultKeybinding("u"),
+				RecentRepos:                defaultKeybinding("<enter>"),
+				AllBranchesLogGraph:        defaultKeybinding("a"),
+				AllBranchesLogGraphReverse: defaultKeybinding("A"),
 			},
 			Files: KeybindingFilesConfig{
-				CommitChanges:            Keybinding{"c"},
-				CommitChangesWithoutHook: Keybinding{"w"},
-				AmendLastCommit:          Keybinding{"A"},
-				CommitChangesWithEditor:  Keybinding{"C"},
-				FindBaseCommitForFixup:   Keybinding{"<ctrl+f>"},
-				IgnoreFile:               Keybinding{"i"},
-				RefreshFiles:             Keybinding{"r"},
-				StashAllChanges:          Keybinding{"s"},
-				ViewStashOptions:         Keybinding{"S"},
-				ToggleStagedAll:          Keybinding{"a"},
-				ViewResetOptions:         Keybinding{"D"},
-				Fetch:                    Keybinding{"f"},
-				ToggleTreeView:           Keybinding{"`"},
-				OpenMergeOptions:         Keybinding{"M"},
-				OpenStatusFilter:         Keybinding{"<ctrl+b>"},
-				ConfirmDiscard:           Keybinding{"x"},
-				CopyFileInfoToClipboard:  Keybinding{"y"},
-				CollapseAll:              Keybinding{"-"},
-				ExpandAll:                Keybinding{"="},
+				CommitChanges:            defaultKeybinding("c"),
+				CommitChangesWithoutHook: defaultKeybinding("w"),
+				AmendLastCommit:          defaultKeybinding("A"),
+				CommitChangesWithEditor:  defaultKeybinding("C"),
+				FindBaseCommitForFixup:   defaultKeybinding("<ctrl+f>"),
+				IgnoreFile:               defaultKeybinding("i"),
+				RefreshFiles:             defaultKeybinding("r"),
+				StashAllChanges:          defaultKeybinding("s"),
+				ViewStashOptions:         defaultKeybinding("S"),
+				ToggleStagedAll:          defaultKeybinding("a"),
+				ViewResetOptions:         defaultKeybinding("D"),
+				Fetch:                    defaultKeybinding("f"),
+				ToggleTreeView:           defaultKeybinding("`"),
+				OpenMergeOptions:         defaultKeybinding("M"),
+				OpenStatusFilter:         defaultKeybinding("<ctrl+b>"),
+				ConfirmDiscard:           defaultKeybinding("x"),
+				CopyFileInfoToClipboard:  defaultKeybinding("y"),
+				CollapseAll:              defaultKeybinding("-"),
+				ExpandAll:                defaultKeybinding("="),
 			},
 			Branches: KeybindingBranchesConfig{
-				CopyPullRequestURL:       Keybinding{"<ctrl+y>"},
-				CreatePullRequest:        Keybinding{"o"},
-				ViewPullRequestOptions:   Keybinding{"O"},
-				OpenPullRequestInBrowser: Keybinding{"G"},
-				CheckoutBranchByName:     Keybinding{"c"},
-				ForceCheckoutBranch:      Keybinding{"F"},
-				CheckoutPreviousBranch:   Keybinding{"-"},
-				RebaseBranch:             Keybinding{"r"},
-				RenameBranch:             Keybinding{"R"},
-				MergeIntoCurrentBranch:   Keybinding{"M"},
-				MoveCommitsToNewBranch:   Keybinding{"N"},
-				ViewGitFlowOptions:       Keybinding{"i"},
-				FastForward:              Keybinding{"f"},
-				CreateTag:                Keybinding{"T"},
-				PushTag:                  Keybinding{"P"},
-				SetUpstream:              Keybinding{"u"},
-				FetchRemote:              Keybinding{"f"},
-				AddForkRemote:            Keybinding{"F"},
-				SortOrder:                Keybinding{"s"},
+				CopyPullRequestURL:       defaultKeybinding("<ctrl+y>"),
+				CreatePullRequest:        defaultKeybinding("o"),
+				ViewPullRequestOptions:   defaultKeybinding("O"),
+				OpenPullRequestInBrowser: defaultKeybinding("G"),
+				CheckoutBranchByName:     defaultKeybinding("c"),
+				ForceCheckoutBranch:      defaultKeybinding("F"),
+				CheckoutPreviousBranch:   defaultKeybinding("-"),
+				RebaseBranch:             defaultKeybinding("r"),
+				RenameBranch:             defaultKeybinding("R"),
+				MergeIntoCurrentBranch:   defaultKeybinding("M"),
+				MoveCommitsToNewBranch:   defaultKeybinding("N"),
+				ViewGitFlowOptions:       defaultKeybinding("i"),
+				FastForward:              defaultKeybinding("f"),
+				CreateTag:                defaultKeybinding("T"),
+				PushTag:                  defaultKeybinding("P"),
+				SetUpstream:              defaultKeybinding("u"),
+				FetchRemote:              defaultKeybinding("f"),
+				AddForkRemote:            defaultKeybinding("F"),
+				SortOrder:                defaultKeybinding("s"),
+				ToggleShowInGraph:        defaultKeybinding("e"),
 			},
 			Commits: KeybindingCommitsConfig{
-				SquashDown:                     Keybinding{"s"},
-				RenameCommit:                   Keybinding{"r"},
-				RenameCommitWithEditor:         Keybinding{"R"},
-				ViewResetOptions:               Keybinding{"g"},
-				MarkCommitAsFixup:              Keybinding{"f"},
-				SetFixupMessage:                Keybinding{"c"},
-				CreateFixupCommit:              Keybinding{"F"},
-				SquashAboveCommits:             Keybinding{"S"},
-				MoveDownCommit:                 Keybinding{"<ctrl+j>", "<alt-down>"},
-				MoveUpCommit:                   Keybinding{"<ctrl+k>", "<alt-up>"},
-				AmendToCommit:                  Keybinding{"A"},
-				ResetCommitAuthor:              Keybinding{"a"},
-				PickCommit:                     Keybinding{"p"},
-				RevertCommit:                   Keybinding{"t"},
-				CherryPickCopy:                 Keybinding{"C"},
-				PasteCommits:                   Keybinding{"V"},
-				MarkCommitAsBaseForRebase:      Keybinding{"B"},
-				CreateTag:                      Keybinding{"T"},
-				CheckoutCommit:                 Keybinding{"<space>"},
-				ResetCherryPick:                Keybinding{"<ctrl+r>"},
-				CopyCommitAttributeToClipboard: Keybinding{"y"},
-				OpenLogMenu:                    Keybinding{"<ctrl+l>"},
-				OpenInBrowser:                  Keybinding{"o"},
-				OpenPullRequestInBrowser:       Keybinding{"G"},
-				ViewBisectOptions:              Keybinding{"b"},
-				StartInteractiveRebase:         Keybinding{"i"},
-				SelectCommitsOfCurrentBranch:   Keybinding{"*"},
+				SquashDown:                     defaultKeybinding("s"),
+				RenameCommit:                   defaultKeybinding("r"),
+				RenameCommitWithEditor:         defaultKeybinding("R"),
+				ViewResetOptions:               defaultKeybinding("g"),
+				MarkCommitAsFixup:              defaultKeybinding("f"),
+				SetFixupMessage:                defaultKeybinding("c"),
+				CreateFixupCommit:              defaultKeybinding("F"),
+				SquashAboveCommits:             defaultKeybinding("S"),
+				MoveDownCommit:                 defaultKeybinding("<ctrl+j>", "<alt-down>"),
+				MoveUpCommit:                   defaultKeybinding("<ctrl+k>", "<alt-up>"),
+				AmendToCommit:                  defaultKeybinding("A"),
+				ResetCommitAuthor:              defaultKeybinding("a"),
+				PickCommit:                     defaultKeybinding("p"),
+				RevertCommit:                   defaultKeybinding("t"),
+				CherryPickCopy:                 defaultKeybinding("C"),
+				PasteCommits:                   defaultKeybinding("V"),
+				MarkCommitAsBaseForRebase:      defaultKeybinding("B"),
+				CreateTag:                      defaultKeybinding("T"),
+				CheckoutCommit:                 defaultKeybinding("<space>"),
+				ResetCherryPick:                defaultKeybinding("<ctrl+r>"),
+				CopyCommitAttributeToClipboard: defaultKeybinding("y"),
+				OpenLogMenu:                    defaultKeybinding("<ctrl+l>"),
+				OpenInBrowser:                  defaultKeybinding("o"),
+				OpenPullRequestInBrowser:       defaultKeybinding("G"),
+				ViewBisectOptions:              defaultKeybinding("b"),
+				StartInteractiveRebase:         defaultKeybinding("i"),
+				SelectCommitsOfCurrentBranch:   defaultKeybinding("*"),
 			},
 			AmendAttribute: KeybindingAmendAttributeConfig{
-				ResetAuthor: Keybinding{"a"},
-				SetAuthor:   Keybinding{"A"},
-				AddCoAuthor: Keybinding{"c"},
+				ResetAuthor: defaultKeybinding("a"),
+				SetAuthor:   defaultKeybinding("A"),
+				AddCoAuthor: defaultKeybinding("c"),
 			},
 			Stash: KeybindingStashConfig{
-				PopStash:    Keybinding{"g"},
-				RenameStash: Keybinding{"r"},
+				PopStash:    defaultKeybinding("g"),
+				RenameStash: defaultKeybinding("r"),
 			},
 			CommitFiles: KeybindingCommitFilesConfig{
-				CheckoutCommitFile: Keybinding{"c"},
+				CheckoutCommitFile: defaultKeybinding("c"),
 			},
 			Main: KeybindingMainConfig{
-				PrevHunk:             Keybinding{"<left>", "h"},
-				NextHunk:             Keybinding{"<right>", "l"},
-				PrevFile:             Keybinding{"N"},
-				NextFile:             Keybinding{"n"},
-				ToggleSelectHunk:     Keybinding{"a"},
-				PickBothHunks:        Keybinding{"b"},
-				EditSelectHunk:       Keybinding{"E"},
-				ShowOriginOfLine:     Keybinding{"<enter>"},
-				FindMatchingDiffLine: Keybinding{"M"},
+				PrevHunk:             defaultKeybinding("<left>", "h"),
+				NextHunk:             defaultKeybinding("<right>", "l"),
+				PrevFile:             defaultKeybinding("N"),
+				NextFile:             defaultKeybinding("n"),
+				ToggleSelectHunk:     defaultKeybinding("a"),
+				PickBothHunks:        defaultKeybinding("b"),
+				EditSelectHunk:       defaultKeybinding("E"),
+				ShowOriginOfLine:     defaultKeybinding("<enter>"),
+				FindMatchingDiffLine: defaultKeybinding("M"),
 			},
 			Submodules: KeybindingSubmodulesConfig{
-				Init:     Keybinding{"i"},
-				Update:   Keybinding{"u"},
-				BulkMenu: Keybinding{"b"},
+				Init:     defaultKeybinding("i"),
+				Update:   defaultKeybinding("u"),
+				BulkMenu: defaultKeybinding("b"),
 			},
 			CommitMessage: KeybindingCommitMessageConfig{
-				CommitMenu: Keybinding{"<ctrl+o>"},
+				CommitMenu: defaultKeybinding("<ctrl+o>"),
 			},
 		},
 	}

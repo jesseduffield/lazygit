@@ -18,9 +18,9 @@ var FilterMenuKeyHandling = NewIntegrationTest(NewIntegrationTestArgs{
 		// presses a key that is expected to move the selection away from the first
 		// item, and one that is expected to bring it back
 		navigates := func(forward string, back string) {
-			t.GlobalPress(config.Keybinding{forward})
+			t.GlobalPress(config.NewKeybinding(forward))
 			t.Views().Menu().SelectedLineIdxAtLeast(2)
-			t.GlobalPress(config.Keybinding{back})
+			t.GlobalPress(config.NewKeybinding(back))
 			t.Views().Menu().SelectedLineIdx(1)
 		}
 
@@ -48,21 +48,21 @@ var FilterMenuKeyHandling = NewIntegrationTest(NewIntegrationTestArgs{
 
 		// And so are the printable navigation keys, now that there is somewhere for
 		// them to go
-		t.GlobalPress(config.Keybinding{"<c-u>"})
-		t.GlobalPress(config.Keybinding{"j"})
-		t.GlobalPress(config.Keybinding{"."})
-		t.GlobalPress(config.Keybinding{">"})
+		t.GlobalPress(config.NewKeybinding("<c-u>"))
+		t.GlobalPress(config.NewKeybinding("j"))
+		t.GlobalPress(config.NewKeybinding("."))
+		t.GlobalPress(config.NewKeybinding(">"))
 		t.Views().MenuFilter().Content(Equals("j.>"))
 
 		// The keys that can't be typed keep driving the menu
-		t.GlobalPress(config.Keybinding{"<c-u>"})
+		t.GlobalPress(config.NewKeybinding("<c-u>"))
 		navigates("<down>", "<up>")
 		navigates("<pgdown>", "<pgup>")
 		navigates("<end>", "<home>")
 
 		// Keys that the filter doesn't take and the menu doesn't handle reach the
 		// global keybindings
-		t.GlobalPress(config.Keybinding{"<c-c>"})
+		t.GlobalPress(config.NewKeybinding("<c-c>"))
 		t.ExpectPopup().Confirmation().
 			Title(Equals("")).
 			Content(Contains("Are you sure you want to quit?")).

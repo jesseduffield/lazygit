@@ -11,6 +11,10 @@ import (
 // 1), the new start, the new length (likewise), and the trailing context.
 var hunkHeaderRegexp = regexp.MustCompile(`(?m)^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$`)
 
+// Parse parses the diff of a single file. A combined diff, which is what git
+// shows for a file with merge conflicts, comes out as a patch without hunks: its
+// hunk headers have a range for each side, as in "@@@ -1,2 -1,2 +1,6 @@@", and a
+// Patch can't represent that.
 func Parse(patchStr string) *Patch {
 	// ignore trailing newline.
 	lines := strings.Split(strings.TrimSuffix(patchStr, "\n"), "\n")
@@ -20,7 +24,7 @@ func Parse(patchStr string) *Patch {
 
 	var currentHunk *Hunk
 	for _, line := range lines {
-		if strings.HasPrefix(line, "@@") {
+		if strings.HasPrefix(line, "@@ ") {
 			oldStart, oldLength, newStart, newLength, headerContext := headerInfo(line)
 
 			currentHunk = &Hunk{

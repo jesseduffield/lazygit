@@ -272,10 +272,10 @@ func (gui *Gui) configureViewProperties() {
 	gui.Views.CommitDescription.TextArea.AutoWrapWidth = gui.c.UserConfig().Git.Commit.AutoWrapWidth
 
 	keyToTitlePrefix := func(binding config.Keybinding) string {
-		if len(binding) == 0 {
+		if len(binding.Keys) == 0 {
 			return ""
 		}
-		return fmt.Sprintf("[%s]", binding[0])
+		return fmt.Sprintf("[%s]", binding.Keys[0])
 	}
 
 	// The views that make up each side panel, in panel order. The whole group
@@ -307,6 +307,7 @@ func (gui *Gui) configureViewProperties() {
 		gui.focusMainViewJumpLabel = keyToTitlePrefix(gui.c.UserConfig().Keybinding.Universal.FocusMainView)
 	}
 	gui.showFocusMainViewJumpLabelOn(gui.Views.Main)
+	gui.Views.MergeConflicts.TitlePrefix = gui.focusMainViewJumpLabel
 
 	// Index the tab strips by view so we can both set them on views that are
 	// part of a multi-tab panel and clear them on views that no longer are

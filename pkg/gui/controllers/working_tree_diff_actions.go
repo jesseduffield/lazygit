@@ -10,6 +10,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
+	"github.com/jesseduffield/lazygit/pkg/gui/controllers/helpers"
 	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -298,7 +299,8 @@ type fileDiffLines struct {
 // A directory's diff spans several files, and a patch is of one file, so the lines are
 // grouped by the file they belong to, in the order the diff shows the files. If a line
 // belongs to no file of the files panel, the diff and the panel disagree. Acting on the
-// other lines would do only part of what the user asked for, so this fails instead.
+// other lines would do only part of what the user asked for, so this fails instead. It
+// also fails if one of the files has merge conflicts.
 func (self *WorkingTreeDiffActions) diffLineSelection(
 	pane types.DiffPaneContext, firstBufferLine int, lastBufferLine int,
 ) (linesByFile []fileDiffLines, onStagedSide bool, err error) {
@@ -309,6 +311,9 @@ func (self *WorkingTreeDiffActions) diffLineSelection(
 		file := self.fileForDiffLinePath(path)
 		if file == nil {
 			return nil, false, diffLinesFileNotFoundError(self.c, path)
+		}
+		if file.HasInlineMergeConflicts {
+			return nil, false, diffLinesOfConflictedFileError(self.c, file.GetPath())
 		}
 		linesByFile = append(linesByFile, fileDiffLines{file: file, lines: infosByPath[path]})
 	}
@@ -694,18 +699,27 @@ func (self *WorkingTreeDiffActions) lineOriginDiff(pane types.DiffPaneContext) (
 	return git_commands.DiffOfUnstagedChanges(), true
 }
 
-// showLineOrigin selects the commit of one of origins in the commits panel, which has
-// every commit that the working tree is built on, and the line of the origin in the
-// commit's diff. The focus moves to the diff of the commits panel.
+// hasMergeConflicts reports whether the file at the given absolute path has merge
+// conflicts, as the files panel has it.
+func (self *WorkingTreeDiffActions) hasMergeConflicts(path string) bool {
+	file := self.fileForDiffLinePath(path)
+	return file != nil && file.HasMergeConflicts
+}
+
+// showLineOrigin selects the commit of one of origins, and the line of the origin in the
+// commit's diff. The commits panel has every commit that the working tree is built on.
+// For a line of a file with merge conflicts that came from the branch being merged, it
+// goes to the commits of that branch in the sub-commits panel instead. The focus moves
+// to the diff of the panel.
 //
-// The jump is recorded in the jump history of the commits panel, together with the
-// commits that the panel had selected. Going back there selects them again, so that
-// the panel doesn't stay far down in the history.
+// The jump is recorded in the jump history of the panel, together with the commits that
+// the panel had selected. Going back there selects them again, so that the panel doesn't
+// stay far down in the history.
 func (self *WorkingTreeDiffActions) showLineOrigin(
-	pane types.DiffPaneContext, line types.DiffLineInfo, origins []git_commands.LineOrigin,
+	pane types.DiffPaneContext, line types.DiffLineInfo, origins helpers.LineOrigins,
 ) {
-	commits := self.c.Contexts().LocalCommits
-	from := self.c.Helpers().CommitJump.PlaceOfSelection(commits, line)
+	list := self.c.Helpers().LineOrigin.CommitListOfWorkingTreeLines(origins)
+	from := self.c.Helpers().CommitJump.PlaceOfSelection(list, line)
 	from.Diff = lo.Ternary(self.showsStagedSide(pane), context.JumpDiffOfStagedChanges, context.JumpDiffOfUnstagedChanges)
-	self.c.Helpers().LineOrigin.ShowOriginInCommitList(commits, origins, from)
+	self.c.Helpers().LineOrigin.ShowOriginInCommitList(list, origins, from)
 }

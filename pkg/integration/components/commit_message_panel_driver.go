@@ -81,6 +81,6 @@ func (self *CommitMessagePanelDriver) SelectNextMessage() *CommitMessagePanelDri
 }
 
 func (self *CommitMessagePanelDriver) OpenCommitMenu() *CommitMessagePanelDriver {
-	self.t.press(self.t.keys.CommitMessage.CommitMenu[0])
+	self.t.press(self.t.keys.CommitMessage.CommitMenu.Keys[0])
 	return self
 }

@@ -78,6 +78,13 @@ func (self *TagsController) GetKeybindings(opts types.KeybindingsOpts) []*types.
 			DisplayOnScreen:   true,
 		},
 		{
+			Keys:              opts.GetKeys(opts.Config.Branches.ToggleShowInGraph),
+			Handler:           self.withItems(self.toggleShowInGraph),
+			GetDisabledReason: self.require(self.itemRangeSelected()),
+			Description:       self.c.Tr.ToggleShowInGraph,
+			Tooltip:           self.c.Tr.ToggleShowInGraphTooltip,
+		},
+		{
 			Keys:              opts.GetKeys(opts.Config.Commits.ViewResetOptions),
 			Handler:           self.withItem(self.createResetMenu),
 			GetDisabledReason: self.require(self.singleItemSelected()),
@@ -344,6 +351,11 @@ func (self *TagsController) push(tags []*models.Tag) error {
 		},
 	})
 
+	return nil
+}
+
+func (self *TagsController) toggleShowInGraph(tags []*models.Tag) error {
+	self.c.Helpers().HandPickedRefs.Toggle(lo.Map(tags, func(tag *models.Tag, _ int) models.Ref { return tag }))
 	return nil
 }
 

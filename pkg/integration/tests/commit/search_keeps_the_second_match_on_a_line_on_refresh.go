@@ -11,7 +11,7 @@ var SearchKeepsTheSecondMatchOnALineOnRefresh = NewIntegrationTest(NewIntegratio
 	Skip:         false,
 	SetupConfig: func(cfg *config.AppConfig) {
 		// So that R refreshes in the commits panel instead of rewording the commit
-		cfg.GetUserConfig().Keybinding.Commits.RenameCommitWithEditor = config.Keybinding{"<disabled>"}
+		cfg.GetUserConfig().Keybinding.Commits.RenameCommitWithEditor = config.NewKeybinding("<disabled>")
 	},
 	SetupRepo: func(shell *Shell) {
 		shell.NewBranch("branch")

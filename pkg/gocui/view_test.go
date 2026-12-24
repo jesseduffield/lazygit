@@ -841,11 +841,25 @@ func cellsToStrings(cells []cell) []string {
 	return lo.Map(cells, func(c cell, _ int) string { return c.chr })
 }
 
+func TestWrapIndentMark(t *testing.T) {
+	v := NewView("name", 0, 0, 11, 10, OutputNormal) // InnerWidth is 10
+	v.Wrap = true
+	fmt.Fprintf(v, "1 %sone two three\none two three\n漢 %sone two three", WrapIndentMark, WrapIndentMark)
+
+	assert.Equal(t, []string{"1 one two three", "one two three", "漢 one two three"}, v.BufferLines())
+	assert.Equal(t, []string{"1 one two", "  three", "one two", "three", "漢 one two", "   three"}, v.ViewBufferLines())
+
+	v.Clear()
+	fmt.Fprint(v, "one two three")
+	assert.Equal(t, []string{"one two", "three"}, v.ViewBufferLines())
+}
+
 func TestLineWrap(t *testing.T) {
 	testCases := []struct {
 		name     string
 		line     string
 		columns  int
+		indent   int
 		expected []string
 	}{
 		{
@@ -993,13 +1007,70 @@ func TestLineWrap(t *testing.T) {
 				"drifting blah blah",
 			},
 		},
+		{
+			name:    "Indent",
+			line:    "12 one two three-four five",
+			columns: 10,
+			indent:  3,
+			expected: []string{
+				"12 one two",
+				"   three-",
+				"   four",
+				"   five",
+			},
+		},
+		{
+			name:    "Indent with a word that's too long",
+			line:    "12 ThisWordIsWayTooLong",
+			columns: 10,
+			indent:  3,
+			expected: []string{
+				"12 ThisWor",
+				"   dIsWayT",
+				"   ooLong",
+			},
+		},
+		{
+			name:    "Indent with a word that's too long after a space",
+			line:    "12 // ThisWordIsWayTooLong",
+			columns: 10,
+			indent:  3,
+			expected: []string{
+				"12 //",
+				"   ThisWor",
+				"   dIsWayT",
+				"   ooLong",
+			},
+		},
+		{
+			name:    "Indent with multi-cell runes",
+			line:    "12 🐤🐤🐤 🐝🐝🐝🐝",
+			columns: 9,
+			indent:  3,
+			expected: []string{
+				"12 🐤🐤🐤",
+				"   🐝🐝🐝",
+				"   🐝",
+			},
+		},
+		{
+			name:    "Indent that takes up more than half of the width",
+			line:    "12 one two",
+			columns: 5,
+			indent:  3,
+			expected: []string{
+				"12",
+				"one",
+				"two",
+			},
+		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			lineCells := stringToCells(tc.line)
 
-			result := lineWrap(lineCells, tc.columns)
+			result := lineWrap(lineCells, tc.columns, tc.indent)
 
 			resultStrings := make([]string, len(result))
 			for i, line := range result {

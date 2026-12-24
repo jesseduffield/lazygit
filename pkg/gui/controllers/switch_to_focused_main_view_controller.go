@@ -75,6 +75,13 @@ func (self *SwitchToFocusedMainViewController) handleFocusMainView() error {
 }
 
 func focusMainView(c *ControllerCommon, source types.Context, clickedLineIdx int) error {
+	// The files panel shows a file with conflicts in the merge view
+	mergeConflictsContext := c.Contexts().MergeConflicts
+	if c.Helpers().Window.GetViewNameForWindow("main") == mergeConflictsContext.GetViewName() {
+		c.Context().Push(mergeConflictsContext, types.OnFocusOpts{})
+		return nil
+	}
+
 	// Usually the main pane, but the content can be in the secondary one alone: a file
 	// with nothing but staged changes shows them there.
 	mainViewContext := c.Contexts().Normal

@@ -46,7 +46,7 @@ var FilterMenuAsYouType = NewIntegrationTest(NewIntegrationTestArgs{
 		t.CursorIsVisible()
 
 		// Emptying the filter shows all the items again, and keeps the row
-		t.GlobalPress(config.Keybinding{"<c-u>"})
+		t.GlobalPress(config.NewKeybinding("<c-u>"))
 		t.Views().MenuFilter().IsVisible().Content(Equals(""))
 		t.Views().Menu().LineCount(GreaterThan(2))
 		t.CursorIsVisible()
@@ -54,18 +54,18 @@ var FilterMenuAsYouType = NewIntegrationTest(NewIntegrationTestArgs{
 		// Moving the text cursor within the filter leaves the menu's selection alone
 		t.ExpectPopup().Menu().Filter("co")
 		t.Views().Menu().LineCount(GreaterThan(2))
-		t.GlobalPress(config.Keybinding{"<down>"})
+		t.GlobalPress(config.NewKeybinding("<down>"))
 		t.Views().Menu().SelectedLineIdxAtLeast(2)
-		t.GlobalPress(config.Keybinding{"<left>"})
+		t.GlobalPress(config.NewKeybinding("<left>"))
 		t.Views().Menu().SelectedLineIdxAtLeast(2)
-		t.GlobalPress(config.Keybinding{"<right>"})
+		t.GlobalPress(config.NewKeybinding("<right>"))
 
 		// Clicking an item selects it and leaves the filter where it is
 		t.Views().Menu().Click(0, 1).SelectedLineIdx(1)
-		t.GlobalPress(config.Keybinding{"m"})
+		t.GlobalPress(config.NewKeybinding("m"))
 		t.Views().MenuFilter().Content(Equals("com"))
 
-		t.GlobalPress(config.Keybinding{"<c-u>"})
+		t.GlobalPress(config.NewKeybinding("<c-u>"))
 
 		// Escape gives up the filter, keeping the item that was selected
 		t.ExpectPopup().Menu().Filter("whitespace")
