@@ -50,7 +50,7 @@ func commitHashes(commits []*models.Commit) []string {
 }
 
 func TestCommitStream(t *testing.T) {
-	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--no-show-signature", "--"}
 	hashes, lines := linearLog(5)
 	opts := CommitLogOptions{RefName: "HEAD", HashPool: &utils.StringPool{}}
 

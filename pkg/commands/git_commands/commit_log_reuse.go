@@ -608,7 +608,7 @@ func (self *CommitLoader) loadCommitsNotIn(opts CommitLogOptions, startPoints []
 
 	cmdObj := self.cmd.New(
 		NewGitCmd("log").
-			Arg("--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature").
+			Arg("--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature").
 			ToArgv(),
 	).SetStdin(revisionsForStdin(startPoints, notStartPoints)).DontLog()
 	var commits []*models.Commit
@@ -761,7 +761,7 @@ func (self *CommitLoader) getDecorations(hashPool *utils.StringPool, hashes *set
 
 	cmdObj := self.cmd.New(
 		NewGitCmd("log").
-			Arg("--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature").
+			Arg("--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature").
 			ToArgv(),
 	).SetStdin(strings.Join(hashes.ToSlice(), "\n")).DontLog()
 

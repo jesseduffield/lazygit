@@ -87,8 +87,8 @@ func logLine(hash string, parents string, decoration string, subject string) str
 }
 
 func TestLoadCommitLog(t *testing.T) {
-	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
-	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--no-show-signature", "--"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 	unpushedArgs := []string{"rev-list", "refs/heads/main", "^main@{u}"}
@@ -191,8 +191,8 @@ func TestLoadCommitLog(t *testing.T) {
 }
 
 func TestLoadCommitLogOfABranch(t *testing.T) {
-	logArgs := []string{"log", "refs/heads/feature", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
-	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
+	logArgs := []string{"log", "refs/heads/feature", "--topo-order", "--oneline", prettyFormat, decorateFull, "--no-show-signature", "--"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 
@@ -259,9 +259,9 @@ func TestLoadCommitLogOfABranch(t *testing.T) {
 
 func TestLoadCommitLogReusingTheLogOfAnotherRef(t *testing.T) {
 	logArgs := func(refName string) []string {
-		return []string{"log", refName, "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
+		return []string{"log", refName, "--topo-order", "--oneline", prettyFormat, decorateFull, "--no-show-signature", "--"}
 	}
-	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 
@@ -341,7 +341,7 @@ func TestDivergenceLog(t *testing.T) {
 	logArgs := func(side string) []string {
 		return []string{
 			"log", "refs/heads/main...refs/remotes/origin/main", "--topo-order", "--oneline", prettyFormat, decorateFull,
-			"--abbrev=40", "--no-show-signature", "--left-right", side, "--",
+			"--no-show-signature", "--left-right", side, "--",
 		}
 	}
 	line := func(hash string, parent string, side string, subject string) string {
@@ -397,7 +397,7 @@ func TestContinueLog(t *testing.T) {
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 	logArgs := func(ref string, extra ...string) []string {
-		return slices.Concat([]string{"log", ref, "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40"},
+		return slices.Concat([]string{"log", ref, "--topo-order", "--oneline", prettyFormat, decorateFull},
 			extra, []string{"--no-show-signature", "--"})
 	}
 
@@ -478,14 +478,14 @@ func TestContinueLog(t *testing.T) {
 
 func TestLoadCommitLogOfAllBranches(t *testing.T) {
 	hashes, lines := linearLog(3)
-	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--no-show-signature", "--"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
 	resolveHeadArgs := []string{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"}
 	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^" + hashes[0]}
-	newCommitsArgs := []string{"log", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
-	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
+	newCommitsArgs := []string{"log", "--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature"}
 
 	head := hashes[0] + "\nrefs/heads/main\n"
 	refs := "refs/heads/main\x00" + hashes[0] + "\x00\x00\n"
@@ -574,7 +574,7 @@ func TestLoadCommitLogOfAllBranches(t *testing.T) {
 	_, reusedTruncatedLog, more, err := loader.LoadCommitLog(opts, 2, truncatedLog)
 	assert.NoError(t, err)
 	assert.Equal(t, hashes[:2], commitHashes(reusedTruncatedLog.Commits()))
-	restartArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--skip=1", "--no-show-signature", "--"}
+	restartArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--skip=1", "--no-show-signature", "--"}
 	runner.ExpectGitArgs(restartArgs, strings.Join(lines[1:], "\n"), nil)
 	extended := reusedTruncatedLog
 	err = more.Continue(make(chan struct{}), func(log *CommitLog) { extended = log })
@@ -598,7 +598,7 @@ func TestLoadCommitLogMarksCommitsOfOtherBranches(t *testing.T) {
 		logLine(onBranch, base, "HEAD -> refs/heads/main", "on branch"),
 		logLine(base, "", "", "base"),
 	}
-	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--branches", "--remotes", "--tags", "--oneline", prettyFormat, decorateFull, "--no-show-signature", "--"}
 	branchesArgs := []string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"}
 	resolveHeadArgs := []string{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"}
 	otherBranchesArgs := []string{"rev-list", "--branches", "--remotes", "--tags", "^" + onBranch}
@@ -641,8 +641,8 @@ func TestLoadCommitLogMarksCommitsOfOtherBranches(t *testing.T) {
 func TestFirstBatchTruncated(t *testing.T) {
 	hashes, lines := linearLog(5)
 	n := strings.Repeat("n", 40)
-	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature", "--"}
-	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--abbrev=40", "--no-show-signature"}
+	logArgs := []string{"log", "HEAD", "--topo-order", "--oneline", prettyFormat, decorateFull, "--no-show-signature", "--"}
+	decorationArgs := []string{"log", "--no-walk=unsorted", "--stdin", "--oneline", prettyFormat, decorateFull, "--no-show-signature"}
 	headArgs := []string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"}
 	refsArgs := []string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}
 
