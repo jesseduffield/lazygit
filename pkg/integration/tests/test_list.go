@@ -232,6 +232,7 @@ var tests = []*components.IntegrationTest{
 	commit.DoNotShowBranchMarkerForHeadCommit,
 	commit.EditFilesMissingFromWorkingTree,
 	commit.FailHooksThenCommitNoHooks,
+	commit.FilesOfFirstCommitInSha256Repo,
 	commit.FindBaseCommitForFixup,
 	commit.FindBaseCommitForFixupDisregardFixupsForSameBaseCommit,
 	commit.FindBaseCommitForFixupDisregardMainBranch,
