@@ -747,7 +747,7 @@ func (self *FilesController) press(nodes []*filetree.FileNode) error {
 		token := self.c.NextFilesRefreshToken()
 		self.c.PauseBackgroundRefreshes(true)
 		if err := self.pressWithLock(nodes); err != nil {
-			self.c.ResetFilesRefreshToken()
+			self.c.ResetFilesRefreshToken(token)
 			self.c.PauseBackgroundRefreshes(false)
 			return err
 		}
@@ -1111,7 +1111,7 @@ func (self *FilesController) toggleStagedAll() error {
 		token := self.c.NextFilesRefreshToken()
 		self.c.PauseBackgroundRefreshes(true)
 		if err := self.toggleStagedAllWithLock(); err != nil {
-			self.c.ResetFilesRefreshToken()
+			self.c.ResetFilesRefreshToken(token)
 			self.c.PauseBackgroundRefreshes(false)
 			return err
 		}

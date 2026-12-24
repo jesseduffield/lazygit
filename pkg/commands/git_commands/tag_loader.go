@@ -8,7 +8,6 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/common"
 	"github.com/jesseduffield/lazygit/pkg/utils"
-	"github.com/samber/lo"
 )
 
 type TagLoader struct {
@@ -42,19 +41,23 @@ func (self *TagLoader) GetTags() ([]*models.Tag, error) {
 
 	lineRegex := regexp.MustCompile(`^([^\s]+)(\s+)?(.*)$`)
 
-	tags := lo.Map(split, func(line string, _ int) *models.Tag {
+	tags := make([]*models.Tag, 0, len(split))
+	for _, line := range split {
 		matches := lineRegex.FindStringSubmatch(line)
+		if len(matches) < 2 {
+			continue
+		}
 		tagName := matches[1]
 		message := ""
 		if len(matches) > 3 {
 			message = matches[3]
 		}
 
-		return &models.Tag{
+		tags = append(tags, &models.Tag{
 			Name:    tagName,
 			Message: message,
-		}
-	})
+		})
+	}
 
 	// SVN 仓库：追加扫描 refs/remotes/git-svn/tags/* 下的引用
 	if self.gitCommon != nil && self.gitCommon.IsSvnRepo() {

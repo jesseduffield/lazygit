@@ -7,9 +7,9 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/controllers/helpers"
-	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -932,11 +932,11 @@ func (self *BranchesController)newSvnBranch(selectedBranch *models.Branch) error
 				}
 
 				if err := self.c.Git().Svn.Fetch(task); err != nil {
-					return errors.New(self.c.Tr.SvnFetchFailed)
+					return fmt.Errorf("%s: %w", self.c.Tr.SvnFetchFailed, err)
 				}
 
 				self.c.RefreshFromWorker(types.RefreshOptions{
-					Scope: []types.RefreshableView{types.BRANCHES, types.REMOTES},
+					Scope: []types.RefreshableView{types.BRANCHES, types.REMOTES, types.TAGS},
 				})
 				return nil
 			})

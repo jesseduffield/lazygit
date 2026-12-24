@@ -158,11 +158,11 @@ func (self *RefreshHelper) NextFilesRefreshToken() int64 {
 	return self.filesRefreshToken.Add(1)
 }
 
-// ResetFilesRefreshToken set the token back to 0 so that subsequent background
-// timer refreshes (token=0) apply normally. Called when a staging operation
-// fails before it can dispatch its own refresh.
-func (self *RefreshHelper) ResetFilesRefreshToken() {
-	self.filesRefreshToken.Store(0)
+// ResetFilesRefreshToken sets the token back to 0 so that subsequent background
+// timer refreshes (token=0) apply normally, but only if the token still equals
+// `token`; otherwise a newer staging operation has superseded this one.
+func (self *RefreshHelper) ResetFilesRefreshToken(token int64) {
+	self.filesRefreshToken.CompareAndSwap(token, 0)
 }
 
 type refreshEnv struct {
@@ -1547,7 +1547,7 @@ func (self *RefreshHelper) refreshTags(load int64, env refreshEnv) error {
 	// refreshes: it hits the network (svn list) and must not fire a spinner on
 	// every background tick.
 	if self.c.Git().Sync.GitCommon.IsSvnRepo() && !env.background && !env.backgroundRoutine {
-		self.checkSvnTagStatusAsync()
+		self.checkSvnTagStatusAsync(env)
 	}
 
 	self.refreshView(self.c.Contexts().Tags, env)
@@ -1799,6 +1799,12 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 		if len(pathsToStage) > 0 {
 			self.c.LogAction(self.c.Tr.Actions.StageResolvedFiles)
 			if err := env.git.WorkingTree.StageFiles(pathsToStage, nil); err != nil {
+				// The staging operation's own refresh will never run, so clear
+				// its token or later background refreshes (token=0) would be
+				// dropped forever.
+				if env.filesRefreshToken != 0 {
+					self.filesRefreshToken.CompareAndSwap(env.filesRefreshToken, 0)
+				}
 				return err
 			}
 		}
@@ -1869,12 +1875,21 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 		})
 	}
 
-	self.onUIThreadUnlessRepoChanged(env, func() {
+	filesBounce := func() {
+		if self.c.State().GetRepoGeneration() != env.generation {
+			// This refresh belongs to a repo we've switched away from. Its
+			// token is stale, but clear it anyway so that background refreshes
+			// of the new repo (token=0) aren't dropped forever.
+			if env.filesRefreshToken != 0 {
+				self.filesRefreshToken.CompareAndSwap(env.filesRefreshToken, 0)
+			}
+			return
+		}
 		if env.filesRefreshToken != self.filesRefreshToken.Load() {
 			return
 		}
 		if env.filesRefreshToken != 0 {
-			self.filesRefreshToken.Store(0)
+			self.filesRefreshToken.CompareAndSwap(env.filesRefreshToken, 0)
 		}
 		if !self.fileLoads.apply(captured.load) {
 			return
@@ -1899,8 +1914,12 @@ func (self *RefreshHelper) refreshStateFiles(captured capturedFilesState, env re
 		self.c.Model().Files = files
 		markWorktreeFiles(files, self.c.Model().Worktrees, env.git.RepoPaths.WorktreePath())
 		fileTreeViewModel.SetTree()
-	})
+	}
 
+	if env.batch != nil && env.batch.add(filesBounce) {
+		return nil
+	}
+	self.onUIThread(env.background, func() error { filesBounce(); return nil })
 	return nil
 }
 
@@ -2436,28 +2455,28 @@ func (self *RefreshHelper) savePullRequestsToCache(prs []*models.GithubPullReque
 	}
 }
 
-func (self *RefreshHelper) checkSvnTagStatusAsync() {
+func (self *RefreshHelper) checkSvnTagStatusAsync(env refreshEnv) {
 	// No WithWaitingStatus here: this runs from the regular refresh flow, and
 	// nesting a spinner inside it makes the status line flicker on every
 	// refresh. Missing refs simply appear once the check finishes.
 	self.c.OnWorkerBackground(func(gocui.Task) error {
-		svnRemoteName := self.c.Git().Svn.GetSvnRemoteName()
+		svnRemoteName := env.git.Svn.GetSvnRemoteName()
 
 		// Detect refs that exist on the server but haven't been fetched. Do
 		// not delete stale local refs here: a partially reachable server must
 		// never cause data loss, and a background refresh shouldn't delete
 		// refs without the user asking for it.
-		missing, err := self.c.Git().Svn.GetMissingRefs("tags")
+		missing, err := env.git.Svn.GetMissingRefs("tags")
 		if err != nil {
-			if self.c.Git().Svn.ShouldNotifyAuthFailure(err) {
-				self.c.OnUIThread(func() error {
+			if env.git.Svn.ShouldNotifyAuthFailure(err) {
+				self.onUIThreadUnlessRepoChanged(env, func() {
 					self.c.Toast(self.c.Tr.SvnAuthFailedHint)
-					return nil
 				})
 			}
 			return err
 		}
-		self.c.OnUIThread(func() error {
+		tagsPathsByNamespace := env.git.Svn.GetSvnTagsRefsPathsByNamespace()
+		self.onUIThreadUnlessRepoChanged(env, func() {
 			refsPrefix := "refs/remotes/" + svnRemoteName + "/"
 
 			existingNames := make(map[string]bool)
@@ -2467,11 +2486,12 @@ func (self *RefreshHelper) checkSvnTagStatusAsync() {
 					existingNames[relPath] = true
 				}
 			}
+			tagsPaths := tagsPathsByNamespace[svnRemoteName]
 			for _, m := range missing {
 				if !existingNames[m] {
 					self.c.Model().Tags = append(self.c.Model().Tags,
 				&models.Tag{
-					Name: m,
+					Name: svnTagDisplayName(m, refsPrefix, tagsPaths),
 					Message: "(SVN tag, not fetched)",
 					FullRefNameOverride: refsPrefix + m,
 					StaleStatus: models.SvnBranchStatusMissing,
@@ -2479,8 +2499,23 @@ func (self *RefreshHelper) checkSvnTagStatusAsync() {
 				}
 			}
 			self.c.PostRefreshUpdate(self.c.Contexts().Tags)
-			return nil
 		})
 		return nil
 	})
+}
+
+// svnTagDisplayName turns a missing-ref relative path (e.g. "tags/R1.0.0")
+// into the tag name shown in the UI ("R1.0.0"), matching the naming used for
+// already-fetched SVN tags. tagsPaths are the namespace's tags RefsPaths.
+func svnTagDisplayName(relPath, refsPrefix string, tagsPaths []string) string {
+	for _, tagsPath := range tagsPaths {
+		prefix := strings.TrimPrefix(tagsPath, refsPrefix)
+		if prefix == "" || prefix == tagsPath {
+			continue
+		}
+		if strings.HasPrefix(relPath, prefix+"/") {
+			return strings.TrimPrefix(relPath, prefix+"/")
+		}
+	}
+	return relPath
 }

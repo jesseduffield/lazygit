@@ -154,7 +154,7 @@ func (self *RemoteBranchesController) delete(selectedBranches []*models.RemoteBr
 			}
 			// The svn delete path resolves paths through the primary
 			// svn-remote's mappings; secondary svn-remotes are out of scope.
-			if selectedBranches[0].RemoteName == self.c.Git().Svn.GetSvnRemoteName() {
+			if selectedBranches[0].RemoteName != self.c.Git().Svn.GetSvnRemoteName() {
 				return errors.New("deleting branches of a secondary svn-remote is not supported")
 			}
 			return self.deleteSvnRemoteBranches(selectedBranches)

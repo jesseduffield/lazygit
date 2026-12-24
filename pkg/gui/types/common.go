@@ -99,11 +99,12 @@ type IGuiCommon interface {
 	// dropped before it can overwrite the model with stale data.
 	NextFilesRefreshToken() int64
 
-	// ResetFilesRefreshToken sets the files refresh token back to 0, so that
-	// subsequent background timer refreshes (which carry token=0) apply
-	// normally. Called when a staging operation fails before it can dispatch
-	// its own refresh.
-	ResetFilesRefreshToken()
+	// ResetFilesRefreshToken sets the files refresh token back to 0 only if it
+	// still equals token, so that subsequent background timer refreshes (which
+	// carry token=0) apply normally without clobbering a newer staging
+	// operation's token. Called when a staging operation fails before it can
+	// dispatch its own refresh.
+	ResetFilesRefreshToken(token int64)
 
 	Context() IContextMgr
 	ContextForKey(key ContextKey) Context

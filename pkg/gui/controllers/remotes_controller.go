@@ -147,7 +147,7 @@ func (self *RemotesController) enter(remote *models.Remote) error {
 
 	// SVN automatic stale detection
 	if remote.Name == self.c.Git().Svn.GetSvnRemoteName() && self.c.Git().Sync.GitCommon.IsSvnRepo() {
-		self.checkSvnBranchStatusAsync()
+		self.checkSvnBranchStatusAsync(remote.Name)
 	}
 	self.c.Context().Push(remoteBranchesContext, types.OnFocusOpts{})
 	return nil
@@ -398,7 +398,7 @@ func (self *RemotesController) fetchAndCheckout(remote *models.Remote, branchNam
 		self.c.RefreshFromWorker(refreshOptions)
 		
 		if self.c.Git().Sync.GitCommon.IsSvnRepo() && remote.Name == self.c.Git().Svn.GetSvnRemoteName() {
-			self.checkSvnBranchStatusAsync()
+			self.checkSvnBranchStatusAsync(remote.Name)
 		} else if self.c.Git().Sync.GitCommon.IsSvnRepo() && self.c.Git().Svn.IsSvnRemote(remote.Name) {
 			// Additional svn-remotes are supported for fetch/push/pull, but the
 			// svn list based missing-ref check only covers the primary one.
@@ -416,12 +416,15 @@ func (self *RemotesController) notGitSvnRemote() *types.DisabledReason {
 	return nil
 }
 
-func (self *RemotesController) checkSvnBranchStatusAsync() {
+func (self *RemotesController) checkSvnBranchStatusAsync(requestedRemoteName string) {
 	// Run in the background without a spinner: the svn list call can be slow,
 	// and this is triggered both on panel entry and right after a fetch (which
 	// already has its own status), so a second blocking status would flicker.
 	self.c.OnWorkerBackground(func(gocui.Task) error {
-    svnRemoteName := self.c.Git().Svn.GetSvnRemoteName()
+		svnRemoteName := requestedRemoteName
+		if svnRemoteName == "" {
+			svnRemoteName = self.c.Git().Svn.GetSvnRemoteName()
+		}
 
 		// Detect refs that exist on the server but haven't been fetched. Do
 		// not delete stale local refs here: a partially reachable server must
@@ -439,6 +442,13 @@ func (self *RemotesController) checkSvnBranchStatusAsync() {
 		}
 
 		self.c.OnUIThread(func() error {
+			// The slow svn list may finish after the user switched to another
+			// remote; only merge into that remote's list if it is still shown,
+			// otherwise the SVN refs would leak into an unrelated remote.
+			selected := self.context().GetSelected()
+			if selected == nil || selected.Name != svnRemoteName {
+				return nil
+			}
 			existingNames := make(map[string]bool)
 			for _, b := range self.c.Model().RemoteBranches {
 				if b.RemoteName == svnRemoteName {

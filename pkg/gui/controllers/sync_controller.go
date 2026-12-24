@@ -99,7 +99,15 @@ func (self *SyncController) branchCheckedOut(f func(*models.Branch) error) func(
 
 func (self *SyncController) push(currentBranch *models.Branch) error {
 	if self.c.Git().Sync.GitCommon.IsSvnRepo() {
-		return self.pushAux(currentBranch, pushOpts{setUpstream: false})
+		// Only dcommit when the branch actually targets the svn-remote; in a
+		// mixed repo a branch tracking a plain git remote must use git push.
+		targetRemote := currentBranch.PushRemote
+		if targetRemote == "" {
+			targetRemote = currentBranch.UpstreamRemote
+		}
+		if targetRemote == "" || self.c.Git().Svn.IsSvnRemote(targetRemote) {
+			return self.pushAux(currentBranch, pushOpts{setUpstream: false})
+		}
 	}
 
 	branchesBelow := self.unpushedBranchesBelow(currentBranch)
@@ -253,6 +261,13 @@ func (self *SyncController) resolvePushOfCurrentBranch(currentBranch *models.Bra
 }
 
 func (self *SyncController) pull(currentBranch *models.Branch) error {
+	// git-svn pull is a rebase against the SVN server; there is no usable
+	// "branches below" fast-forward (it would run a plain `git fetch <remote>`),
+	// so always pull just the current branch.
+	if self.c.Git().Sync.GitCommon.IsSvnRepo() {
+		return self.pullCurrentBranch(currentBranch, nil)
+	}
+
 	branchesBelow := self.updatableBranchesBelow(currentBranch)
 	if len(branchesBelow) == 0 {
 		return self.pullCurrentBranch(currentBranch, nil)
@@ -282,7 +297,15 @@ func (self *SyncController) pull(currentBranch *models.Branch) error {
 // Pulls the current branch, after updating the given branches stacked below it
 // to their upstream branches
 func (self *SyncController) pullCurrentBranch(currentBranch *models.Branch, branchesBelow []*models.Branch) error {
-	opts := PullFilesOptions{Action: self.c.Tr.Actions.Pull, BranchesBelow: branchesBelow}
+	opts := PullFilesOptions{
+		Action: self.c.Tr.Actions.Pull,
+		BranchesBelow: branchesBelow,
+		// Pass the branch's actual upstream remote so a mixed repo pull a
+		// branch tracking a plain git remote with git rather than git svn
+		// rebase.
+		UpstreamRemote: currentBranch.UpstreamRemote,
+		UpstreamBranch: currentBranch.UpstreamBranch,
+	}
 
 	// if we have no upstream branch we need to set that first
 	if !self.c.Git().Sync.GitCommon.IsSvnRepo() {
@@ -433,7 +456,9 @@ func (self *SyncController) pushAux(currentBranch *models.Branch, opts pushOpts)
 			refspecs = append(refspecs, fmt.Sprintf("refs/heads/%s:%s", currentBranch.Name, opts.upstreamBranch))
 		}
 
-		if self.c.Git().Sync.GitCommon.IsSvnRepo() {
+		targetIsSvn := self.c.Git().Sync.GitCommon.IsSvnRepo() &&
+		        (opts.upstreamRemote == "" || self.c.Git().Svn.IsSvnRemote(opts.upstreamRemote))
+		if targetIsSvn {
 			opts.force = false
 			opts.forceWithLease = false
 		}
@@ -448,7 +473,7 @@ func (self *SyncController) pushAux(currentBranch *models.Branch, opts pushOpts)
 				Refspecs:       refspecs,
 			})
 		if err != nil {
-			if self.c.Git().Sync.GitCommon.IsSvnRepo() {
+			if targetIsSvn {
 				return fmt.Errorf("Git-SVN dcommit failed: %w", err)
 			}
 

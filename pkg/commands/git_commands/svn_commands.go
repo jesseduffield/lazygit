@@ -2,6 +2,7 @@ package git_commands
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -49,12 +50,14 @@ type SvnCommands struct {
 	cacheMutex                sync.Mutex
 	svnRemoteNamesCache       []string
 	svnRemoteNamesCacheExpiry time.Time
-	svnRefMappingsCache *[]SvnRefMapping
+	svnRefMappingsCache       []SvnRefMapping
 	svnRefMappingsCacheExpiry time.Time
+	svnRefNamespacesCache     []string
+	svnRefNamespacesCacheExp  time.Time
 	svnUrlCache               string
 	svnUrlCacheExpiry         time.Time
-	svnRemoteNameCache        string
-	svnRemoteNameCacheExpiry  time.Time
+	svnConfigNameCache        string
+	svnConfigNameCacheExpiry  time.Time
 	// authHintMutex/lastAuthHint throttle the "authentication failed" toast so
 	// a failing background check doesn't spam it on every refresh.
 	authHintMutex sync.Mutex
@@ -64,8 +67,8 @@ type SvnCommands struct {
 	statusCache         map[string]map[string]models.SvnBranchStatus
 	statusCacheExpiry   map[string]time.Time
 	// statusCacheAllOK records whether every svn list call for this refType
-	// succeeded. PruneStaleRefs must not delete refs when a call failed: a
-	// partially reachable server would otherwise make valid refs look stale.
+	// succeeded. When a call failed, refs under the failed mapping are reported
+	// as Unknown rather than Stale/Missing.
 	statusCacheAllOK map[string]bool
 	statusCacheMutex sync.Mutex
 	// statusInFlight merges concurrent checks for the same refType so that a
@@ -146,9 +149,23 @@ func (self *SvnCommands) GetSvnRemoteNames() []string {
 	return names
 }
 
-// IsSvnRemote reports whether name is one of the configured svn-remotes.
+// IsSvnRemote reports whether name is either a configured svn-remote section
+// name (e.g. "svn") or a refs namespace (e.g. "git-svn", the part of
+// refs/remotes/<namespace>/ that git-svn uses). Callers work with one or the
+// other depending on context, so both are accepted.
 func (self *SvnCommands) IsSvnRemote(name string) bool {
+	if name == "" {
+		return false
+	}
+	if self.GetSvnConfigName() == name {
+		return true
+	}
 	for _, n := range self.GetSvnRemoteNames() {
+		if n == name {
+			return true
+		}
+	}
+	for _, n := range self.GetSvnRefNamespaces() {
 		if n == name {
 			return true
 		}
@@ -156,13 +173,15 @@ func (self *SvnCommands) IsSvnRemote(name string) bool {
 	return false
 }
 
-// GetSvnRemoteName returns the primary (first configured) svn-remote name. It
-// must not be hardcoded: git svn allows an arbitrary name. Cached briefly so
+// GetSvnRemoteName returns the primary (first configured) svn-remote section
+// name, i.e. the <name> in [svn-remote "<name>"]. This is what git config keys
+// like svn-remote.<name>.url use.it is NOT the refs namespace (which is
+// derived from the fetch/branches/tags mappings instead). Cached briefly so
 // that editing .git/config at runtime takes effect without restarting.
-func (self *SvnCommands) GetSvnRemoteName() string {
+func (self *SvnCommands) GetSvnConfigName() string {
 	self.cacheMutex.Lock()
-	if self.svnRemoteNameCache != "" && time.Now().Before(self.svnRemoteNameCacheExpiry) {
-		name := self.svnRemoteNameCache
+	if self.svnConfigNameCache != "" && time.Now().Before(self.svnConfigNameCacheExpiry) {
+		name := self.svnConfigNameCache
 		self.cacheMutex.Unlock()
 		return name
 	}
@@ -174,10 +193,78 @@ func (self *SvnCommands) GetSvnRemoteName() string {
 	}
 
 	self.cacheMutex.Lock()
-	self.svnRemoteNameCache = name
-	self.svnRemoteNameCacheExpiry = time.Now().Add(60 * time.Second)
+	self.svnConfigNameCache = name
+	self.svnConfigNameCacheExpiry = time.Now().Add(60 * time.Second)
 	self.cacheMutex.Unlock()
 	return name
+}
+
+// svnRefsNamespace extracts the refs namespace from a refs path, e.g.
+// "refs/remotes/git-svn/branches" -> "git-svn".
+func svnRefsNamespace(refsPath string) string {
+	const prefix = "refs/remotes/"
+	trimmed := strings.TrimPrefix(refsPath, prefix)
+	if trimmed == refsPath {
+		return ""
+	}
+	if idx := strings.Index(trimmed, "/"); idx >= 0 {
+		return trimmed[:idx]
+	}
+	return trimmed
+}
+
+// GetSvnRefNamespaces returns the distinct refs namespaces used by the
+// configured svn-remotes, e.g. ["git-svn"] for the common
+// refs/remotes/git-svn/* mappings. These are the names that appear as remote
+// names in the branches pannel. Falls back to the primary config name when no
+// mapping can be parsed.
+func (self *SvnCommands) GetSvnRefNamespaces() []string {
+	self.cacheMutex.Lock()
+	if self.svnRefNamespacesCache != nil && time.Now().Before(self.svnRefNamespacesCacheExp) {
+		namespaces := self.svnRefNamespacesCache
+		self.cacheMutex.Unlock()
+		return namespaces
+	}
+	self.cacheMutex.Unlock()
+
+	namespaces := []string{}
+	seen := map[string]bool{}
+	configNames := self.GetSvnRemoteNames()
+	if len(configNames) == 0 {
+		configNames = []string{self.GetSvnConfigName()}
+	}
+	for _, configName := range configNames {
+		mappings, _ := self.loadSvnRefMappings(configName)
+		for _, m := range mappings {
+			ns := svnRefsNamespace(m.RefsPath)
+			if ns == "" || seen[ns] {
+				continue
+			}
+			seen[ns] = true
+			namespaces = append(namespaces, ns)
+		}
+	}
+	if len(namespaces) == 0 {
+		namespaces = append(namespaces, self.GetSvnConfigName())
+	}
+
+	self.cacheMutex.Lock()
+	self.svnRefNamespacesCache = namespaces
+	self.svnRefNamespacesCacheExp = time.Now().Add(60 * time.Second)
+	self.cacheMutex.Unlock()
+	return namespaces
+}
+
+// GetSvnRemoteName returns the primary refs namespace (the part of
+// refs/remotes/<namespace>/ that git-svn writes to). Despite the historical
+// name, callers use this to build refs/remotes/<...>/ prefixes, so it must be
+// the namespace rather than the svn-remote config section name.
+func (self *SvnCommands) GetSvnRemoteName() string {
+	namespaces := self.GetSvnRefNamespaces()
+	if len(namespaces) > 0 && namespaces[0] != "" {
+		return namespaces[0]
+	}
+	return self.GetSvnConfigName()
 }
 
 // GetSvnUrl retrieves the SVN repository URL from git config.
@@ -192,7 +279,7 @@ func (self *SvnCommands) GetSvnUrl() (string, error) {
 	}
 	self.cacheMutex.Unlock()
 
-	remoteName := self.GetSvnRemoteName()
+	remoteName := self.GetSvnConfigName()
 	output, err := self.cmd.New(
 		NewGitCmd("config").Arg("--get", "svn-remote."+remoteName+".url").ToArgv(),
 	).DontLog().RunWithOutput()
@@ -227,22 +314,44 @@ func (self *SvnCommands) GetSvnUrl() (string, error) {
 func (self *SvnCommands) GetSvnRefMappings() ([]SvnRefMapping, error) {
 	self.cacheMutex.Lock()
 	if self.svnRefMappingsCache != nil && time.Now().Before(self.svnRefMappingsCacheExpiry) {
-		mappings := *self.svnRefMappingsCache
+		mappings := make([]SvnRefMapping, len(self.svnRefMappingsCache))
+		copy(mappings, self.svnRefMappingsCache)
 		self.cacheMutex.Unlock()
 		return mappings, nil
 	}
 	self.cacheMutex.Unlock()
 
-	remoteName := self.GetSvnRemoteName()
-	configPrefix := "svn-remote." + remoteName + "."
+	mappings, err := self.loadSvnRefMappings(self.GetSvnConfigName())
+	if err != nil {
+		return nil, err
+	}
+
+	self.cacheMutex.Lock()
+	self.svnRefMappingsCache = mappings
+	self.svnRefMappingsCacheExpiry = time.Now().Add(60 * time.Second)
+	self.cacheMutex.Unlock()
+
+	copied := make([]SvnRefMapping, len(mappings))
+	copy(copied, mappings)
+	return copied, nil
+}
+
+// loadSvnRefMappings parses the config of the given svn-remote section name
+// into ref mapping entries. It does not use the primary-remote cache so it can
+// also be used for secondary svn-remotes.
+func (self *SvnCommands) loadSvnRefMappings(configName string) ([]SvnRefMapping, error) {
+	configPrefix := "svn-remote." + configName + "."
 	mappings := []SvnRefMapping{}
 
-	// 1. fetch (trunk) - format: trunk/proj1:refs/remotes/git-svn/trunk
-	fetchVal, err := self.cmd.New(
-		NewGitCmd("config").Arg("--get", configPrefix+"fetch").ToArgv(),
+	// 1. fetch (trunk, possibly multiple) - format:
+	// trunk/proj1:refs/remotes/git-svn/trunk
+	fetchOutput, _ := self.cmd.New(
+		NewGitCmd("config").Arg("--get-all", configPrefix+"fetch").ToArgv(),
 	).DontLog().RunWithOutput()
-	if err == nil && strings.TrimSpace(fetchVal) != "" {
-		mappings = append(mappings, self.parseSvnRefMapping(strings.TrimSpace(fetchVal), "trunk")...)
+	for _, line := range strings.Split(strings.TrimSpace(fetchOutput), "\n") {
+		if line := strings.TrimSpace(line); line != "" {
+			mappings = append(mappings, self.parseSvnRefMapping(line, "trunk")...)
+		}
 	}
 
 	// 2. branches (possibly multiple groups) - git config --get-all
@@ -265,10 +374,6 @@ func (self *SvnCommands) GetSvnRefMappings() ([]SvnRefMapping, error) {
 		}
 	}
 
-	self.cacheMutex.Lock()
-	self.svnRefMappingsCache = &mappings
-	self.svnRefMappingsCacheExpiry = time.Now().Add(60 * time.Second)
-	self.cacheMutex.Unlock()
 	return mappings, nil
 }
 
@@ -302,17 +407,42 @@ func (self *SvnCommands) parseSvnRefMapping(line, defaultType string) []SvnRefMa
 // GetTagsRefsPaths returns the list of refs path prefixes for all tags-type mappings.
 // Used by TagLoader to scan SVN tags.
 func (self *SvnCommands) GetTagsRefsPaths() ([]string, error) {
-	mappings, err := self.GetSvnRefMappings()
-	if err != nil {
-		return nil, err
-	}
+	byNamespace := self.GetSvnTagsRefsPathsByNamespace()
+	seen := map[string]bool{}
 	var paths []string
-	for _, m := range mappings {
-		if m.Type == "tags" {
-			paths = append(paths, m.RefsPath)
+	for _, nsPaths := range byNamespace {
+		for _, p := range nsPaths {
+			if !seen[p] {
+				seen[p] = true
+				paths = append(paths, p)
+			}
 		}
 	}
 	return paths, nil
+}
+
+// GetSvnTagsRefsPathsByNamespace returns the tags refs paths grouped by refs
+// namespace, so callers can filter tags belonging to a specific svn-remote.
+func (self *SvnCommands) GetSvnTagsRefsPathsByNamespace() map[string][]string {
+	result := map[string][]string{}
+	configNames := self.GetSvnRemoteNames()
+	if len(configNames) == 0 {
+		configNames = []string{self.GetSvnConfigName()}
+	}
+	for _, configName := range configNames {
+		mappings, _ := self.loadSvnRefMappings(configName)
+		for _, m := range mappings {
+			if m.Type != "tags" {
+				continue
+			}
+			ns := svnRefsNamespace(m.RefsPath)
+			if ns == "" {
+				continue
+			}
+			result[ns] = append(result[ns], m.RefsPath)
+		}
+	}
+	return result
 }
 
 // GetSvnUpstream derives the SVN remote branch corresponding to local branch
@@ -330,9 +460,14 @@ func (self *SvnCommands) GetSvnUpstream(branchName string) (string, string, erro
 
 	remote, branch, err := self.getSvnUpstreamUncached(branchName)
 
-	self.upstreamCacheMutex.Lock()
-	self.upstreamCache[branchName] = svnUpstreamCacheEntry{remote: remote, branch: branch, err: err}
-	self.upstreamCacheMutex.Unlock()
+	// Only cache successful lookups: caching a transient failure (e.g. a
+	// locked index) would keep reporting the wrong upstream until the next
+	// fetch.
+	if err == nil {
+		self.upstreamCacheMutex.Lock()
+		self.upstreamCache[branchName] = svnUpstreamCacheEntry{remote: remote, branch: branch, err: err}
+		self.upstreamCacheMutex.Unlock()
+	}
 	return remote, branch, err
 }
 
@@ -365,9 +500,14 @@ func (self *SvnCommands) getSvnUpstreamUncached(branchName string) (string, stri
 	}
 
 	svnRootUrl = strings.TrimSuffix(svnRootUrl, "/")
-	relPath := strings.TrimPrefix(svnCommitUrl, svnRootUrl)
-	relPath = strings.TrimPrefix(relPath, "/")
-	if relPath == ""  || strings.Contains(relPath, "://"){
+	var relPath string
+	// Only treat the configured URL as a prefix when it is a real path
+	// boundary, so a config like ".../repo" doesn't match ".../repos/...".
+	if svnCommitUrl == svnRootUrl {
+		relPath = ""
+	} else if strings.HasPrefix(svnCommitUrl, svnRootUrl+"/") {
+		relPath = strings.TrimPrefix(svnCommitUrl, svnRootUrl+"/")
+	} else {
 	  // The commit's URL doesn't start with the currently configured url
 		// (e.g. the url was changed, or rewriteRoot is in play). Fall back to
 		// matching a configured mapping path as a suffix of the URL so that
@@ -446,7 +586,10 @@ func matchSvnMappingSuffix(commitUrl string, mappings []SvnRefMapping) string {
 			continue
 		}
 		needle := "/" + svnPath
-		idx := strings.Index(commitUrl, needle)
+		// Prefer the last occurrence: an SVN URL can contain the mapping path
+		// more than once, and the trailing occurrence is the one the ref lives
+		// under.
+		idx := strings.LastIndex(commitUrl, needle)
 		if idx < 0 {
 			continue
 		}
@@ -483,6 +626,16 @@ func (self *SvnCommands) CreateBranch(task gocui.Task, branchName string) error 
 	return self.cmd.New(cmdArgs).PromptOnCredentialRequest(task).Run()
 }
 
+// escapeSvnPath percent-encodes each segment of an SVN path so names with
+// spaces, '#', '?' etc. are passed to svn as literal paths.
+func escapeSvnPath(p string) string {
+	segments := strings.Split(p, "/")
+	for i, seg := range segments {
+		segments[i] = url.PathEscape(seg)
+	}
+	return strings.Join(segments, "/")
+}
+
 // DeleteServerBranch deletes a branch from the SVN server.
 // branchName is RemoteBranch.Name (ref relative path, e.g. "ver_85_V1.0"),
 // which is resolved to the full SVN server path via ref mappings
@@ -499,7 +652,13 @@ func (self *SvnCommands) DeleteServerBranch(task gocui.Task, branchName string) 
 	// This is user-initiated, so don't pass --non-interactive: svn must be
 	// able to ask for credentials, which PromptOnCredentialRequest turns into
 	// an in-app prompt.
-	cmdArgs := []string{"svn", "delete", fmt.Sprintf("%s/%s", svnUrl, fullSvnPath), "-m", fmt.Sprintf("Delete branch %s", branchName)}
+	targetUrl := svnUrl + "/" + escapeSvnPath(fullSvnPath)
+	// A trailing "@" tells svn not to interpret an "@" inside the path as a
+	// peg revision.
+	if strings.Contains(targetUrl, "@") {
+		targetUrl += "@"
+	}
+	cmdArgs := []string{"svn", "delete", targetUrl, "-m", fmt.Sprintf("Delete branch %s", branchName)}
 	err = self.cmd.New(cmdArgs).PromptOnCredentialRequest(task).Run()
 	if err == nil {
 		self.InvalidateStatusCache()
@@ -511,7 +670,9 @@ func (self *SvnCommands) DeleteServerBranch(task gocui.Task, branchName string) 
 // stripping "refs/remotes/<svn-remote>/") to the full SVN server path
 // relative to the SVN root.
 // e.g. branchName="ver_85_V1.0" with config
+//
 //   branches = branches/rtl_branches/*:refs/remotes/origin/*
+//
 // return "branches/rtl_branches/ver_85_V1.0".
 //
 // When multiple mappings could match (e.g. branches RefsPath
@@ -573,7 +734,7 @@ func (self *SvnCommands) DeleteLocalRef(refName string) error {
 func (self *SvnCommands) svnFetchArgs() []string {
 	builder := NewGitCmd("svn").Arg("fetch")
 	if len(self.GetSvnRemoteNames()) > 1 {
-		builder = builder.Arg("-all")
+		builder = builder.Arg("--all")
 	}
 	return builder.ToArgv()
 }
@@ -633,37 +794,11 @@ func (self *SvnCommands) InvalidateStatusCache() {
 	self.aheadBehindCacheMutex.Unlock()
 }
 
-// PruneStaleRefs deletes local remote-tracking refs that no longer exist on the SVN server.
-// refType: "branches" or "tags"
-// Returns the list of deleted ref relative paths (matching RemoteBranch.Name format).
-func (self *SvnCommands) PruneStaleRefs(refType string) ([]string, error) {
-	statuses, allListOK, err := self.checkBranchStatus(nil, refType)
-	if err != nil {
-		return nil, err
-	}
-	if !allListOK {
-		self.GitCommon.Log.Warnf("skipping prune of stale %s refs: svn list failed for at least one mapping", refType)
-		return nil, nil
-	}
-	var pruned []string
-	refsPrefix := "refs/remotes/" + self.GetSvnRemoteName() + "/"
-	for path, status := range statuses {
-		if status == models.SvnBranchStatusStale {
-			fullRef := refsPrefix + path
-			if err := self.DeleteLocalRef(fullRef); err != nil {
-				self.GitCommon.Log.Warnf("failed to prune stale ref %s: %v", fullRef, err)
-				continue
-			}
-			pruned = append(pruned, path)
-		}
-	}
-	return pruned, nil
-}
 // GetMissingRefs returns the list of ref paths that exist on the SVN server
 // but have not been fetched locally.
 // refType: "branches" or "tags"
 func (self *SvnCommands) GetMissingRefs(refType string) ([]string, error) {
-	statuses, err := self.CheckBranchStatus(nil, refType)
+	statuses, err := self.CheckBranchStatus(refType)
 	if err != nil {
 		return nil, err
 	}
@@ -684,18 +819,16 @@ func (self *SvnCommands) GetMissingRefs(refType string) ([]string, error) {
 // Prefix(tag.FullRefName(), "refs/remotes/git-svn/") format.
 // Result is cached for 60s; returns error if all svn list calls fail (error
 // is not cached, next call retries automatically).
-func (self *SvnCommands) CheckBranchStatus(task gocui.Task, refType string) (map[string]models.SvnBranchStatus, error) {
-	statuses, _, err := self.checkBranchStatus(task, refType)
+func (self *SvnCommands) CheckBranchStatus(refType string) (map[string]models.SvnBranchStatus, error) {
+	statuses, _, err := self.checkBranchStatus(refType)
 	return statuses, err
 }
 
-//CheckBranchStatus also reports whether every svn list call it made succeeded.
-//Callers that delete refs (PruneStaleRefs) must not do so when it returns
-//false: a partially reachable server would otherwise make valid refs look
-//stale. The mutex only guards the cache; it is deliberately not held across
-//the network calls so that one slow svn list can't block unrelated status
-//checks.
-func (self *SvnCommands) checkBranchStatus(task gocui.Task, refType string) (map[string]models.SvnBranchStatus, bool, error) {
+//CheckBranchStatus merges concurrent checks for the same refType: the first
+//caller does the network work, the rest wait for its result instead of
+//issuing another (potentially slow) svn list. The mutex only guards the cache
+//and in-flight; it is deliberately not held across the network calls.
+func (self *SvnCommands) checkBranchStatus(refType string) (map[string]models.SvnBranchStatus, bool, error) {
 	// 0. Return from cache hit (within 60s) to avoid redundant svn list requests
 	self.statusCacheMutex.Lock()
 	if cached, ok := self.statusCache[refType]; ok && time.Now().Before(self.statusCacheExpiry[refType]) {
@@ -703,9 +836,6 @@ func (self *SvnCommands) checkBranchStatus(task gocui.Task, refType string) (map
 		self.statusCacheMutex.Unlock()
 		return cached, allListOK, nil
 	}
-	// Merge concurrent checks for time same refType: the first caller does the
-	// network work, the rest wait for its result instead of issuing another
-	// (potentially slow) svn list.
 	if inFlight, ok := self.statusInFlight[refType]; ok {
 		self.statusCacheMutex.Unlock()
 		<-inFlight.done
@@ -716,23 +846,39 @@ func (self *SvnCommands) checkBranchStatus(task gocui.Task, refType string) (map
 	self.statusInFlight[refType] = check
 	self.statusCacheMutex.Unlock()
 
-	check.statuses, check.allOK, check.err = self.fetchBranchStatus(task, refType)
-
-	self.statusCacheMutex.Lock()
-	// Only cache whennothing invalidated the cache while we were fetching.
-	if check.err == nil && gen == self.statusCacheGen {
-		self.statusCache[refType] = check.statuses
-		self.statusCacheExpiry[refType] = time.Now().Add(statusCacheTTL)
-		self.statusCacheAllOK[refType] = check.allOK
-	}
-	delete(self.statusInFlight, refType)
-	self.statusCacheMutex.Unlock()
-	close(check.done)
+  self.runStatusCheck(check, refType, gen)
 
 	return check.statuses, check.allOK, check.err
 }
 
-func (self *SvnCommands) fetchBranchStatus(task gocui.Task, refType string) (map[string]models.SvnBranchStatus, bool, error) {
+// runStatusCheck runs one status fetch and publishes the result to waiters. It
+// always closes check.done and removes the in-flight entry, every on panic, so
+// a crashed check can't leave concurrent callers blocked forever.
+func (self *SvnCommands) runStatusCheck(check *svnStatusCheck, refType string, gen uint64) {
+	defer func () {
+		if r := recover(); r != nil {
+			check.err = fmt.Errorf("svn status check panicked: %v", r)
+		}
+
+		self.statusCacheMutex.Lock()
+		// Only cache successful results, and only if nothing invalidated the
+		// cache while we were fetching.
+		if check.err == nil && check.statuses != nil && gen == self.statusCacheGen {
+			self.statusCache[refType] = check.statuses
+			self.statusCacheExpiry[refType] = time.Now().Add(statusCacheTTL)
+			self.statusCacheAllOK[refType] = check.allOK
+		}
+		// Close before deleting so that a waiter that finds the in-flight
+		// entry has a closed channel to receive from.
+		close(check.done)
+		delete(self.statusInFlight, refType)
+		self.statusCacheMutex.Unlock()
+	}()
+
+	check.statuses, check.allOK, check.err = self.fetchBranchStatus(refType)
+}
+
+func (self *SvnCommands) fetchBranchStatus(refType string) (map[string]models.SvnBranchStatus, bool, error) {
   svnUrl, err := self.GetSvnUrl()
 	if err != nil {
 		return nil, false, err
@@ -748,14 +894,14 @@ func (self *SvnCommands) fetchBranchStatus(task gocui.Task, refType string) (map
 	var failedMappings []SvnRefMapping
     for _, m := range mappings {
 		if m.Type != refType {
-			continue;
+			continue
 		}
 		output, refErr := self.cmd.New(
 			NewGitCmd("for-each-ref").Arg("--format=%(refname)").Arg(m.RefsPath).ToArgv(),
 		).DontLog().RunWithOutput()
 		if refErr != nil {
 			failedMappings = append(failedMappings, m)
-			continue;
+			continue
 		}
 		for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
 			if line := strings.TrimSpace(line); line != "" {
@@ -798,20 +944,26 @@ func (self *SvnCommands) fetchBranchStatus(task gocui.Task, refType string) (map
 	// 2. Get branch list from SVN server (iterate over all SvnRefMappings)
 	svnBranches := make(map[string]bool)
 	allListOK := true
+	listAttempts := 0
+	listSuccesses := 0
+	var lastListErr error
 	for _, m := range mappings {
 		if m.Type != refType {
 			continue
 		}
+	listAttempts++
 		// Use --non-interactive to prevent permanent blocking on network issues
 		svnListOutput, listErr := self.cmd.New(
-			[]string{"svn", "list", "--non-interactive", svnUrl+"/"+m.SvnPath},
+			[]string{"svn", "list", "--non-interactive", svnUrl+"/"+escapeSvnPath(m.SvnPath)},
 		).DontLog().RunWithOutput()
 		if listErr != nil {
 			allListOK = false
+		lastListErr = listErr
 			failedMappings = append(failedMappings, m)
 			self.GitCommon.Log.Warnf("svn list failed for %s: %v", svnUrl+"/"+m.SvnPath, listErr)
 			continue
 		}
+		listSuccesses++
 		for _, line := range strings.Split(strings.TrimSpace(svnListOutput), "\n") {
 			if line := strings.TrimSpace(line); line !=  "" {
 				name := strings.TrimSuffix(line, "/")
@@ -855,6 +1007,12 @@ func (self *SvnCommands) fetchBranchStatus(task gocui.Task, refType string) (map
 				status = models.SvnBranchStatusUnknown
 		}
 		result[path] = status
+	}
+	// Surface a hard failure when every svn list call failed so callers (e.g.
+	// the auth-failure toast) can react. A partial failure still returns the
+	// partial result with allListOK=false so nothing is wrongly marked stale.
+	if listAttempts > 0 && listSuccesses == 0 {
+		return result, false, fmt.Errorf("svn list failed for all %q mappings: %w", refType, lastListErr)
 	}
 	return result, allListOK, nil
 }

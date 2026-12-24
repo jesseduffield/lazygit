@@ -51,7 +51,7 @@ func (self *RemoteCommands) UpdateRemoteUrl(remoteName string, updatedUrl string
 }
 
 func (self *RemoteCommands) DeleteRemoteBranch(task gocui.Task, remoteName string, branchNames []string) error {
-	if self.IsSvnRepo() && remoteName == self.Svn.GetSvnRemoteName() {
+	if self.IsSvnRepo() && self.Svn.IsSvnRemote(remoteName) {
 		return fmt.Errorf("cannot delete git-svn remote branch via git push; use svn delete instead")
 	}
 	cmdArgs := NewGitCmd("push").

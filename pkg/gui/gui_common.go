@@ -70,8 +70,8 @@ func (self *guiCommon) NextFilesRefreshToken() int64 {
 	return self.gui.helpers.Refresh.NextFilesRefreshToken()
 }
 
-func (self *guiCommon) ResetFilesRefreshToken() {
-	self.gui.helpers.Refresh.ResetFilesRefreshToken()
+func (self *guiCommon) ResetFilesRefreshToken(token int64) {
+	self.gui.helpers.Refresh.ResetFilesRefreshToken(token)
 }
 
 // assertOnUIThread panics (in debug builds) if called from a worker goroutine.
