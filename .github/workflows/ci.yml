@@ -50,6 +50,8 @@ jobs:
           - false
         hash:
           - sha1
+        ref-format:
+          - files
         # Additionally run the whole suite once under the race detector. Data
         # races live in lazygit's own Go code rather than in git, so a single
         # git version is enough; use the latest to skip the git-build steps.
@@ -57,12 +59,15 @@ jobs:
           - git-version: latest
             race: true
             hash: sha1
-          # Also run the whole suite once with repos that use sha256 hashes
+            ref-format: files
+          # Also run the whole suite once with repos that use sha256 hashes and
+          # keep their refs in a reftable, like git 3.0 does by default
           - git-version: latest
             race: false
             hash: sha256
+            ref-format: reftable
     runs-on: ubuntu-latest
-    name: "Integration Tests - git ${{matrix.git-version}}${{ matrix.race && ' (race)' || '' }}${{ matrix.hash == 'sha256' && ' (sha256)' || '' }}"
+    name: "Integration Tests - git ${{matrix.git-version}}${{ matrix.race && ' (race)' || '' }}${{ matrix.hash == 'sha256' && ' (sha256, reftable)' || '' }}"
     env:
       GOFLAGS: -mod=vendor
     steps:
@@ -105,6 +110,7 @@ jobs:
           LAZYGIT_RACE_DETECTOR: ${{ matrix.race && '1' || '' }}
           CGO_ENABLED: ${{ matrix.race && '1' || '' }}
           GIT_DEFAULT_HASH: ${{ matrix.hash }}
+          GIT_DEFAULT_REF_FORMAT: ${{ matrix.ref-format }}
           # Append each test's duration to this file; run_integration_tests.sh
           # prints the slowest at the end, to spot slow/anomalous tests.
           LAZYGIT_TEST_TIMING: /tmp/test_timings.txt
