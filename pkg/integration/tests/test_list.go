@@ -46,6 +46,7 @@ var tests = []*components.IntegrationTest{
 	am.SkipConflictingPatch,
 	bisect.Basic,
 	bisect.CheckOutBranchBeforeBisecting,
+	bisect.CheckoutCommit,
 	bisect.ChooseTerms,
 	bisect.FromOtherBranch,
 	bisect.GotoBottom,

@@ -1136,6 +1136,22 @@ func (self *RefreshHelper) refreshCommits(captured capturedCommitState, commitSe
 // it selects the head commit once it arrives, given its hash, unless the user
 // moves on before. It must be called on the UI thread.
 func (self *RefreshHelper) selectHeadCommit(commits []*models.Commit, headHash string, hasMore bool) {
+	if bisectInfo := self.c.Model().BisectInfo; bisectInfo.Bisecting() {
+		if bisectHash := bisectInfo.GetCurrentHash(); bisectHash != "" {
+			if idx, found := findCommitByHashPreferringTODOStatus(commits, bisectHash, false, true); found {
+				self.c.Contexts().LocalCommits.SetSelection(idx)
+				return
+			}
+			if hasMore {
+				self.localCommits.pendingSelection.set(self.c.Contexts().LocalCommits, []*localCommitSelectionRange{{
+					selectedHash:   bisectHash,
+					rangeStartHash: bisectHash,
+					mode:           traits.RangeSelectModeNone,
+				}}, nil)
+				return
+			}
+		}
+	}
 	if headCommitIdx := models.HeadCommitIdx(commits); headCommitIdx >= 0 {
 		self.c.Contexts().LocalCommits.SetSelection(headCommitIdx)
 	} else if hasMore && headHash != "" {

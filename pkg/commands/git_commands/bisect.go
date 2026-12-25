@@ -87,8 +87,34 @@ func (self *BisectCommands) GetInfo() *BisectInfo {
 	}
 
 	info.current = readRootRef(self.cmd, gitDir, "BISECT_EXPECTED_REV")
+	if info.current != "" {
+		// Git lets the user check out another commit while bisecting, and
+		// marking it then acts on the checked out commit rather than the one
+		// git expected. Show that commit as current instead of the expected one.
+		if head := self.getHeadHash(gitDir); head != "" {
+			info.current = head
+		}
+	}
 
 	return info
+}
+
+func (self *BisectCommands) getHeadHash(gitDir string) string {
+	content, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+	if err != nil {
+		return ""
+	}
+
+	head := strings.TrimSpace(string(content))
+	if !strings.HasPrefix(head, "ref: ") {
+		return head
+	}
+
+	hash, _, err := self.cmd.New(NewGitCmd("rev-parse").Arg("--verify", "--quiet", "HEAD").ToArgv()).DontLog().RunWithOutputs()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(hash)
 }
 
 func (self *BisectCommands) Reset() error {

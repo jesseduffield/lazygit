@@ -11,6 +11,7 @@ import (
 
 func TestBisectGetInfo(t *testing.T) {
 	forEachRefArgs := []string{"for-each-ref", "--format=%(objectname) %(refname:lstrip=2)", "refs/bisect"}
+	headRevParseArgs := []string{"rev-parse", "--verify", "--quiet", "HEAD"}
 
 	scenarios := []struct {
 		testName          string
@@ -68,6 +69,45 @@ func TestBisectGetInfo(t *testing.T) {
 				"ccc": BisectStatusNew,
 			},
 			expectedCurrent: "bbb",
+		},
+		{
+			testName: "checked out another commit during bisect",
+			files: map[string]string{
+				"BISECT_START":        "main\n",
+				"BISECT_EXPECTED_REV": "ccc\n",
+				"HEAD":                "fff\n",
+			},
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs(forEachRefArgs, "eee bad\naaa good-aaa\nbbb good-bbb\nddd skip-ddd\n", nil),
+			expectedStarted:   true,
+			expectedBisecting: true,
+			expectedStatuses: map[string]BisectStatus{
+				"eee": BisectStatusNew,
+				"aaa": BisectStatusOld,
+				"bbb": BisectStatusOld,
+				"ddd": BisectStatusSkipped,
+			},
+			expectedCurrent: "fff",
+		},
+		{
+			testName: "checked out a branch during bisect",
+			files: map[string]string{
+				"BISECT_START":        "main\n",
+				"BISECT_EXPECTED_REV": "ccc\n",
+				"HEAD":                "ref: refs/heads/main\n",
+			},
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs(forEachRefArgs, "eee bad\naaa good-aaa\nbbb good-bbb\nddd skip-ddd\n", nil).
+				ExpectGitArgs(headRevParseArgs, "fff\n", nil),
+			expectedStarted:   true,
+			expectedBisecting: true,
+			expectedStatuses: map[string]BisectStatus{
+				"eee": BisectStatusNew,
+				"aaa": BisectStatusOld,
+				"bbb": BisectStatusOld,
+				"ddd": BisectStatusSkipped,
+			},
+			expectedCurrent: "fff",
 		},
 	}
 
