@@ -91,6 +91,7 @@ If you're a mere mortal like me and you're tired of hearing how powerful git is 
   - [Chocolatey (Windows)](#chocolatey-windows)
   - [Winget (Windows 10 1709 or later)](#winget-windows-10-1709-or-later)
   - [Manual](#manual)
+- [VS Code extension](#vs-code-extension)
 - [Usage](#usage)
   - [Keybindings](#keybindings)
   - [Changing Directory On Exit](#changing-directory-on-exit)
@@ -538,6 +539,10 @@ You can also use `go run main.go` to compile and run in one go (pun definitely i
 ### Dev container feature
 
 If you want to use lazygit in e.g. one of your GitHub Codespaces, there is a third-party [dev container feature](https://github.com/GeorgOfenbeck/features/tree/main/src/lazygit-linuxbinary) based on the binary releases mentioned above.
+
+## VS Code Extension
+
+If you are a VS Code user, try the "official" lazygit VS Code extension, available from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=stefanhaller.vscode-lazygit) or from the [Open VSX Registry](https://open-vsx.org/extension/stefanhaller/vscode-lazygit). It allows you to conveniently show lazygit in a full-screen editor terminal, and has commands for blaming a line in your editor, or showing a log of a range of lines.
 
 ## Usage
 
