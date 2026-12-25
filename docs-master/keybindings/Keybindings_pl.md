@@ -119,7 +119,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` v `` | Przełącz zaznaczenie zakresu |  |
 | `` e `` | Edytuj plik | Otwórz plik w zewnętrznym edytorze. |
 | `` <space> `` | Zatwierdź | Przełącz zaznaczenie zatwierdzone/niezatwierdzone. |
-| `` d `` | Odrzuć | Gdy zaznaczona jest niezatwierdzona zmiana, odrzuć ją używając `git reset`. Gdy zaznaczona jest zatwierdzona zmiana, cofnij zatwierdzenie. |
+| `` d `` | Odrzuć | Discard the selected change. If it is staged, discard it from both the index and the working tree. |
 | `` E `` | Edytuj fragment | Edytuj wybrany fragment w zewnętrznym edytorze. |
 | `` <ctrl+o> `` | Copy selected diff lines to clipboard |  |
 | `` <left>, h `` | Idź do poprzedniego fragmentu |  |
@@ -232,7 +232,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` v `` | Przełącz zaznaczenie zakresu |  |
 | `` e `` | Edytuj plik | Otwórz plik w zewnętrznym edytorze. |
 | `` <space> `` | Zatwierdź | Przełącz zaznaczenie zatwierdzone/niezatwierdzone. |
-| `` d `` | Odrzuć | Gdy zaznaczona jest niezatwierdzona zmiana, odrzuć ją używając `git reset`. Gdy zaznaczona jest zatwierdzona zmiana, cofnij zatwierdzenie. |
+| `` d `` | Odrzuć | Discard the selected change. If it is staged, discard it from both the index and the working tree. |
 | `` E `` | Edytuj fragment | Edytuj wybrany fragment w zewnętrznym edytorze. |
 | `` <ctrl+o> `` | Copy selected diff lines to clipboard |  |
 | `` <left>, h `` | Idź do poprzedniego fragmentu |  |
