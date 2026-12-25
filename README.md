@@ -25,7 +25,7 @@ A simple terminal UI for git commands
 [![GitHub Releases](https://img.shields.io/github/downloads/jesseduffield/lazygit/total)](https://github.com/jesseduffield/lazygit/releases) [![golangci-lint](https://img.shields.io/badge/linted%20by-golangci--lint-brightgreen)](https://golangci-lint.run/) [![GitHub tag](https://img.shields.io/github/v/tag/jesseduffield/lazygit?color=blue)](https://github.com/jesseduffield/lazygit/releases/latest) [![homebrew](https://img.shields.io/homebrew/v/lazygit?color=blue)](https://formulae.brew.sh/formula/lazygit)
 
 <!-- demo: commit_and_push -->
-https://github.com/user-attachments/assets/031799d1-740d-4cda-90cf-689513fa9860
+https://github.com/user-attachments/assets/fe62bef0-6349-412d-8d7c-e665d159fed0
 
 </div>
 
@@ -116,7 +116,7 @@ Lazygit is not my fulltime job but it is a hefty part time job so if you want to
 Press `0` on a changed file to focus its diff in the main view. The selection covers a whole hunk to begin with, so `<space>` stages that hunk and moves on to the next one. When you want only part of a hunk, press `a` for line-by-line selection and `v` to select a range of lines. What you staged shows up under "Staged changes" in the Files panel. Press `<tab>` to switch between the unstaged and the staged changes of the file; in the staged ones, `<space>` unstages. Press `c` to commit without leaving the diff.
 
 <!-- demo: stage_hunks_or_lines -->
-https://github.com/user-attachments/assets/f02dfaca-c64b-4836-953a-9c856c00f7c2
+https://github.com/user-attachments/assets/d16345ad-4fcf-4682-b7b1-fb00b3e5d171
 
 ### Interactive Rebase
 
@@ -127,56 +127,56 @@ You can also perform any of these actions as a once-off (e.g. pressing `s` on a 
 This demo also uses shift+down to select a range of commits to move and fixup.
 
 <!-- demo: interactive_rebase -->
-https://github.com/user-attachments/assets/fc546a17-7bde-41d4-b58d-2ec95134d8ae
+https://github.com/user-attachments/assets/7e0662c8-c8d7-473b-82ee-b8287d953069
 
 ### Cherry-pick
 
 Press `shift+c` on a commit to copy it and press `shift+v` to paste (cherry-pick) it.
 
 <!-- demo: cherry_pick -->
-https://github.com/user-attachments/assets/740d3af2-e548-47ad-8480-6b117dca939e
+https://github.com/user-attachments/assets/6201d0f0-6114-49ee-9ce0-c6a330f37e95
 
 ### Bisect
 
 Press `b` in the commits view to mark a commit as good/bad in order to begin a git bisect.
 
 <!-- demo: bisect -->
-https://github.com/user-attachments/assets/b05f3d63-7c78-43ef-b4ed-dc335065cdef
+https://github.com/user-attachments/assets/84f706fb-7cc1-41b5-ab05-29c59e940b56
 
 ### Nuke the working tree
 
 For when you really want to just get rid of anything that shows up when you run `git status` (and yes that includes dirty submodules) [kidpix style](https://www.youtube.com/watch?v=N4E2B_k2Bss), press `shift+d` to bring up the reset options menu and then select the 'nuke' option.
 
 <!-- demo: nuke_working_tree -->
-https://github.com/user-attachments/assets/81f3d396-54f7-4b92-92d7-4711f56b9c17
+https://github.com/user-attachments/assets/a915d8e3-7a0e-49d0-bcfc-34f683bcb859
 
 ### Amend an old commit
 
 Pressing `shift+a` on any commit will amend that commit with the currently staged changes (running an interactive rebase in the background).
 
 <!-- demo: amend_old_commit -->
-https://github.com/user-attachments/assets/41e34cac-1698-446e-bae8-9eb794b33b3d
+https://github.com/user-attachments/assets/3763f657-192c-4c27-83f3-b905dc74b79a
 
 ### Filter
 
 You can filter a view with `/`. Here we filter down our branches view and then hit `enter` to view its commits.
 
 <!-- demo: filter -->
-https://github.com/user-attachments/assets/94bf28e8-2309-45b6-9e3d-de7f43200d22
+https://github.com/user-attachments/assets/ed13e458-7098-4209-8e0f-a445f1941ff9
 
 ### Invoke a custom command
 
 Lazygit has a very flexible [custom command system](docs/Custom_Command_Keybindings.md). In this example a custom command is defined which emulates the built-in branch checkout action.
 
 <!-- demo: custom_command -->
-https://github.com/user-attachments/assets/f7c68622-2c58-43b9-bd47-a1117ff11fd3
+https://github.com/user-attachments/assets/49af5e0d-0cfe-4a97-8d9e-11b4f359f822
 
 ### Worktrees
 
 You can create worktrees to have multiple branches going at once without the need for stashing or creating WIP commits when switching between them. Press `w` in the branches view to create a worktree from the selected branch and switch to it.
 
 <!-- demo: worktree_create_from_branches -->
-https://github.com/user-attachments/assets/a8cafbb6-9fc0-45bb-860e-cbd88f8b65bb
+https://github.com/user-attachments/assets/e2d9eec3-a25e-480f-a6d9-2ac669df6e83
 
 ### Rebase magic (custom patches)
 
@@ -187,19 +187,19 @@ In this example an old commit contains a change that belongs in a commit of its 
 Learn more in the [Rebase magic Youtube tutorial](https://youtu.be/4XaToVut_hs).
 
 <!-- demo: custom_patch -->
-https://github.com/user-attachments/assets/9d36b387-56e6-4c72-9c44-83fcf5ad6228
+https://github.com/user-attachments/assets/2f33f7b9-b5c3-44b9-95db-7ee658bc1946
 
 If you only want to remove a hunk from an old commit, you don't need a custom patch for that. Select the hunk in the commit's diff and press `d`. Lazygit rewrites the commit without it, running an interactive rebase in the background.
 
 <!-- demo: remove_hunk_from_commit -->
-https://github.com/user-attachments/assets/86d0b3ec-126d-4c80-a9f2-d2419ab1e578
+https://github.com/user-attachments/assets/8c9b2b12-c7c6-4ba6-9214-c53f625dd58e
 
 ### Rebase from marked base commit
 
 Say you're on a feature branch that was itself branched off of the develop branch, and you've decided you'd rather be branching off the master branch. You need a way to rebase only the commits from your feature branch. In this demo we check to see which was the last commit on the develop branch, then press `shift+b` to mark that commit as our base commit, then press `r` on the master branch to rebase onto it, only bringing across the commits from our feature branch. Then we push our changes with `shift+p`.
 
 <!-- demo: rebase_onto -->
-https://github.com/user-attachments/assets/7cd0c1d2-d737-4ef9-934e-54a01bd7d270
+https://github.com/user-attachments/assets/2cf76785-939c-4ae9-8609-a6201f8f491a
 
 ### Undo
 
@@ -209,21 +209,21 @@ Undo uses the reflog which is specific to commits and branches so we can't undo 
 [More info](/docs/Undoing.md)
 
 <!-- demo: undo -->
-https://github.com/user-attachments/assets/8a870289-2ab7-4a7e-8152-a04fa52310c1
+https://github.com/user-attachments/assets/d9f90739-3f3c-4034-a617-92d686c90e88
 
 ### Commit graph
 
 When viewing the commit graph in an enlarged window (use `+` and `_` to cycle screen modes), the commit graph is shown. Colours correspond to the commit authors, and as you navigate down the graph, the parent commits of the selected commit are highlighted.
 
 <!-- demo: commit_graph -->
-https://github.com/user-attachments/assets/83b8103c-dafc-4540-acd2-0fd9f8227aff
+https://github.com/user-attachments/assets/71753ed5-c2c3-43f3-b651-343a5c05cb8e
 
 ### Compare two commits
 
 If you press `shift+w` on a commit (or branch/ref) a menu will open that allows you to mark that commit so that any other commit you select will be diffed against it. Once you've selected the second commit, you'll see the diff in the main view and if you press `<enter>` you'll see the files of the diff. You can press `shift+w` to view the diff menu again to see options like reversing the diff direction or exiting diff mode. You can also exit diff mode by pressing `<escape>`.
 
 <!-- demo: diff_commits -->
-https://github.com/user-attachments/assets/7094d9dd-d167-4caf-b79d-6da35a3f0279
+https://github.com/user-attachments/assets/f56a4aed-3040-4099-ab79-e57b57248998
 
 ### Show GitHub pull requests
 
