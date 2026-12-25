@@ -22,8 +22,8 @@ var AmendOldCommit = NewIntegrationTest(NewIntegrationTestArgs{
 
 		shell.SetBranchUpstream("feature/demo", "origin/feature/demo")
 
-		shell.UpdateFile("navigation/site_navigation.go", "package navigation\n\nfunc Navigate() {\n\tpanic(\"unimplemented\")\n}")
-		shell.CreateFile("docs/README.md", "my readme content")
+		shell.UpdateFile("navigation/site_navigation.go", "package navigation\n\nfunc Navigate() {\n\tpanic(\"unimplemented\")\n}\n")
+		shell.CreateFile("docs/README.md", "my readme content\n")
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
 		t.SetCaptionPrefix("Amend an old commit")

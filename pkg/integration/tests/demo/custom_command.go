@@ -5,17 +5,16 @@ import (
 	. "github.com/jesseduffield/lazygit/pkg/integration/components"
 )
 
-var customCommandContent = `
-customCommands:
+var customCommandContent = `customCommands:
   - key: 'a'
     command: 'git checkout {{.Form.Branch}}'
     context: 'localBranches'
     prompts:
-    - type: 'input'
-      title: 'Enter a branch name to checkout:'
-      key: 'Branch'
-			suggestions:
-				preset: 'branches'
+      - type: 'input'
+        title: 'Enter a branch name to checkout'
+        key: 'Branch'
+        suggestions:
+          preset: 'branches'
 `
 
 var CustomCommand = NewIntegrationTest(NewIntegrationTestArgs{

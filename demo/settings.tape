@@ -3,9 +3,14 @@
 
 # Use the non-Mono Nerd Font variant; the Mono variant renders the icons too
 # small. The terminal that vhs records doesn't draw the branch drawing symbols
-# of the commit graph itself, so they come from the second font, which is in
+# of the commit graph itself, so they come from Flog Symbols Demo, which is in
 # demo/fonts.
-Set FontFamily "SauceCodePro NF,Flog Symbols Demo"
+#
+# Flog Symbols Demo has to come first, even though it has only those symbols.
+# The browser takes the position of the baseline from the first font, and with
+# the one of SauceCodePro NF, the terminal draws the text so low that it cuts
+# off the descenders.
+Set FontFamily "Flog Symbols Demo,SauceCodePro NF"
 Set FontSize 24
 Set LineHeight 1.0
 Set Padding 20

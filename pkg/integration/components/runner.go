@@ -311,6 +311,11 @@ func getLazygitCommand(
 	// offer set a threshold of their own in ExtraEnvVars. These come later,
 	// and for a variable that is set twice, the last value wins.
 	cmdObj.AddEnvVars("LAZYGIT_COMMIT_GRAPH_OFFER_THRESHOLD=24h")
+	if test.IsDemo() {
+		// The terminal that demos are recorded in supports 24-bit colors, but
+		// NewTestEnvironment leaves out the variable that says so
+		cmdObj.AddEnvVars("COLORTERM=truecolor")
+	}
 	if test.ExtraEnvVars() != nil {
 		for key, value := range test.ExtraEnvVars() {
 			resolvedValue := utils.ResolvePlaceholderString(value, map[string]string{

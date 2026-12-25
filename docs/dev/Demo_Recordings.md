@@ -80,19 +80,27 @@ scripts/record_demo.sh --no-upload pkg/integration/tests/demo/interactive_rebase
 Recording a demo does three things with the mp4: it writes it to your assets
 worktree, it uploads a copy to GitHub's attachment store, and it posts that
 copy as a comment on the issue named by `PUBLISH_ISSUE` in the script. Then it
-prints the tag to embed:
+prints the URL to embed. Put it on a line of its own, and GitHub shows a video
+player in its place:
 
-```html
-<video src="https://github.com/user-attachments/assets/<uuid>" controls></video>
+```md
+https://github.com/user-attachments/assets/<uuid>
 ```
 
+Don't wrap the URL in a `<video>` tag. GitHub then leaves the `github.com` URL
+in the page. The content security policy that GitHub sends to signed-in
+visitors doesn't allow videos from `github.com`, so the video doesn't load for
+them. For a bare URL, GitHub puts a signed URL on
+`private-user-images.githubusercontent.com` into the page, and the policies
+for signed-in and signed-out visitors both allow that host.
+
 GitHub plays a video in a README only when it is served from its own attachment
-store. If you commit a video to the assets branch and link it the way we link
-the images, GitHub drops the whole `<video>` element when it renders the page.
-So the README reads the uploaded copy rather than the one in the assets
-worktree. Keep that one anyway, so that we still have the file if we ever need
-to upload it again. Stage it and raise a PR against the assets branch as you
-would for any other asset.
+store. If you commit a video to the assets branch and link to it the way we
+link the images, GitHub shows no player for it. So the README reads the
+uploaded copy rather than the one in the assets worktree. Keep that one
+anyway, so that we still have the file if we ever need to upload it again.
+Stage it and raise a PR against the assets branch as you would for any other
+asset.
 
 Attachment URLs are opaque and have no path we can predict, so a new recording
 of an existing demo means a new URL and an edit to the page that embeds it.
@@ -103,7 +111,7 @@ GitHub until some posted comment in the repository refers to it, and a README
 on a branch does not count. Skip that step and the video plays for you and
 404s for everyone else, which is easy to miss because you are signed in. The
 script waits until the video can be fetched without a token before it prints
-the tag. Referring to an attachment once is enough and cannot be undone, so
+the URL. Referring to an attachment once is enough and cannot be undone, so
 the comments could be deleted later, but leaving them gives us a dated list of
 every recording.
 
@@ -115,9 +123,9 @@ record the demo, then ask a maintainer to upload the mp4 for you.
 Write the name of the demo above each video, so that we can find our way from
 a page back to the demo that produced it:
 
-```html
+```md
 <!-- demo: commit_and_push -->
-<video src="https://github.com/user-attachments/assets/<uuid>" controls></video>
+https://github.com/user-attachments/assets/<uuid>
 ```
 
 GitHub drops the comment when it renders the page. With it in place, a change
