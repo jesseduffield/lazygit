@@ -33,6 +33,11 @@ type PushOpts struct {
 }
 
 func (self *SyncCommands) PushCmdObj(task gocui.Task, opts PushOpts) (*oscommands.CmdObj, error) {
+	if self.isSvnTarget(opts.Remote) {
+		cmdArgs := NewGitCmd("svn").Arg("dcommit").ToArgv()
+		return self.cmd.New(cmdArgs).PromptOnCredentialRequest(task), nil
+	}
+
 	if len(opts.Refspecs) > 0 && opts.Remote == "" {
 		return nil, errors.New(self.Tr.MustSpecifyOriginError)
 	}
@@ -66,7 +71,19 @@ func (self *SyncCommands) fetchCommandBuilder(fetchAll bool) *GitCommandBuilder 
 		Arg("--no-write-fetch-head")
 }
 
+// isSvnTarget reports whether a push/pull/fetch aimed at remoteName should be
+// served by git-svn. An empty remote means "the repo's default", which is the
+// svn-remote; an explicitly named different remote (e.g. a plain git remote in
+// the same repo) must use the normal git path.
+func (self *SyncCommands) isSvnTarget(remoteName string) bool {
+	return self.IsGitSvnRepo && (remoteName == "" || self.Svn.IsSvnRemote(remoteName))
+}
+
 func (self *SyncCommands) FetchCmdObj(task gocui.Task) *oscommands.CmdObj {
+	if self.IsGitSvnRepo {
+		return self.Svn.FetchCmdObj(task)
+	}
+
 	cmdArgs := self.fetchCommandBuilder(self.UserConfig().Git.FetchAll).ToArgv()
 
 	cmdObj := self.cmd.New(cmdArgs)
@@ -75,10 +92,17 @@ func (self *SyncCommands) FetchCmdObj(task gocui.Task) *oscommands.CmdObj {
 }
 
 func (self *SyncCommands) Fetch(task gocui.Task) error {
-	return self.FetchCmdObj(task).Run()
+	err := self.FetchCmdObj(task).Run()
+	if self.IsGitSvnRepo && err == nil {
+		self.Svn.InvalidateStatusCache()
+	}
+	return err
 }
 
 func (self *SyncCommands) FetchBackgroundCmdObj() *oscommands.CmdObj {
+	if self.IsGitSvnRepo {
+		return self.Svn.FetchBackgroundCmdObj()
+	}
 	cmdArgs := self.fetchCommandBuilder(self.UserConfig().Git.FetchAll).ToArgv()
 
 	cmdObj := self.cmd.New(cmdArgs)
@@ -88,7 +112,11 @@ func (self *SyncCommands) FetchBackgroundCmdObj() *oscommands.CmdObj {
 }
 
 func (self *SyncCommands) FetchBackground() error {
-	return self.FetchBackgroundCmdObj().Run()
+	err := self.FetchBackgroundCmdObj().Run()
+	if self.IsGitSvnRepo && err == nil {
+		self.Svn.InvalidateStatusCache()
+	}
+	return err
 }
 
 type PullOptions struct {
@@ -100,6 +128,11 @@ type PullOptions struct {
 }
 
 func (self *SyncCommands) Pull(task gocui.Task, opts PullOptions) error {
+	if self.isSvnTarget(opts.RemoteName) {
+		cmdArgs := NewGitCmd("svn").Arg("rebase").ToArgv()
+		return self.cmd.New(cmdArgs).PromptOnCredentialRequest(task).Run()
+	}
+
 	cmdArgs := NewGitCmd("pull").
 		Arg("--no-edit").
 		ArgIf(opts.FastForwardOnly, "--ff-only").
@@ -151,6 +184,9 @@ func (self *SyncCommands) FetchRemoteBranches(
 }
 
 func (self *SyncCommands) FetchRemote(task gocui.Task, remoteName string) error {
+	if self.isSvnTarget(remoteName) {
+		return self.Svn.Fetch(task)
+	}
 	cmdArgs := self.fetchCommandBuilder(false).
 		Arg(remoteName).
 		ToArgv()

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/controllers/helpers"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
@@ -760,6 +761,31 @@ func (self *BranchesController) rename(branch *models.Branch) error {
 }
 
 func (self *BranchesController) newBranch(selectedBranch *models.Branch) error {
+	if self.c.Git().Sync.GitCommon.IsSvnRepo() {
+		return self.c.Menu(types.CreateMenuOptions{
+			Title: self.c.Tr.NewBranch,
+			Items: []*types.MenuItem{
+				{
+					LabelColumns: []string{self.c.Tr.NewBranch},
+					Keys: menuKey('l'),
+					OnPress: func() error {
+						return self.c.Helpers().Refs.NewBranch(
+							selectedBranch.FullRefName(),
+							selectedBranch.RefName(),
+							"",
+						)
+					},
+				},
+				{
+					LabelColumns: []string{self.c.Tr.NewSvnBranch},
+					Keys: menuKey('s'),
+					OnPress: func() error {
+						return self.newSvnBranch(selectedBranch)
+					},
+				},
+			},
+		})
+	}
 	fromName := selectedBranch.RefName()
 	if selectedBranch.DetachedHead {
 		// The RefName of a detached HEAD is the full hash of its commit
@@ -910,5 +936,40 @@ func (self *BranchesController) notMergingIntoYourself(branch *models.Branch) *t
 		return &types.DisabledReason{Text: self.c.Tr.CantMergeBranchIntoItself}
 	}
 
+	return nil
+}
+
+// newSvnBranch 提示用户输入 SVN 分支名，然后创建分支并 fetch 刷新
+func (self *BranchesController)newSvnBranch(selectedBranch *models.Branch) error {
+	self.c.Prompt(types.PromptOpts{
+		Title: self.c.Tr.SvnCreateBranchTitle,
+		InitialContent: "",
+		HandleConfirm: func(response string) error {
+			branchName := strings.TrimSpace(response)
+			if branchName == "" {
+				return errors.New("branch name cannot be empty")
+			}
+
+			self.c.LogAction(self.c.Tr.NewSvnBranch)
+
+			return self.c.WithWaitingStatus(self.c.Tr.SvnFetchingStatus, func(task gocui.Task) error {
+				if err := self.c.Git().Svn.CreateBranch(task, branchName); err != nil {
+					return fmt.Errorf("%s", utils.ResolvePlaceholderString(
+						self.c.Tr.SvnOperationFailed,
+						map[string]string{"error": err.Error()},
+					))
+				}
+
+				if err := self.c.Git().Svn.Fetch(task); err != nil {
+					return fmt.Errorf("%s: %w", self.c.Tr.SvnFetchFailed, err)
+				}
+
+				self.c.RefreshFromWorker(types.RefreshOptions{
+					Scope: []types.RefreshableView{types.BRANCHES, types.REMOTES, types.TAGS},
+				})
+				return nil
+			})
+		},
+	})
 	return nil
 }

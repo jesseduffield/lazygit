@@ -399,12 +399,20 @@ func (self *cmdObjRunner) processOutput(
 	cmdObj *CmdObj,
 ) {
 	checkForCredentialRequest := self.getCheckForCredentialRequestFunc()
+	checkForConfirmationRequest := self.getCheckForConfirmationRequestFunc()
 	task := cmdObj.GetTask()
 
 	scanner := bufio.NewScanner(reader)
 	scanner.Split(bufio.ScanBytes)
 	for scanner.Scan() {
 		newBytes := scanner.Bytes()
+		// Non-credential yes/no prompts (e.g. svn's "Store password
+		// unencrypted (yes/no)?") would otherwise block the command forever
+		// waiting on stdin. Answer them automatically.
+		if response, ok := checkForConfirmationRequest(newBytes); ok {
+			_, _ = writer.Write([]byte(response))
+			continue
+		}
 		askFor, ok := checkForCredentialRequest(newBytes)
 		if ok {
 			responseChan := promptUserForCredential(askFor)
@@ -444,6 +452,12 @@ func (self *cmdObjRunner) getCheckForCredentialRequestFunc() func([]byte) (Crede
 		`.+'s password:`:                         Password,
 		`Password\s*for\s*'.+':`:                 Password,
 		`Username\s*for\s*'.+':`:                 Username,
+		// svn prints "Authentication realm: ..." followed by a bare
+		// "Username: " prompts (no "for '...'" suffix).
+		`^\s*Username:\s*$`: Username,
+		// Variants used by ssh/svn clients.
+		`Enter\s*your\s*password\s*for\s*'.+':`:  Password,
+		`Passphrase\s*for\s*key\s*'.+':`:         Passphrase,
 		`Enter\s*passphrase\s*for\s*key\s*'.+':`: Passphrase,
 		`Enter\s*PIN\s*for\s*.+\s*key\s*.+:`:     PIN,
 		`Enter\s*PIN\s*for\s*'.+':`:              PIN,
@@ -478,6 +492,46 @@ func (self *cmdObjRunner) getCheckForCredentialRequestFunc() func([]byte) (Crede
 			ttyText.Write(newText)
 		}
 		return 0, false
+	}
+}
+
+// getCheckForConfirmationRequestFunc detects yes/no prompts that are not asking
+// for a credential but would still block the command on stdin. Each match is
+// answered with a fixed response.
+func (self *cmdObjRunner)getCheckForConfirmationRequestFunc() func([]byte) (string, bool) {
+	var ttyText strings.Builder
+	// Answer "no" so we never cause svn to write the password to disk in
+	// plaintext; the credential prompt handles each request instead.
+	prompts := map[string]string{
+		`Store\s+password\s+unencrypted\s*\(yes/no\)\?`: "no\n",
+		`Store\s+password\s+in\s+plaintext\?`:           "no\n",
+	}
+
+	compiledPrompts := map[*regexp.Regexp]string{}
+	for pattern, response := range prompts {
+		compiledPrompts[regexp.MustCompile(pattern)] = response
+	}
+
+	newlineRegex := regexp.MustCompile("\n")
+
+	return func(newBytes []byte) (string, bool) {
+		_, err := ttyText.Write(newBytes)
+		if err != nil {
+			self.log.Error(err)
+		}
+
+		for pattern, response := range compiledPrompts {
+			if pattern.Match([]byte(ttyText.String())) {
+				ttyText.Reset()
+				return response, true
+			}
+		}
+		if indices := newlineRegex.FindIndex([]byte(ttyText.String())); indices != nil {
+			newText := []byte(ttyText.String()[indices[1]:])
+			ttyText.Reset()
+			ttyText.Write(newText)
+		}
+		return "", false
 	}
 }
 

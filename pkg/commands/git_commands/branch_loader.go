@@ -48,6 +48,7 @@ type BranchLoader struct {
 	getCurrentBranchInfo func() (BranchInfo, error)
 	hasLocalOnlyCommits  func(*models.Branch) (bool, error)
 	config               BranchLoaderConfigCommands
+	svn                  *SvnCommands
 }
 
 func NewBranchLoader(
@@ -57,6 +58,7 @@ func NewBranchLoader(
 	getCurrentBranchInfo func() (BranchInfo, error),
 	hasLocalOnlyCommits func(*models.Branch) (bool, error),
 	config BranchLoaderConfigCommands,
+	svn *SvnCommands,
 ) *BranchLoader {
 	return &BranchLoader{
 		Common:               cmn,
@@ -65,6 +67,7 @@ func NewBranchLoader(
 		getCurrentBranchInfo: getCurrentBranchInfo,
 		hasLocalOnlyCommits:  hasLocalOnlyCommits,
 		config:               config,
+		svn:                  svn,
 	}
 }
 
@@ -141,6 +144,34 @@ func (self *BranchLoader) Load(reflogCommits []*models.Commit,
 		if match != nil {
 			branch.UpstreamRemote = match.Remote
 			branch.UpstreamBranch = match.Merge
+		} else if !branch.DetachedHead && self.GitCommon.IsSvnRepo() && self.svn != nil {
+			// git-svn: .git/config 中无 tracking 配置，通过 git-svn-id 反推
+			remote, upstreamBranch, err := self.svn.GetSvnUpstream(branch.Name)
+			if err == nil && remote != "" {
+				branch.UpstreamRemote = remote
+				branch.UpstreamBranch = upstreamBranch
+				
+				// 计算 ahead/behind （使状态指示器显示✓，而非?)
+				upstreamRef := fmt.Sprintf("refs/remotes/%s/%s", remote, upstreamBranch)
+				ahead, behind, revErr := self.svn.GetSvnAheadBehind(branch.FullRefName(), branch.CommitHash, upstreamRef)
+				if revErr == nil {
+					if ahead != "" && behind != "" {
+						branch.AheadForPull = ahead
+						branch.BehindForPull = behind
+						branch.AheadForPush = branch.AheadForPull
+						branch.BehindForPush = branch.BehindForPull
+
+					}
+				} else {
+					// Only mark the upstream as gone if the ref really does not
+					// exist; a rev-list failure can have other causes.
+					if _, verifyErr := self.cmd.New(
+					NewGitCmd("rev-parse").Arg("--verify", "--quiet", upstreamRef).ToArgv(),
+					).DontLog().RunWithOutput(); verifyErr != nil {
+						branch.UpstreamGone = true
+					}
+				}
+			}
 		}
 
 		// If the branch already existed, take over the values that are
