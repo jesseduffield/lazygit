@@ -149,7 +149,7 @@ func (self *BackgroundRoutineMgr) startBackgroundFetch(fetchAtStartup bool) {
 			err := self.backgroundFetch(git, branchesHelper, fetchGeneration)
 			// The goEvery loop drops fetch errors; surface credential expiry
 			// once as a toast so a background auto-fetch doesn't fail silently.
-			if err != nil && git.Svn.ShouldNotifyAuthFailure(err) {
+			if err != nil && git.Sync.IsGitSvnRepo && git.Svn.ShouldNotifyAuthFailure(err) {
 				self.gui.c.OnUIThread(func() error {
 					self.gui.c.Toast(self.gui.Tr.SvnAuthFailedHint)
 					return nil

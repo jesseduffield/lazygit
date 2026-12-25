@@ -146,7 +146,7 @@ func (self *RemotesController) enter(remote *models.Remote) error {
 	self.c.PostRefreshUpdate(remoteBranchesContext)
 
 	// SVN automatic stale detection
-	if remote.Name == self.c.Git().Svn.GetSvnRemoteName() && self.c.Git().Sync.GitCommon.IsSvnRepo() {
+	if self.c.Git().Sync.GitCommon.IsSvnRepo() && remote.Name == self.c.Git().Svn.GetSvnRemoteName() && self.c.Git().Sync.GitCommon.IsSvnRepo() {
 		self.checkSvnBranchStatusAsync(remote.Name)
 	}
 	self.c.Context().Push(remoteBranchesContext, types.OnFocusOpts{})
@@ -397,7 +397,7 @@ func (self *RemotesController) fetchAndCheckout(remote *models.Remote, branchNam
 		}
 		self.c.RefreshFromWorker(refreshOptions)
 		
-		if self.c.Git().Sync.GitCommon.IsSvnRepo() && remote.Name == self.c.Git().Svn.GetSvnRemoteName() {
+		if self.c.Git().Sync.GitCommon.IsSvnRepo() && remote.Name == self.c.Git().Svn.GetSvnRemoteName() && self.c.Git().Svn.IsSvnRemote(remote.Name) {
 			self.checkSvnBranchStatusAsync(remote.Name)
 		} else if self.c.Git().Sync.GitCommon.IsSvnRepo() && self.c.Git().Svn.IsSvnRemote(remote.Name) {
 			// Additional svn-remotes are supported for fetch/push/pull, but the

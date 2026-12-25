@@ -50,6 +50,11 @@ type SvnCommands struct {
 	cacheMutex                sync.Mutex
 	svnRemoteNamesCache       []string
 	svnRemoteNamesCacheExpiry time.Time
+	// Git remotes (not svn-remotes). Used to give a real git remote precedence
+	// when its name colides with an svn refs namespace (git-svn's default
+	// prefix is "origin").
+	gitRemoteNamesCache       []string
+	gitRemoteNamesCacheExpiry time.Time
 	svnRefMappingsCache       []SvnRefMapping
 	svnRefMappingsCacheExpiry time.Time
 	svnRefNamespacesCache     []string
@@ -149,6 +154,35 @@ func (self *SvnCommands) GetSvnRemoteNames() []string {
 	return names
 }
 
+// getGitRemoteNames returns the configured plain git remotes (not svn-remotes),
+// cached for 60s. It is used to resolve name collisions with svn refs
+// namespaces.
+func (self *SvnCommands) getGitRemoteNames() []string {
+	self.cacheMutex.Lock()
+	if self.gitRemoteNamesCache != nil && time.Now().Before(self.gitRemoteNamesCacheExpiry) {
+		names := self.gitRemoteNamesCache
+		self.cacheMutex.Unlock()
+		return names
+	}
+	self.cacheMutex.Unlock()
+
+	names := []string{}
+	output, err := self.cmd.New(NewGitCmd("remote").ToArgv()).DontLog().RunWithOutput()
+	if err == nil {
+		for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+			if name := strings.TrimSpace(line); name != "" {
+				names = append(names, name)
+			}
+		}
+	}
+
+	self.cacheMutex.Lock()
+	self.gitRemoteNamesCache = names
+	self.gitRemoteNamesCacheExpiry = time.Now().Add(60 * time.Second)
+	self.cacheMutex.Unlock()
+	return names
+}
+
 // IsSvnRemote reports whether name is either a configured svn-remote section
 // name (e.g. "svn") or a refs namespace (e.g. "git-svn", the part of
 // refs/remotes/<namespace>/ that git-svn uses). Callers work with one or the
@@ -156,6 +190,14 @@ func (self *SvnCommands) GetSvnRemoteNames() []string {
 func (self *SvnCommands) IsSvnRemote(name string) bool {
 	if name == "" {
 		return false
+	}
+  // A real git remote with the same name takes precedence: git-svn's default
+	// refs namespace is "origin", which can collide with an actual origin
+	// remote, and routing that remote's push/pull to git svn would be wrong.
+	for _, n := range self.getGitRemoteNames() {
+		if n == name {
+			return false
+		}
 	}
 	if self.GetSvnConfigName() == name {
 		return true
