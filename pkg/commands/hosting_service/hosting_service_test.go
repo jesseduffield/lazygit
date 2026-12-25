@@ -460,6 +460,27 @@ func TestGetPullRequestURL(t *testing.T) {
 			},
 		},
 		{
+			testName:             "Opens a link to new pull request on a self-hosted OneDev instance",
+			from:                 "feature/new",
+			remoteUrl:            "ssh://git@onedev.example.com/team/myrepo.git",
+			configServiceDomains: map[string]string{"onedev.example.com": "onedev:onedev.example.com"},
+			test: func(url string, err error) {
+				assert.NoError(t, err)
+				assert.Equal(t, "https://onedev.example.com/team/myrepo/~pulls/new", url)
+			},
+		},
+		{
+			testName:             "Opens a link to new pull request on a self-hosted OneDev instance with specific target",
+			from:                 "feature/new",
+			to:                   "dev",
+			remoteUrl:            "https://onedev.example.com/team/myrepo.git",
+			configServiceDomains: map[string]string{"onedev.example.com": "onedev:onedev.example.com"},
+			test: func(url string, err error) {
+				assert.NoError(t, err)
+				assert.Equal(t, "https://onedev.example.com/team/myrepo/~pulls/new", url)
+			},
+		},
+		{
 			testName:  "Throws an error if git service is unsupported",
 			from:      "feature/divide-operation",
 			remoteUrl: "git@something.com:peter/calculator.git",
@@ -543,7 +564,7 @@ func TestGetPullRequestURL(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "https://bitbucket.org/johndoe/social_network/pull-requests/new?source=feature%2Fprofile-page&t=1", url)
 			},
-			expectedLoggedErrors: []string{"Unknown git service type: 'noservice'. Expected one of github, bitbucket, gitlab, azuredevops, bitbucketServer, gitea, codeberg"},
+			expectedLoggedErrors: []string{"Unknown git service type: 'noservice'. Expected one of github, bitbucket, gitlab, azuredevops, bitbucketServer, gitea, codeberg, onedev"},
 		},
 		{
 			testName:  "Escapes reserved URL characters in from branch name",
@@ -664,6 +685,20 @@ func TestGetServiceInfo(t *testing.T) {
 				WebDomain:  "mycompany.bitbucket.com",
 				Repository: "myrepo",
 				RepoName:   "myproject/myrepo",
+			},
+		},
+		{
+			name:      "self-hosted onedev",
+			remoteURL: "ssh://git@onedev.example.com/team/myrepo.git",
+			configServiceDomains: map[string]string{
+				"onedev.example.com": "onedev:onedev.example.com",
+			},
+			expected: ServiceInfo{
+				Provider:   "onedev",
+				WebDomain:  "onedev.example.com",
+				Owner:      "team",
+				Repository: "myrepo",
+				RepoName:   "team/myrepo",
 			},
 		},
 	}
