@@ -648,6 +648,8 @@ var tests = []*components.IntegrationTest{
 	main_view.KeepAWrappedLineCoveredAcrossARerender,
 	main_view.KeepAnEmptiedPaneEmpty,
 	main_view.KeepBothHalvesOfAChangeSelected,
+	main_view.KeepLongHunkSelectedWhenSwitchingDiffRenderers,
+	main_view.KeepOffScreenSelectionWhenSwitchingDiffRenderers,
 	main_view.KeepPositionByTheVisibleEndOfASelection,
 	main_view.KeepPositionInBothPanesWhenChangingContextSize,
 	main_view.KeepPositionInBothPanesWhenIgnoringWhitespace,
