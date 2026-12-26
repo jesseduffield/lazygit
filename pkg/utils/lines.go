@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 
+	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/rivo/uniseg"
 )
 
@@ -185,7 +186,7 @@ func WidthIgnoringEscapeSequences(s string) int {
 // If wrap is false, the text is returned as is.
 // Escape sequences stay in the wrapped lines, but don't count towards the
 // width, and a line is never broken inside one.
-// This code needs to behave the same as `gocui.lineWrap` does.
+// Lines are broken at the same places as in a view.
 func WrapViewLinesToWidth(wrap bool, editable bool, text string, width int, tabWidth int) ([]string, []int, []int) {
 	if !editable {
 		text = strings.TrimSuffix(text, "\n")
@@ -224,44 +225,19 @@ func WrapViewLinesToWidth(wrap bool, editable bool, text string, width int, tabW
 			originalLineIndices = append(originalLineIndices, originalLineIdx)
 		}
 
-		n := 0
 		offset := 0
-		lastWhitespaceIndex := -1
 		escapeSequences := escapeSequenceTracker{}
+		wrapper := gocui.NewLineWrapper(width, 0, func(end int, next int) {
+			appendWrappedLine(line[offset:end])
+			offset = next
+		})
 		for i, currChr := range line {
 			if escapeSequences.consume(currChr) {
 				continue
 			}
 
-			rw := uniseg.StringWidth(string(currChr))
-			n += rw
-
-			if n > width {
-				if currChr == ' ' {
-					appendWrappedLine(line[offset:i])
-					offset = i + 1
-					n = 0
-				} else if currChr == '-' {
-					appendWrappedLine(line[offset:i])
-					offset = i
-					n = rw
-				} else if lastWhitespaceIndex != -1 {
-					if line[lastWhitespaceIndex] == '-' {
-						appendWrappedLine(line[offset : lastWhitespaceIndex+1])
-					} else {
-						appendWrappedLine(line[offset:lastWhitespaceIndex])
-					}
-					offset = lastWhitespaceIndex + 1
-					n = WidthIgnoringEscapeSequences(line[offset : i+1])
-				} else {
-					appendWrappedLine(line[offset:i])
-					offset = i
-					n = rw
-				}
-				lastWhitespaceIndex = -1
-			} else if currChr == ' ' || currChr == '-' {
-				lastWhitespaceIndex = i
-			}
+			chr := string(currChr)
+			wrapper.Add(i, chr, uniseg.StringWidth(chr))
 		}
 
 		appendWrappedLine(line[offset:])

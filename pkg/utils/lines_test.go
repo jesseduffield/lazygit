@@ -491,10 +491,7 @@ func TestWrapViewLinesToWidth(t *testing.T) {
 func TestWrapViewLinesToWidthWithWideCharactersAfterABreak(t *testing.T) {
 	wrappedLines, _, _ := WrapViewLinesToWidth(true, false, "ab 漢字漢字漢", 5, 4)
 	assert.Equal(t,
-		/* EXPECTED:
 		[]string{"ab", "漢字", "漢字", "漢"},
-		ACTUAL: */
-		[]string{"ab", "漢字漢", "字漢"},
 		wrappedLines)
 }
 
