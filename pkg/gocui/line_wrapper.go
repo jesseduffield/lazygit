@@ -64,7 +64,11 @@ func (self *LineWrapper) Add(index int, chr string, width int) {
 		}
 		self.onBreak(end, breakIndex+1)
 		self.width = self.indent + self.width - self.widthUpToBreak
-		return
+		// If the segment started with the space or the hyphen, breaking there gains only one
+		// column. This may not be enough for a wide character.
+		if self.width <= self.columns {
+			return
+		}
 	}
 
 	// Break the line within a word, or before a hyphen

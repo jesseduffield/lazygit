@@ -1080,11 +1080,8 @@ func TestLineWrap(t *testing.T) {
 			columns: 5,
 			expected: []string{
 				"",
-				/* EXPECTED:
 				"🐤🐤",
 				"🐤",
-				ACTUAL: */
-				"🐤🐤🐤",
 			},
 		},
 		{
@@ -1094,11 +1091,8 @@ func TestLineWrap(t *testing.T) {
 			expected: []string{
 				"hello",
 				"",
-				/* EXPECTED:
 				"🐤🐤",
 				"🐤",
-				ACTUAL: */
-				"🐤🐤🐤",
 			},
 		},
 		{
