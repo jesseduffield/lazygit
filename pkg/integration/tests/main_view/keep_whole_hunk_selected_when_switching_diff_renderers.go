@@ -87,16 +87,10 @@ var KeepWholeHunkSelectedWhenSwitchingDiffRenderers = NewIntegrationTest(NewInte
 			Tap(func() {
 				t.ExpectToast(Equals("Diff renderer: columns (2 of 3)"))
 			}).
-			/* EXPECTED:
 			SelectedLines(
 				Equals("one    ONE"),
 				Equals("two    TWO"),
 				Equals("three"),
-			).
-			ACTUAL: */
-			SelectedLines(
-				Equals("one    ONE"),
-				Equals("two    TWO"),
 			).
 			SelectedLineIdx(21).
 			OriginY(14).
@@ -104,16 +98,10 @@ var KeepWholeHunkSelectedWhenSwitchingDiffRenderers = NewIntegrationTest(NewInte
 			Tap(func() {
 				t.ExpectToast(Equals("Diff renderer: words (3 of 3)"))
 			}).
-			/* EXPECTED:
 			SelectedLines(
 				Equals("ONE one"),
 				Equals("TWO two"),
 				Equals("three"),
-			).
-			ACTUAL: */
-			SelectedLines(
-				Equals("ONE one"),
-				Equals("TWO two"),
 			).
 			SelectedLineIdx(21).
 			OriginY(14).
@@ -121,7 +109,6 @@ var KeepWholeHunkSelectedWhenSwitchingDiffRenderers = NewIntegrationTest(NewInte
 			Tap(func() {
 				t.ExpectToast(Equals("Diff renderer: unified (1 of 3)"))
 			}).
-			/* EXPECTED:
 			SelectedLines(
 				Equals("-one"),
 				Equals("-two"),
@@ -131,13 +118,5 @@ var KeepWholeHunkSelectedWhenSwitchingDiffRenderers = NewIntegrationTest(NewInte
 			).
 			SelectedLineIdx(25).
 			OriginY(18)
-			ACTUAL: */
-			SelectedLines(
-				Equals("-two"),
-				Equals("-three"),
-				Equals("+ONE"),
-			).
-			SelectedLineIdx(28).
-			OriginY(21)
 	},
 })

@@ -41,8 +41,8 @@ type diffLineAnchor struct {
 // An off-screen selection is still put back on the diff line it was on, wherever the
 // new rendering has that; it is only the view that stays where it is.
 //
-// A range or hunk selection has a second end, which is remembered the same way, so
-// that it still covers the same lines of the diff afterwards.
+// Of a range or hunk selection, all lines are remembered, so that it still covers them
+// if the new rendering has them in a different order.
 func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 	// A view that isn't the one its window is currently showing — the merge-conflicts
 	// view takes the main window over — isn't the one about to be re-rendered, so a
@@ -62,13 +62,13 @@ func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 
 	showSelection := view.Highlight
 	anchorViewLine := view.MiddleVisibleLineIdx()
-	farEnd, hasFarEnd := types.DiffLineInfo{}, false
+	selectedRange, hasRange := rangeSelection{}, false
 	// A cursor that has been scrolled away from is put back by its own lines rather
 	// than by the anchor's, so that it comes out on the same line of the diff without
 	// the view having to go there.
 	var cursorCandidates []diffLineAnchor
 	if showSelection {
-		farEnd, hasFarEnd = self.selectionFarEndIdentity(view)
+		selectedRange, hasRange = self.rangeSelection(view)
 		if end, ok := visibleSelectionEnd(view); ok {
 			anchorViewLine = end
 		}
@@ -78,23 +78,41 @@ func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 	}
 
 	anchorRow := anchorViewLine - view.OriginY()
+	anchorIsCursor := anchorViewLine == view.SelectedLineIdx()
+	anchorIsFarEnd := hasRange && anchorViewLine == selectedRange.farEndViewLine
 	height := view.InnerHeight()
 
-	self.restoreDiffLinePositionOnRerender(view, self.nearbyDiffLines(view, anchorViewLine),
+	candidates := self.nearbyDiffLines(view, anchorViewLine)
+	self.restoreDiffLinePositionOnRerender(view, candidates,
 		func(anchor diffLineAnchor, viewLine int) {
+			cursorViewLine := self.selectionLine(view, cursorCandidates, viewLine)
+			farEndViewLine, foundRange := 0, false
+			if hasRange {
+				cursorViewLine, farEndViewLine, foundRange = self.findRange(view, selectedRange, cursorViewLine)
+			}
+
+			// If the anchor was an end of the selection, keep that end where it was. The
+			// line that was there can be in the middle of the selection now. This doesn't
+			// apply if we landed on another line near the anchor, or if the anchor was a
+			// hunk header; the first candidate is the line below it then.
+			isAnchorLine := anchor == candidates[0] && anchor.row <= anchorRow
+			if foundRange && isAnchorLine {
+				if anchorIsCursor {
+					viewLine = cursorViewLine
+				} else if anchorIsFarEnd {
+					viewLine = farEndViewLine
+				}
+			}
 			view.SetOriginY(max(0, restoredOriginY(view, viewLine, anchor.row, anchorRow, height)))
+
 			if showSelection {
-				// Put the far end back before the cursor, so that the selection covers
-				// the same lines again; a selection whose far end didn't survive the
-				// re-render is left as the single line we landed on. The origin is
-				// already where it should be, so moving the cursor mustn't scroll.
+				// A selection whose far end didn't survive the re-render is left as the
+				// single line we landed on. The origin is already where it should be, so
+				// moving the cursor mustn't scroll.
 				view.CancelRangeSelect()
-				cursorViewLine := self.selectionLine(view, cursorCandidates, viewLine)
-				if hasFarEnd {
-					if farEndViewLine, ok := self.findDiffLine(view, farEnd); ok {
-						cursorViewLine, farEndViewLine = coverWholeLines(view, cursorViewLine, farEndViewLine)
-						view.SetRangeSelectStart(farEndViewLine)
-					}
+				if foundRange {
+					cursorViewLine, farEndViewLine = coverWholeLines(view, cursorViewLine, farEndViewLine)
+					view.SetRangeSelectStart(farEndViewLine)
 				}
 				view.FocusPoint(0, cursorViewLine, false)
 			}
@@ -182,30 +200,93 @@ func (self *DiffLineHelper) selectionLine(
 	return anchorViewLine
 }
 
-// selectionFarEndIdentity returns the identity of the end of a range or hunk
-// selection the cursor isn't on, so that a re-render can put it back. ok is false for
-// a selection that is only a cursor, where restoring that is the whole job, and for
-// an end that resolves to no diff line.
-//
-// An end covers the whole of its row, so where the row shows more than one diff line
-// — a rendering that puts a modification's two halves side by side, or a word diff
-// that puts both on the one line it changed — the end takes the outermost of them:
-// the last for the range's lower end and the first for its upper one. Otherwise a
-// rendering that splits them apart again would get back only the half the row led
-// with, and half a change selected where a whole one was.
-func (self *DiffLineHelper) selectionFarEndIdentity(view *gocui.View) (types.DiffLineInfo, bool) {
-	farEnd, isLowerEnd, ok := selectionFarEndViewLine(view)
+// rangeSelection is what we remember of a range or hunk selection in order to put it
+// back
+type rangeSelection struct {
+	// Every diff line that the selected rows show. The ends alone aren't enough, because
+	// another rendering can have the lines in a different order. For example, a word diff
+	// has a deleted line and the added line that replaced it in the same row, and a
+	// unified diff has all of the deleted lines of a change before the added ones.
+	lines []types.DiffLineInfo
+
+	// A line at the end of the selection that the cursor isn't on. The selection is only
+	// put back if the new rendering has this line.
+	farEnd types.DiffLineInfo
+	// Where that end is, and whether it is the lower one of the two
+	farEndViewLine int
+	farEndIsLower  bool
+}
+
+// rangeSelection returns the range or hunk selection of a view. ok is false if there is
+// only a cursor, or if we can't tell which diff line the end without the cursor is on.
+func (self *DiffLineHelper) rangeSelection(view *gocui.View) (selection rangeSelection, ok bool) {
+	farEndViewLine, farEndIsLower, ok := selectionFarEndViewLine(view)
 	if !ok {
-		return types.DiffLineInfo{}, false
+		return rangeSelection{}, false
 	}
-	identities, ok := self.diffLineIdentitiesAt(view, farEnd)
+	first, last, ok := view.SelectedBufferLineRange()
 	if !ok {
-		return types.DiffLineInfo{}, false
+		return rangeSelection{}, false
 	}
-	if isLowerEnd {
-		return identities[len(identities)-1], true
+
+	identities := self.resolveDiffLineIdentities(diffLineContents(view))
+	if last >= len(identities) {
+		return rangeSelection{}, false
 	}
-	return identities[0], true
+	linesOfFarEnd := identities[lo.Ternary(farEndIsLower, last, first)]
+	if len(linesOfFarEnd) == 0 {
+		return rangeSelection{}, false
+	}
+	// If the row shows several lines, prefer one that is in the new version of the file.
+	// It is still in the diff if whitespace stops counting; a deleted line may not be.
+	farEnd, ok := lo.Find(linesOfFarEnd, func(line types.DiffLineInfo) bool {
+		return line.Type != types.DiffLineDeleted
+	})
+	if !ok {
+		farEnd = linesOfFarEnd[0]
+	}
+
+	return rangeSelection{
+		lines:          lo.Flatten(identities[first : last+1]),
+		farEnd:         farEnd,
+		farEndViewLine: farEndViewLine,
+		farEndIsLower:  farEndIsLower,
+	}, true
+}
+
+// findRange returns the view lines of the two ends of a selection in what view is
+// displaying now, so that everything between them includes all of the lines that were
+// selected. cursorViewLine is where the cursor would go without a range; this is what it
+// returns for the cursor if ok is false, because the far end is gone.
+func (self *DiffLineHelper) findRange(
+	view *gocui.View, selection rangeSelection, cursorViewLine int,
+) (cursorEnd int, farEnd int, ok bool) {
+	rows := self.patchLineRows(diffLineContents(view))
+	farEndRow, ok := rows[patchLineOf(selection.farEnd)]
+	if !ok {
+		return cursorViewLine, 0, false
+	}
+	cursorRow, ok := view.BufferLineForViewLine(cursorViewLine)
+	if !ok {
+		return cursorViewLine, 0, false
+	}
+
+	firstRow, lastRow := min(cursorRow, farEndRow), max(cursorRow, farEndRow)
+	for _, line := range selection.lines {
+		if row, ok := rows[patchLineOf(line)]; ok {
+			firstRow, lastRow = min(firstRow, row), max(lastRow, row)
+		}
+	}
+	first, okFirst := view.ViewLineForBufferLine(firstRow)
+	last, okLast := view.ViewLineForBufferLine(lastRow)
+	if !okFirst || !okLast {
+		return cursorViewLine, 0, false
+	}
+
+	if selection.farEndIsLower {
+		return first, last, true
+	}
+	return last, first, true
 }
 
 // selectionFarEndViewLine returns the view line of the end of a range or hunk
@@ -224,16 +305,6 @@ func selectionFarEndViewLine(view *gocui.View) (int, bool, bool) {
 		return last, true, true
 	}
 	return first, false, true
-}
-
-// findDiffLine returns the view line showing the given diff line in what view is
-// displaying now, for placing a remembered line once the re-render is on screen.
-func (self *DiffLineHelper) findDiffLine(view *gocui.View, identity types.DiffLineInfo) (int, bool) {
-	bufferLine, ok := self.patchLineRows(diffLineContents(view))[patchLineOf(identity)]
-	if !ok {
-		return 0, false
-	}
-	return view.ViewLineForBufferLine(bufferLine)
 }
 
 // restoreDiffLinePositionOnRerender arranges for view's next re-render to land on the
