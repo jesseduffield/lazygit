@@ -662,6 +662,7 @@ var tests = []*components.IntegrationTest{
 	main_view.KeepSelectionAfterMovingPatchOut,
 	main_view.KeepSelectionVisibleWhenDiffShrinks,
 	main_view.KeepTheHeaderOnScreenWhenGoingToAFile,
+	main_view.KeepWholeHunkSelectedWhenSwitchingDiffRenderers,
 	main_view.MoveAmbiguouslyPlacedAddedLinesToEarlierCommit,
 	main_view.MoveAmbiguouslyPlacedAddedLinesToNewCommitBefore,
 	main_view.MoveMultiFileRangeToIndex,
