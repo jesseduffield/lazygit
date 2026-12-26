@@ -317,6 +317,9 @@ func (self *DiffLineHelper) ChangeLineOrdinal(view *gocui.View, bufferLine int) 
 func (self *DiffLineHelper) RevealChangeLineAtOrdinal(
 	view *gocui.View, ordinal int, place func(viewLine int), done func(),
 ) {
+	// The search of the loading content runs on the task's own goroutine, where the
+	// repo we are in may not be read, so take it here, on the UI thread.
+	worktreePath := self.c.Git().RepoPaths.WorktreePath()
 	// How many change lines the incremental search has passed, so that it can carry on
 	// counting where it left off.
 	seen := 0
@@ -324,7 +327,8 @@ func (self *DiffLineHelper) RevealChangeLineAtOrdinal(
 	self.installDiffLineRestore(view,
 		func(rows []gocui.DiffLineContent, offset int) (int, bool) {
 			for i, row := range rows {
-				if info, ok := self.diffLineInfoFromRecords(row.Metadata); ok && info.IsChange() {
+				lines := parseDiffLineRecords(row.Metadata)
+				if len(lines) > 0 && diffLineInfoIn(worktreePath, lines[0]).IsChange() {
 					if seen == ordinal {
 						return offset + i, true
 					}
