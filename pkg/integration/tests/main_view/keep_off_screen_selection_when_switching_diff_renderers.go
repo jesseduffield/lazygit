@@ -43,9 +43,6 @@ var KeepOffScreenSelectionWhenSwitchingDiffRenderers = NewIntegrationTest(NewInt
 				t.ExpectToast(Equals("Diff renderer: numbers (2 of 2)"))
 			}).
 			OriginY(0).
-			/* EXPECTED:
 			SelectedLines(Contains("line090"))
-			ACTUAL: */
-			SelectedLines(Contains("line019"))
 	},
 })

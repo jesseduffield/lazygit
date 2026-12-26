@@ -43,10 +43,7 @@ var KeepLongHunkSelectedWhenSwitchingDiffRenderers = NewIntegrationTest(NewInteg
 			Tap(func() {
 				t.ExpectToast(Equals("Diff renderer: numbers (2 of 2)"))
 			}).
-			/* EXPECTED:
 			SelectedLines(wholeHunk...)
-			ACTUAL: */
-			SelectedLines(Contains("old01"))
 	},
 })
 

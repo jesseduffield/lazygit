@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -82,8 +83,16 @@ func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 	anchorIsFarEnd := hasRange && anchorViewLine == selectedRange.farEndViewLine
 	height := view.InnerHeight()
 
+	// The selection can reach far beyond the lines around the anchor
+	var linesToAwait []types.DiffLineInfo
+	if hasRange {
+		linesToAwait = selectedRange.lines
+	} else if len(cursorCandidates) > 0 {
+		linesToAwait = []types.DiffLineInfo{cursorCandidates[0].identity}
+	}
+
 	candidates := self.nearbyDiffLines(view, anchorViewLine)
-	self.restoreDiffLinePositionOnRerender(view, candidates,
+	self.restoreDiffLinePositionOnRerender(view, candidates, linesToAwait,
 		func(anchor diffLineAnchor, viewLine int) {
 			cursorViewLine := self.selectionLine(view, cursorCandidates, viewLine)
 			farEndViewLine, foundRange := 0, false
@@ -315,12 +324,14 @@ func selectionFarEndViewLine(view *gocui.View) (int, bool, bool) {
 //
 // The nearest candidate is looked for as the content loads, so that the re-render can
 // be revealed at the right position as soon as that line and a screenful below it
-// have arrived. Only the nearest one, because the candidates aren't in load order: a
+// have arrived, and linesToAwait as well, which are the lines other than the candidate
+// that place needs. Only the nearest one, because the candidates aren't in load order: a
 // farther one can load first, and landing on it while a nearer one is still on its
 // way would be settling for worse. The rest are considered together once the whole
 // rendering is there.
 func (self *DiffLineHelper) restoreDiffLinePositionOnRerender(
-	view *gocui.View, candidates []diffLineAnchor, place func(anchor diffLineAnchor, viewLine int),
+	view *gocui.View, candidates []diffLineAnchor, linesToAwait []types.DiffLineInfo,
+	place func(anchor diffLineAnchor, viewLine int),
 ) {
 	if len(candidates) == 0 {
 		return
@@ -334,15 +345,22 @@ func (self *DiffLineHelper) restoreDiffLinePositionOnRerender(
 	// Which candidate the search settled on, for place to put back where it was.
 	found := diffLineAnchor{}
 
+	nearestLine := -1
+	awaited := newAwaitedDiffLines(linesToAwait, worktreePath)
+
 	self.installDiffLineRestore(view,
 		func(rows []gocui.DiffLineContent, offset int) (int, bool) {
 			for i, row := range rows {
-				if rowShowsDiffLine(row, worktreePath, candidates[0].identity) {
-					found = candidates[0]
-					return offset + i, true
+				if nearestLine == -1 && rowShowsDiffLine(row, worktreePath, candidates[0].identity) {
+					nearestLine = offset + i
 				}
+				awaited.rowLoaded(row)
 			}
-			return 0, false
+			if nearestLine == -1 || !awaited.allLoaded() {
+				return 0, false
+			}
+			found = candidates[0]
+			return nearestLine, true
 		},
 		func(contents []gocui.DiffLineContent) (int, bool) {
 			anchor, bufferLine := self.nearestSurvivingCandidate(contents, candidates)
@@ -355,6 +373,67 @@ func (self *DiffLineHelper) restoreDiffLinePositionOnRerender(
 		func(viewLine int) { place(found, viewLine) },
 		nil,
 	)
+}
+
+// awaitedDiffLines tells when a rendering that is still loading has got as far as a
+// given set of diff lines, which are in the order of the diff. Like rowShowsDiffLine, it
+// only knows what the renderer states about the rows.
+type awaitedDiffLines struct {
+	toDiffLineInfo func(parsedDiffLine) types.DiffLineInfo
+
+	missing *set.Set[patchLine]
+
+	// The new rendering may not have all of the lines, so we also stop waiting when it
+	// is past the last one. This is the file that the last one is in, and the highest
+	// new-file line number that any of the lines has there.
+	lastPath        string
+	lastNewLine     int
+	reachedLastPath bool
+	isPastLastLine  bool
+}
+
+func newAwaitedDiffLines(lines []types.DiffLineInfo, worktreePath string) *awaitedDiffLines {
+	result := &awaitedDiffLines{
+		toDiffLineInfo: diffLineInfoConverterIn(worktreePath),
+		missing:        set.NewFromSlice(lo.Map(lines, func(line types.DiffLineInfo, _ int) patchLine { return patchLineOf(line) })),
+	}
+	if len(lines) > 0 {
+		result.lastPath = lines[len(lines)-1].Path
+		for _, line := range lines {
+			if line.Path == result.lastPath {
+				result.lastNewLine = max(result.lastNewLine, line.NewLine)
+			}
+		}
+	}
+	return result
+}
+
+// rowLoaded has to be called with each row of the rendering, in order.
+func (self *awaitedDiffLines) rowLoaded(row gocui.DiffLineContent) {
+	if self.allLoaded() {
+		return
+	}
+
+	for _, parsed := range parseDiffLineRecords(row.Metadata) {
+		line := self.toDiffLineInfo(parsed)
+		self.missing.Remove(patchLineOf(line))
+
+		if line.Path != self.lastPath {
+			self.isPastLastLine = self.isPastLastLine || self.reachedLastPath
+			continue
+		}
+		self.reachedLastPath = true
+		// Only a context line tells that we are past a line before it. Renderers differ in
+		// how they order the deleted and added lines between two context lines, and in
+		// which line they name in a hunk header.
+		if line.Type == types.DiffLineContext && line.NewLine > self.lastNewLine {
+			self.isPastLastLine = true
+		}
+	}
+}
+
+func (self *awaitedDiffLines) allLoaded() bool {
+	return self.isPastLastLine || self.missing.Len() == 0
 }
 
 // changeLineCounter counts the change lines that the rows of a rendering show. A row can
