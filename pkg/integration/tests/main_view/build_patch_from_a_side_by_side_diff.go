@@ -59,10 +59,7 @@ var BuildPatchFromASideBySideDiff = NewIntegrationTest(NewIntegrationTestArgs{
 				Equals("one    ONE"),
 			).
 			SelectedLines(
-				/* EXPECTED:
 				Equals("three  THREE"),
-				ACTUAL: */
-				Equals("words  WORDS"),
 			).
 			// Any of the rows of a change can be used to take it into the patch
 			NavigateToLine(Equals("words  WORDS")).
@@ -73,10 +70,7 @@ var BuildPatchFromASideBySideDiff = NewIntegrationTest(NewIntegrationTestArgs{
 				Equals("words  WORDS"),
 			).
 			SelectedLines(
-				/* EXPECTED:
 				Equals("five   FIVE"),
-				ACTUAL: */
-				Equals("seven  SEVEN"),
 			)
 	},
 })
