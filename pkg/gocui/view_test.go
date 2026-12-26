@@ -1075,6 +1075,33 @@ func TestLineWrap(t *testing.T) {
 			},
 		},
 		{
+			name:    "Multi-cell runes after a space at the start of the line",
+			line:    " 🐤🐤🐤",
+			columns: 5,
+			expected: []string{
+				"",
+				/* EXPECTED:
+				"🐤🐤",
+				"🐤",
+				ACTUAL: */
+				"🐤🐤🐤",
+			},
+		},
+		{
+			name:    "Multi-cell runes after two spaces, the second of which starts a row",
+			line:    "hello  🐤🐤🐤",
+			columns: 5,
+			expected: []string{
+				"hello",
+				"",
+				/* EXPECTED:
+				"🐤🐤",
+				"🐤",
+				ACTUAL: */
+				"🐤🐤🐤",
+			},
+		},
+		{
 			name:    "Indent that takes up more than half of the width",
 			line:    "12 one two",
 			columns: 5,
