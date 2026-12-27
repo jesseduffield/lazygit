@@ -488,6 +488,13 @@ func TestWrapViewLinesToWidth(t *testing.T) {
 	}
 }
 
+func TestWrapViewLinesToWidthWithWideCharactersAfterABreak(t *testing.T) {
+	wrappedLines, _, _ := WrapViewLinesToWidth(true, false, "ab 漢字漢字漢", 5, 4)
+	assert.Equal(t,
+		[]string{"ab", "漢字", "漢字", "漢"},
+		wrappedLines)
+}
+
 func TestWrapViewLinesToWidthWithHyperlink(t *testing.T) {
 	text := "Hello \x1b]8;;https://example.com\x1b\\big\x1b]8;;\x1b\\ world"
 	wrappedLines, _, _ := WrapViewLinesToWidth(true, false, text, 9, 4)

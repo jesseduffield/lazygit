@@ -2717,58 +2717,15 @@ func lineWrap(line []cell, columns int, indent int) [][]cell {
 		indent = 0
 	}
 
-	var n int
-	var offset int
-	lastWhitespaceIndex := -1
+	offset := 0
 	lines := make([][]cell, 0, 1)
+	wrapper := NewLineWrapper(columns, indent, func(end int, next int) {
+		lines = append(lines, line[offset:end])
+		offset = next
+	})
 	for i := range line {
-		currChr := line[i].chr
-		rw := uniseg.StringWidth(currChr)
-		n += rw
-		// if currChr == 'g' {
-		// 	panic(n)
-		// }
-		if n > columns {
-			// This code is convoluted but we've got comprehensive tests so feel free to do whatever you want
-			// to the code to simplify it so long as our tests still pass.
-			if currChr == " " {
-				// if the line ends in a space, we'll omit it. This means there'll be no
-				// way to distinguish between a clean break and a mid-word break, but
-				// I think it's worth it.
-				lines = append(lines, line[offset:i])
-				offset = i + 1
-				n = indent
-			} else if currChr == "-" {
-				// if the last character is hyphen and the width of line is equal to the columns
-				lines = append(lines, line[offset:i])
-				offset = i
-				n = indent + rw
-			} else if lastWhitespaceIndex != -1 {
-				// if there is a space in the line and the line is not breaking at a space/hyphen
-				if line[lastWhitespaceIndex].chr == "-" {
-					// if break occurs at hyphen, we'll retain the hyphen
-					lines = append(lines, line[offset:lastWhitespaceIndex+1])
-				} else {
-					// if break occurs at space, we'll omit the space
-					lines = append(lines, line[offset:lastWhitespaceIndex])
-				}
-				// Either way, continue *after* the break
-				offset = lastWhitespaceIndex + 1
-				n = indent
-				for _, c := range line[offset : i+1] {
-					n += c.width
-				}
-			} else {
-				// in this case we're breaking mid-word
-				lines = append(lines, line[offset:i])
-				offset = i
-				n = indent + rw
-			}
-			lastWhitespaceIndex = -1
-		} else if n > indent && (line[i].chr == " " || line[i].chr == "-") {
-			// The text to the left of the indent stays together with what follows it
-			lastWhitespaceIndex = i
-		}
+		chr := line[i].chr
+		wrapper.Add(i, chr, uniseg.StringWidth(chr))
 	}
 
 	lines = append(lines, line[offset:])
