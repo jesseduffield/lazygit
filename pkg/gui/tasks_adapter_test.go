@@ -30,10 +30,7 @@ func TestStartCmdWithPipeWhenCmdCannotBeStarted(t *testing.T) {
 	_, r := startCmdWithPipe(exec.Command("non-existent-command"), utils.NewDummyLog())
 
 	output, _ := io.ReadAll(r)
-	/* EXPECTED:
 	assert.Equal(t, startErr.Error(), string(output))
-	ACTUAL: */
-	assert.Equal(t, "", string(output))
 }
 
 func TestStartCmdInPtyWhenCmdCannotBeStarted(t *testing.T) {
