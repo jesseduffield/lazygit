@@ -13,9 +13,7 @@ import (
 
 func TestStartCmdWithPipeWhenPipeCannotBeCreated(t *testing.T) {
 	cmd := exec.Command("non-existent-command")
-	// Assigning stdout up front makes cmd.StdoutPipe fail. This happens in
-	// practice on the Unix pty fallback path: a failed pty start can leave
-	// the tty assigned to the command's stdout.
+	// Assigning stdout up front makes cmd.StdoutPipe fail.
 	cmd.Stdout = &bytes.Buffer{}
 
 	_, r := startCmdWithPipe(cmd, utils.NewDummyLog())
@@ -45,8 +43,5 @@ func TestStartCmdInPtyWhenCmdCannotBeStarted(t *testing.T) {
 	_, r := startCmdInPty(exec.Command("non-existent-command"), 80, 24, utils.NewDummyLog())
 
 	output, _ := io.ReadAll(r)
-	/* EXPECTED:
 	assert.Equal(t, startErr.Error(), string(output))
-	ACTUAL: */
-	assert.Equal(t, "", string(output))
 }

@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
@@ -69,14 +70,14 @@ func (gui *Gui) ptyRender(spec renderSpec) (startRender, onCloseRender) {
 
 // startCmdInPty starts cmd in a pseudo-terminal of the given size, and returns
 // the command along with the pty to read its output from, in the shape that
-// NewCmdTask expects from its start func.
+// NewCmdTask expects from its start func. If the command can't be started, the
+// returned reader provides the error instead, so that the view shows what went
+// wrong where the output would have been.
 func startCmdInPty(cmd *exec.Cmd, cols, rows uint16, log *logrus.Entry) (tasks.Cmd, io.ReadCloser) {
 	sp, err := oscommands.StartPty(cmd, cols, rows)
 	if err != nil {
 		log.Error(err)
-		// Fall back to running the command without a pty: the diff renderer is
-		// lost, but the command's output still renders.
-		return startCmdWithPipe(cmd, log)
+		return tasks.ExecCmd{Cmd: cmd}, io.NopCloser(strings.NewReader(err.Error()))
 	}
 
 	return ptyCmd{cmd: cmd, process: sp.Process, wait: sp.Wait}, sp.Pty
