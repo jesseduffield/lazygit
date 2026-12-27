@@ -11,6 +11,19 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/i18n"
 )
 
+// Layout is how the lines of a diff are arranged
+type Layout int
+
+const (
+	// Every line has a row of its own, the deleted lines of a change before the added ones
+	UnifiedLayout Layout = iota
+	// Changed lines are shown only once, with the deleted and the added words in them,
+	// like git's --color-words does
+	ColorWordsLayout
+	// The old version of the file is on the left, and the new one on the right
+	SideBySideLayout
+)
+
 // Options are what a rendering depends on besides the diff
 type Options struct {
 	// The width to render at, in columns
@@ -21,6 +34,7 @@ type Options struct {
 	TabWidth int
 	// Whether to show line numbers next to the lines of the diff
 	LineNumbers bool
+	Layout      Layout
 	// Whether the terminal has a light background
 	LightBackground bool
 	// The terminal's background color as #rrggbb, or empty if we don't know it

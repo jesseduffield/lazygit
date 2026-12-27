@@ -435,6 +435,14 @@ git:
   #   # applicable if the type is 'builtin'.
   #   lineNumbers: false
   #
+  #   # How to lay out the diff. One of: 'unified' (default) | 'colorWords' |
+  #   # 'sideBySide'
+  #   # 'colorWords' shows a changed line only once, with the deleted and the
+  #   # added words in it, like git's --color-words does. 'sideBySide' shows
+  #   # the old version of the file on the left, and the new one on the right.
+  #   # Only applicable if the type is 'builtin'.
+  #   diffType: "unified"
+  #
   # See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md
   # for more information.
   diffRenderers: []

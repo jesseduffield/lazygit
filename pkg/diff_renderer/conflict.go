@@ -146,9 +146,9 @@ func (self *renderer) writeDiffWithAncestor(ancestor, side []contentLine) {
 		}
 		deleted := shownAs(ancestor[run.aStart:run.aEnd], deletedLine)
 		added := shownAs(side[run.bStart:run.bEnd], addedLine)
-		inDeleted, inAdded := compareLines(deleted, added)
-		self.writeContentLines(deleted, inDeleted)
-		self.writeContentLines(added, inAdded)
+		changes := compareLines(deleted, added)
+		self.writeContentLines(deleted, changes.inDeleted)
+		self.writeContentLines(added, changes.inAdded)
 	}
 }
 

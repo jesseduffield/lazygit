@@ -40,35 +40,38 @@ func (self lineNumberColumns) totalWidth() int {
 	return (self.width + 1) * (lo.Ternary(self.old, 1, 0) + lo.Ternary(self.new, 1, 0))
 }
 
-// lineNumbers returns the line numbers to put in front of a line. They are links that
-// open the file in the editor at that line.
-func (self *renderer) lineNumbers(line contentLine) string {
+// lineNumbers returns the line numbers to put in front of a row. A number is 0 if the
+// row shows nothing of that version of the file. They are links that open the file in
+// the editor at lineToEdit.
+func (self *renderer) lineNumbers(oldLine int, newLine int, lineToEdit int) string {
 	columns := self.hunk.lineNumberColumns
 	if !columns.old && !columns.new {
 		return ""
 	}
 
-	column := func(number int, exists bool) string {
-		if !exists {
-			return strings.Repeat(" ", columns.width+1)
-		}
-		text := strconv.Itoa(number)
-		padding := strings.Repeat(" ", columns.width-len(text))
-		if columns.new {
-			// The editor shows the new version of the file, so this is the line to go to
-			// for a deleted line too
-			text = editLink(text, self.path, line.newLine)
-		}
-		return padding + text + " "
-	}
-
 	result := ""
 	if columns.old {
-		result += column(line.oldLine, line.kind != addedLine)
+		result += self.lineNumber(oldLine, lineToEdit)
 	}
 	if columns.new {
-		result += column(line.newLine, line.kind != deletedLine)
+		result += self.lineNumber(newLine, lineToEdit)
 	}
 	// If the line wraps, it continues below the code instead of below the numbers
 	return styled(result, self.palette.faint) + gocui.WrapIndentMark
+}
+
+// lineNumber returns what to show in one of the columns, including the space after it
+func (self *renderer) lineNumber(number int, lineToEdit int) string {
+	columns := self.hunk.lineNumberColumns
+	if number == 0 {
+		return strings.Repeat(" ", columns.width+1)
+	}
+	text := strconv.Itoa(number)
+	padding := strings.Repeat(" ", columns.width-len(text))
+	if columns.new {
+		// The editor shows the new version of the file, so this is the line to go to
+		// for a deleted line too
+		text = editLink(text, self.path, lineToEdit)
+	}
+	return padding + text + " "
 }

@@ -56,8 +56,11 @@ func renderWithRecords(diff string) string {
 // renderWithLineNumbers is like render, but it has the line numbers. A link that opens
 // the editor at a certain line is shown as [line:text], and ¦ is where the line
 // continues if it wraps.
-func renderWithLineNumbers(diff string) string {
-	result := renderWithNamedPalette(diff, Options{Width: 100, LineNumbers: true, Tr: i18n.EnglishTranslationSet()})
+func renderWithLineNumbers(diff string, options Options) string {
+	options.Width = 100
+	options.LineNumbers = true
+	options.Tr = i18n.EnglishTranslationSet()
+	result := renderWithNamedPalette(diff, options)
 	result = regexp.MustCompile(`\x1b\]8;;lazygit-edit://file:(\d+)\x1b\\(.*?)\x1b\]8;;\x1b\\`).ReplaceAllString(result, "[$1:$2]")
 	return withoutRecords(makeReadable(result))
 }
@@ -664,7 +667,7 @@ index 1111111,2222222..0000000
 
 	for _, s := range scenarios {
 		t.Run(s.name, func(t *testing.T) {
-			assert.Equal(t, s.expected, renderWithLineNumbers(s.diff))
+			assert.Equal(t, s.expected, renderWithLineNumbers(s.diff, Options{}))
 		})
 	}
 }

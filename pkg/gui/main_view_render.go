@@ -251,6 +251,7 @@ func (gui *Gui) builtinRender(spec renderSpec) (startRender, onCloseRender) {
 		WrapLines:       spec.view.Wrap,
 		TabWidth:        spec.view.TabWidth,
 		LineNumbers:     gui.stateAccessor.GetDiffRendererConfigManager().ShowLineNumbers(),
+		Layout:          diffLayout(gui.stateAccessor.GetDiffRendererConfigManager().GetDiffType()),
 		LightBackground: gui.terminalHasLightBackground(),
 		BackgroundColor: gui.terminalBackgroundColor(),
 		Colors:          gui.g.Colors(),
@@ -263,6 +264,18 @@ func (gui *Gui) builtinRender(spec renderSpec) (startRender, onCloseRender) {
 		return cmd, diff_renderer.NewReader(output, options)
 	}
 	return start, onClose
+}
+
+// diffLayout returns the layout that a diffType in the user's config stands for
+func diffLayout(diffType string) diff_renderer.Layout {
+	switch diffType {
+	case "colorWords":
+		return diff_renderer.ColorWordsLayout
+	case "sideBySide":
+		return diff_renderer.SideBySideLayout
+	default:
+		return diff_renderer.UnifiedLayout
+	}
 }
 
 // setColumnsEnvVar tells a command how wide the view its output goes into is.

@@ -42,46 +42,31 @@ func NewDiffLineHelper(c *HelperCommon) *DiffLineHelper {
 // ok is false when the row's identity can't be recovered, in which case the
 // caller must not act on the line at all.
 func (self *DiffLineHelper) GetDiffLineInfo(view *gocui.View, viewLineIdx int) (types.DiffLineInfo, bool) {
-	identities, ok := self.diffLineIdentitiesAt(view, viewLineIdx)
-	if !ok {
-		return types.DiffLineInfo{}, false
-	}
-	return identities[0], true
-}
-
-// diffLineIdentitiesAt recovers every diff line the row at the given (wrapped) view
-// line shows, left to right. It is GetDiffLineInfo's form for a reader that can't
-// settle for the line the row leads with: an end of a selection covers its whole
-// row, so where a rendering puts a modification's two halves side by side it covers
-// both of them. ok is false when the row's identity can't be recovered at all.
-func (self *DiffLineHelper) diffLineIdentitiesAt(
-	view *gocui.View, viewLineIdx int,
-) ([]types.DiffLineInfo, bool) {
 	// The cursor and clicks land on a view line, which counts wrapped segments;
 	// the contents are indexed by unwrapped buffer line.
 	bufferLineIdx, ok := view.BufferLineForViewLine(viewLineIdx)
 	if !ok {
-		return nil, false
+		return types.DiffLineInfo{}, false
 	}
 
 	contents := diffLineContents(view)
 	if bufferLineIdx >= len(contents) {
-		return nil, false
+		return types.DiffLineInfo{}, false
 	}
 
 	if renderingStatesDiffLines(contents) {
 		if identities := self.diffLineIdentitiesFromRecords(contents[bufferLineIdx].Metadata); len(identities) > 0 {
-			return self.inRepoTerms(view, identities), true
+			return self.inRepoTerms(view, identities)[0], true
 		}
-		return nil, false
+		return types.DiffLineInfo{}, false
 	}
 
 	parsed, ok := parseDiffLineFromBuffer(diffLineTexts(contents), bufferLineIdx)
 	if !ok {
-		return nil, false
+		return types.DiffLineInfo{}, false
 	}
 
-	return self.inRepoTerms(view, []types.DiffLineInfo{self.diffLineInfo(parsed)}), true
+	return self.inRepoTerms(view, []types.DiffLineInfo{self.diffLineInfo(parsed)})[0], true
 }
 
 // diffLineIdentitiesFromRecords recovers the identity of every diff line the row's
@@ -94,18 +79,6 @@ func (self *DiffLineHelper) diffLineIdentitiesAt(
 // rendering.
 func (self *DiffLineHelper) diffLineIdentitiesFromRecords(metadata []string) []types.DiffLineInfo {
 	return self.diffLineInfos(parseDiffLineRecords(metadata))
-}
-
-// diffLineInfoFromRecords recovers a row's own identity from the records the diff
-// renderer stated for it. That is the line the row leads with, of the ones
-// diffLineIdentitiesFromRecords finds on it. ok is false when the row carries no
-// record we understand.
-func (self *DiffLineHelper) diffLineInfoFromRecords(metadata []string) (types.DiffLineInfo, bool) {
-	identities := self.diffLineIdentitiesFromRecords(metadata)
-	if len(identities) == 0 {
-		return types.DiffLineInfo{}, false
-	}
-	return identities[0], true
 }
 
 // resolvedDiffLine is one rendered row's recovered identity, plus whether it could

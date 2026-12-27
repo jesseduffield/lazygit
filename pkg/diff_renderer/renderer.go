@@ -54,6 +54,10 @@ type hunk struct {
 	newLinesLeft int
 
 	lineNumberColumns lineNumberColumns
+	// Whether the two versions of the file are shown next to each other
+	sideBySide bool
+	// The kind of the last line that we have seen
+	lastLineKind lineKind
 }
 
 // isWholeFile returns whether the file doesn't exist on one of the two sides. It has
@@ -169,6 +173,9 @@ func (self *renderer) startHunk(line string) {
 	if self.options.LineNumbers {
 		hunk.lineNumberColumns = lineNumberColumnsOfHunk(hunk)
 	}
+	// If the file doesn't exist on one of the sides, that side would be empty. A combined
+	// diff has more than two versions of the file.
+	hunk.sideBySide = self.options.Layout == SideBySideLayout && len(hunk.oldLines) == 1 && !hunk.isWholeFile()
 	self.hunk = hunk
 
 	self.separateFromPrevious()
@@ -218,6 +225,7 @@ func (self *renderer) addHunkLine(rawLine string, line string, whitespaceErrors 
 		content.kind = addedLine
 	}
 	content.shownAs = content.kind
+	self.hunk.lastLineKind = content.kind
 	for i, sign := range []byte(content.signs) {
 		// A deleted line was in the parents that have a - for it, any other line
 		// was in the ones that have a space
@@ -293,27 +301,44 @@ func (self *renderer) addNoNewlineNote(note string) {
 	case len(self.deleted) > 0:
 		self.deleted[len(self.deleted)-1].noNewlineNote = note
 	default:
-		self.writeNoNewlineNote(note)
+		self.writeNoNewlineNote(note, self.hunk.lastLineKind)
 	}
 }
 
 // writeBlock shows the lines of the current block of changes, with the words that
 // changed emphasized
 func (self *renderer) writeBlock() {
-	var inDeleted, inAdded [][]span
-	if !self.blockTooLong {
-		inDeleted, inAdded = compareLines(self.deleted, self.added)
+	switch {
+	case len(self.deleted) == 0:
+		// Added lines are kept back only if they come after deleted ones
+		return
+	case self.canShowBlockAsColorWords():
+		self.writeColorWords(layOutColorWords(self.deleted, self.added))
+	case self.hunk.sideBySide && !self.blockTooLong:
+		self.writeBlockSideBySide()
+	default:
+		var changes comparison
+		if !self.blockTooLong {
+			changes = compareLines(self.deleted, self.added)
+		}
+		self.writeContentLines(self.deleted, changes.inDeleted)
+		self.writeContentLines(self.added, changes.inAdded)
 	}
-	self.writeContentLines(self.deleted, inDeleted)
-	self.writeContentLines(self.added, inAdded)
 	self.deleted, self.added = nil, nil
 }
 
-// compareLines returns the parts to emphasize in each of the deleted and the added
-// lines of a block. Moved lines are left out of the comparison. What they have to
-// say is that nothing changed in them.
-func compareLines(deleted, added []contentLine) (inDeleted, inAdded [][]span) {
-	inDeleted, inAdded = make([][]span, len(deleted)), make([][]span, len(added))
+func (self *renderer) canShowBlockAsColorWords() bool {
+	return self.options.Layout == ColorWordsLayout && !self.blockTooLong &&
+		len(self.added) > 0 &&
+		// In a combined diff, the signs say which of the parents a line comes from. A row
+		// with the words of several lines has no place for them.
+		len(self.hunk.oldLines) == 1
+}
+
+// compareLines compares the deleted and the added lines of a block. Moved lines are
+// left out of the comparison. What they have to say is that nothing changed in them.
+func compareLines(deleted, added []contentLine) comparison {
+	result := newComparison(len(deleted), len(added))
 	changed := func(lines []contentLine) (indices []int, texts []string) {
 		for i, line := range lines {
 			if !line.move.moved {
@@ -325,14 +350,19 @@ func compareLines(deleted, added []contentLine) (inDeleted, inAdded [][]span) {
 	}
 	deletedIndices, deletedTexts := changed(deleted)
 	addedIndices, addedTexts := changed(added)
-	deletedSpans, addedSpans := newLineComparer().compare(deletedTexts, addedTexts)
-	for i, spans := range deletedSpans {
-		inDeleted[deletedIndices[i]] = spans
+	changes := newLineComparer().compare(deletedTexts, addedTexts)
+	for i, j := range changes.pairs {
+		if j != -1 {
+			result.pairs[deletedIndices[i]] = addedIndices[j]
+		}
 	}
-	for i, spans := range addedSpans {
-		inAdded[addedIndices[i]] = spans
+	for i, spans := range changes.inDeleted {
+		result.inDeleted[deletedIndices[i]] = spans
 	}
-	return inDeleted, inAdded
+	for i, spans := range changes.inAdded {
+		result.inAdded[addedIndices[i]] = spans
+	}
+	return result
 }
 
 func (self *renderer) writeContentLines(lines []contentLine, emphasized [][]span) {
@@ -346,48 +376,71 @@ func (self *renderer) writeContentLines(lines []contentLine, emphasized [][]span
 }
 
 func (self *renderer) writeContentLine(line contentLine, emphasized []span) {
+	if self.hunk.sideBySide {
+		self.writeLineSideBySide(line)
+	} else {
+		self.writeLineUnified(line, emphasized)
+	}
+	if line.noNewlineNote != "" {
+		self.writeNoNewlineNote(line.noNewlineNote, line.kind)
+	}
+}
+
+func (self *renderer) writeLineUnified(line contentLine, emphasized []span) {
 	var row strings.Builder
 	row.WriteString(self.recordOfLine(line))
 
-	normalStyle, emphasizedStyle := self.stylesOfLine(line)
-	row.WriteString(self.lineNumbers(line))
+	normalStyle, _ := self.stylesOfLine(line)
+	row.WriteString(self.lineNumbers(line.oldLine, lo.Ternary(line.kind != deletedLine, line.newLine, 0), line.newLine))
 	if len(self.hunk.oldLines) > 1 {
 		row.WriteString(styled(line.signs, normalStyle.with(self.palette.faint)))
 	}
 
-	// Split the text up where the style changes
-	pos, column := 0, 0
-	writeUpTo := func(end int, s style) {
-		if end > pos {
-			var text string
-			text, column = expandTabs(line.text[pos:end], column, self.options.TabWidth)
-			row.WriteString(styled(text, s))
-			pos = end
-		}
+	for _, part := range self.styledCode(line, emphasized) {
+		row.WriteString(styled(part.text, part.style))
 	}
-	writeWithEmphasis := func(end int) {
-		for _, s := range emphasized {
-			if s.end > pos && s.start < end {
-				writeUpTo(min(s.start, end), normalStyle)
-				writeUpTo(min(s.end, end), emphasizedStyle)
-			}
-		}
-		writeUpTo(end, normalStyle)
-	}
-	for _, s := range line.whitespaceErrors {
-		writeWithEmphasis(s.start)
-		writeUpTo(s.end, self.palette.whitespaceError)
-	}
-	writeWithEmphasis(len(line.text))
 
 	if normalStyle != "" {
 		row.WriteString(fillStyle(normalStyle))
 	}
 	self.writeRow(row.String(), false)
+}
 
-	if line.noNewlineNote != "" {
-		self.writeNoNewlineNote(line.noNewlineNote)
+// styledText is a part of a row that has a style of its own
+type styledText struct {
+	text  string
+	style style
+}
+
+// styledCode returns the text of a line, split up where the style changes, and with
+// its tabs replaced with spaces
+func (self *renderer) styledCode(line contentLine, emphasized []span) []styledText {
+	normalStyle, emphasizedStyle := self.stylesOfLine(line)
+
+	var parts []styledText
+	pos := 0
+	tabs := tabExpander{tabWidth: self.options.TabWidth}
+	addUpTo := func(end int, s style) {
+		if end > pos {
+			parts = append(parts, styledText{tabs.expand(line.text[pos:end]), s})
+			pos = end
+		}
 	}
+	addWithEmphasis := func(end int) {
+		for _, s := range emphasized {
+			if s.end > pos && s.start < end {
+				addUpTo(min(s.start, end), normalStyle)
+				addUpTo(min(s.end, end), emphasizedStyle)
+			}
+		}
+		addUpTo(end, normalStyle)
+	}
+	for _, s := range line.whitespaceErrors {
+		addWithEmphasis(s.start)
+		addUpTo(s.end, self.palette.whitespaceError)
+	}
+	addWithEmphasis(len(line.text))
+	return parts
 }
 
 func (self *renderer) stylesOfLine(line contentLine) (normal, emphasized style) {
@@ -411,7 +464,13 @@ func (self *renderer) stylesOfLine(line contentLine) (normal, emphasized style) 
 	return styles.normal, styles.emphasized
 }
 
-func (self *renderer) writeNoNewlineNote(note string) {
+// writeNoNewlineNote shows git's note about a missing newline below a line of the given
+// kind
+func (self *renderer) writeNoNewlineNote(note string, kind lineKind) {
+	if self.hunk.sideBySide {
+		self.writeCells(inColumnsOf(kind, self.cellOfNote(note), self.cellOfNote(note)))
+		return
+	}
 	indentation := strings.Repeat(" ", self.hunk.lineNumberColumns.totalWidth())
 	self.writeRow(indentation+styled(note, self.palette.faint), false)
 }
@@ -429,6 +488,19 @@ func (self *renderer) separateFromPrevious() {
 	if self.wroteAnything && !self.lastLineWasBlank {
 		self.writeRow("", true)
 	}
+}
+
+// tabExpander replaces the tabs in the code of a row, which it gets part by part
+type tabExpander struct {
+	tabWidth int
+	// The column of the code where the next part starts
+	column int
+}
+
+func (self *tabExpander) expand(part string) string {
+	var text string
+	text, self.column = expandTabs(part, self.column, self.tabWidth)
+	return text
 }
 
 // expandTabs replaces the tabs in a part of a line with spaces. If we left this to the

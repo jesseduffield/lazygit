@@ -107,9 +107,9 @@ func TestCompareLines(t *testing.T) {
 
 	for _, s := range scenarios {
 		t.Run(s.name, func(t *testing.T) {
-			inDeleted, inAdded := newLineComparer().compare(s.deleted, s.added)
-			assert.Equal(t, s.expectedDeleted, markSpans(s.deleted, inDeleted))
-			assert.Equal(t, s.expectedAdded, markSpans(s.added, inAdded))
+			changes := newLineComparer().compare(s.deleted, s.added)
+			assert.Equal(t, s.expectedDeleted, markSpans(s.deleted, changes.inDeleted))
+			assert.Equal(t, s.expectedAdded, markSpans(s.added, changes.inAdded))
 		})
 	}
 }
@@ -122,11 +122,11 @@ func TestCompareLinesOfLongBlocks(t *testing.T) {
 			added := lo.Times(count, func(i int) string { return line(i, "new") })
 
 			start := time.Now()
-			inDeleted, inAdded := newLineComparer().compare(deleted, added)
+			changes := newLineComparer().compare(deleted, added)
 			t.Logf("took %s", time.Since(start))
 
-			assert.Equal(t, lo.Times(count, func(i int) string { return line(i, "[old]") }), markSpans(deleted, inDeleted))
-			assert.Equal(t, lo.Times(count, func(i int) string { return line(i, "[new]") }), markSpans(added, inAdded))
+			assert.Equal(t, lo.Times(count, func(i int) string { return line(i, "[old]") }), markSpans(deleted, changes.inDeleted))
+			assert.Equal(t, lo.Times(count, func(i int) string { return line(i, "[new]") }), markSpans(added, changes.inAdded))
 		})
 	}
 }

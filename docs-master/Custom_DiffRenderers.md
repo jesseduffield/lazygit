@@ -1,10 +1,10 @@
 # Custom Diff Renderers
 
-By default, lazygit shows diffs with [its own renderer](#the-builtin-renderer). If you want something that it doesn't offer, such as syntax highlighting or a side-by-side view, you can use a different renderer instead. There are four types of diff renderers that lazygit supports:
+By default, lazygit shows diffs with [its own renderer](#the-builtin-renderer). If you want something that it doesn't offer, such as syntax highlighting, you can use a different renderer instead. There are four types of diff renderers that lazygit supports:
 
 - **stdin filters**, e.g. [delta](#delta) and [diff-so-fancy](#diff-so-fancy). They take git's raw output as stdin and produce something nicer on stdout, and they are hooked up using git's GIT_PAGER mechanism. (These used to be called "custom pagers" in earlier lazygit versions.)
 - **external diff programs**, e.g. difftastic; these are called using git's `--ext-diff` flag, and they take over diff generation from git completely rather than post-processing git's output.
-- **git's raw output**, optionally using custom arguments; these are mainly useful for `--color-words` (or `--word-diff` if you are color blind).
+- **git's raw output**, optionally using custom arguments, for example `--word-diff` if you are color blind. For `--color-words`, use [lazygit's own renderer](#showing-changed-words-within-a-line) instead.
 - **lazygit's own diff renderer**; see [below](#the-builtin-renderer). It needs no additional program.
 
 Diff renderers are configured with the `diffRenderers` array in the `git` section of lazygit's config file; it is an array because you can have multiple entries that you can cycle through with the `|` key. This can be useful if you usually prefer a particular diff renderer, but want to use a different one for certain kinds of diffs.
@@ -31,6 +31,7 @@ Fields only for `rawGit`:
 Fields only for `builtin`:
 
 - **lineNumbers** Whether to show line numbers next to the lines of the diff. The default is `false`.
+- **diffType** How to lay out the diff; choices are `unified` (the default), [`colorWords`](#showing-changed-words-within-a-line), or [`sideBySide`](#showing-the-two-versions-side-by-side).
 
 The `command` of a `stdinFilter` or `extDiff` renderer is a [Go template](https://pkg.go.dev/text/template) with these variables:
 
@@ -52,8 +53,8 @@ git:
     - type: extDiff
       command: difft --color=always --background={{colorScheme}} --context={{diffContext}}
     - type: rawGit
-      args: [--color-words]
-      name: color-words
+      args: [--word-diff]
+      name: word-diff
     - type: rawGit # git's own diff
       name: raw
 ```
@@ -78,6 +79,40 @@ git:
       lineNumbers: true
       name: line numbers
 ```
+
+### Showing changed words within a line
+
+With `diffType: colorWords`, a changed line is shown only once, with the deleted and the added words in it. This is useful for small changes in long lines, and for text whose line breaks have changed. It is probably not what you want for all diffs, so add it as a second entry that you can switch to with the `|` key:
+
+```yaml
+git:
+  diffRenderers:
+    - type: builtin
+    - type: builtin
+      diffType: colorWords
+      name: color words
+```
+
+This is similar to git's `--color-words`, except that the diff keeps this layout when you focus it to stage changes, and that it also shows what changed within the text between two spaces, for example the name of a method in a chain of calls. As in git, changes that affect only whitespace, such as a different indentation, are not visible. Diffs of merge commits and of files with conflicts are shown like with `unified`.
+
+### Showing the two versions side by side
+
+With `diffType: sideBySide`, the old version of the file is on the left, and the new one on the right:
+
+```yaml
+git:
+  diffRenderers:
+    - type: builtin
+    - type: builtin
+      diffType: sideBySide
+      name: side by side
+```
+
+A changed line is next to its old version, and staging the row stages both. To stage only one of the two, switch to the `unified` layout with the `|` key. All other deleted and added lines have rows of their own.
+
+This needs a wide view, so you may want to press `+` to switch to a larger screen mode. Lines that are too long for their column are always wrapped, even if `gui.wrapLinesInDiffView` is off. Files that were added or deleted, merge commits, and files with conflicts are shown like with `unified`.
+
+### Using git's own diff instead
 
 If you prefer git's own diff, for example because you have customized its colors with git's `color.diff` config, use this:
 

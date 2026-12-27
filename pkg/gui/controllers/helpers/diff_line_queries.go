@@ -26,7 +26,8 @@ import (
 //
 // A row can show more than one diff line — a side-by-side rendering puts a deletion
 // beside the addition replacing it — and all of them are reported: what the user
-// pointed at is the row, so everything on it is selected.
+// pointed at is the row, so everything on it is selected. A diff line that takes several
+// rows is reported once.
 func (self *DiffLineHelper) DiffLinesInBufferRange(view *gocui.View, first int, last int) []types.DiffLineInfo {
 	identities := self.resolveDiffLineIdentities(diffLineContents(view))
 
@@ -34,7 +35,7 @@ func (self *DiffLineHelper) DiffLinesInBufferRange(view *gocui.View, first int, 
 	for bufferLine := first; bufferLine <= min(last, len(identities)-1); bufferLine++ {
 		infos = append(infos, identities[bufferLine]...)
 	}
-	return self.inRepoTerms(view, infos)
+	return self.inRepoTerms(view, lo.Uniq(infos))
 }
 
 // ChangeLineOrdinals says, for each of the given change lines, which of its file's

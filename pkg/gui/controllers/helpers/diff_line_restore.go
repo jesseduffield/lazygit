@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -41,8 +42,8 @@ type diffLineAnchor struct {
 // An off-screen selection is still put back on the diff line it was on, wherever the
 // new rendering has that; it is only the view that stays where it is.
 //
-// A range or hunk selection has a second end, which is remembered the same way, so
-// that it still covers the same lines of the diff afterwards.
+// Of a range or hunk selection, all lines are remembered, so that it still covers them
+// if the new rendering has them in a different order.
 func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 	// A view that isn't the one its window is currently showing — the merge-conflicts
 	// view takes the main window over — isn't the one about to be re-rendered, so a
@@ -62,13 +63,13 @@ func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 
 	showSelection := view.Highlight
 	anchorViewLine := view.MiddleVisibleLineIdx()
-	farEnd, hasFarEnd := types.DiffLineInfo{}, false
+	selectedRange, hasRange := rangeSelection{}, false
 	// A cursor that has been scrolled away from is put back by its own lines rather
 	// than by the anchor's, so that it comes out on the same line of the diff without
 	// the view having to go there.
 	var cursorCandidates []diffLineAnchor
 	if showSelection {
-		farEnd, hasFarEnd = self.selectionFarEndIdentity(view)
+		selectedRange, hasRange = self.rangeSelection(view)
 		if end, ok := visibleSelectionEnd(view); ok {
 			anchorViewLine = end
 		}
@@ -78,23 +79,49 @@ func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 	}
 
 	anchorRow := anchorViewLine - view.OriginY()
+	anchorIsCursor := anchorViewLine == view.SelectedLineIdx()
+	anchorIsFarEnd := hasRange && anchorViewLine == selectedRange.farEndViewLine
 	height := view.InnerHeight()
 
-	self.restoreDiffLinePositionOnRerender(view, self.nearbyDiffLines(view, anchorViewLine),
+	// The selection can reach far beyond the lines around the anchor
+	var linesToAwait []types.DiffLineInfo
+	if hasRange {
+		linesToAwait = selectedRange.lines
+	} else if len(cursorCandidates) > 0 {
+		linesToAwait = []types.DiffLineInfo{cursorCandidates[0].identity}
+	}
+
+	candidates := self.nearbyDiffLines(view, anchorViewLine)
+	self.restoreDiffLinePositionOnRerender(view, candidates, linesToAwait,
 		func(anchor diffLineAnchor, viewLine int) {
-			view.SetOriginY(max(0, restoredOriginY(view, viewLine, anchor.row, anchorRow, height)))
+			cursorViewLine := self.selectionLine(view, cursorCandidates, viewLine)
+			farEndViewLine, foundRange := 0, false
+			if hasRange {
+				cursorViewLine, farEndViewLine, foundRange = self.findRange(view, selectedRange, cursorViewLine)
+			}
+
+			// If the anchor was an end of the selection, keep that end where it was. The
+			// line that was there can be in the middle of the selection now. This doesn't
+			// apply if we landed on another line near the anchor, or if the anchor was a
+			// hunk header; the first candidate is the line below it then.
+			isAnchorLine := anchor == candidates[0] && anchor.row <= anchorRow
+			if foundRange && isAnchorLine {
+				if anchorIsCursor {
+					viewLine = cursorViewLine
+				} else if anchorIsFarEnd {
+					viewLine = farEndViewLine
+				}
+			}
+			view.SetOriginY(max(0, self.restoredOriginY(view, viewLine, anchor.row, anchorRow, height)))
+
 			if showSelection {
-				// Put the far end back before the cursor, so that the selection covers
-				// the same lines again; a selection whose far end didn't survive the
-				// re-render is left as the single line we landed on. The origin is
-				// already where it should be, so moving the cursor mustn't scroll.
+				// A selection whose far end didn't survive the re-render is left as the
+				// single line we landed on. The origin is already where it should be, so
+				// moving the cursor mustn't scroll.
 				view.CancelRangeSelect()
-				cursorViewLine := self.selectionLine(view, cursorCandidates, viewLine)
-				if hasFarEnd {
-					if farEndViewLine, ok := self.findDiffLine(view, farEnd); ok {
-						cursorViewLine, farEndViewLine = coverWholeLines(view, cursorViewLine, farEndViewLine)
-						view.SetRangeSelectStart(farEndViewLine)
-					}
+				if foundRange {
+					cursorViewLine, farEndViewLine = self.coverWholeLines(view, cursorViewLine, farEndViewLine)
+					view.SetRangeSelectStart(farEndViewLine)
 				}
 				view.FocusPoint(0, cursorViewLine, false)
 			}
@@ -110,10 +137,12 @@ func (self *DiffLineHelper) PreserveDiffPositionOnRerender(view *gocui.View) {
 // the two is gone. So it goes right next to the row of the line being read: above it
 // if it came from above, on it if it came from below. This closes the gap where the
 // user was reading, with what is left on either side of it on screen.
-func restoredOriginY(view *gocui.View, viewLine int, row int, anchorRow int, height int) int {
+func (self *DiffLineHelper) restoredOriginY(
+	view *gocui.View, viewLine int, row int, anchorRow int, height int,
+) int {
 	switch {
 	case row < 0:
-		return lastViewLineOfSameDiffLine(view, viewLine) - max(0, anchorRow-1)
+		return self.lastViewLineOfSameDiffLine(view, viewLine) - max(0, anchorRow-1)
 	case row >= height:
 		return viewLine - anchorRow
 	default:
@@ -124,23 +153,30 @@ func restoredOriginY(view *gocui.View, viewLine int, row int, anchorRow int, hei
 // coverWholeLines moves the two ends of a restored selection out to the edges of the
 // diff lines they are on, so that the selection covers those lines whole. Both ends
 // arrive on the first view line of their diff line, which is where looking one up by
-// identity lands, and the view draws a line it wraps as several — of which a
+// identity lands, and a line that is wrapped is drawn as several — of which a
 // selection of that line means all.
-func coverWholeLines(view *gocui.View, cursorViewLine int, farEndViewLine int) (int, int) {
+func (self *DiffLineHelper) coverWholeLines(view *gocui.View, cursorViewLine int, farEndViewLine int) (int, int) {
 	if cursorViewLine <= farEndViewLine {
-		return cursorViewLine, lastViewLineOfSameDiffLine(view, farEndViewLine)
+		return cursorViewLine, self.lastViewLineOfSameDiffLine(view, farEndViewLine)
 	}
-	return lastViewLineOfSameDiffLine(view, cursorViewLine), farEndViewLine
+	return self.lastViewLineOfSameDiffLine(view, cursorViewLine), farEndViewLine
 }
 
 // lastViewLineOfSameDiffLine returns the last view line showing the same line of the
-// diff as the given one, which is that line itself unless the view wrapped it.
-func lastViewLineOfSameDiffLine(view *gocui.View, viewLine int) int {
+// diff as the given one, which is that line itself unless it was wrapped. Either the
+// view does that, or the renderer: a side-by-side rendering has to wrap each of its
+// columns itself, and states the same lines for each of the rows that this takes.
+func (self *DiffLineHelper) lastViewLineOfSameDiffLine(view *gocui.View, viewLine int) int {
 	bufferLine, ok := view.BufferLineForViewLine(viewLine)
 	if !ok {
 		return viewLine
 	}
-	if last, ok := view.LastViewLineForBufferLine(bufferLine); ok {
+	identities := self.resolveDiffLineIdentities(diffLineContents(view))
+	lastBufferLine := bufferLine
+	for lastBufferLine+1 < len(identities) && lo.Some(identities[lastBufferLine+1], identities[bufferLine]) {
+		lastBufferLine++
+	}
+	if last, ok := view.LastViewLineForBufferLine(lastBufferLine); ok {
 		return last
 	}
 	return viewLine
@@ -182,30 +218,93 @@ func (self *DiffLineHelper) selectionLine(
 	return anchorViewLine
 }
 
-// selectionFarEndIdentity returns the identity of the end of a range or hunk
-// selection the cursor isn't on, so that a re-render can put it back. ok is false for
-// a selection that is only a cursor, where restoring that is the whole job, and for
-// an end that resolves to no diff line.
-//
-// An end covers the whole of its row, so where the row shows more than one diff line
-// — a rendering that puts a modification's two halves side by side, or a word diff
-// that puts both on the one line it changed — the end takes the outermost of them:
-// the last for the range's lower end and the first for its upper one. Otherwise a
-// rendering that splits them apart again would get back only the half the row led
-// with, and half a change selected where a whole one was.
-func (self *DiffLineHelper) selectionFarEndIdentity(view *gocui.View) (types.DiffLineInfo, bool) {
-	farEnd, isLowerEnd, ok := selectionFarEndViewLine(view)
+// rangeSelection is what we remember of a range or hunk selection in order to put it
+// back
+type rangeSelection struct {
+	// Every diff line that the selected rows show. The ends alone aren't enough, because
+	// another rendering can have the lines in a different order. For example, a word diff
+	// has a deleted line and the added line that replaced it in the same row, and a
+	// unified diff has all of the deleted lines of a change before the added ones.
+	lines []types.DiffLineInfo
+
+	// A line at the end of the selection that the cursor isn't on. The selection is only
+	// put back if the new rendering has this line.
+	farEnd types.DiffLineInfo
+	// Where that end is, and whether it is the lower one of the two
+	farEndViewLine int
+	farEndIsLower  bool
+}
+
+// rangeSelection returns the range or hunk selection of a view. ok is false if there is
+// only a cursor, or if we can't tell which diff line the end without the cursor is on.
+func (self *DiffLineHelper) rangeSelection(view *gocui.View) (selection rangeSelection, ok bool) {
+	farEndViewLine, farEndIsLower, ok := selectionFarEndViewLine(view)
 	if !ok {
-		return types.DiffLineInfo{}, false
+		return rangeSelection{}, false
 	}
-	identities, ok := self.diffLineIdentitiesAt(view, farEnd)
+	first, last, ok := view.SelectedBufferLineRange()
 	if !ok {
-		return types.DiffLineInfo{}, false
+		return rangeSelection{}, false
 	}
-	if isLowerEnd {
-		return identities[len(identities)-1], true
+
+	identities := self.resolveDiffLineIdentities(diffLineContents(view))
+	if last >= len(identities) {
+		return rangeSelection{}, false
 	}
-	return identities[0], true
+	linesOfFarEnd := identities[lo.Ternary(farEndIsLower, last, first)]
+	if len(linesOfFarEnd) == 0 {
+		return rangeSelection{}, false
+	}
+	// If the row shows several lines, prefer one that is in the new version of the file.
+	// It is still in the diff if whitespace stops counting; a deleted line may not be.
+	farEnd, ok := lo.Find(linesOfFarEnd, func(line types.DiffLineInfo) bool {
+		return line.Type != types.DiffLineDeleted
+	})
+	if !ok {
+		farEnd = linesOfFarEnd[0]
+	}
+
+	return rangeSelection{
+		lines:          lo.Flatten(identities[first : last+1]),
+		farEnd:         farEnd,
+		farEndViewLine: farEndViewLine,
+		farEndIsLower:  farEndIsLower,
+	}, true
+}
+
+// findRange returns the view lines of the two ends of a selection in what view is
+// displaying now, so that everything between them includes all of the lines that were
+// selected. cursorViewLine is where the cursor would go without a range; this is what it
+// returns for the cursor if ok is false, because the far end is gone.
+func (self *DiffLineHelper) findRange(
+	view *gocui.View, selection rangeSelection, cursorViewLine int,
+) (cursorEnd int, farEnd int, ok bool) {
+	rows := self.patchLineRows(diffLineContents(view))
+	farEndRow, ok := rows[patchLineOf(selection.farEnd)]
+	if !ok {
+		return cursorViewLine, 0, false
+	}
+	cursorRow, ok := view.BufferLineForViewLine(cursorViewLine)
+	if !ok {
+		return cursorViewLine, 0, false
+	}
+
+	firstRow, lastRow := min(cursorRow, farEndRow), max(cursorRow, farEndRow)
+	for _, line := range selection.lines {
+		if row, ok := rows[patchLineOf(line)]; ok {
+			firstRow, lastRow = min(firstRow, row), max(lastRow, row)
+		}
+	}
+	first, okFirst := view.ViewLineForBufferLine(firstRow)
+	last, okLast := view.ViewLineForBufferLine(lastRow)
+	if !okFirst || !okLast {
+		return cursorViewLine, 0, false
+	}
+
+	if selection.farEndIsLower {
+		return first, last, true
+	}
+	return last, first, true
 }
 
 // selectionFarEndViewLine returns the view line of the end of a range or hunk
@@ -226,16 +325,6 @@ func selectionFarEndViewLine(view *gocui.View) (int, bool, bool) {
 	return first, false, true
 }
 
-// findDiffLine returns the view line showing the given diff line in what view is
-// displaying now, for placing a remembered line once the re-render is on screen.
-func (self *DiffLineHelper) findDiffLine(view *gocui.View, identity types.DiffLineInfo) (int, bool) {
-	bufferLine, ok := self.patchLineRows(diffLineContents(view))[patchLineOf(identity)]
-	if !ok {
-		return 0, false
-	}
-	return view.ViewLineForBufferLine(bufferLine)
-}
-
 // restoreDiffLinePositionOnRerender arranges for view's next re-render to land on the
 // first of the given candidate lines the new rendering still has, calling place with
 // that candidate and the view line it ended up on. The candidates are in priority
@@ -244,12 +333,14 @@ func (self *DiffLineHelper) findDiffLine(view *gocui.View, identity types.DiffLi
 //
 // The nearest candidate is looked for as the content loads, so that the re-render can
 // be revealed at the right position as soon as that line and a screenful below it
-// have arrived. Only the nearest one, because the candidates aren't in load order: a
+// have arrived, and linesToAwait as well, which are the lines other than the candidate
+// that place needs. Only the nearest one, because the candidates aren't in load order: a
 // farther one can load first, and landing on it while a nearer one is still on its
 // way would be settling for worse. The rest are considered together once the whole
 // rendering is there.
 func (self *DiffLineHelper) restoreDiffLinePositionOnRerender(
-	view *gocui.View, candidates []diffLineAnchor, place func(anchor diffLineAnchor, viewLine int),
+	view *gocui.View, candidates []diffLineAnchor, linesToAwait []types.DiffLineInfo,
+	place func(anchor diffLineAnchor, viewLine int),
 ) {
 	if len(candidates) == 0 {
 		return
@@ -263,15 +354,22 @@ func (self *DiffLineHelper) restoreDiffLinePositionOnRerender(
 	// Which candidate the search settled on, for place to put back where it was.
 	found := diffLineAnchor{}
 
+	nearestLine := -1
+	awaited := newAwaitedDiffLines(linesToAwait, worktreePath)
+
 	self.installDiffLineRestore(view,
 		func(rows []gocui.DiffLineContent, offset int) (int, bool) {
 			for i, row := range rows {
-				if rowShowsDiffLine(row, worktreePath, candidates[0].identity) {
-					found = candidates[0]
-					return offset + i, true
+				if nearestLine == -1 && rowShowsDiffLine(row, worktreePath, candidates[0].identity) {
+					nearestLine = offset + i
 				}
+				awaited.rowLoaded(row)
 			}
-			return 0, false
+			if nearestLine == -1 || !awaited.allLoaded() {
+				return 0, false
+			}
+			found = candidates[0]
+			return nearestLine, true
 		},
 		func(contents []gocui.DiffLineContent) (int, bool) {
 			anchor, bufferLine := self.nearestSurvivingCandidate(contents, candidates)
@@ -286,23 +384,120 @@ func (self *DiffLineHelper) restoreDiffLinePositionOnRerender(
 	)
 }
 
+// awaitedDiffLines tells when a rendering that is still loading has got as far as a
+// given set of diff lines, which are in the order of the diff. Like rowShowsDiffLine, it
+// only knows what the renderer states about the rows.
+type awaitedDiffLines struct {
+	toDiffLineInfo func(parsedDiffLine) types.DiffLineInfo
+
+	missing *set.Set[patchLine]
+	// The diff lines that the last loaded row shows
+	lastRow []types.DiffLineInfo
+
+	// The new rendering may not have all of the lines, so we also stop waiting when it
+	// is past the last one. This is the file that the last one is in, and the highest
+	// new-file line number that any of the lines has there.
+	lastPath        string
+	lastNewLine     int
+	reachedLastPath bool
+	isPastLastLine  bool
+}
+
+func newAwaitedDiffLines(lines []types.DiffLineInfo, worktreePath string) *awaitedDiffLines {
+	result := &awaitedDiffLines{
+		toDiffLineInfo: diffLineInfoConverterIn(worktreePath),
+		missing:        set.NewFromSlice(lo.Map(lines, func(line types.DiffLineInfo, _ int) patchLine { return patchLineOf(line) })),
+		isPastLastLine: len(lines) == 0,
+	}
+	if len(lines) > 0 {
+		result.lastPath = lines[len(lines)-1].Path
+		for _, line := range lines {
+			if line.Path == result.lastPath {
+				result.lastNewLine = max(result.lastNewLine, line.NewLine)
+			}
+		}
+	}
+	return result
+}
+
+// rowLoaded has to be called with each row of the rendering, in order.
+func (self *awaitedDiffLines) rowLoaded(row gocui.DiffLineContent) {
+	if self.allLoaded() {
+		return
+	}
+
+	lines := lo.Map(parseDiffLineRecords(row.Metadata), func(parsed parsedDiffLine, _ int) types.DiffLineInfo {
+		return self.toDiffLineInfo(parsed)
+	})
+	// If the renderer wraps lines itself, the last line can go on in this row
+	if self.missing.Len() == 0 && !lo.Some(lines, self.lastRow) {
+		self.isPastLastLine = true
+		return
+	}
+	self.lastRow = lines
+
+	for _, line := range lines {
+		self.missing.Remove(patchLineOf(line))
+
+		if line.Path != self.lastPath {
+			self.isPastLastLine = self.isPastLastLine || self.reachedLastPath
+			continue
+		}
+		self.reachedLastPath = true
+		// Only a context line tells that we are past a line before it. Renderers differ in
+		// how they order the deleted and added lines between two context lines, and in
+		// which line they name in a hunk header.
+		if line.Type == types.DiffLineContext && line.NewLine > self.lastNewLine {
+			self.isPastLastLine = true
+		}
+	}
+}
+
+func (self *awaitedDiffLines) allLoaded() bool {
+	return self.isPastLastLine
+}
+
+// changeLineCounter counts the change lines that the rows of a rendering show. A row can
+// show more than one, and a change line can take several rows, so this isn't the same as
+// counting rows.
+type changeLineCounter struct {
+	seen map[patchLine]bool
+}
+
+func newChangeLineCounter() *changeLineCounter {
+	return &changeLineCounter{seen: map[patchLine]bool{}}
+}
+
+// add takes the diff lines that the next row shows, and returns how many change lines
+// there have been so far.
+func (self *changeLineCounter) add(row []types.DiffLineInfo) int {
+	for _, info := range row {
+		if info.IsChange() {
+			self.seen[patchLineOf(info)] = true
+		}
+	}
+	return len(self.seen)
+}
+
 // ChangeLineOrdinal returns how many change lines of view's rendered diff come before
-// the given buffer line — that line's place in the sequence of changes.
+// the ones that the given buffer line shows — their place in the sequence of changes.
 //
 // It is how a place in a diff is remembered across acting on it: an action consumes
 // the lines it acted on, so the identity of the line the user was on is gone, but the
 // place it left behind is the same one that identity used to have.
 func (self *DiffLineHelper) ChangeLineOrdinal(view *gocui.View, bufferLine int) int {
-	ordinal := 0
-	for i, row := range self.resolveDiffLines(diffLineContents(view)) {
-		if i >= bufferLine {
+	counter := newChangeLineCounter()
+	for i, row := range self.resolveDiffLineIdentities(diffLineContents(view)) {
+		if i == bufferLine {
+			// The rows before this one may have shown the beginning of its lines
+			for _, info := range row {
+				delete(counter.seen, patchLineOf(info))
+			}
 			break
 		}
-		if row.ok && row.info.IsChange() {
-			ordinal++
-		}
+		counter.add(row)
 	}
-	return ordinal
+	return len(counter.seen)
 }
 
 // RevealChangeLineAtOrdinal arranges for view's next re-render to be shown with the
@@ -317,33 +512,36 @@ func (self *DiffLineHelper) ChangeLineOrdinal(view *gocui.View, bufferLine int) 
 func (self *DiffLineHelper) RevealChangeLineAtOrdinal(
 	view *gocui.View, ordinal int, place func(viewLine int), done func(),
 ) {
-	// How many change lines the incremental search has passed, so that it can carry on
+	// The search of the loading content runs on the task's own goroutine, where the
+	// repo we are in may not be read, so take it here, on the UI thread.
+	worktreePath := self.c.Git().RepoPaths.WorktreePath()
+	// The change lines that the incremental search has passed, so that it can carry on
 	// counting where it left off.
-	seen := 0
+	passed := newChangeLineCounter()
 
 	self.installDiffLineRestore(view,
 		func(rows []gocui.DiffLineContent, offset int) (int, bool) {
 			for i, row := range rows {
-				if info, ok := self.diffLineInfoFromRecords(row.Metadata); ok && info.IsChange() {
-					if seen == ordinal {
-						return offset + i, true
-					}
-					seen++
+				lines := lo.Map(parseDiffLineRecords(row.Metadata), func(line parsedDiffLine, _ int) types.DiffLineInfo {
+					return diffLineInfoIn(worktreePath, line)
+				})
+				if passed.add(lines) > ordinal {
+					return offset + i, true
 				}
 			}
 			return 0, false
 		},
 		func(contents []gocui.DiffLineContent) (int, bool) {
+			counter := newChangeLineCounter()
 			last, count := -1, 0
-			for i, row := range self.resolveDiffLines(contents) {
-				if !row.ok || !row.info.IsChange() {
-					continue
-				}
-				if count == ordinal {
+			for i, row := range self.resolveDiffLineIdentities(contents) {
+				newCount := counter.add(row)
+				if newCount > ordinal {
 					return i, true
 				}
-				count++
-				last = i
+				if newCount > count {
+					last, count = i, newCount
+				}
 			}
 			return last, last != -1
 		},

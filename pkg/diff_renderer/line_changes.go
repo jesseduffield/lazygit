@@ -24,6 +24,24 @@ type span struct {
 	start, end int
 }
 
+// comparison is what we have found out about the lines of a block of changes
+type comparison struct {
+	// For each deleted line, the index of the added line that is the changed version of
+	// it, or -1
+	pairs []int
+	// The parts to emphasize in each of the deleted and the added lines. There are none
+	// for a line that isn't in a pair.
+	inDeleted, inAdded [][]span
+}
+
+func newComparison(deletedCount, addedCount int) comparison {
+	return comparison{
+		pairs:     slices.Repeat([]int{-1}, deletedCount),
+		inDeleted: make([][]span, deletedCount),
+		inAdded:   make([][]span, addedCount),
+	}
+}
+
 // tokenizedLine is a line split into tokens. A token is a word, or a single
 // character outside of one.
 type tokenizedLine struct {
@@ -50,22 +68,21 @@ func newLineComparer() *lineComparer {
 	return &lineComparer{ids: map[string]int{}}
 }
 
-// compare returns the parts to emphasize in each of the deleted and the added
-// lines of a block. It has none for a line that isn't a changed version of
-// another one.
-func (self *lineComparer) compare(deleted, added []string) (inDeleted, inAdded [][]span) {
-	inDeleted, inAdded = make([][]span, len(deleted)), make([][]span, len(added))
+// compare finds out what changed between the deleted and the added lines of a block
+func (self *lineComparer) compare(deleted, added []string) comparison {
+	result := newComparison(len(deleted), len(added))
 	if len(deleted) == 0 || len(added) == 0 {
-		return inDeleted, inAdded
+		return result
 	}
 
 	deletedLines, addedLines := self.tokenizeAll(deleted), self.tokenizeAll(added)
-	for i, j := range self.pairLines(deletedLines, addedLines) {
+	result.pairs = self.pairLines(deletedLines, addedLines)
+	for i, j := range result.pairs {
 		if j != -1 {
-			inDeleted[i], inAdded[j] = self.changedSpans(deletedLines[i], addedLines[j])
+			result.inDeleted[i], result.inAdded[j] = self.changedSpans(deletedLines[i], addedLines[j])
 		}
 	}
-	return inDeleted, inAdded
+	return result
 }
 
 func (self *lineComparer) tokenizeAll(lines []string) []tokenizedLine {

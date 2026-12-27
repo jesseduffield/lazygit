@@ -158,6 +158,15 @@ func validateDiffRenderers(diffRenderers []DiffRendererConfig) error {
 		if diffRenderer.LineNumbers && diffRenderer.Type != "builtin" {
 			return errors.New("git.diffRenderers: 'lineNumbers' can only be used with diff renderer type 'builtin'.")
 		}
+		if diffRenderer.DiffType != "" {
+			if diffRenderer.Type != "builtin" {
+				return errors.New("git.diffRenderers: 'diffType' can only be used with diff renderer type 'builtin'.")
+			}
+			if err := validateEnum("git.diffRenderers.diffType", diffRenderer.DiffType,
+				[]string{"unified", "colorWords", "sideBySide"}); err != nil {
+				return err
+			}
+		}
 		switch diffRenderer.Type {
 		case "stdinFilter", "":
 			if diffRenderer.Command == "" {

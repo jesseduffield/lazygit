@@ -147,6 +147,12 @@ func (self *DiffRendererConfigManager) ShowLineNumbers() bool {
 	return self.currentDiffRendererConfig().LineNumbers
 }
 
+// GetDiffType returns how the builtin renderer should lay out the diff; it is empty for the
+// default.
+func (self *DiffRendererConfigManager) GetDiffType() string {
+	return self.currentDiffRendererConfig().DiffType
+}
+
 func (self *DiffRendererConfigManager) CycleDiffRenderers() {
 	self.diffRendererIndex = (self.diffRendererIndex + 1) % len(self.getUserConfig().Git.DiffRenderers)
 }
