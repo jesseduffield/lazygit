@@ -86,20 +86,18 @@ func (gui *Gui) plainRender(spec renderSpec) (startRender, onCloseRender) {
 
 // startCmdWithPipe starts cmd with its stdout and stderr going to a single
 // pipe, and returns the command along with the pipe's read end, in the shape
-// that NewCmdTask expects from its start func. It never returns a nil reader,
-// because NewCmdTask's scanner panics on one: when the pipe can't be created
-// the command isn't started at all, and an empty reader is returned so that
-// the task shuts down cleanly with the error in the log.
+// that NewCmdTask expects from its start func. If the command can't be started,
+// the returned reader provides the error instead, so that the view shows what
+// went wrong where the output would have been.
 func startCmdWithPipe(cmd *exec.Cmd, log *logrus.Entry) (tasks.Cmd, io.ReadCloser) {
 	r, err := cmd.StdoutPipe()
+	if err == nil {
+		cmd.Stderr = cmd.Stdout
+		err = cmd.Start()
+	}
 	if err != nil {
 		log.Error(err)
-		return tasks.ExecCmd{Cmd: cmd}, io.NopCloser(strings.NewReader(""))
-	}
-	cmd.Stderr = cmd.Stdout
-
-	if err := cmd.Start(); err != nil {
-		log.Error(err)
+		return tasks.ExecCmd{Cmd: cmd}, io.NopCloser(strings.NewReader(err.Error()))
 	}
 
 	return tasks.ExecCmd{Cmd: cmd}, r
