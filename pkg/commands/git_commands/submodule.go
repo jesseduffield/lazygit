@@ -238,6 +238,12 @@ func (self *SubmoduleCommands) GetCommitSummary(path string, sha string) (string
 // gitlinks, so we check out the chosen commit in the submodule itself; the
 // caller then stages the submodule to record the resolution.
 func (self *SubmoduleCommands) CheckoutConflictCommit(path string, sha string) error {
+	// Checking out a SHA detaches HEAD even when the branch already points there.
+	head, err := callGitRevParseInOtherRepo(self.cmd, path, "--verify", "HEAD")
+	if err == nil && head == sha {
+		return nil
+	}
+
 	cmdArgs := NewGitCmd("checkout").Dir(path).Arg(sha).ToArgv()
 	return ForOtherRepo(self.cmd.New(cmdArgs)).Run()
 }
