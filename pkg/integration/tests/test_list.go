@@ -596,6 +596,7 @@ var tests = []*components.IntegrationTest{
 	main_view.ApplyCustomPatchWithModifiedFileConflict,
 	main_view.BuildPatchFromACommitsDiff,
 	main_view.BuildPatchFromAReflogEntry,
+	main_view.BuildPatchFromASideBySideDiff,
 	main_view.BuildPatchFromAWholeCommitsDiff,
 	main_view.BuildPatchWithMixedSelections,
 	main_view.ChangeContextSizeWhileBuildingPatch,

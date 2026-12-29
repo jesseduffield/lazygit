@@ -286,23 +286,47 @@ func (self *DiffLineHelper) restoreDiffLinePositionOnRerender(
 	)
 }
 
+// changeLineCounter counts the change lines that the rows of a rendering show. A row can
+// show more than one, and a change line can take several rows, so this isn't the same as
+// counting rows.
+type changeLineCounter struct {
+	seen map[patchLine]bool
+}
+
+func newChangeLineCounter() *changeLineCounter {
+	return &changeLineCounter{seen: map[patchLine]bool{}}
+}
+
+// add takes the diff lines that the next row shows, and returns how many change lines
+// there have been so far.
+func (self *changeLineCounter) add(row []types.DiffLineInfo) int {
+	for _, info := range row {
+		if info.IsChange() {
+			self.seen[patchLineOf(info)] = true
+		}
+	}
+	return len(self.seen)
+}
+
 // ChangeLineOrdinal returns how many change lines of view's rendered diff come before
-// the given buffer line — that line's place in the sequence of changes.
+// the ones that the given buffer line shows — their place in the sequence of changes.
 //
 // It is how a place in a diff is remembered across acting on it: an action consumes
 // the lines it acted on, so the identity of the line the user was on is gone, but the
 // place it left behind is the same one that identity used to have.
 func (self *DiffLineHelper) ChangeLineOrdinal(view *gocui.View, bufferLine int) int {
-	ordinal := 0
-	for i, row := range self.resolveDiffLines(diffLineContents(view)) {
-		if i >= bufferLine {
+	counter := newChangeLineCounter()
+	for i, row := range self.resolveDiffLineIdentities(diffLineContents(view)) {
+		if i == bufferLine {
+			// The rows before this one may have shown the beginning of its lines
+			for _, info := range row {
+				delete(counter.seen, patchLineOf(info))
+			}
 			break
 		}
-		if row.ok && row.info.IsChange() {
-			ordinal++
-		}
+		counter.add(row)
 	}
-	return ordinal
+	return len(counter.seen)
 }
 
 // RevealChangeLineAtOrdinal arranges for view's next re-render to be shown with the
@@ -317,33 +341,36 @@ func (self *DiffLineHelper) ChangeLineOrdinal(view *gocui.View, bufferLine int) 
 func (self *DiffLineHelper) RevealChangeLineAtOrdinal(
 	view *gocui.View, ordinal int, place func(viewLine int), done func(),
 ) {
-	// How many change lines the incremental search has passed, so that it can carry on
+	// The search of the loading content runs on the task's own goroutine, where the
+	// repo we are in may not be read, so take it here, on the UI thread.
+	worktreePath := self.c.Git().RepoPaths.WorktreePath()
+	// The change lines that the incremental search has passed, so that it can carry on
 	// counting where it left off.
-	seen := 0
+	passed := newChangeLineCounter()
 
 	self.installDiffLineRestore(view,
 		func(rows []gocui.DiffLineContent, offset int) (int, bool) {
 			for i, row := range rows {
-				if info, ok := self.diffLineInfoFromRecords(row.Metadata); ok && info.IsChange() {
-					if seen == ordinal {
-						return offset + i, true
-					}
-					seen++
+				lines := lo.Map(parseDiffLineRecords(row.Metadata), func(line parsedDiffLine, _ int) types.DiffLineInfo {
+					return diffLineInfoIn(worktreePath, line)
+				})
+				if passed.add(lines) > ordinal {
+					return offset + i, true
 				}
 			}
 			return 0, false
 		},
 		func(contents []gocui.DiffLineContent) (int, bool) {
+			counter := newChangeLineCounter()
 			last, count := -1, 0
-			for i, row := range self.resolveDiffLines(contents) {
-				if !row.ok || !row.info.IsChange() {
-					continue
-				}
-				if count == ordinal {
+			for i, row := range self.resolveDiffLineIdentities(contents) {
+				newCount := counter.add(row)
+				if newCount > ordinal {
 					return i, true
 				}
-				count++
-				last = i
+				if newCount > count {
+					last, count = i, newCount
+				}
 			}
 			return last, last != -1
 		},
