@@ -42,46 +42,31 @@ func NewDiffLineHelper(c *HelperCommon) *DiffLineHelper {
 // ok is false when the row's identity can't be recovered, in which case the
 // caller must not act on the line at all.
 func (self *DiffLineHelper) GetDiffLineInfo(view *gocui.View, viewLineIdx int) (types.DiffLineInfo, bool) {
-	identities, ok := self.diffLineIdentitiesAt(view, viewLineIdx)
-	if !ok {
-		return types.DiffLineInfo{}, false
-	}
-	return identities[0], true
-}
-
-// diffLineIdentitiesAt recovers every diff line the row at the given (wrapped) view
-// line shows, left to right. It is GetDiffLineInfo's form for a reader that can't
-// settle for the line the row leads with: an end of a selection covers its whole
-// row, so where a rendering puts a modification's two halves side by side it covers
-// both of them. ok is false when the row's identity can't be recovered at all.
-func (self *DiffLineHelper) diffLineIdentitiesAt(
-	view *gocui.View, viewLineIdx int,
-) ([]types.DiffLineInfo, bool) {
 	// The cursor and clicks land on a view line, which counts wrapped segments;
 	// the contents are indexed by unwrapped buffer line.
 	bufferLineIdx, ok := view.BufferLineForViewLine(viewLineIdx)
 	if !ok {
-		return nil, false
+		return types.DiffLineInfo{}, false
 	}
 
 	contents := diffLineContents(view)
 	if bufferLineIdx >= len(contents) {
-		return nil, false
+		return types.DiffLineInfo{}, false
 	}
 
 	if renderingStatesDiffLines(contents) {
 		if identities := self.diffLineIdentitiesFromRecords(contents[bufferLineIdx].Metadata); len(identities) > 0 {
-			return self.inRepoTerms(view, identities), true
+			return self.inRepoTerms(view, identities)[0], true
 		}
-		return nil, false
+		return types.DiffLineInfo{}, false
 	}
 
 	parsed, ok := parseDiffLineFromBuffer(diffLineTexts(contents), bufferLineIdx)
 	if !ok {
-		return nil, false
+		return types.DiffLineInfo{}, false
 	}
 
-	return self.inRepoTerms(view, []types.DiffLineInfo{self.diffLineInfo(parsed)}), true
+	return self.inRepoTerms(view, []types.DiffLineInfo{self.diffLineInfo(parsed)})[0], true
 }
 
 // diffLineIdentitiesFromRecords recovers the identity of every diff line the row's
@@ -178,7 +163,8 @@ func diffLineInfoConverterIn(worktreePath string) func(parsedDiffLine) types.Dif
 	return func(parsed parsedDiffLine) types.DiffLineInfo {
 		if absolutePath == "" || parsed.Path != path {
 			path = parsed.Path
-			absolutePath = parsed.Path
+			// On Windows, Clean also turns slashes into backslashes, as Join does.
+			absolutePath = filepath.Clean(parsed.Path)
 			if !filepath.IsAbs(absolutePath) {
 				absolutePath = filepath.Join(worktreePath, absolutePath)
 			}
