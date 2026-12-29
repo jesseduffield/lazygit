@@ -21,8 +21,10 @@ func GetSchemaDir() string {
 }
 
 // GenerateSchema writes the schema of the user config, and returns it together
-// with the properties that repeat the fields of a struct that the schema has at
-// an earlier path.
+// with the properties whose struct Config.md shows without its fields. These are
+// the ones that repeat the fields of a struct that the schema has at an earlier
+// path, and gui.theme.diffColors, whose fields are listed in
+// Custom_DiffRenderers.md.
 func GenerateSchema() (*jsonschema.Schema, []*jsonschema.Schema) {
 	schema, repeatedStructs := customReflect(&config.UserConfig{})
 	obj, _ := json.MarshalIndent(schema, "", "  ")
@@ -32,7 +34,12 @@ func GenerateSchema() (*jsonschema.Schema, []*jsonschema.Schema) {
 		fmt.Println("Error writing to file:", err)
 		return nil, nil
 	}
-	return schema, repeatedStructs
+
+	diffColors := schema.Definitions["UserConfig"]
+	for _, key := range []string{"gui", "theme", "diffColors"} {
+		diffColors = getSubSchema(schema, diffColors, key)
+	}
+	return schema, append(repeatedStructs, diffColors)
 }
 
 func getSubSchema(rootSchema, parentSchema *jsonschema.Schema, key string) *jsonschema.Schema {

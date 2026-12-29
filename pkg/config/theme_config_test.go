@@ -17,9 +17,14 @@ func TestThemeForBackground(t *testing.T) {
 				{Pattern: "^docs/", Color: "cyan"},
 				{Pattern: "^feature/", Color: "green"},
 			},
+			DiffColors: DiffColorsConfig{
+				DeletedLine: StyleConfig{Bg: "red"},
+				AddedLine:   StyleConfig{Fg: []string{"white", "bold"}, Bg: "green"},
+			},
 		},
 		DarkTheme: ThemeConfig{
 			ActiveBorderColor: []string{"yellow"},
+			DiffColors:        DiffColorsConfig{AddedLine: StyleConfig{Bg: "blue"}},
 		},
 		LightTheme: ThemeConfig{
 			InactiveBorderColor: []string{"#777777"},
@@ -36,6 +41,10 @@ func TestThemeForBackground(t *testing.T) {
 	assert.Equal(t, []string{"default"}, dark.InactiveBorderColor)
 	assert.Equal(t, map[string]string{"Alice": "red", "Bob": "blue"}, dark.AuthorColors)
 	assert.Equal(t, gui.Theme.BranchColorPatterns, dark.BranchColorPatterns)
+	assert.Equal(t, DiffColorsConfig{
+		DeletedLine: StyleConfig{Bg: "red"},
+		AddedLine:   StyleConfig{Fg: []string{"white", "bold"}, Bg: "blue"},
+	}, dark.DiffColors)
 
 	light := gui.ThemeForBackground(true, "")
 	assert.Equal(t, []string{"green"}, light.ActiveBorderColor)
@@ -46,6 +55,7 @@ func TestThemeForBackground(t *testing.T) {
 		{Pattern: "^docs/", Color: "#008080"},
 		{Pattern: "^feature/", Color: "green"},
 	}, light.BranchColorPatterns)
+	assert.Equal(t, gui.Theme.DiffColors, light.DiffColors)
 
 	assert.Equal(t, map[string]string{"Alice": "red", "Bob": "blue"}, gui.Theme.AuthorColors,
 		"merging must leave the themes it merges alone")
@@ -53,20 +63,27 @@ func TestThemeForBackground(t *testing.T) {
 
 func TestEveryThemeFieldCanBeOverridden(t *testing.T) {
 	var override ThemeConfig
-	overrideValue := reflect.ValueOf(&override).Elem()
-	for i := range overrideValue.NumField() {
-		field := overrideValue.Field(i)
-		switch field.Interface().(type) {
-		case []string:
-			field.Set(reflect.ValueOf([]string{"#123456"}))
-		case map[string]string:
-			field.Set(reflect.ValueOf(map[string]string{"key": "#123456"}))
-		case ColorPatterns:
-			field.Set(reflect.ValueOf(ColorPatterns{{Pattern: "key", Color: "#123456"}}))
-		default:
-			t.Fatalf("no test value for theme field %s", overrideValue.Type().Field(i).Name)
+	var setFields func(structValue reflect.Value)
+	setFields = func(structValue reflect.Value) {
+		for i := range structValue.NumField() {
+			field := structValue.Field(i)
+			switch field.Interface().(type) {
+			case []string:
+				field.Set(reflect.ValueOf([]string{"#123456"}))
+			case map[string]string:
+				field.Set(reflect.ValueOf(map[string]string{"key": "#123456"}))
+			case ColorPatterns:
+				field.Set(reflect.ValueOf(ColorPatterns{{Pattern: "key", Color: "#123456"}}))
+			case string:
+				field.SetString("#123456")
+			case DiffColorsConfig, StyleConfig:
+				setFields(field)
+			default:
+				t.Fatalf("no test value for theme field %s", structValue.Type().Field(i).Name)
+			}
 		}
 	}
+	setFields(reflect.ValueOf(&override).Elem())
 
 	gui := GetDefaultConfig().Gui
 	gui.DarkTheme = override
@@ -119,7 +136,7 @@ func setThemeFields(theme ThemeConfig) []string {
 	var fields []string
 	themeValue := reflect.ValueOf(theme)
 	for i := range themeValue.NumField() {
-		if themeValue.Field(i).Len() > 0 {
+		if !themeValue.Field(i).IsZero() {
 			fields = append(fields, themeValue.Type().Field(i).Name)
 		}
 	}

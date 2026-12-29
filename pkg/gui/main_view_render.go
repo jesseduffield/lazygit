@@ -254,6 +254,7 @@ func (gui *Gui) builtinRender(spec renderSpec) (startRender, onCloseRender) {
 		LightBackground: gui.terminalHasLightBackground(),
 		BackgroundColor: gui.terminalBackgroundColor(),
 		Colors:          gui.g.Colors(),
+		CustomColors:    gui.themeConfig().DiffColors,
 		Tr:              gui.c.Tr,
 	}
 

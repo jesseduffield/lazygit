@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/jesseduffield/lazygit/pkg/config"
+	"github.com/jesseduffield/lazygit/pkg/theme"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
@@ -11,7 +13,8 @@ import (
 // escape sequence, and they are empty for normal text.
 type style struct {
 	// The color of the text, and attributes such as bold
-	text       string
+	text string
+	// The background color, or the reverse attribute
 	background string
 }
 
@@ -81,6 +84,39 @@ func newPalette(lightBackground bool, backgroundColor string, colorCount int) pa
 	default:
 		return basicPalette()
 	}
+}
+
+// withCustomColors returns the palette with the colors that the user has configured in
+// place of its own ones
+func (self palette) withCustomColors(colors config.DiffColorsConfig) palette {
+	set := func(s *style, custom config.StyleConfig) {
+		if len(custom.Fg) > 0 {
+			s.text = theme.GetTextStyle(custom.Fg, false).Code()
+		}
+		if custom.Bg != "" {
+			s.background = theme.GetTextStyle([]string{custom.Bg}, true).Code()
+		}
+	}
+
+	set(&self.deleted.normal, colors.DeletedLine)
+	set(&self.deleted.emphasized, colors.DeletedWords)
+	set(&self.deleted.moved, colors.MovedFrom)
+	set(&self.deleted.movedAlternative, colors.MovedFromAlternative)
+	set(&self.added.normal, colors.AddedLine)
+	set(&self.added.emphasized, colors.AddedWords)
+	set(&self.added.moved, colors.MovedTo)
+	set(&self.added.movedAlternative, colors.MovedToAlternative)
+	set(&self.whitespaceError, colors.WhitespaceError)
+	set(&self.conflictHeader, colors.ConflictHeader)
+	set(&self.conflictHeaderNote, colors.ConflictHeaderNote)
+	set(&self.conflictEnd, colors.ConflictEnd)
+	set(&self.fileHeader, colors.FileHeader)
+	set(&self.fileHeaderNote, colors.FileHeaderNote)
+	set(&self.fileHeaderRule, colors.FileHeaderRule)
+	set(&self.hunkHeader, colors.HunkHeader)
+	set(&self.hunkHeaderNote, colors.HunkHeaderNote)
+	set(&self.faint, colors.Faint)
+	return self
 }
 
 // rgbPalette derives all colors from the background color. This way they keep the
@@ -208,7 +244,7 @@ func basicPalette() palette {
 		green   = style{text: "32"}
 		yellow  = style{text: "33"}
 		cyan    = style{text: "36"}
-		reverse = style{text: "7"}
+		reverse = style{background: "7"}
 	)
 	return palette{
 		deleted:            changeStyles{normal: red, emphasized: red.with(reverse), moved: red.with(dim), movedAlternative: red.with(dim)},

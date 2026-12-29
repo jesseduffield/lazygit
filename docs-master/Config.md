@@ -234,6 +234,11 @@ gui:
     # See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-branch-color
     branchColorPatterns: {}
 
+    # Colors of the builtin diff renderer. By default, they are computed from the
+    # terminal's background color.
+    # See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md#colors
+    diffColors: {}
+
   # Colors and styles that override those in 'theme' when the terminal has a dark
   # background. It has the same fields as 'theme'.
   # See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#themes-for-dark-and-light-backgrounds

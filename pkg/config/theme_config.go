@@ -82,7 +82,17 @@ func mergeThemeField(values []any) any {
 		return lo.Reduce(values, func(merged ColorPatterns, v any, _ int) ColorPatterns {
 			return merged.over(v.(ColorPatterns))
 		}, nil)
+	case string:
+		return lo.CoalesceOrEmpty(ofType[string](values)...)
+	case DiffColorsConfig:
+		return mergeFields(ofType[DiffColorsConfig](values)...)
+	case StyleConfig:
+		return mergeFields(ofType[StyleConfig](values)...)
 	default:
 		panic(fmt.Sprintf("don't know how to merge a theme field of type %T", values[0]))
 	}
+}
+
+func ofType[T any](values []any) []T {
+	return lo.Map(values, func(v any, _ int) T { return v.(T) })
 }

@@ -79,6 +79,38 @@ git:
       name: line numbers
 ```
 
+### Colors
+
+The renderer computes its colors from the background color of your terminal. To change some of them, set them in `gui.theme.diffColors`. Each of them can have a text color (`fg`, a list with a color and attributes) and a background color (`bg`). These are all of them, with the values that they have by default if the background is black:
+
+```yaml
+gui:
+  theme:
+    diffColors:
+      deletedLine: { bg: '#600000' }
+      deletedWords: { bg: '#a61313' } # the words that changed within a line
+      movedFrom: { bg: '#38111c' } # moved lines, if git's diff.colorMoved config is set
+      movedFromAlternative: { bg: '#40200d' } # every other one of several moved blocks in a row
+      addedLine: { bg: '#003c00' }
+      addedWords: { bg: '#0e6d0e' }
+      movedTo: { bg: '#0a2926' }
+      movedToAlternative: { bg: '#2b2b13' }
+      whitespaceError: { bg: '#e60000' }
+      conflictHeader: { bg: '#4d3500', fg: [bold] }
+      conflictHeaderNote: { bg: '#4d3500' } # the name of the branch or commit
+      conflictEnd: { fg: ['#b37b00'] }
+      fileHeader: { fg: ['#f2d53d', bold] }
+      fileHeaderNote: { fg: ['#8c8c8c'] } # e.g. the old name of a renamed file
+      fileHeaderRule: { fg: ['#f2d53d'] }
+      hunkHeader: { fg: ['#5697e6', bold] }
+      hunkHeaderNote: { fg: ['#5697e6'] } # the function that the hunk is in
+      faint: { fg: ['#8c8c8c'] } # e.g. line numbers
+```
+
+See [Color Attributes](./Config.md#color-attributes) for the values that you can use. If you want different colors for dark and light backgrounds, set `diffColors` in [`gui.darkTheme` or `gui.lightTheme`](./Config.md#themes-for-dark-and-light-backgrounds).
+
+### Using git's own diff instead
+
 If you prefer git's own diff, for example because you have customized its colors with git's `color.diff` config, use this:
 
 ```yaml
