@@ -26,10 +26,7 @@ func TestDiffLineInfoConverterIn(t *testing.T) {
 		{Path: filepath.Join(worktreePath, "a.txt"), Type: types.DiffLineDeleted, NewLine: 2, OldLine: 1},
 		{Path: filepath.Join(worktreePath, "dir", "b.txt"), Type: types.DiffLineContext, NewLine: 3},
 		{Path: absolutePath, Type: types.DiffLineAdded, NewLine: 4},
-		/* EXPECTED:
 		{Path: absolutePath, Type: types.DiffLineAdded, NewLine: 5},
-		ACTUAL: */
-		{Path: filepath.ToSlash(absolutePath), Type: types.DiffLineAdded, NewLine: 5},
 		{Path: filepath.Join(worktreePath, "a.txt"), Type: types.DiffLineAdded, NewLine: 6},
 	}
 

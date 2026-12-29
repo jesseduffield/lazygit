@@ -163,7 +163,8 @@ func diffLineInfoConverterIn(worktreePath string) func(parsedDiffLine) types.Dif
 	return func(parsed parsedDiffLine) types.DiffLineInfo {
 		if absolutePath == "" || parsed.Path != path {
 			path = parsed.Path
-			absolutePath = parsed.Path
+			// On Windows, Clean also turns slashes into backslashes, as Join does.
+			absolutePath = filepath.Clean(parsed.Path)
 			if !filepath.IsAbs(absolutePath) {
 				absolutePath = filepath.Join(worktreePath, absolutePath)
 			}
