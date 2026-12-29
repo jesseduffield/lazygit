@@ -81,7 +81,16 @@ git:
 
 ### Colors
 
-The renderer computes its colors from the background color of your terminal. To change some of them, set them in `gui.theme.diffColors`. Each of them can have a text color (`fg`, a list with a color and attributes) and a background color (`bg`). These are all of them, with the values that they have by default if the background is black:
+Deleted and added lines have a colored background by default. If you prefer colored text with `-` and `+` signs, similar to git's own diffs, choose a different scheme:
+
+```yaml
+gui:
+  theme:
+    diffColors:
+      scheme: coloredText
+```
+
+In both schemes, you can also set the colors yourself. Each of them can have a text color (`fg`, a list with a color and attributes) and a background color (`bg`). The defaults are computed from the background color of your terminal. These are all the colors, with the values that they have in the `coloredBackground` scheme if the background is black:
 
 ```yaml
 gui:

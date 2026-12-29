@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gittest"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/i18n"
@@ -103,7 +104,7 @@ func makeReadable(output string) string {
 	return output
 }
 
-func TestBlankChangedLinesAreVisibleWithFewColors(t *testing.T) {
+func TestBlankChangedLinesAreVisibleWithoutBackground(t *testing.T) {
 	scenarios := []struct {
 		name     string
 		diff     string
@@ -174,8 +175,14 @@ index 1111111,2222222..0000000
 
 	for _, s := range scenarios {
 		t.Run(s.name, func(t *testing.T) {
-			output := renderAsPlainText(s.diff, Options{Colors: 8})
-			assert.Equal(t, s.expected, strings.Split(output, "\n"))
+			for _, options := range []Options{
+				{Colors: 8},
+				{Colors: 256, CustomColors: config.DiffColorsConfig{Scheme: "coloredText"}},
+				{Colors: 1 << 24, CustomColors: config.DiffColorsConfig{Scheme: "coloredText"}},
+			} {
+				output := renderAsPlainText(s.diff, options)
+				assert.Equal(t, s.expected, strings.Split(output, "\n"))
+			}
 		})
 	}
 }

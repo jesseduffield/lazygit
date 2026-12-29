@@ -343,373 +343,6 @@
       "type": "object",
       "description": "Custom icons for filenames and file extensions\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-files-icon--color"
     },
-    "DiffColorsConfig": {
-      "properties": {
-        "deletedLine": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "Deleted lines"
-        },
-        "deletedWords": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The words that changed within a deleted line"
-        },
-        "movedFrom": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "Deleted lines that were moved elsewhere. Git only looks for these if its diff.colorMoved config is set."
-        },
-        "movedFromAlternative": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "Like movedFrom, for every other one of several moved blocks that follow each other"
-        },
-        "addedLine": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "Added lines"
-        },
-        "addedWords": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The words that changed within an added line"
-        },
-        "movedTo": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "Added lines that were moved from elsewhere. Git only looks for these if its diff.colorMoved config is set."
-        },
-        "movedToAlternative": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "Like movedTo, for every other one of several moved blocks that follow each other"
-        },
-        "whitespaceError": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "Whitespace errors, such as trailing spaces"
-        },
-        "conflictHeader": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The bar above each side of a merge conflict"
-        },
-        "conflictHeaderNote": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The name of the branch or commit in that bar"
-        },
-        "conflictEnd": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The line at the end of a merge conflict"
-        },
-        "fileHeader": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The name of a file"
-        },
-        "fileHeaderNote": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The text next to the name of a file, e.g. its old name if it was renamed"
-        },
-        "fileHeaderRule": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The line after the name of a file"
-        },
-        "hunkHeader": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The position of a hunk"
-        },
-        "hunkHeaderNote": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "The name of the function that a hunk is in"
-        },
-        "faint": {
-          "properties": {
-            "fg": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "description": "Color of the text, and attributes such as 'bold'"
-            },
-            "bg": {
-              "type": "string",
-              "description": "Background color"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "description": "Text that matters less than the diff itself, such as line numbers"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "The colors of the builtin diff renderer."
-    },
     "DiffRendererConfig": {
       "properties": {
         "type": {
@@ -1285,6 +918,15 @@
             },
             "diffColors": {
               "properties": {
+                "scheme": {
+                  "type": "string",
+                  "enum": [
+                    "coloredBackground",
+                    "coloredText"
+                  ],
+                  "description": "How deleted and added lines are shown.\nOne of: 'coloredBackground' (default) | 'coloredText'\n'coloredText' is similar to git's own diffs. It uses the red and green of the terminal's palette, and shows - and + signs in front of the lines.",
+                  "default": "coloredBackground"
+                },
                 "deletedLine": {
                   "properties": {
                     "fg": {
@@ -1648,7 +1290,7 @@
               },
               "additionalProperties": false,
               "type": "object",
-              "description": "Colors of the builtin diff renderer. By default, they are computed from the terminal's background color.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md#colors"
+              "description": "Colors of the builtin diff renderer, and whether deleted and added lines have a colored background or colored text.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md#colors"
             }
           },
           "additionalProperties": false,
@@ -1783,6 +1425,14 @@
             },
             "diffColors": {
               "properties": {
+                "scheme": {
+                  "type": "string",
+                  "enum": [
+                    "coloredBackground",
+                    "coloredText"
+                  ],
+                  "description": "How deleted and added lines are shown.\nOne of: 'coloredBackground' (default) | 'coloredText'\n'coloredText' is similar to git's own diffs. It uses the red and green of the terminal's palette, and shows - and + signs in front of the lines."
+                },
                 "deletedLine": {
                   "properties": {
                     "fg": {
@@ -2146,7 +1796,7 @@
               },
               "additionalProperties": false,
               "type": "object",
-              "description": "Colors of the builtin diff renderer. By default, they are computed from the terminal's background color.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md#colors"
+              "description": "Colors of the builtin diff renderer, and whether deleted and added lines have a colored background or colored text.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md#colors"
             }
           },
           "additionalProperties": false,
@@ -2281,6 +1931,14 @@
             },
             "diffColors": {
               "properties": {
+                "scheme": {
+                  "type": "string",
+                  "enum": [
+                    "coloredBackground",
+                    "coloredText"
+                  ],
+                  "description": "How deleted and added lines are shown.\nOne of: 'coloredBackground' (default) | 'coloredText'\n'coloredText' is similar to git's own diffs. It uses the red and green of the terminal's palette, and shows - and + signs in front of the lines."
+                },
                 "deletedLine": {
                   "properties": {
                     "fg": {
@@ -2644,7 +2302,7 @@
               },
               "additionalProperties": false,
               "type": "object",
-              "description": "Colors of the builtin diff renderer. By default, they are computed from the terminal's background color.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md#colors"
+              "description": "Colors of the builtin diff renderer, and whether deleted and added lines have a colored background or colored text.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md#colors"
             }
           },
           "additionalProperties": false,

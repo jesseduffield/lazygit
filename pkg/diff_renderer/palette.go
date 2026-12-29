@@ -79,19 +79,32 @@ type palette struct {
 
 // newPalette returns the colors that go with the terminal's background.
 // backgroundColor is given as #rrggbb, or empty if we don't know it. colorCount is
-// the number of colors that the terminal can show.
-func newPalette(lightBackground bool, backgroundColor string, colorCount int) palette {
+// the number of colors that the terminal can show. coloredText says whether to show
+// changes with colored text instead of colored backgrounds.
+func newPalette(lightBackground bool, backgroundColor string, colorCount int, coloredText bool) palette {
+	var result palette
+	var changedWords style
 	switch {
 	case colorCount >= 1<<24:
 		if len(backgroundColor) != 7 || !utils.IsValidHexValue(backgroundColor) {
 			backgroundColor = lo.Ternary(lightBackground, "#ffffff", "#000000")
 		}
-		return rgbPalette(lightBackground, backgroundColor)
+		result = rgbPalette(lightBackground, backgroundColor)
+		changedWords = rgbBackground(lo.Ternary(lightBackground,
+			utils.MixHexColors(backgroundColor, "#000000", 0.08),
+			utils.MixHexColors(backgroundColor, "#ffffff", 0.12)))
 	case colorCount >= 256:
-		return palette256(lightBackground)
+		result = palette256(lightBackground)
+		changedWords = background256(lo.Ternary(lightBackground, 254, 236))
 	default:
 		return basicPalette()
 	}
+
+	if coloredText {
+		result.deleted, result.added = coloredTextStyles(changedWords)
+		result.showSigns = true
+	}
+	return result
 }
 
 // withCustomColors returns the palette with the colors that the user has configured in

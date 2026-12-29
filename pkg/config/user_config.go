@@ -275,7 +275,7 @@ type ThemeConfig struct {
 	AuthorColors map[string]string `yaml:"authorColors"`
 	// See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-branch-color
 	BranchColorPatterns ColorPatterns `yaml:"branchColorPatterns"`
-	// Colors of the builtin diff renderer. By default, they are computed from the terminal's background color.
+	// Colors of the builtin diff renderer, and whether deleted and added lines have a colored background or colored text.
 	// See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md#colors
 	DiffColors DiffColorsConfig `yaml:"diffColors"`
 }
@@ -283,6 +283,10 @@ type ThemeConfig struct {
 // The colors of the builtin diff renderer. What is not set gets its default from
 // the renderer.
 type DiffColorsConfig struct {
+	// How deleted and added lines are shown.
+	// One of: 'coloredBackground' (default) | 'coloredText'
+	// 'coloredText' is similar to git's own diffs. It uses the red and green of the terminal's palette, and shows - and + signs in front of the lines.
+	Scheme string `yaml:"scheme" jsonschema:"enum=coloredBackground,enum=coloredText"`
 	// Deleted lines
 	DeletedLine StyleConfig `yaml:"deletedLine"`
 	// The words that changed within a deleted line
@@ -985,6 +989,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				MarkedBaseCommitFgColor:    []string{"blue"},
 				UnstagedChangesColor:       []string{"red"},
 				DefaultFgColor:             []string{"default"},
+				DiffColors:                 DiffColorsConfig{Scheme: "coloredBackground"},
 			},
 			CommitLength:                        CommitLengthConfig{Show: true},
 			SkipNoStagedFilesWarning:            false,

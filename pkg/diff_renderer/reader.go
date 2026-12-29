@@ -28,8 +28,8 @@ type Options struct {
 	BackgroundColor string
 	// The number of colors that the terminal can show
 	Colors int
-	// The colors that the user has configured. They replace the ones that the renderer
-	// picks for the background color.
+	// The scheme that the user has configured, and the colors that replace the ones of
+	// that scheme
 	CustomColors config.DiffColorsConfig
 	Tr           *i18n.TranslationSet
 }

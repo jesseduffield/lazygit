@@ -95,8 +95,8 @@ func newRenderer(output *bytes.Buffer, options Options) *renderer {
 	return &renderer{
 		output:  output,
 		options: options,
-		palette: newPalette(options.LightBackground, options.BackgroundColor, options.Colors).
-			withCustomColors(options.CustomColors),
+		palette: newPalette(options.LightBackground, options.BackgroundColor, options.Colors,
+			options.CustomColors.Scheme == "coloredText").withCustomColors(options.CustomColors),
 	}
 }
 

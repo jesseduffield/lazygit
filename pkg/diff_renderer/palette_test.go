@@ -37,11 +37,24 @@ func TestCustomColorsWithFewColors(t *testing.T) {
 	assert.Equal(t, style{text: "36", background: "7"}, custom.added.emphasized)
 }
 
+func TestColoredTextScheme(t *testing.T) {
+	colors := config.DiffColorsConfig{
+		Scheme:       "coloredText",
+		DeletedWords: config.StyleConfig{Bg: "blue"},
+	}
+	palette := newRenderer(nil, Options{Colors: 1 << 24, CustomColors: colors}).palette
+	assert.Equal(t, style{text: "31"}, palette.deleted.normal)
+	assert.Equal(t, style{text: "31", background: "44"}, palette.deleted.emphasized)
+	assert.Equal(t, style{text: "32"}, palette.added.normal)
+	assert.Equal(t, style{text: "32", background: "48;2;31;31;31"}, palette.added.emphasized)
+	assert.Equal(t, rgbPalette(false, "#000000").fileHeader, palette.fileHeader)
+}
+
 // The documentation lists all colors with their defaults for a black background
 func TestDocumentedColorsAreTheDefaults(t *testing.T) {
 	docs, err := os.ReadFile("../../docs-master/Custom_DiffRenderers.md")
 	assert.NoError(t, err)
-	example := regexp.MustCompile("(?s)```yaml\n(gui:\n  theme:\n    diffColors:\n.*?)```").FindSubmatch(docs)
+	example := regexp.MustCompile("(?s)```yaml\n(gui:\n  theme:\n    diffColors:\n      deletedLine:.*?)```").FindSubmatch(docs)
 	assert.NotNil(t, example)
 
 	var userConfig config.UserConfig
