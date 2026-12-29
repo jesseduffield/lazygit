@@ -7,6 +7,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/theme"
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/samber/lo"
 )
 
 // style is the colors and the attributes of some text. Both parts are parameters of an
@@ -82,6 +83,9 @@ type palette struct {
 func newPalette(lightBackground bool, backgroundColor string, colorCount int) palette {
 	switch {
 	case colorCount >= 1<<24:
+		if len(backgroundColor) != 7 || !utils.IsValidHexValue(backgroundColor) {
+			backgroundColor = lo.Ternary(lightBackground, "#ffffff", "#000000")
+		}
 		return rgbPalette(lightBackground, backgroundColor)
 	case colorCount >= 256:
 		return palette256(lightBackground)
@@ -126,14 +130,8 @@ func (self palette) withCustomColors(colors config.DiffColorsConfig) palette {
 // rgbPalette derives all colors from the background color. This way they keep the
 // same distance from it however dark or light it is, and they take on its tint.
 func rgbPalette(lightBackground bool, backgroundColor string) palette {
-	if len(backgroundColor) != 7 || !utils.IsValidHexValue(backgroundColor) {
-		backgroundColor = "#000000"
-		if lightBackground {
-			backgroundColor = "#ffffff"
-		}
-	}
 	bg := func(color string, amount float64) style {
-		return style{background: "48;2;" + rgbParameters(utils.MixHexColors(backgroundColor, color, amount))}
+		return rgbBackground(utils.MixHexColors(backgroundColor, color, amount))
 	}
 	fg := func(color string, amount float64) style {
 		return style{text: "38;2;" + rgbParameters(utils.MixHexColors(backgroundColor, color, amount))}
@@ -194,6 +192,10 @@ func rgbPalette(lightBackground bool, backgroundColor string) palette {
 	}
 }
 
+func rgbBackground(color string) style {
+	return style{background: "48;2;" + rgbParameters(color)}
+}
+
 func rgbParameters(color string) string {
 	rgb, _ := strconv.ParseUint(color[1:], 16, 32)
 	return fmt.Sprintf("%d;%d;%d", rgb>>16&0xff, rgb>>8&0xff, rgb&0xff)
@@ -202,7 +204,7 @@ func rgbParameters(color string) string {
 // palette256 uses the colors of the 256-color palette that come closest to the
 // ones of rgbPalette for a black or a white background.
 func palette256(lightBackground bool) palette {
-	bg := func(color int) style { return style{background: fmt.Sprintf("48;5;%d", color)} }
+	bg := background256
 	fg := func(color int) style { return style{text: fmt.Sprintf("38;5;%d", color)} }
 
 	if lightBackground {
@@ -239,6 +241,10 @@ func palette256(lightBackground bool) palette {
 	}
 }
 
+func background256(color int) style {
+	return style{background: fmt.Sprintf("48;5;%d", color)}
+}
+
 var (
 	red     = style{text: "31"}
 	green   = style{text: "32"}
@@ -250,12 +256,12 @@ var (
 )
 
 // basicPalette is for terminals with only 8 or 16 colors. None of these work as a
-// background for a whole line, so the text itself gets the colors of the diff. For moved
-// lines, these are the same ones as in git's own diffs.
+// background for a whole line, so the text itself gets the colors of the diff.
 func basicPalette() palette {
+	deleted, added := coloredTextStyles(reverse)
 	return palette{
-		deleted:            changeStyles{normal: red, emphasized: red.with(reverse), moved: magenta.with(bold), movedAlternative: blue.with(bold)},
-		added:              changeStyles{normal: green, emphasized: green.with(reverse), moved: cyan.with(bold), movedAlternative: yellow.with(bold)},
+		deleted:            deleted,
+		added:              added,
 		whitespaceError:    red.with(reverse),
 		faint:              dim,
 		fileHeader:         yellow.with(bold),
@@ -268,4 +274,22 @@ func basicPalette() palette {
 		conflictEnd:        yellow,
 		showSigns:          true,
 	}
+}
+
+// coloredTextStyles shows changes with the same colors as git's own diffs. changedWords is
+// added to them for the words that changed in a line.
+func coloredTextStyles(changedWords style) (deleted, added changeStyles) {
+	deleted = changeStyles{
+		normal:           red,
+		emphasized:       red.with(changedWords),
+		moved:            magenta.with(bold),
+		movedAlternative: blue.with(bold),
+	}
+	added = changeStyles{
+		normal:           green,
+		emphasized:       green.with(changedWords),
+		moved:            cyan.with(bold),
+		movedAlternative: yellow.with(bold),
+	}
+	return deleted, added
 }
