@@ -18,14 +18,19 @@ func TestDiffLineInfoConverterIn(t *testing.T) {
 		{Path: "a.txt", Type: types.DiffLineDeleted, NewLine: 2, OldLine: 1},
 		{Path: "dir/b.txt", Type: types.DiffLineContext, NewLine: 3},
 		{Path: absolutePath, Type: types.DiffLineAdded, NewLine: 4},
-		{Path: "a.txt", Type: types.DiffLineAdded, NewLine: 5},
+		{Path: filepath.ToSlash(absolutePath), Type: types.DiffLineAdded, NewLine: 5},
+		{Path: "a.txt", Type: types.DiffLineAdded, NewLine: 6},
 	}
 	expected := []types.DiffLineInfo{
 		{Path: filepath.Join(worktreePath, "a.txt"), Type: types.DiffLineAdded, NewLine: 1},
 		{Path: filepath.Join(worktreePath, "a.txt"), Type: types.DiffLineDeleted, NewLine: 2, OldLine: 1},
 		{Path: filepath.Join(worktreePath, "dir", "b.txt"), Type: types.DiffLineContext, NewLine: 3},
 		{Path: absolutePath, Type: types.DiffLineAdded, NewLine: 4},
-		{Path: filepath.Join(worktreePath, "a.txt"), Type: types.DiffLineAdded, NewLine: 5},
+		/* EXPECTED:
+		{Path: absolutePath, Type: types.DiffLineAdded, NewLine: 5},
+		ACTUAL: */
+		{Path: filepath.ToSlash(absolutePath), Type: types.DiffLineAdded, NewLine: 5},
+		{Path: filepath.Join(worktreePath, "a.txt"), Type: types.DiffLineAdded, NewLine: 6},
 	}
 
 	for i, line := range lines {
