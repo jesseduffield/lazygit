@@ -139,8 +139,16 @@ func inlineSharedStructDefinitions(schema *jsonschema.Schema, rootDefinition str
 		}
 	}
 
-	for name := range inlinedDefinitions {
-		if !isReferenced(schema, "#/$defs/"+name) {
+	// An unused definition can still be referenced by another unused one, so this repeats
+	// until there are none left.
+	for {
+		unused := lo.Filter(lo.Keys(inlinedDefinitions), func(name string, _ int) bool {
+			return schema.Definitions[name] != nil && !isReferenced(schema, "#/$defs/"+name)
+		})
+		if len(unused) == 0 {
+			break
+		}
+		for _, name := range unused {
 			delete(schema.Definitions, name)
 		}
 	}
