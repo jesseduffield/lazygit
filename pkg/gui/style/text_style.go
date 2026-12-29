@@ -38,6 +38,7 @@ type TextStyle struct {
 type Sprinter interface {
 	Sprint(a ...any) string
 	Sprintf(format string, a ...any) string
+	Code() string
 }
 
 func New() TextStyle {
@@ -52,6 +53,12 @@ func (b TextStyle) Sprint(a ...any) string {
 
 func (b TextStyle) Sprintf(format string, a ...any) string {
 	return b.Style.Sprintf(format, a...)
+}
+
+// Code returns the parameters of the escape sequence for the style, e.g. "31;1".
+// It is empty if the style has no colors and no decorations.
+func (b TextStyle) Code() string {
+	return b.Style.Code()
 }
 
 // note that our receiver here is not a pointer which means we're receiving a

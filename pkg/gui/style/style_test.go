@@ -191,6 +191,13 @@ func TestMerge(t *testing.T) {
 	}
 }
 
+func TestCode(t *testing.T) {
+	assert.Equal(t, "", New().Code())
+	assert.Equal(t, "1", AttrBold.Code())
+	assert.Equal(t, "31;1", FgRed.SetBold().Code())
+	assert.Equal(t, "48;2;255;255;0", New().SetBg(NewRGBColor(color.RGB(255, 255, 0, true))).Code())
+}
+
 func TestTemplateFuncMapAddColors(t *testing.T) {
 	type scenario struct {
 		name   string
