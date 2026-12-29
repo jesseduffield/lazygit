@@ -70,6 +70,10 @@ type palette struct {
 	// for the bars that split the diff of a conflict into sections
 	conflictHeader, conflictHeaderNote style
 	conflictEnd                        style
+
+	// Whether to show + and - signs in front of the lines. This is needed if deleted and
+	// added lines have no background, because blank ones would look unchanged otherwise.
+	showSigns bool
 }
 
 // newPalette returns the colors that go with the terminal's background.
@@ -259,5 +263,6 @@ func basicPalette() palette {
 		conflictHeader:     yellow.with(reverse),
 		conflictHeaderNote: yellow.with(reverse),
 		conflictEnd:        yellow,
+		showSigns:          true,
 	}
 }

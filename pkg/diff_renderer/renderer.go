@@ -25,14 +25,17 @@ const (
 	addedLine
 )
 
+var signOfKind = map[lineKind]string{contextLine: " ", deletedLine: "-", addedLine: "+"}
+
 // contentLine is a line of a file in a diff
 type contentLine struct {
 	kind lineKind
 	// What the line is shown as. This differs from kind in a conflict, where the
 	// lines of one version of the file are shown as a diff against another one.
 	shownAs lineKind
-	// The columns with the + and - signs. They are only shown for a combined diff,
-	// where they say which of the parents a line comes from.
+	// The columns with the + and - signs. In a combined diff, they say which of the
+	// parents a line comes from. In other diffs, they are only shown if the palette
+	// needs them.
 	signs            string
 	text             string
 	whitespaceErrors []span
@@ -352,7 +355,9 @@ func (self *renderer) writeContentLine(line contentLine, emphasized []span) {
 
 	normalStyle, emphasizedStyle := self.stylesOfLine(line)
 	row.WriteString(self.lineNumbers(line))
-	if len(self.hunk.oldLines) > 1 {
+	if self.palette.showSigns {
+		row.WriteString(styled(line.signs, normalStyle))
+	} else if len(self.hunk.oldLines) > 1 {
 		row.WriteString(styled(line.signs, normalStyle.with(self.palette.faint)))
 	}
 

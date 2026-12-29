@@ -127,18 +127,11 @@ index 1111111..2222222 100644
 				"",
 				"file@1",
 				"",
-				/* EXPECTED:
 				" one",
 				"-old",
 				"+",
 				"+new",
 				" two",
-				ACTUAL: */
-				"one",
-				"old",
-				"",
-				"new",
-				"two",
 				"",
 			},
 		},
@@ -167,19 +160,11 @@ index 1111111,2222222..0000000
 				"",
 				" Current changes: HEAD",
 				"  same",
-				/* EXPECTED:
 				"+ ",
 				"+ ours",
-				ACTUAL: */
-				"  ",
-				"  ours",
 				" Incoming changes: other",
-				/* EXPECTED:
 				"- same",
 				"+ theirs",
-				ACTUAL: */
-				"  same",
-				"  theirs",
 				"────────────────────",
 				"  two",
 				"",

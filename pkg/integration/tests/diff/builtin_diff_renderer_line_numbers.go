@@ -29,11 +29,11 @@ var BuiltinDiffRendererLineNumbers = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Main().ContainsLines(
 			Equals("file1@1"),
 			Equals(""),
-			Equals("one"),
-			Equals("two"),
-			Equals("three"),
-			Equals("four"),
-			Equals("FOUR"),
+			Equals(" one"),
+			Equals("-two"),
+			Equals(" three"),
+			Equals("-four"),
+			Equals("+FOUR"),
 		)
 
 		t.Views().Files().
@@ -44,11 +44,11 @@ var BuiltinDiffRendererLineNumbers = NewIntegrationTest(NewIntegrationTestArgs{
 			ContainsLines(
 				Equals("file1@1"),
 				Equals(""),
-				Equals("   1    1 one"),
-				Equals("   2      two"),
-				Equals("   3    2 three"),
-				Equals("   4      four"),
-				Equals("        3 FOUR"),
+				Equals("   1    1  one"),
+				Equals("   2      -two"),
+				Equals("   3    2  three"),
+				Equals("   4      -four"),
+				Equals("        3 +FOUR"),
 			).
 			// The new line number of "three"
 			Click(8, 6).
