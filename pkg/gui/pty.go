@@ -4,10 +4,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/tasks"
+	"github.com/sirupsen/logrus"
 )
 
 func (gui *Gui) desiredPtySize(view *gocui.View) (cols, rows uint16) {
@@ -44,37 +46,39 @@ func (gui *Gui) ptyRender(spec renderSpec) (startRender, onCloseRender) {
 
 	cols, rows := gui.desiredPtySize(view)
 
-	var p oscommands.Pty
-	var fallbackPipe io.ReadCloser
+	var pty io.ReadCloser
 	start := func() (tasks.Cmd, io.Reader) {
 		// The pty (and diff renderer) wrap to this width; apply it here, on the
 		// task's goroutine once the previous task has stopped, so it doesn't
 		// race that task's writes (see View.SetContentWidth).
 		view.SetContentWidth(spec.width)
 
-		sp, err := oscommands.StartPty(cmd, cols, rows)
-		if err != nil {
-			gui.c.Log.Error(err)
-			// Fall back to running the command without a pty: the diff renderer is
-			// lost, but the command's output still renders.
-			execCmd, pipe := startCmdWithPipe(cmd, gui.c.Log)
-			fallbackPipe = pipe
-			return execCmd, pipe
-		}
-		p = sp.Pty
-
-		return ptyCmd{cmd: cmd, process: sp.Process, wait: sp.Wait}, p
+		startedCmd, p := startCmdInPty(cmd, cols, rows, gui.c.Log)
+		pty = p
+		return startedCmd, p
 	}
 
 	onClose := func() {
-		if p != nil {
-			p.Close()
-		}
-		if fallbackPipe != nil {
-			fallbackPipe.Close()
-			fallbackPipe = nil
+		if pty != nil {
+			pty.Close()
+			pty = nil
 		}
 	}
 
 	return start, onClose
+}
+
+// startCmdInPty starts cmd in a pseudo-terminal of the given size, and returns
+// the command along with the pty to read its output from, in the shape that
+// NewCmdTask expects from its start func. If the command can't be started, the
+// returned reader provides the error instead, so that the view shows what went
+// wrong where the output would have been.
+func startCmdInPty(cmd *exec.Cmd, cols, rows uint16, log *logrus.Entry) (tasks.Cmd, io.ReadCloser) {
+	sp, err := oscommands.StartPty(cmd, cols, rows)
+	if err != nil {
+		log.Error(err)
+		return tasks.ExecCmd{Cmd: cmd}, io.NopCloser(strings.NewReader(err.Error()))
+	}
+
+	return ptyCmd{cmd: cmd, process: sp.Process, wait: sp.Wait}, sp.Pty
 }

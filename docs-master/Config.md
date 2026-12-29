@@ -147,7 +147,7 @@ gui:
   useHunkModeInDiffView: true
 
   # One of 'auto' (default) | 'en' | 'zh-CN' | 'zh-TW' | 'pl' | 'nl' | 'ja' | 'ko'
-  # | 'ru' | 'pt'
+  # | 'ru' | 'pt' | 'es'
   language: auto
 
   # Format used when displaying time e.g. commit time.

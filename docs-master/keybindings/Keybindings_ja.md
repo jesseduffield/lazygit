@@ -218,7 +218,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` v `` | 範囲選択を切り替え |  |
 | `` e `` | ファイルを編集 | 外部エディタでファイルを開きます。 |
 | `` <space> `` | ステージ | 選択された部分のステージ / アンステージを切り替えます。 |
-| `` d `` | 破棄 | ステージされていない変更が選択されている場合、`git reset`を使用して変更を破棄します。ステージされた変更が選択されている場合、変更をアンステージします。 |
+| `` d `` | 破棄 | Discard the selected change. If it is staged, discard it from both the index and the working tree. |
 | `` E `` | ハンクを編集 | 選択したハンクを外部エディタで編集します。 |
 | `` <ctrl+o> `` | Copy selected diff lines to clipboard |  |
 | `` <left>, h `` | 前のハンクに移動 |  |
@@ -322,7 +322,7 @@ _This file is auto-generated. To update, make the changes in the pkg/i18n direct
 | `` v `` | 範囲選択を切り替え |  |
 | `` e `` | ファイルを編集 | 外部エディタでファイルを開きます。 |
 | `` <space> `` | ステージ | 選択された部分のステージ / アンステージを切り替えます。 |
-| `` d `` | 破棄 | ステージされていない変更が選択されている場合、`git reset`を使用して変更を破棄します。ステージされた変更が選択されている場合、変更をアンステージします。 |
+| `` d `` | 破棄 | Discard the selected change. If it is staged, discard it from both the index and the working tree. |
 | `` E `` | ハンクを編集 | 選択したハンクを外部エディタで編集します。 |
 | `` <ctrl+o> `` | Copy selected diff lines to clipboard |  |
 | `` <left>, h `` | 前のハンクに移動 |  |

@@ -17,6 +17,10 @@ stop short of the cell edges and leave gaps between neighbouring cells.
 So move the ends of the strokes that run to an edge of the cell out to the
 terminal's cell edges, and centre everything else in the cell. The circles and
 bends in the middle of the cell keep their shape.
+
+Also give the font the ascent and descent of the terminal's main font, so that
+it can be the first font in demo/settings.tape without changing the height of
+the cells.
 """
 
 import os
@@ -45,6 +49,15 @@ HORIZONTAL_OVERLAP = 30
 # has to be more than the terminal's row sticks out beyond the symbols' cell.
 VERTICAL_REACH = 400
 
+# The ascent and descent of SauceCodePro NF, in font units. The browser takes
+# the height of the cells and the position of the baseline from the first font
+# in demo/settings.tape. SauceCodePro NF can't be that font: xterm.js aligns
+# the ideographic baseline of the text with the bottom of the cell, and in the
+# BASE table of SauceCodePro NF, that baseline is at -170, above the ends of
+# the descenders. For a font without a BASE table, such as this one, the
+# browser uses the descent instead.
+ASCENT, DESCENT = 984, -273
+
 # Points this close to an edge of the symbols' cell belong to the end of a
 # stroke that runs to that edge
 EDGE_TOLERANCE = 30
@@ -54,6 +67,7 @@ def main():
     flog_path, family, output_dir = sys.argv[1:4]
     font = TTFont(flog_path)
     fit_to_cell(font)
+    set_vertical_metrics(font)
 
     # The bold face has the same outlines. Without one, the browser makes the
     # symbols of bold text bold itself by thickening them, and that leaves gaps
@@ -88,6 +102,14 @@ def fit_to_cell(font):
             coordinates[i] = (x, y)
         glyph.recalcBounds(glyf)
         font["hmtx"][name] = (CELL_WIDTH, glyph.xMin)
+
+
+def set_vertical_metrics(font):
+    hhea = font["hhea"]
+    hhea.ascent, hhea.descent = ASCENT, DESCENT
+    os2 = font["OS/2"]
+    os2.sTypoAscender, os2.sTypoDescender = ASCENT, DESCENT
+    os2.usWinAscent, os2.usWinDescent = ASCENT, -DESCENT
 
 
 def set_style(font, family, style):

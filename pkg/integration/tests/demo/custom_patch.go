@@ -51,12 +51,12 @@ var CustomPatch = NewIntegrationTest(NewIntegrationTestArgs{
 		shell.EmptyCommit("Add user authentication feature")
 		shell.CreateFileAndAdd("src/users.go", usersFileContent)
 		shell.Commit("Fix local session storage")
-		shell.CreateFile("src/authentication.go", "package main")
-		shell.CreateFile("src/session.go", "package main")
+		shell.CreateFile("src/authentication.go", "package main\n")
+		shell.CreateFile("src/session.go", "package main\n")
 		shell.UpdateFileAndAdd("src/users.go", usersFileContentWithLogging)
 		shell.Commit("Stop using shims")
-		shell.UpdateFileAndAdd("src/authentication.go", "package authentication")
-		shell.UpdateFileAndAdd("src/session.go", "package session")
+		shell.UpdateFileAndAdd("src/authentication.go", "package authentication\n")
+		shell.UpdateFileAndAdd("src/session.go", "package session\n")
 		shell.Commit("Enhance user authentication feature")
 	},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {
@@ -74,10 +74,10 @@ var CustomPatch = NewIntegrationTest(NewIntegrationTestArgs{
 			Wait(1000).
 			Press(keys.Universal.NextItem).
 			SelectedLines(
-				Contains("+func logRequest(path string) {"),
+				Equals("func logRequest(path string) {"),
 				Contains(`fmt.Println("request:", path)`),
-				Contains("+}"),
-				Equals("+"),
+				Equals("}"),
+				Equals(""),
 			).
 			Wait(500).
 			SetCaptionPrefix("Add the hunk to a custom patch").

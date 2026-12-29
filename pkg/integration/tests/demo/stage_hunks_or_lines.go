@@ -61,9 +61,9 @@ var StageHunksOrLines = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Main().
 			IsFocused().
 			SelectedLines(
-				Contains("-Simple terminal UI for git commands"),
-				Contains("+Simple terminal UI for git"),
-				Contains("+(Not too simple though)"),
+				Equals("Simple terminal UI for git commands"),
+				Equals("Simple terminal UI for git"),
+				Equals("(Not too simple though)"),
 			).
 			Wait(1000).
 			PressPrimaryAction().
@@ -74,14 +74,14 @@ var StageHunksOrLines = NewIntegrationTest(NewIntegrationTestArgs{
 			Press(keys.Universal.ToggleRangeSelect).
 			PressFast(keys.Universal.NextItem).
 			SelectedLines(
-				Contains("+Just do brew install lazygit"),
-				Contains("+boom you have begun"),
+				Contains("Just do brew install lazygit"),
+				Contains("boom you have begun"),
 			).
 			Wait(500).
 			PressPrimaryAction().
 			Wait(1000).
 			SelectedLines(
-				Contains("+TODO: mention the other install methods"),
+				Equals("TODO: mention the other install methods"),
 			).
 			SetCaptionPrefix("Commit our changes").
 			Press(keys.Files.CommitChanges).

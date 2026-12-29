@@ -45,7 +45,7 @@ An editor can offer a command that shows the commit that last changed the line a
 - The path is absolute, or relative to the directory that lazygit is started in. Lines are numbered from 1.
 - Lazygit opens the repo that the file is in, so your integration doesn't need to find it. If you pass `--path`, `--work-tree` or `--git-dir`, lazygit opens that repo instead, and shows an error if the file isn't in it. If the file isn't in any repo, lazygit prints an error and exits.
 - Pass the number of the line in the file on disk. If the user has unsaved changes in the editor, the line at the cursor may have another number there.
-- Changes that aren't staged don't count. For a line that they change, lazygit shows the origin of the line of the index that it replaces. For a line that only the working tree or the index has, lazygit shows an error that the line hasn't been committed yet.
+- Changes that aren't staged don't count. For a line that they change, lazygit shows the origin of the line of the index that it replaces: the most similar one of the lines that the change replaces. If none of them is similar enough, lazygit shows the commit that changed one of them most recently. For a line that only the working tree or the index has, lazygit shows an error that the line hasn't been committed yet.
 - In a large repo, the commit may be further down the list than lazygit has loaded yet. Lazygit then waits until the commit has loaded, and says in the diff pane which commit it waits for.
 - Lazygit shows errors that it finds after it has started in a popup, for example if the file has fewer lines. It keeps running, so the user can go on using it.
 - `--blame` can't be combined with `--filter`.

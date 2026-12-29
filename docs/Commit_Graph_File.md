@@ -26,9 +26,9 @@ A fresh clone has no commit-graph. Git writes one on its own later:
 
 ## What lazygit does
 
-With git older than 2.54, if loading the commits takes longer than a second and
-the repository has no commit-graph, lazygit offers to write one with this
-command:
+With git older than 2.54, if git takes longer than a second to output the first
+300 commits, the history has more commits than that, and the repository has no
+commit-graph, lazygit offers to write one with this command:
 
 ```
 git commit-graph write --reachable

@@ -946,6 +946,27 @@ func TestLineWrap(t *testing.T) {
 			},
 		},
 		{
+			name:    "Word that's too long after a space at the start of the line",
+			line:    " ThisWordIsWayTooLong",
+			columns: 10,
+			expected: []string{
+				"",
+				"ThisWordIs",
+				"WayTooLong",
+			},
+		},
+		{
+			name:    "Word that's too long after two spaces, the second of which starts a row",
+			line:    "Previously  ThisWordIsWayTooLong",
+			columns: 10,
+			expected: []string{
+				"Previously",
+				"",
+				"ThisWordIs",
+				"WayTooLong",
+			},
+		},
+		{
 			name:    "Lots of hyphens",
 			line:    "one-two-three-four-five",
 			columns: 8,
@@ -1051,6 +1072,27 @@ func TestLineWrap(t *testing.T) {
 				"12 🐤🐤🐤",
 				"   🐝🐝🐝",
 				"   🐝",
+			},
+		},
+		{
+			name:    "Multi-cell runes after a space at the start of the line",
+			line:    " 🐤🐤🐤",
+			columns: 5,
+			expected: []string{
+				"",
+				"🐤🐤",
+				"🐤",
+			},
+		},
+		{
+			name:    "Multi-cell runes after two spaces, the second of which starts a row",
+			line:    "hello  🐤🐤🐤",
+			columns: 5,
+			expected: []string{
+				"hello",
+				"",
+				"🐤🐤",
+				"🐤",
 			},
 		},
 		{
