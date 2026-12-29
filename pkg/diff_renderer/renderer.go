@@ -380,7 +380,7 @@ func (self *renderer) writeContentLine(line contentLine, emphasized []span) {
 	}
 	writeWithEmphasis(len(line.text))
 
-	if normalStyle != "" {
+	if !normalStyle.isEmpty() {
 		row.WriteString(fillStyle(normalStyle))
 	}
 	self.writeRow(row.String(), false)
@@ -394,7 +394,7 @@ func (self *renderer) stylesOfLine(line contentLine) (normal, emphasized style) 
 	var styles changeStyles
 	switch line.shownAs {
 	case contextLine:
-		return "", ""
+		return style{}, style{}
 	case deletedLine:
 		styles = self.palette.deleted
 	case addedLine:
@@ -457,16 +457,16 @@ func expandTabs(text string, column int, tabWidth int) (string, int) {
 }
 
 func styled(text string, s style) string {
-	if s == "" || text == "" {
+	if s.isEmpty() || text == "" {
 		return text
 	}
-	return fmt.Sprintf("\x1b[%sm%s\x1b[0m", s, text)
+	return s.escapeSequence() + text + "\x1b[0m"
 }
 
 // fillStyle returns what to put at the end of a row to extend the background to
 // the edge of the view
 func fillStyle(s style) string {
-	return fmt.Sprintf("\x1b[%sm\x1b[K\x1b[0m", s)
+	return s.escapeSequence() + "\x1b[K\x1b[0m"
 }
 
 // The types of an OSC 1717 record. This is how a diff renderer tells lazygit

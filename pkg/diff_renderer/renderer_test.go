@@ -22,18 +22,22 @@ import (
 // they can be read in the expected output of the tests. The parentheses tell them
 // apart from the text that follows.
 var namedPalette = palette{
-	deleted:            changeStyles{normal: "(del)", emphasized: "(DEL)", moved: "(moved-from)", movedAlternative: "(moved-from-2)"},
-	added:              changeStyles{normal: "(add)", emphasized: "(ADD)", moved: "(moved-to)", movedAlternative: "(moved-to-2)"},
-	whitespaceError:    "(error)",
-	faint:              "(faint)",
-	fileHeader:         "(file)",
-	fileHeaderNote:     "(file-note)",
-	fileHeaderRule:     "(rule)",
-	hunkHeader:         "(hunk)",
-	hunkHeaderNote:     "(hunk-note)",
-	conflictHeader:     "(conflict)",
-	conflictHeaderNote: "(conflict-note)",
-	conflictEnd:        "(conflict-end)",
+	deleted:            changeStyles{normal: named("(del)"), emphasized: named("(DEL)"), moved: named("(moved-from)"), movedAlternative: named("(moved-from-2)")},
+	added:              changeStyles{normal: named("(add)"), emphasized: named("(ADD)"), moved: named("(moved-to)"), movedAlternative: named("(moved-to-2)")},
+	whitespaceError:    named("(error)"),
+	faint:              named("(faint)"),
+	fileHeader:         named("(file)"),
+	fileHeaderNote:     named("(file-note)"),
+	fileHeaderRule:     named("(rule)"),
+	hunkHeader:         named("(hunk)"),
+	hunkHeaderNote:     named("(hunk-note)"),
+	conflictHeader:     named("(conflict)"),
+	conflictHeaderNote: named("(conflict-note)"),
+	conflictEnd:        named("(conflict-end)"),
+}
+
+func named(name string) style {
+	return style{text: name}
 }
 
 // render renders a diff, and makes the escape sequences of the result readable.

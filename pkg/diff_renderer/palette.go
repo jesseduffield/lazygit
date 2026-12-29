@@ -7,20 +7,40 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
-// style is the parameters of the escape sequence that sets the colors and the
-// attributes of some text. It is empty for normal text.
-type style string
-
-func (self style) with(other style) style {
-	if self == "" || other == "" {
-		return self + other
-	}
-	return self + ";" + other
+// style is the colors and the attributes of some text. Both parts are parameters of an
+// escape sequence, and they are empty for normal text.
+type style struct {
+	// The color of the text, and attributes such as bold
+	text       string
+	background string
 }
 
-const (
-	bold style = "1"
-	dim  style = "2"
+func (self style) with(other style) style {
+	return style{
+		text:       joinParameters(self.text, other.text),
+		background: joinParameters(self.background, other.background),
+	}
+}
+
+func (self style) isEmpty() bool {
+	return self == style{}
+}
+
+// escapeSequence returns the escape sequence that turns the style on
+func (self style) escapeSequence() string {
+	return "\x1b[" + joinParameters(self.text, self.background) + "m"
+}
+
+func joinParameters(a, b string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return a + ";" + b
+}
+
+var (
+	bold = style{text: "1"}
+	dim  = style{text: "2"}
 )
 
 // changeStyles are the styles of the deleted lines or of the added ones
@@ -73,10 +93,10 @@ func rgbPalette(lightBackground bool, backgroundColor string) palette {
 		}
 	}
 	bg := func(color string, amount float64) style {
-		return rgbStyle(48, utils.MixHexColors(backgroundColor, color, amount))
+		return style{background: "48;2;" + rgbParameters(utils.MixHexColors(backgroundColor, color, amount))}
 	}
 	fg := func(color string, amount float64) style {
-		return rgbStyle(38, utils.MixHexColors(backgroundColor, color, amount))
+		return style{text: "38;2;" + rgbParameters(utils.MixHexColors(backgroundColor, color, amount))}
 	}
 
 	if lightBackground {
@@ -134,16 +154,16 @@ func rgbPalette(lightBackground bool, backgroundColor string) palette {
 	}
 }
 
-func rgbStyle(kind int, color string) style {
+func rgbParameters(color string) string {
 	rgb, _ := strconv.ParseUint(color[1:], 16, 32)
-	return style(fmt.Sprintf("%d;2;%d;%d;%d", kind, rgb>>16&0xff, rgb>>8&0xff, rgb&0xff))
+	return fmt.Sprintf("%d;%d;%d", rgb>>16&0xff, rgb>>8&0xff, rgb&0xff)
 }
 
 // palette256 uses the colors of the 256-color palette that come closest to the
 // ones of rgbPalette for a black or a white background.
 func palette256(lightBackground bool) palette {
-	bg := func(color int) style { return style(fmt.Sprintf("48;5;%d", color)) }
-	fg := func(color int) style { return style(fmt.Sprintf("38;5;%d", color)) }
+	bg := func(color int) style { return style{background: fmt.Sprintf("48;5;%d", color)} }
+	fg := func(color int) style { return style{text: fmt.Sprintf("38;5;%d", color)} }
 
 	if lightBackground {
 		return palette{
@@ -183,12 +203,12 @@ func palette256(lightBackground bool) palette {
 // background for a whole line, so the text itself gets the colors of the diff. That
 // leaves no other shades of them to tell moved blocks next to each other apart.
 func basicPalette() palette {
-	const (
-		red     style = "31"
-		green   style = "32"
-		yellow  style = "33"
-		cyan    style = "36"
-		reverse style = "7"
+	var (
+		red     = style{text: "31"}
+		green   = style{text: "32"}
+		yellow  = style{text: "33"}
+		cyan    = style{text: "36"}
+		reverse = style{text: "7"}
 	)
 	return palette{
 		deleted:            changeStyles{normal: red, emphasized: red.with(reverse), moved: red.with(dim), movedAlternative: red.with(dim)},
