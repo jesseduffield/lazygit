@@ -62,6 +62,17 @@ func renderWithLineNumbers(diff string) string {
 	return withoutRecords(makeReadable(result))
 }
 
+// renderAsPlainText leaves out all styles, records and links
+func renderAsPlainText(diff string, options Options) string {
+	options.Width = 20
+	options.Tr = i18n.EnglishTranslationSet()
+	output, err := io.ReadAll(NewReader(strings.NewReader(diff), options))
+	if err != nil {
+		panic(err)
+	}
+	return regexp.MustCompile(`\x1b\[[\d;]*[mK]|\x1b\].*?\x1b\\`).ReplaceAllString(string(output), "")
+}
+
 func renderWithNamedPalette(diff string, options Options) string {
 	reader := NewReader(strings.NewReader(diff), options)
 	reader.renderer.palette = namedPalette
@@ -86,6 +97,98 @@ func makeReadable(output string) string {
 		output = regexp.MustCompile(replacement.pattern).ReplaceAllString(output, replacement.with)
 	}
 	return output
+}
+
+func TestBlankChangedLinesAreVisibleWithFewColors(t *testing.T) {
+	scenarios := []struct {
+		name     string
+		diff     string
+		expected []string
+	}{
+		{
+			name: "changed file",
+			diff: `diff --git a/file b/file
+index 1111111..2222222 100644
+--- a/file
++++ b/file
+@@ -1,3 +1,4 @@
+ one
+-old
++
++new
+ two
+`,
+			expected: []string{
+				"file ───────────────",
+				"",
+				"file@1",
+				"",
+				/* EXPECTED:
+				" one",
+				"-old",
+				"+",
+				"+new",
+				" two",
+				ACTUAL: */
+				"one",
+				"old",
+				"",
+				"new",
+				"two",
+				"",
+			},
+		},
+		{
+			name: "conflict with the common ancestor",
+			diff: `diff --cc file
+index 1111111,2222222..0000000
+--- a/file
++++ b/file
+@@@ -1,3 -1,2 +1,10 @@@
+++<<<<<<< HEAD
+ +same
+ +
+ +ours
+++||||||| 1234567
+++same
+++=======
++ theirs
+++>>>>>>> other
+  two
+`,
+			expected: []string{
+				"file ───────────────",
+				"",
+				"file@1",
+				"",
+				" Current changes: HEAD",
+				"  same",
+				/* EXPECTED:
+				"+ ",
+				"+ ours",
+				ACTUAL: */
+				"  ",
+				"  ours",
+				" Incoming changes: other",
+				/* EXPECTED:
+				"- same",
+				"+ theirs",
+				ACTUAL: */
+				"  same",
+				"  theirs",
+				"────────────────────",
+				"  two",
+				"",
+			},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			output := renderAsPlainText(s.diff, Options{Colors: 8})
+			assert.Equal(t, s.expected, strings.Split(output, "\n"))
+		})
+	}
 }
 
 func TestRenderFiles(t *testing.T) {
