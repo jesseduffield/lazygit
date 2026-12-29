@@ -16,7 +16,7 @@ import (
 // as #rrggbb, or empty if we don't know it.
 func (c *GuiConfig) ThemeForBackground(lightBackground bool, backgroundColor string) ThemeConfig {
 	override := lo.Ternary(lightBackground, c.LightTheme, c.DarkTheme)
-	return mergeThemes(override, c.Theme, themeDefaults(lightBackground, backgroundColor))
+	return mergeFields(override, c.Theme, themeDefaults(lightBackground, backgroundColor))
 }
 
 // themeDefaults returns the defaults of the theme fields whose default depends
@@ -51,14 +51,15 @@ func themeDefaults(lightBackground bool, backgroundColor string) ThemeConfig {
 	}
 }
 
-// mergeThemes takes each field from the first of the themes that sets it. For
+// mergeFields takes each field from the first of the themes that sets it. For
 // maps and color patterns it merges the entries instead, and an entry of an
-// earlier theme wins over one with the same key in a later theme.
-func mergeThemes(themes ...ThemeConfig) ThemeConfig {
-	var result ThemeConfig
+// earlier theme wins over one with the same key in a later theme. T is
+// ThemeConfig, or the type of a struct in it.
+func mergeFields[T any](themes ...T) T {
+	var result T
 	resultValue := reflect.ValueOf(&result).Elem()
 	for i := range resultValue.NumField() {
-		values := lo.Map(themes, func(theme ThemeConfig, _ int) any {
+		values := lo.Map(themes, func(theme T, _ int) any {
 			return reflect.ValueOf(theme).Field(i).Interface()
 		})
 		resultValue.Field(i).Set(reflect.ValueOf(mergeThemeField(values)))
