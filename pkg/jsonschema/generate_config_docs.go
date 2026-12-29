@@ -194,14 +194,14 @@ func writeToConfigDocs(config []byte) error {
 }
 
 // GenerateConfigDocs writes the default config into Config.md. For the
-// properties in repeatedStructs, it writes only their description, instead of
-// repeating the fields of their struct.
-func GenerateConfigDocs(schema *jsonschema.Schema, repeatedStructs []*jsonschema.Schema) {
+// properties in collapsedStructs, it writes only their description, without the
+// fields of their struct.
+func GenerateConfigDocs(schema *jsonschema.Schema, collapsedStructs []*jsonschema.Schema) {
 	rootNode := &Node{
 		Children: make([]*Node, 0),
 	}
 
-	recurseOverSchema(schema, schema.Definitions["UserConfig"], rootNode, repeatedStructs)
+	recurseOverSchema(schema, schema.Definitions["UserConfig"], rootNode, collapsedStructs)
 
 	var buffer bytes.Buffer
 	encoder := yaml.NewEncoder(&buffer)
@@ -223,7 +223,7 @@ func GenerateConfigDocs(schema *jsonschema.Schema, repeatedStructs []*jsonschema
 	}
 }
 
-func recurseOverSchema(rootSchema, schema *jsonschema.Schema, parent *Node, repeatedStructs []*jsonschema.Schema) {
+func recurseOverSchema(rootSchema, schema *jsonschema.Schema, parent *Node, collapsedStructs []*jsonschema.Schema) {
 	if schema == nil || schema.Properties == nil || schema.Properties.Len() == 0 {
 		return
 	}
@@ -241,8 +241,8 @@ func recurseOverSchema(rootSchema, schema *jsonschema.Schema, parent *Node, repe
 			Default:     getZeroValue(subSchema.Default, subSchema.Type),
 		}
 		parent.Children = append(parent.Children, &node)
-		if !slices.Contains(repeatedStructs, subSchema) {
-			recurseOverSchema(rootSchema, subSchema, &node, repeatedStructs)
+		if !slices.Contains(collapsedStructs, subSchema) {
+			recurseOverSchema(rootSchema, subSchema, &node, collapsedStructs)
 		}
 	}
 }
