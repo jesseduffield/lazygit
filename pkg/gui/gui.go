@@ -1432,7 +1432,7 @@ func (gui *Gui) showBreakingChangesMessage() {
 // applyTheme sets the colors of the app from the theme in the user config,
 // with the overrides for the terminal's background applied
 func (gui *Gui) applyTheme() {
-	themeConfig := gui.UserConfig().Gui.ThemeForBackground(gui.terminalHasLightBackground(), gui.terminalBackgroundColor())
+	themeConfig := gui.themeConfig()
 	theme.UpdateTheme(themeConfig)
 	authors.SetCustomAuthors(themeConfig.AuthorColors)
 	presentation.SetCustomBranches(themeConfig.BranchColorPatterns)
@@ -1443,6 +1443,12 @@ func (gui *Gui) applyTheme() {
 	gui.g.SelFrameColor = theme.ActiveBorderColor
 
 	gui.applyTerminalBackground()
+}
+
+// themeConfig returns the theme from the user config, with the overrides for the
+// terminal's background applied
+func (gui *Gui) themeConfig() config.ThemeConfig {
+	return gui.UserConfig().Gui.ThemeForBackground(gui.terminalHasLightBackground(), gui.terminalBackgroundColor())
 }
 
 // applyTerminalBackground tells the colors that depend on the terminal's
