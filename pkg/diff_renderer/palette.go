@@ -117,7 +117,7 @@ func rgbPalette(lightBackground bool, backgroundColor string) palette {
 		},
 		added: changeStyles{
 			normal:           bg("#005000", 0.75),
-			emphasized:       bg("#149014", 0.8),
+			emphasized:       bg("#128812", 0.8),
 			moved:            bg("#208880", 0.3),
 			movedAlternative: bg("#909040", 0.3),
 		},
