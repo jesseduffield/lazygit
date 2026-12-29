@@ -51,8 +51,8 @@ type changeStyles struct {
 	normal style
 	// for the words that changed in a line that changed only in part
 	emphasized style
-	// for lines that were moved from here or to here. These are less saturated, so that
-	// moved lines stand out less than other changes.
+	// for lines that were moved from here or to here. If these are backgrounds, they are
+	// less saturated, so that moved lines stand out less than other changes.
 	moved            style
 	movedAlternative style
 }
@@ -239,20 +239,23 @@ func palette256(lightBackground bool) palette {
 	}
 }
 
+var (
+	red     = style{text: "31"}
+	green   = style{text: "32"}
+	yellow  = style{text: "33"}
+	blue    = style{text: "34"}
+	magenta = style{text: "35"}
+	cyan    = style{text: "36"}
+	reverse = style{background: "7"}
+)
+
 // basicPalette is for terminals with only 8 or 16 colors. None of these work as a
-// background for a whole line, so the text itself gets the colors of the diff. That
-// leaves no other shades of them to tell moved blocks next to each other apart.
+// background for a whole line, so the text itself gets the colors of the diff. For moved
+// lines, these are the same ones as in git's own diffs.
 func basicPalette() palette {
-	var (
-		red     = style{text: "31"}
-		green   = style{text: "32"}
-		yellow  = style{text: "33"}
-		cyan    = style{text: "36"}
-		reverse = style{background: "7"}
-	)
 	return palette{
-		deleted:            changeStyles{normal: red, emphasized: red.with(reverse), moved: red.with(dim), movedAlternative: red.with(dim)},
-		added:              changeStyles{normal: green, emphasized: green.with(reverse), moved: green.with(dim), movedAlternative: green.with(dim)},
+		deleted:            changeStyles{normal: red, emphasized: red.with(reverse), moved: magenta.with(bold), movedAlternative: blue.with(bold)},
+		added:              changeStyles{normal: green, emphasized: green.with(reverse), moved: cyan.with(bold), movedAlternative: yellow.with(bold)},
 		whitespaceError:    red.with(reverse),
 		faint:              dim,
 		fileHeader:         yellow.with(bold),
