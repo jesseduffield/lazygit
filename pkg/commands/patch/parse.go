@@ -7,8 +7,14 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
-var hunkHeaderRegexp = regexp.MustCompile(`(?m)^@@ -(\d+)[^\+]+\+(\d+)[^@]+@@(.*)$`)
+// Captures, in order: the old start, the old length (omitted by git when it is
+// 1), the new start, the new length (likewise), and the trailing context.
+var hunkHeaderRegexp = regexp.MustCompile(`(?m)^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$`)
 
+// Parse parses the diff of a single file. A combined diff, which is what git
+// shows for a file with merge conflicts, comes out as a patch without hunks: its
+// hunk headers have a range for each side, as in "@@@ -1,2 -1,2 +1,6 @@@", and a
+// Patch can't represent that.
 func Parse(patchStr string) *Patch {
 	// ignore trailing newline.
 	lines := strings.Split(strings.TrimSuffix(patchStr, "\n"), "\n")
@@ -18,14 +24,16 @@ func Parse(patchStr string) *Patch {
 
 	var currentHunk *Hunk
 	for _, line := range lines {
-		if strings.HasPrefix(line, "@@") {
-			oldStart, newStart, headerContext := headerInfo(line)
+		if strings.HasPrefix(line, "@@ ") {
+			oldStart, oldLength, newStart, newLength, headerContext := headerInfo(line)
 
 			currentHunk = &Hunk{
-				oldStart:      oldStart,
-				newStart:      newStart,
-				headerContext: headerContext,
-				bodyLines:     []*PatchLine{},
+				oldStart:          oldStart,
+				newStart:          newStart,
+				declaredOldLength: oldLength,
+				declaredNewLength: newLength,
+				headerContext:     headerContext,
+				bodyLines:         []*PatchLine{},
 			}
 			hunks = append(hunks, currentHunk)
 		} else if currentHunk != nil {
@@ -41,14 +49,36 @@ func Parse(patchStr string) *Patch {
 	}
 }
 
-func headerInfo(header string) (int, int, string) {
+func headerInfo(header string) (oldStart int, oldLength int, newStart int, newLength int, headerContext string) {
 	match := hunkHeaderRegexp.FindStringSubmatch(header)
 
-	oldStart := utils.MustConvertToInt(match[1])
-	newStart := utils.MustConvertToInt(match[2])
-	headerContext := match[3]
+	oldStart = utils.MustConvertToInt(match[1])
+	oldLength = declaredLength(match[2])
+	newStart = utils.MustConvertToInt(match[3])
+	newLength = declaredLength(match[4])
+	headerContext = match[5]
 
-	return oldStart, newStart, headerContext
+	return oldStart, oldLength, newStart, newLength, headerContext
+}
+
+// NewLinesOfHunkHeader returns the first line and the number of lines of the
+// new side of a hunk, given the hunk's header line. ok is false if the line
+// isn't a hunk header.
+func NewLinesOfHunkHeader(header string) (start int, count int, ok bool) {
+	match := hunkHeaderRegexp.FindStringSubmatch(header)
+	if match == nil {
+		return 0, 0, false
+	}
+	return utils.MustConvertToInt(match[3]), declaredLength(match[4]), true
+}
+
+// declaredLength parses a length capture of a hunk header, which git omits when
+// it is 1 (e.g. "@@ -0,0 +1 @@").
+func declaredLength(match string) int {
+	if match == "" {
+		return 1
+	}
+	return utils.MustConvertToInt(match)
 }
 
 func newHunkLine(line string) *PatchLine {

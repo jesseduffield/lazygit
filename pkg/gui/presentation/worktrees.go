@@ -22,10 +22,8 @@ func GetWorktreeDisplayString(tr *i18n.TranslationSet, worktree *models.Worktree
 	textStyle := theme.DefaultTextColor
 
 	current := ""
-	currentColor := style.FgCyan
 	if worktree.IsCurrent {
-		current = "  *"
-		currentColor = style.FgGreen
+		current = style.FgGreen.Sprint("*")
 	}
 
 	icon := icons.IconForWorktree(false)
@@ -35,7 +33,7 @@ func GetWorktreeDisplayString(tr *i18n.TranslationSet, worktree *models.Worktree
 	}
 
 	res := []string{}
-	res = append(res, currentColor.Sprint(current))
+	res = append(res, current)
 	if icons.IsIconEnabled() {
 		res = append(res, textStyle.Sprint(icon))
 	}
@@ -49,7 +47,8 @@ func GetWorktreeDisplayString(tr *i18n.TranslationSet, worktree *models.Worktree
 	if worktree.Branch != "" {
 		branch = style.FgCyan.Sprint(worktree.Branch)
 	} else if worktree.Head != "" {
-		branch = style.FgYellow.Sprint("HEAD detached at " + utils.ShortHash(worktree.Head))
+		branch = style.FgYellow.Sprint(utils.ResolvePlaceholderString(
+			tr.HeadDetachedAt, map[string]string{"hash": utils.ShortHash(worktree.Head)}))
 	}
 	res = append(res, branch+mainWorktreeLabel(tr, worktree))
 	return res

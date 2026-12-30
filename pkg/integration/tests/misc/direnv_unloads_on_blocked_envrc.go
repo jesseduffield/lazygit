@@ -24,10 +24,12 @@ var DirenvUnloadsOnBlockedEnvrc = NewIntegrationTest(NewIntegrationTestArgs{
 	},
 	SetupConfig: func(cfg *config.AppConfig) {
 		otherRepo, _ := filepath.Abs("../other")
-		cfg.GetAppState().RecentRepos = []string{otherRepo}
+		_ = cfg.UpdateAppState(func(state *config.AppState) {
+			state.RecentRepos = []string{otherRepo}
+		})
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"X"},
+				Key:     config.NewKeybinding("X"),
 				Context: "files",
 				Command: `echo "VAR=[$LG_DIRENV_TEST]" > output.txt`,
 			},
@@ -69,7 +71,7 @@ esac
 
 		t.Views().Files().
 			Focus().
-			Press(config.Keybinding{"X"}).
+			Press(config.NewKeybinding("X")).
 			NavigateToLine(Contains("output.txt"))
 		t.Views().Main().Content(Contains("VAR=[]"))
 	},

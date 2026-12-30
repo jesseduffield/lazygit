@@ -3,11 +3,16 @@ package context
 import (
 	"strings"
 
+	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 	"golang.org/x/exp/slices"
 )
+
+func formatListSectionHeader(label string) string {
+	return style.FgMagenta.Sprintf("─── %s", label)
+}
 
 type NonModelItem struct {
 	// Where in the model this should be inserted

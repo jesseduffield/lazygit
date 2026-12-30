@@ -89,7 +89,7 @@ func TestRebaseSkipEditorCommand(t *testing.T) {
 		return true
 	}, "", nil)
 	instance := buildRebaseCommands(commonDeps{runner: runner})
-	err := instance.runSkipEditorCommand(instance.cmd.New(cmdArgs))
+	err := skipEditor(instance.cmd.New(cmdArgs)).Run()
 	assert.NoError(t, err)
 	runner.CheckForMissingCalls()
 }
@@ -132,8 +132,8 @@ func TestRebaseDiscardOldFileChanges(t *testing.T) {
 			testName:               "checks out file if it already existed",
 			gitConfigMockResponses: nil,
 			commitOpts: []models.NewCommitOpts{
-				{Name: "commit", Hash: "123456"},
-				{Name: "commit2", Hash: "abcdef"},
+				{Name: "commit", Hash: "123456", Parents: []string{"abcdef"}},
+				{Name: "commit2", Hash: "abcdef", Parents: []string{"fedcba"}},
 			},
 			commitIndex: 0,
 			fileName:    []string{"test999.txt"},
@@ -141,6 +141,24 @@ func TestRebaseDiscardOldFileChanges(t *testing.T) {
 				ExpectGitArgs([]string{"rebase", "--interactive", "--autostash", "--keep-empty", "--no-autosquash", "--rebase-merges", "abcdef"}, "", nil).
 				ExpectGitArgs([]string{"ls-tree", "--name-only", "HEAD^", "--", "test999.txt"}, "test999.txt\n", nil).
 				ExpectGitArgs([]string{"checkout", "HEAD^", "--", "test999.txt"}, "", nil).
+				ExpectGitArgs([]string{"commit", "--amend", "--no-edit", "--allow-empty", "--allow-empty-message"}, "", nil).
+				ExpectGitArgs([]string{"rebase", "--continue"}, "", nil),
+			test: func(err error) {
+				assert.NoError(t, err)
+			},
+		},
+		{
+			testName:               "checks out file if it already existed, in the last commit that is loaded",
+			gitConfigMockResponses: nil,
+			commitOpts: []models.NewCommitOpts{
+				{Name: "commit", Hash: "123456", Parents: []string{"abcdef"}},
+			},
+			commitIndex: 0,
+			fileName:    []string{"file-that-is-not-in-this-directory.txt"},
+			runner: oscommands.NewFakeRunner(t).
+				ExpectGitArgs([]string{"rebase", "--interactive", "--autostash", "--keep-empty", "--no-autosquash", "--rebase-merges", "abcdef"}, "", nil).
+				ExpectGitArgs([]string{"ls-tree", "--name-only", "HEAD^", "--", "file-that-is-not-in-this-directory.txt"}, "file-that-is-not-in-this-directory.txt\n", nil).
+				ExpectGitArgs([]string{"checkout", "HEAD^", "--", "file-that-is-not-in-this-directory.txt"}, "", nil).
 				ExpectGitArgs([]string{"commit", "--amend", "--no-edit", "--allow-empty", "--allow-empty-message"}, "", nil).
 				ExpectGitArgs([]string{"rebase", "--continue"}, "", nil),
 			test: func(err error) {
@@ -165,6 +183,55 @@ func TestRebaseDiscardOldFileChanges(t *testing.T) {
 
 			s.test(instance.DiscardOldFileChanges(commits, s.commitIndex, s.fileName))
 			s.runner.CheckForMissingCalls()
+		})
+	}
+}
+
+func TestGetBaseHashOrRoot(t *testing.T) {
+	scenarios := []struct {
+		testName   string
+		index      int
+		commitOpts []models.NewCommitOpts
+		expected   string
+	}{
+		{
+			testName: "commit at the index",
+			index:    1,
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "aaa", Parents: []string{"bbb"}},
+				{Hash: "bbb", Parents: []string{"ccc"}},
+				{Hash: "ccc"},
+			},
+			expected: "bbb",
+		},
+		{
+			testName: "commits end with the first commit",
+			index:    3,
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "aaa", Parents: []string{"bbb"}},
+				{Hash: "bbb", Parents: []string{"ccc"}},
+				{Hash: "ccc"},
+			},
+			expected: "--root",
+		},
+		{
+			testName: "commits end before the first commit, because the others aren't loaded yet",
+			index:    2,
+			commitOpts: []models.NewCommitOpts{
+				{Hash: "aaa", Parents: []string{"bbb"}},
+				{Hash: "bbb", Parents: []string{"ccc", "ddd"}},
+			},
+			expected: "ccc",
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.testName, func(t *testing.T) {
+			hashPool := &utils.StringPool{}
+			commits := lo.Map(s.commitOpts,
+				func(opts models.NewCommitOpts, _ int) *models.Commit { return models.NewCommit(hashPool, opts) })
+
+			assert.Equal(t, s.expected, getBaseHashOrRoot(commits, s.index))
 		})
 	}
 }

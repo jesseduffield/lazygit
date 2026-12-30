@@ -1,9 +1,9 @@
 package utils
 
-import "sync"
+import "github.com/sasha-s/go-deadlock"
 
 type ThreadSafeMap[K comparable, V any] struct {
-	mutex sync.RWMutex
+	mutex deadlock.RWMutex
 
 	innerMap map[K]V
 }

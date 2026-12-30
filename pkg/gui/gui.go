@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/jesseduffield/lazycore/pkg/boxlayout"
 	appTypes "github.com/jesseduffield/lazygit/pkg/app/types"
+	"github.com/jesseduffield/lazygit/pkg/cleanup"
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_config"
@@ -43,6 +45,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/i18n"
 	"github.com/jesseduffield/lazygit/pkg/integration/components"
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
+	"github.com/jesseduffield/lazygit/pkg/ipc"
 	"github.com/jesseduffield/lazygit/pkg/tasks"
 	"github.com/jesseduffield/lazygit/pkg/theme"
 	"github.com/jesseduffield/lazygit/pkg/updates"
@@ -69,9 +72,21 @@ type Gui struct {
 	// this is the state of the GUI for the current repo
 	State *GuiRepoState
 
-	pagerConfig *config.PagerConfig
+	// The keys that the user assigned to bindings, as of the last
+	// resetKeybindings, for the options view to know which keys other
+	// bindings lose to them
+	userKeyPrecedence *userKeyPrecedence
+
+	diffRendererConfig *config.DiffRendererConfigManager
+
+	diffOptionsManager *config.DiffOptionsManager
 
 	CustomCommandsClient *custom_commands.Client
+
+	// Unlike the other modes, the cherry-picking mode is shared by all repo
+	// states, so that you can copy commits in one worktree or repo and paste
+	// them in another.
+	cherryPicking *cherrypicking.CherryPicking
 
 	// this is a mapping of repos to gui states, so that we can restore the original
 	// gui state when returning from a subrepo.
@@ -82,24 +97,49 @@ type Gui struct {
 	statusManager        *status.StatusManager
 	waitForIntro         sync.WaitGroup
 	viewBufferManagerMap map[string]*tasks.ViewBufferManager
-	// holds a mapping of view names to ptmx's. This is for rendering command outputs
-	// from within a pty. The point of keeping track of them is so that if we re-size
-	// the window, we can tell the pty it needs to resize accordingly.
-	viewPtmxMap map[string]oscommands.Pty
-	stopChan    chan struct{}
+	// holds a mapping of the main section's view names to the writers that link the
+	// files named in the diffstat of what is rendered into them
+	diffStatLinkWriterMap map[string]*helpers.DiffStatLinkWriter
+	// holds a mapping of view names to the widths that the views had when the
+	// command output in them was rendered
+	widthsAtRender map[string]int
+	// decides when to render the main views again after their width has changed
+	mainViewWidthWatcher *mainViewWidthWatcher
+	stopChan             chan struct{}
+
+	// Lets the requests that other lazygit processes send run on the UI thread
+	requestGate *requestGate
 
 	// when lazygit is opened outside a git directory we want to open to the most
 	// recent repo with the recent repos popup showing
 	showRecentRepos bool
 
+	// The line of a file whose origin to show once the repo that lazygit
+	// started in has loaded, as the --blame option asks. path is "" if there is
+	// none.
+	blameOnStartup struct {
+		path string
+		line int
+	}
+
+	// The range of lines of the file of the filter that the --line-range
+	// option asks to filter the commits by, as lines of the file in the
+	// working tree, or nil if there is none. The commits are filtered by these
+	// lines once the repo that lazygit started in has loaded.
+	filterLinesOnStartup *models.LineRange
+
 	Mutexes types.Mutexes
 
-	// when you enter into a submodule we'll append the superproject's path to this array
-	// so that you can return to the superproject
-	RepoPathStack *utils.StringStack
+	// when you enter into a submodule we'll append the superproject's location to
+	// this array so that you can return to the superproject
+	RepoPathStack *utils.Stack[types.RepoLocation]
 
 	// this tells us whether our views have been initially set up
 	ViewsSetup bool
+
+	// the label for the key that focuses the main view, worn by whichever of the two
+	// main panes that key focuses (see showFocusMainViewJumpLabelOn)
+	focusMainViewJumpLabel string
 
 	Views types.Views
 
@@ -108,6 +148,10 @@ type Gui struct {
 
 	// the extras window contains things like the command log
 	ShowExtrasWindow bool
+
+	// The sizes of the side panels that the user set, for each layout (see
+	// config.AppState.SidePanelSizes)
+	SidePanelSizes map[config.SidePanelLayout][]config.SidePanelSize
 
 	PopupHandler types.IPopupHandler
 
@@ -140,14 +184,15 @@ type Gui struct {
 	// for accessing the gui's state from outside this package
 	stateAccessor *StateAccessor
 
-	Updating bool
-
 	c       *helpers.HelperCommon
 	helpers *helpers.Helpers
 
 	previousLanguageConfig string
 
 	integrationTest integrationTypes.IntegrationTest
+
+	// The file that writeFocusStateFile writes to, or empty if there is none
+	focusStateFile string
 
 	afterLayoutFuncs chan func() error
 }
@@ -158,16 +203,8 @@ type StateAccessor struct {
 
 var _ types.IStateAccessor = new(StateAccessor)
 
-func (self *StateAccessor) GetRepoPathStack() *utils.StringStack {
+func (self *StateAccessor) GetRepoPathStack() *utils.Stack[types.RepoLocation] {
 	return self.gui.RepoPathStack
-}
-
-func (self *StateAccessor) GetUpdating() bool {
-	return self.gui.Updating
-}
-
-func (self *StateAccessor) SetUpdating(value bool) {
-	self.gui.Updating = value
 }
 
 func (self *StateAccessor) GetRepoState() types.IRepoStateAccessor {
@@ -178,8 +215,12 @@ func (self *StateAccessor) GetRepoGeneration() int {
 	return int(self.gui.repoGeneration.Load())
 }
 
-func (self *StateAccessor) GetPagerConfig() *config.PagerConfig {
-	return self.gui.pagerConfig
+func (self *StateAccessor) GetDiffRendererConfigManager() *config.DiffRendererConfigManager {
+	return self.gui.diffRendererConfig
+}
+
+func (self *StateAccessor) GetDiffOptionsManager() *config.DiffOptionsManager {
+	return self.gui.diffOptionsManager
 }
 
 func (self *StateAccessor) GetShowExtrasWindow() bool {
@@ -188,6 +229,14 @@ func (self *StateAccessor) GetShowExtrasWindow() bool {
 
 func (self *StateAccessor) SetShowExtrasWindow(value bool) {
 	self.gui.ShowExtrasWindow = value
+}
+
+func (self *StateAccessor) GetSidePanelSizes() map[config.SidePanelLayout][]config.SidePanelSize {
+	return self.gui.SidePanelSizes
+}
+
+func (self *StateAccessor) SetSidePanelSizes(value map[config.SidePanelLayout][]config.SidePanelSize) {
+	self.gui.SidePanelSizes = value
 }
 
 func (self *StateAccessor) GetRetainOriginalDir() bool {
@@ -223,15 +272,16 @@ func (self *StateAccessor) ClearItemOperation(item types.HasUrn) {
 // things have changed
 type PrevLayout struct {
 	Information string
-	MainWidth   int
-	MainHeight  int
 }
 
 type GuiRepoState struct {
 	Model *types.Model
 	Modes *types.Modes
 
-	SplitMainPanel bool
+	MainPanes types.MainPanes
+	// The logs that the user can cycle through, if the main view shows one of
+	// them
+	MainViewLogs *types.MainViewLogs
 
 	SearchState *types.SearchState
 	// Lets us not load everything at once. Written and read from refresh
@@ -269,6 +319,10 @@ type GuiRepoState struct {
 	// path (which runs on a worker for the async callers), and read from the
 	// files refresh worker, so it's atomic.
 	mergeOrRebaseStartedInLazygit atomic.Bool
+
+	// Whether lazygit has offered to write a commit-graph for the repo in
+	// this session. Read and written on the UI thread.
+	commitGraphOffered bool
 }
 
 var _ types.IRepoStateAccessor = new(GuiRepoState)
@@ -305,6 +359,14 @@ func (self *GuiRepoState) SetMergeOrRebaseStartedInLazygit(value bool) {
 	self.mergeOrRebaseStartedInLazygit.Store(value)
 }
 
+func (self *GuiRepoState) GetCommitGraphOffered() bool {
+	return self.commitGraphOffered
+}
+
+func (self *GuiRepoState) SetCommitGraphOffered(value bool) {
+	self.commitGraphOffered = value
+}
+
 func (self *GuiRepoState) GetScreenMode() types.ScreenMode {
 	return self.ScreenMode
 }
@@ -321,12 +383,16 @@ func (self *GuiRepoState) GetSearchState() *types.SearchState {
 	return self.SearchState
 }
 
-func (self *GuiRepoState) SetSplitMainPanel(value bool) {
-	self.SplitMainPanel = value
+func (self *GuiRepoState) SetMainPanes(value types.MainPanes) {
+	self.MainPanes = value
 }
 
-func (self *GuiRepoState) GetSplitMainPanel() bool {
-	return self.SplitMainPanel
+func (self *GuiRepoState) GetMainPanes() types.MainPanes {
+	return self.MainPanes
+}
+
+func (self *GuiRepoState) GetMainViewLogs() *types.MainViewLogs {
+	return self.MainViewLogs
 }
 
 func (gui *Gui) onSwitchToNewRepo(startArgs appTypes.StartArgs, contextKey types.ContextKey) error {
@@ -340,17 +406,21 @@ func (gui *Gui) onSwitchToNewRepo(startArgs appTypes.StartArgs, contextKey types
 }
 
 func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.ContextKey) error {
-	var err error
-	gui.git, err = commands.NewGitCommand(
+	// Don't assign to gui.git until we know we have one: this also runs when
+	// switching repos, and leaving the field nil would take down the repo we
+	// were in before, which is where the error puts us back.
+	git, err := commands.NewGitCommand(
 		gui.Common,
 		gui.gitVersion,
 		gui.os,
 		git_config.NewStdCachedGitConfig(gui.Log),
-		gui.pagerConfig,
+		gui.diffRendererConfig,
+		gui.diffOptionsManager,
 	)
 	if err != nil {
 		return err
 	}
+	gui.git = git
 
 	err = gui.Config.ReloadUserConfigForRepo(gui.getPerRepoConfigFiles())
 	if err != nil {
@@ -365,14 +435,18 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 	contextToPush := gui.resetState(startArgs)
 
 	gui.resetHelpersAndControllers()
-
-	if err := gui.resetKeybindings(); err != nil {
-		return err
-	}
+	gui.resetKeybindings()
+	gui.toastIgnoredConfigFiles()
 
 	gui.g.SetFocusHandler(func(Focused bool) error {
+		gui.writeFocusStateFile(Focused)
+
 		if Focused {
 			gui.git.Config.DropConfigCache()
+
+			// Another lazygit instance may have changed the sizes of the side panels
+			gui.loadSidePanelSizes()
+			gui.helpers.HandPickedRefs.Reload()
 
 			oldConfig := gui.Config.GetUserConfig()
 			reloadErr, didChange := gui.Config.ReloadChangedUserConfigFiles()
@@ -380,9 +454,8 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 				gui.c.Log.Info("User config changed - reloading")
 				reloadErr = gui.onUserConfigLoaded()
 				gui.reloadSidePanels()
-				if err := gui.resetKeybindings(); err != nil {
-					return err
-				}
+				gui.resetKeybindings()
+				gui.toastIgnoredConfigFiles()
 
 				if err := gui.checkForChangedConfigsThatDontAutoReload(oldConfig, gui.Config.GetUserConfig()); err != nil {
 					return err
@@ -394,6 +467,7 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 			return reloadErr
 		}
 
+		gui.helpers.SidePanelResize.OnFocusLost()
 		return nil
 	})
 
@@ -407,10 +481,24 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 			filepath := matches[1]
 			if matches[2] != "" {
 				lineNumber := utils.MustConvertToInt(matches[2])
-				lineNumber = gui.helpers.Diff.AdjustLineNumber(filepath, lineNumber, viewname)
-				return gui.helpers.Files.EditFileAtLine(filepath, lineNumber)
+				return gui.helpers.Diff.EditFileOfDiffAtLine(filepath, lineNumber, viewname)
 			}
-			return gui.helpers.Files.EditFiles([]string{filepath})
+			return gui.helpers.Diff.EditFilesOfDiff([]string{filepath})
+		}
+
+		if url == helpers.UpdateNoteLink {
+			return gui.helpers.Update.ShowUpdateMenu()
+		}
+
+		if entry, ok := strings.CutPrefix(url, helpers.DiffStatLinkScheme); ok {
+			view, err := gui.g.View(viewname)
+			if err != nil {
+				return nil
+			}
+			if pane := gui.mainContextForView(view); pane != nil {
+				gui.helpers.DiffLine.JumpToFileNamedInDiffStat(pane, entry)
+			}
+			return nil
 		}
 
 		if err := gui.os.OpenLink(url); err != nil {
@@ -437,7 +525,7 @@ func (gui *Gui) onNewRepo(startArgs appTypes.StartArgs, contextKey types.Context
 		ctx, ok := gui.helpers.View.ContextForView(v.Name())
 		if ok {
 			if searchableContext, ok := ctx.(types.ISearchableContext); ok {
-				searchableContext.RenderSearchStatus(index, total)
+				gui.helpers.Search.RenderSearchMatchStatus(searchableContext, index, total)
 			}
 		}
 	})
@@ -474,8 +562,9 @@ func (gui *Gui) getPerRepoConfigFiles() []*config.ConfigFile {
 	dir := filepath.Dir(prevDir)
 	for dir != prevDir {
 		repoConfigFiles = utils.Prepend(repoConfigFiles, &config.ConfigFile{
-			Path:   filepath.Join(dir, ".lazygit.yml"),
-			Policy: config.ConfigFilePolicySkipIfMissing,
+			Path:         filepath.Join(dir, ".lazygit.yml"),
+			Policy:       config.ConfigFilePolicySkipIfMissing,
+			ShouldIgnore: gui.isTrackedByEnclosingRepo,
 		})
 		prevDir = dir
 		dir = filepath.Dir(dir)
@@ -483,9 +572,36 @@ func (gui *Gui) getPerRepoConfigFiles() []*config.ConfigFile {
 	return repoConfigFiles
 }
 
+// A .lazygit.yml in a parent directory is for config that the user wants to
+// apply to all repos below that directory. If git tracks the file, it comes
+// from a repository's content instead; for example, the parent directories of
+// a submodule include the superproject's working tree. Anybody who can commit
+// to that repository could then make lazygit run commands of their choosing,
+// so we don't load such a file.
+func (gui *Gui) isTrackedByEnclosingRepo(path string) bool {
+	isTracked, err := git_commands.IsTrackedByEnclosingRepo(gui.os.Cmd, path)
+	if err != nil {
+		gui.c.Log.WithError(err).Warnf("Couldn't tell whether git tracks %s, so we don't load it", path)
+		return true
+	}
+	return isTracked
+}
+
+func (gui *Gui) toastIgnoredConfigFiles() {
+	paths := gui.Config.GetIgnoredUserConfigPaths()
+	if len(paths) == 0 {
+		return
+	}
+
+	gui.c.ErrorToast(utils.ResolvePlaceholderString(gui.c.Tr.IgnoredTrackedConfigFiles, map[string]string{
+		"paths": strings.Join(paths, ", "),
+	}))
+}
+
 func (gui *Gui) onUserConfigLoaded() error {
 	userConfig := gui.Config.GetUserConfig()
 	gui.Common.SetUserConfig(userConfig)
+	gui.diffOptionsManager.ResetToConfig(userConfig)
 
 	if gui.previousLanguageConfig != userConfig.Gui.Language {
 		tr, err := i18n.NewTranslationSetFromConfig(gui.Log, userConfig.Gui.Language)
@@ -496,7 +612,7 @@ func (gui *Gui) onUserConfigLoaded() error {
 		gui.previousLanguageConfig = userConfig.Gui.Language
 	}
 
-	gui.setColorScheme()
+	gui.applyTheme()
 	gui.configureViewProperties()
 
 	gui.g.SearchEscapeKeys = config.GetValidatedKeyBindingKeys(userConfig.Keybinding.Universal.Return)
@@ -517,22 +633,14 @@ func (gui *Gui) onUserConfigLoaded() error {
 	// originally we could only hide the command log permanently via the config
 	// but now we do it via state. So we need to still support the config for the
 	// sake of backwards compatibility. We're making use of short circuiting here
-	gui.ShowExtrasWindow = userConfig.Gui.ShowCommandLog && !gui.c.GetAppState().HideCommandLog
+	gui.ShowExtrasWindow = userConfig.Gui.ShowCommandLog && !gui.c.ReadAppState().HideCommandLog
 
-	authors.SetCustomAuthors(userConfig.Gui.AuthorColors)
 	if userConfig.Gui.NerdFontsVersion != "" {
 		icons.SetNerdFontsVersion(userConfig.Gui.NerdFontsVersion)
 	} else if userConfig.Gui.ShowIcons {
 		icons.SetNerdFontsVersion("2")
 	} else {
 		icons.SetNerdFontsVersion("")
-	}
-
-	if len(userConfig.Gui.BranchColorPatterns) > 0 {
-		presentation.SetCustomBranches(userConfig.Gui.BranchColorPatterns, true)
-	} else {
-		// Fall back to the deprecated branchColors config
-		presentation.SetCustomBranches(userConfig.Gui.BranchColors, false)
 	}
 
 	return nil
@@ -600,18 +708,14 @@ func (gui *Gui) resetState(startArgs appTypes.StartArgs) types.Context {
 	// RefreshHelper.onUIThreadUnlessRepoChanged).
 	gui.repoGeneration.Add(1)
 
-	// Un-highlight the current view if there is one. The reason we do this is
-	// that the repo we are switching to might have a different view focused,
-	// and would then show an inactive highlight for the previous view.
-	if oldCurrentView := gui.g.CurrentView(); oldCurrentView != nil {
-		oldCurrentView.Highlight = false
-	}
-
 	worktreePath := gui.git.RepoPaths.WorktreePath()
 
 	if state := gui.RepoStateMap[Repo(worktreePath)]; state != nil {
 		gui.State = state
 		gui.State.ViewsSetup = false
+
+		// Another worktree of the repo may have changed them while it was shown
+		gui.State.Model.HandPickedRefs = helpers.LoadHandPickedRefs(gui.c.ReadAppState(), gui.git.RepoPaths.RepoGitDirPath())
 
 		// The repo we're switching to may have a per-repo config with a different
 		// side panel layout, so re-apply it to this repo's contexts.
@@ -643,10 +747,11 @@ func (gui *Gui) resetState(startArgs appTypes.StartArgs) types.Context {
 			HashPool:              &utils.StringPool{},
 			PullRequests:          gui.loadCachedPullRequests(),
 			PullRequestsMap:       make(map[string]*models.GithubPullRequest),
+			HandPickedRefs:        helpers.LoadHandPickedRefs(gui.c.ReadAppState(), gui.git.RepoPaths.RepoGitDirPath()),
 		},
 		Modes: &types.Modes{
-			Filtering:        filtering.New(startArgs.FilterPath, ""),
-			CherryPicking:    cherrypicking.New(),
+			Filtering:        filtering.New(startArgs.FilterPath, "", worktreePath),
+			CherryPicking:    gui.cherryPicking,
 			Diffing:          diffing.New(),
 			MarkedBaseCommit: marked_base_commit.New(),
 		},
@@ -661,12 +766,15 @@ func (gui *Gui) resetState(startArgs appTypes.StartArgs) types.Context {
 
 	gui.applySidePanelConfig()
 
-	return initialContext(contextTree, startArgs)
+	return initialContext(contextTree, startArgs, gui.git.Bisect.GetInfo().Started())
 }
 
 func (gui *Gui) loadCachedPullRequests() []*models.GithubPullRequest {
 	repoPath := gui.git.RepoPaths.RepoPath()
-	cachedPRs := gui.c.GetAppState().GithubPullRequests[repoPath]
+	cachedPRs, err := gui.Config.GetCachedGithubPullRequests(repoPath)
+	if err != nil {
+		gui.Log.Warnf("error loading GitHub pull request cache: %v", err)
+	}
 
 	return lo.Map(cachedPRs, func(cached config.CachedPullRequest, _ int) *models.GithubPullRequest {
 		return &models.GithubPullRequest{
@@ -674,6 +782,7 @@ func (gui *Gui) loadCachedPullRequests() []*models.GithubPullRequest {
 			Number:      cached.Number,
 			Title:       cached.Title,
 			State:       cached.State,
+			ChecksState: cached.ChecksState,
 			Url:         cached.Url,
 			HeadRepositoryOwner: models.GithubRepositoryOwner{
 				Login: cached.HeadRepositoryOwner,
@@ -726,29 +835,18 @@ func (gui *Gui) initialWindowViewNameMap(contextTree *context.ContextTree) *util
 
 func initialScreenMode(startArgs appTypes.StartArgs, config config.AppConfigurer) types.ScreenMode {
 	if startArgs.ScreenMode != "" {
-		return parseScreenModeArg(startArgs.ScreenMode)
+		return types.ParseScreenMode(startArgs.ScreenMode)
 	} else if startArgs.FilterPath != "" || startArgs.GitArg != appTypes.GitArgNone {
 		return types.SCREEN_HALF
 	}
 
-	return parseScreenModeArg(config.GetUserConfig().Gui.ScreenMode)
+	return types.ParseScreenMode(config.GetUserConfig().Gui.ScreenMode)
 }
 
-func parseScreenModeArg(screenModeArg string) types.ScreenMode {
-	switch screenModeArg {
-	case "half":
-		return types.SCREEN_HALF
-	case "full":
-		return types.SCREEN_FULL
-	default:
-		return types.SCREEN_NORMAL
-	}
-}
-
-func initialContext(contextTree *context.ContextTree, startArgs appTypes.StartArgs) types.IListContext {
+func initialContext(contextTree *context.ContextTree, startArgs appTypes.StartArgs, bisectStarted bool) types.IListContext {
 	var initialContext types.IListContext = contextTree.Files
 
-	if startArgs.FilterPath != "" {
+	if startArgs.BlamePath != "" || startArgs.FilterPath != "" {
 		initialContext = contextTree.LocalCommits
 	} else if startArgs.GitArg != appTypes.GitArgNone {
 		switch startArgs.GitArg {
@@ -763,6 +861,10 @@ func initialContext(contextTree *context.ContextTree, startArgs appTypes.StartAr
 		default:
 			panic("unhandled git arg")
 		}
+	} else if bisectStarted {
+		// The commits panel shows how far the bisect has got, and the user
+		// marks the commits to test there
+		initialContext = contextTree.LocalCommits
 	}
 
 	return initialContext
@@ -784,17 +886,20 @@ func NewGui(
 	test integrationTypes.IntegrationTest,
 ) (*Gui, error) {
 	gui := &Gui{
-		Common:               cmn,
-		gitVersion:           gitVersion,
-		Config:               configurer,
-		Updater:              updater,
-		statusManager:        status.NewStatusManager(),
-		viewBufferManagerMap: map[string]*tasks.ViewBufferManager{},
-		viewPtmxMap:          map[string]oscommands.Pty{},
-		showRecentRepos:      showRecentRepos,
-		RepoPathStack:        &utils.StringStack{},
-		RepoStateMap:         map[Repo]*GuiRepoState{},
-		GuiLog:               []string{},
+		Common:                cmn,
+		gitVersion:            gitVersion,
+		Config:                configurer,
+		Updater:               updater,
+		statusManager:         status.NewStatusManager(),
+		viewBufferManagerMap:  map[string]*tasks.ViewBufferManager{},
+		diffStatLinkWriterMap: map[string]*helpers.DiffStatLinkWriter{},
+		widthsAtRender:        map[string]int{},
+		showRecentRepos:       showRecentRepos,
+		RepoPathStack:         &utils.Stack[types.RepoLocation]{},
+		RepoStateMap:          map[Repo]*GuiRepoState{},
+		cherryPicking:         cherrypicking.New(),
+		requestGate:           newRequestGate(),
+		GuiLog:                []string{},
 
 		// initializing this to true for the time being; it will be reset to the
 		// real value after loading the user config:
@@ -805,6 +910,8 @@ func NewGui(
 
 		itemOperations: make(map[string]types.ItemOperation),
 	}
+
+	gui.mainViewWidthWatcher = newMainViewWidthWatcher(time.Now, gui.startWidthSettleTimer)
 
 	gui.PopupHandler = popup.NewPopupHandler(
 		cmn,
@@ -826,10 +933,6 @@ func NewGui(
 		func(opts types.CreateMenuOptions) error {
 			gui.onUIThread(func() error { return gui.createMenu(opts) })
 			return nil
-		},
-		func(message string, f func(gocui.Task) error) { gui.helpers.AppStatus.WithWaitingStatus(message, f) },
-		func(message string, f func(gocui.Task) error) {
-			gui.helpers.AppStatus.WithWaitingStatusBlockingInput(message, f)
 		},
 		func(message string, kind types.ToastKind) { gui.helpers.AppStatus.Toast(message, kind) },
 		func() string { return gui.Views.Prompt.TextArea.GetContent() },
@@ -859,9 +962,16 @@ func NewGui(
 	gui.BackgroundRoutineMgr = &BackgroundRoutineMgr{gui: gui}
 	gui.stateAccessor = &StateAccessor{gui: gui}
 
-	gui.pagerConfig = config.NewPagerConfig(func() *config.UserConfig { return gui.UserConfig() })
+	gui.loadSidePanelSizes()
+
+	gui.diffRendererConfig = config.NewDiffRendererConfigManager(func() *config.UserConfig { return gui.UserConfig() })
+	gui.diffOptionsManager = config.NewDiffOptionsManager(gui.UserConfig())
 
 	return gui, nil
+}
+
+func (gui *Gui) loadSidePanelSizes() {
+	gui.SidePanelSizes = helpers.ValidSidePanelSizes(gui.c.ReadAppState().SidePanelSizes)
 }
 
 var RuneReplacements = map[rune]string{
@@ -941,30 +1051,82 @@ func (gui *Gui) viewTabMap() map[string][]context.TabView {
 	return result
 }
 
+// The views that each popup panel is made up of. A panel's views share the
+// keyboard focus, so clicking from one of them to another stays within the
+// panel.
+var popupPanelViewGroups = [][]string{
+	{"commitMessage", "commitDescription"},
+	{"prompt", "suggestions"},
+	{"menu", "menuFilterFrame", "menuFilter"},
+}
+
+func viewsBelongToSamePopupPanel(viewName string, otherViewName string) bool {
+	return lo.SomeBy(popupPanelViewGroups, func(group []string) bool {
+		return lo.Contains(group, viewName) && lo.Contains(group, otherViewName)
+	})
+}
+
 // Run: setup the gui with keybindings and start the mainloop
 func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
+	// Before the UI takes over the terminal, so that the user can read the
+	// error
+	var requestListener net.Listener
+	if startArgs.ListenPath != "" {
+		var err error
+		requestListener, err = ipc.Listen(startArgs.ListenPath)
+		if err != nil {
+			return &types.ErrQuitWithMessage{Message: utils.ResolvePlaceholderString(gui.c.Tr.CantListenForRequests,
+				map[string]string{"path": startArgs.ListenPath, "error": err.Error()})}
+		}
+		defer requestListener.Close()
+		cleanup.OnTermination(func() { requestListener.Close() })
+	}
+
 	g, err := gui.initGocui(Headless(), startArgs.IntegrationTest)
 	if err != nil {
 		return err
 	}
+	cleanup.StopHandlingInterrupts()
 
 	gui.g = g
 	defer gui.g.Close()
 
 	g.ErrorHandler = gui.PopupHandler.ErrorHandler
 
+	gui.focusStateFile = startArgs.FocusStateFile
+	gui.writeFocusStateFile(g.IsFocused())
+
+	terminalName, terminalVersion := g.Terminal()
+	gui.c.Log.Infof("Terminal: %s %s", terminalName, terminalVersion)
+	gui.c.Log.Infof("Terminal color scheme: %s", g.DetectedColorScheme())
+	g.SetColorSchemeChangeHandler(func(colorScheme gocui.DetectedColorScheme) error {
+		gui.c.Log.Infof("Terminal color scheme changed: %s", colorScheme)
+		gui.applyTheme()
+		gui.configureViewProperties()
+		for _, context := range gui.c.Context().AllList() {
+			context.HandleRender()
+		}
+		gui.helpers.Refresh.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.STATUS}})
+		gui.helpers.Diff.RenderToMainAgain()
+		return nil
+	})
+
+	gui.g.OnMouseMove = func(x, y int) {
+		gui.helpers.SidePanelResize.OnMouseMove(x, y)
+		gui.helpers.CommitMessageOverlay.OnMouseMove(x, y)
+	}
+	gui.g.InterceptMouse = func(ev gocui.MouseEvent) bool {
+		return gui.helpers.SidePanelResize.InterceptMouse(ev)
+	}
+
 	gui.g.ShouldHandleMouseEvent = func(view *gocui.View, key gocui.KeyName) bool {
 		if gui.helpers.Confirmation.IsPopupPanelFocused() && gui.currentViewName() != view.Name() &&
 			!gocui.IsMouseScrollKey(key) {
-			// we ignore click events on views that aren't popup panels, when a popup panel is focused.
-			// Unless both the current view and the clicked-on view are either commit message or commit
-			// description, or a prompt and the suggestions view, because we want to allow switching
-			// between those two views by clicking.
-			isCommitMessageOrSuggestionsView := func(viewName string) bool {
-				return viewName == "commitMessage" || viewName == "commitDescription" ||
-					viewName == "prompt" || viewName == "suggestions"
-			}
-			if !isCommitMessageOrSuggestionsView(gui.currentViewName()) || !isCommitMessageOrSuggestionsView(view.Name()) {
+			// we ignore click events on views that aren't popup panels, when a popup
+			// panel is focused. Unless the clicked-on view is part of the same popup
+			// panel as the current one, because we want to allow switching between the
+			// views of a panel by clicking.
+			if !viewsBelongToSamePopupPanel(gui.currentViewName(), view.Name()) {
 				return false
 			}
 		}
@@ -977,10 +1139,6 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 	deadlock.Opts.LogBuf = utils.NewOnceWriter(os.Stderr, func() {
 		gui.g.Close()
 	})
-	// disable deadlock reporting if we're not running in debug mode, or if
-	// we're debugging an integration test. In this latter case, stopping at
-	// breakpoints and stepping through code can easily take more than 30s.
-	deadlock.Opts.Disable = !gui.Debug || os.Getenv(components.WAIT_FOR_DEBUGGER_ENV_VAR) != ""
 
 	gui.g.OnSearchEscape = func() error { gui.helpers.Search.Cancel(); return nil }
 
@@ -990,6 +1148,9 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 		return err
 	}
 
+	gui.blameOnStartup.path, gui.blameOnStartup.line = startArgs.BlamePath, startArgs.BlameLine
+	gui.filterLinesOnStartup = startArgs.FilterLines
+
 	// onNewRepo must be called after g.SetManager because SetManager deletes keybindings
 	if err := gui.onNewRepo(startArgs, context.NO_CONTEXT); err != nil {
 		return err
@@ -997,9 +1158,16 @@ func (gui *Gui) Run(startArgs appTypes.StartArgs) error {
 
 	gui.waitForIntro.Add(1)
 
-	gui.BackgroundRoutineMgr.startBackgroundRoutines()
+	// With --blame, lazygit is started to show where a line came from, and a
+	// fetch doesn't help with that. The fetches at the fetch interval still
+	// happen, since the user may go on to use lazygit for other things.
+	gui.BackgroundRoutineMgr.startBackgroundRoutines(startArgs.BlamePath == "")
 
 	gui.Helpers().SuspendResume.InstallResumeSignalHandler()
+
+	if requestListener != nil {
+		go utils.Safe(func() { ipc.Serve(requestListener, gui.handleRequest) })
+	}
 
 	gui.c.Log.Info("starting main loop")
 
@@ -1022,9 +1190,19 @@ func (gui *Gui) RunAndHandleError(startArgs appTypes.StartArgs) error {
 				manager.Close()
 			}
 
+			// The pty teardowns spawned by the manager closes above run on
+			// background goroutines that won't get to finish before the
+			// process exits; reap their process trees synchronously instead
+			// so that they don't outlive lazygit.
+			oscommands.TerminateLivePtys()
+
+			// Don't exit in the middle of replacing the executable with an
+			// update, or the user might be left without a lazygit binary
+			gui.Updater.WaitForInstallToFinish()
+
 			close(gui.stopChan)
 
-			if errors.Is(err, gocui.ErrQuit) {
+			if errors.Is(err, gocui.ErrQuit) && !errors.As(err, new(*types.ErrQuitWithMessage)) {
 				if gui.c.State().GetRetainOriginalDir() {
 					if err := gui.helpers.RecordDirectory.RecordDirectory(gui.InitialDir); err != nil {
 						return err
@@ -1080,6 +1258,9 @@ func (gui *Gui) runSubprocessWithSuspense(subprocess *oscommands.CmdObj) (bool, 
 	gui.Mutexes.SubprocessMutex.Lock()
 	defer gui.Mutexes.SubprocessMutex.Unlock()
 
+	gui.requestGate.block(errors.New(gui.c.Tr.CantHandleRequestWhileSubprocessRuns))
+	defer gui.requestGate.unblock()
+
 	if err := gui.suspend(); err != nil {
 		return false, err
 	}
@@ -1131,6 +1312,13 @@ func (gui *Gui) loadNewRepo() error {
 		return err
 	}
 
+	// Before the refresh, so that it loads the commits that change the lines
+	if lines := gui.filterLinesOnStartup; lines != nil {
+		gui.filterLinesOnStartup = nil
+		filtering := &gui.c.Modes().Filtering
+		filtering.SetLines(gui.helpers.Mode.LinesInHead(filtering.GetPath(), *lines))
+	}
+
 	// On startup we don't want to block input during the initial refresh (it
 	// should be possible to press, say, `4` to jump to the commits panel right
 	// after startup without a delay), and we also want panels to show their
@@ -1150,6 +1338,14 @@ func (gui *Gui) loadNewRepo() error {
 	}
 	refresh(options)
 
+	// The blame doesn't need the commits yet; the jump waits for them
+	if blame := gui.blameOnStartup; blame.path != "" {
+		gui.blameOnStartup.path = ""
+		if err := gui.helpers.LineOrigin.ShowOriginOfFileLine(blame.path, blame.line); err != nil {
+			return err
+		}
+	}
+
 	if err := gui.os.UpdateWindowTitle(); err != nil {
 		return err
 	}
@@ -1162,10 +1358,11 @@ func (gui *Gui) showIntroPopupMessage() {
 
 	gui.c.OnUIThread(func() error {
 		onConfirm := func() error {
-			gui.c.GetAppState().StartupPopupVersion = StartupPopupVersion
-			err := gui.c.SaveAppState()
+			gui.c.UpdateAppState(func(state *config.AppState) {
+				state.StartupPopupVersion = StartupPopupVersion
+			})
 			gui.waitForIntro.Done()
-			return err
+			return nil
 		}
 
 		introMessage := utils.ResolvePlaceholderString(
@@ -1196,7 +1393,7 @@ func (gui *Gui) showBreakingChangesMessage() {
 	}
 
 	last := &types.VersionNumber{}
-	lastVersionStr := gui.c.GetAppState().LastVersion
+	lastVersionStr := gui.c.ReadAppState().LastVersion
 	// If there's no saved last version, we show all release notes. This is for
 	// people upgrading from a version before we started to save lastVersion.
 	// First time new users won't see the release notes because we show them the
@@ -1253,15 +1450,50 @@ func (gui *Gui) showBreakingChangesMessage() {
 	}
 }
 
-// setColorScheme sets the color scheme for the app based on the user config
-func (gui *Gui) setColorScheme() {
-	userConfig := gui.UserConfig()
-	theme.UpdateTheme(userConfig.Gui.Theme)
+// applyTheme sets the colors of the app from the theme in the user config,
+// with the overrides for the terminal's background applied
+func (gui *Gui) applyTheme() {
+	themeConfig := gui.UserConfig().Gui.ThemeForBackground(gui.terminalHasLightBackground(), gui.terminalBackgroundColor())
+	theme.UpdateTheme(themeConfig)
+	authors.SetCustomAuthors(themeConfig.AuthorColors)
+	presentation.SetCustomBranches(themeConfig.BranchColorPatterns)
 
 	gui.g.FgColor = theme.InactiveBorderColor
 	gui.g.SelFgColor = theme.ActiveBorderColor
 	gui.g.FrameColor = theme.InactiveBorderColor
 	gui.g.SelFrameColor = theme.ActiveBorderColor
+
+	gui.applyTerminalBackground()
+}
+
+// applyTerminalBackground tells the colors that depend on the terminal's
+// background whether it is light.
+func (gui *Gui) applyTerminalBackground() {
+	authors.SetLightBackground(gui.terminalHasLightBackground())
+}
+
+// terminalHasLightBackground goes by gui.colorScheme, or by what the terminal
+// tells us if that is 'auto'.
+func (gui *Gui) terminalHasLightBackground() bool {
+	switch gui.UserConfig().Gui.ColorScheme {
+	case "dark":
+		return false
+	case "light":
+		return true
+	default:
+		return gui.g.DetectedColorScheme().ColorScheme == gocui.ColorSchemeLight
+	}
+}
+
+// terminalBackgroundColor returns the background color that the terminal told
+// us, as #rrggbb. It returns "" if the terminal didn't tell us, or if
+// gui.colorScheme disagrees with it about whether the background is light.
+func (gui *Gui) terminalBackgroundColor() string {
+	detected := gui.g.DetectedColorScheme()
+	if (detected.ColorScheme == gocui.ColorSchemeLight) != gui.terminalHasLightBackground() {
+		return ""
+	}
+	return detected.Background
 }
 
 func (gui *Gui) onUIThread(f func() error) {

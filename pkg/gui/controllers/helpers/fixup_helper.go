@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jesseduffield/generics/set"
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
@@ -96,10 +97,11 @@ func (self *FixupHelper) HandleFindBaseCommitForFixupPress() error {
 	if len(hashGroups[CANNOT_TELL]) > 0 {
 		// If we have any commits that we can't tell if they're merged, just
 		// show the generic "not in current view" error. This can only happen if
-		// a feature branch has more than 300 commits, or there is no main
-		// branch. Both are so unlikely that we don't bother returning a more
-		// detailed error message (e.g. we could say something about the commits
-		// that *are* in the current branch, but it's not worth it).
+		// the commits panel hasn't loaded all commits of a feature branch yet,
+		// or there is no main branch. Both are so unlikely that we don't
+		// bother returning a more detailed error message (e.g. we could say
+		// something about the commits that *are* in the current branch, but
+		// it's not worth it).
 		return errors.New(self.c.Tr.BaseCommitIsNotInCurrentView)
 	}
 
@@ -141,7 +143,6 @@ func (self *FixupHelper) HandleFindBaseCommitForFixupPress() error {
 			}
 
 			self.c.Contexts().LocalCommits.SetSelection(index)
-			self.c.Contexts().LocalCommits.FocusLine(true)
 			self.c.Context().Push(self.c.Contexts().LocalCommits, types.OnFocusOpts{})
 			return nil
 		},
@@ -178,14 +179,14 @@ func removeFixupCommits(commits []*models.Commit) []*models.Commit {
 	}
 
 	// If the last found commit is itself a fixup, don't eliminate anything.
-	baseSubject, lastIsFixup := IsFixupCommit(commits[len(commits)-1].Name)
+	baseSubject, lastIsFixup := git_commands.IsFixupCommit(commits[len(commits)-1].Name)
 	if lastIsFixup {
 		return commits
 	}
 
 	// need to go backwards because we are mutating the slice as we go
 	for i := len(commits) - 2; i >= 0; i-- {
-		subject, isFixup := IsFixupCommit(commits[i].Name)
+		subject, isFixup := git_commands.IsFixupCommit(commits[i].Name)
 		if isFixup && subject == baseSubject {
 			commits = utils.Remove(commits, i)
 		}
@@ -268,7 +269,7 @@ func (self *FixupHelper) blameDeletedLines(deletedLineHunks []*hunk) ([]string, 
 	hashChan := make(chan string)
 
 	for _, h := range deletedLineHunks {
-		errg.Go(func() error {
+		errg.Go(utils.SafeFuncWithError(func() error {
 			blameOutput, err := self.c.Git().Blame.BlameLineRange(h.filename, "HEAD", h.startLineIdx, h.numLines)
 			if err != nil {
 				return err
@@ -278,16 +279,16 @@ func (self *FixupHelper) blameDeletedLines(deletedLineHunks []*hunk) ([]string, 
 				hashChan <- strings.Split(line, " ")[0]
 			}
 			return nil
-		})
+		}))
 	}
 
-	go func() {
+	go utils.Safe(func() {
 		// We don't care about the error here, we'll check it later (in the
 		// return statement below). Here we only wait for all the goroutines to
 		// finish so that we can close the channel.
 		_ = errg.Wait()
 		close(hashChan)
-	}()
+	})
 
 	result := set.New[string]()
 	for hash := range hashChan {
@@ -302,7 +303,7 @@ func (self *FixupHelper) blameAddedLines(commits []*models.Commit, addedLineHunk
 	hashesChan := make(chan []string)
 
 	for _, h := range addedLineHunks {
-		errg.Go(func() error {
+		errg.Go(utils.SafeFuncWithError(func() error {
 			result := make([]string, 0, 2)
 
 			appendBlamedLine := func(blameOutput string) {
@@ -341,16 +342,16 @@ func (self *FixupHelper) blameAddedLines(commits []*models.Commit, addedLineHunk
 
 			hashesChan <- result
 			return nil
-		})
+		}))
 	}
 
-	go func() {
+	go utils.Safe(func() {
 		// We don't care about the error here, we'll check it later (in the
 		// return statement below). Here we only wait for all the goroutines to
 		// finish so that we can close the channel.
 		_ = errg.Wait()
 		close(hashesChan)
-	}()
+	})
 
 	result := set.New[string]()
 	for hashes := range hashesChan {
@@ -382,31 +383,4 @@ func (self *FixupHelper) findCommit(commits []*models.Commit, hash string) (*mod
 	return lo.FindIndexOf(commits, func(commit *models.Commit) bool {
 		return commit.Hash() == hash
 	})
-}
-
-// Check whether the given subject line is the subject of a fixup commit, and
-// returns (trimmedSubject, true) if so (where trimmedSubject is the subject
-// with all fixup prefixes removed), or (subject, false) if not.
-func IsFixupCommit(subject string) (string, bool) {
-	prefixes := []string{"fixup! ", "squash! ", "amend! "}
-	trimPrefix := func(s string) (string, bool) {
-		for _, prefix := range prefixes {
-			if trimmedSubject, ok := strings.CutPrefix(s, prefix); ok {
-				return trimmedSubject, true
-			}
-		}
-		return s, false
-	}
-
-	if subject, wasTrimmed := trimPrefix(subject); wasTrimmed {
-		for {
-			// handle repeated prefixes like "fixup! amend! fixup! Subject"
-			if subject, wasTrimmed = trimPrefix(subject); !wasTrimmed {
-				break
-			}
-		}
-		return subject, true
-	}
-
-	return subject, false
 }

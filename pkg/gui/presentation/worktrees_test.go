@@ -14,6 +14,7 @@ func Test_GetWorktreeDisplayString(t *testing.T) {
 	tr := &i18n.TranslationSet{
 		MainWorktree:    "(main worktree)",
 		MissingWorktree: "(missing)",
+		HeadDetachedAt:  "HEAD detached at {{.hash}}",
 	}
 
 	scenarios := []struct {
@@ -28,7 +29,7 @@ func Test_GetWorktreeDisplayString(t *testing.T) {
 				Branch:    "my-branch",
 				IsCurrent: true,
 			},
-			expected: []string{"  *", "my-worktree", "my-branch"},
+			expected: []string{"*", "my-worktree", "my-branch"},
 		},
 		{
 			testName: "Non-current worktree on a branch",

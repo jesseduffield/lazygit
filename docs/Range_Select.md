@@ -4,6 +4,7 @@ Some actions can be performed on a range of contiguous items. For example:
 * staging multiple files at once
 * squashing multiple commits at once
 * copying (for cherry-pick) multiple commits at once
+* copying multiple branch names, commit hashes, file paths etc. to the clipboard at once (one per line)
 
 There are two ways to select a range of items:
 1. Sticky range select: Press 'v' to toggle range select, then expand the selection using the up/down arrow key. To reset the selection, press 'v' again.

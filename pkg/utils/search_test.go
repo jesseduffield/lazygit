@@ -2,6 +2,7 @@ package utils
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -94,5 +95,33 @@ func TestCaseInsensitiveContains(t *testing.T) {
 	for i, testCase := range testCases {
 		result := CaseInsensitiveContains(testCase.haystack, testCase.needle)
 		assert.Equal(t, testCase.expected, result, fmt.Sprintf("Test case %d failed. Expected '%v', got '%v' for '%s' in '%s'", i, testCase.expected, result, testCase.needle, testCase.haystack))
+	}
+}
+
+func TestLowercaseContains(t *testing.T) {
+	testCases := []struct {
+		haystack string
+		needle   string
+		expected bool
+	}{
+		{"Hello, World!", "world", true},
+		{"Hello, World!", "o, w", true},
+		{"Hello, World!", "hello, world!", true},
+		{"Hello, World!", "hello, world!!", false},
+		{"Hello, World!", "foo", false},
+		{"Hello, World!", "", true},
+		{"", "hello", false},
+		{"", "", true},
+		{"Grüße aus Köln", "köln", true},
+		{"GRÜSSE", "grüsse", true},
+		{"Hello", "hellö", false},
+	}
+
+	for _, testCase := range testCases {
+		assert.Equal(t, testCase.expected, LowercaseContains(testCase.haystack, testCase.needle),
+			"'%s' in '%s'", testCase.needle, testCase.haystack)
+		assert.Equal(t, strings.Contains(strings.ToLower(testCase.haystack), testCase.needle),
+			LowercaseContains(testCase.haystack, testCase.needle),
+			"same as strings.Contains(strings.ToLower(...)): '%s' in '%s'", testCase.needle, testCase.haystack)
 	}
 }

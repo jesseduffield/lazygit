@@ -10,7 +10,7 @@ var KeybindingSuggestionsDontCrashOnDisabledBindings = NewIntegrationTest(NewInt
 	ExtraCmdArgs: []string{},
 	Skip:         false,
 	SetupConfig: func(config *config.AppConfig) {
-		config.GetUserConfig().Keybinding.Files.StashAllChanges = []string{}
+		config.GetUserConfig().Keybinding.Files.StashAllChanges.Keys = []string{}
 	},
 	SetupRepo: func(shell *Shell) {},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {

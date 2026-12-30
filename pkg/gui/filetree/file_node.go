@@ -8,6 +8,10 @@ import (
 // FileNode wraps a node and provides some file-specific methods for it.
 type FileNode struct {
 	*Node[models.File]
+
+	// The section of the files panel that the node is in. The same file can be
+	// in both sections, so this is not something that the node itself knows.
+	Section FileTreeSection
 }
 
 var _ models.IFile = &FileNode{}
@@ -51,7 +55,7 @@ func (self *FileNode) GetHasInlineMergeConflicts() bool {
 		if !file.HasInlineMergeConflicts {
 			return false
 		}
-		hasConflicts, _ := mergeconflicts.FileHasConflictMarkers(file.Path)
+		hasConflicts, _ := mergeconflicts.FileHasConflictMarkers(file.Path, file.ConflictMarkerSize)
 		return hasConflicts
 	})
 }

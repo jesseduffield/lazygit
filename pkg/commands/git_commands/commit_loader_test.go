@@ -16,25 +16,25 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-var commitsOutput = strings.ReplaceAll(`+0eea75e8c631fba6b58135697835d58ba4c18dbc|1640826609|Jesse Duffield|jessedduffield@gmail.com|b21997d6b4cbdf84b149|>|HEAD -> better-tests|better typing for rebase mode
-+b21997d6b4cbdf84b149d8e6a2c4d06a8e9ec164|1640824515|Jesse Duffield|jessedduffield@gmail.com|e94e8fc5b6fab4cb755f|>|origin/better-tests|fix logging
-+e94e8fc5b6fab4cb755f29f1bdb3ee5e001df35c|1640823749|Jesse Duffield|jessedduffield@gmail.com|d8084cd558925eb7c9c3|>|tag: 123, tag: 456|refactor
+var commitsOutput = strings.ReplaceAll(`+0eea75e8c631fba6b58135697835d58ba4c18dbc|1640826609|Jesse Duffield|jessedduffield@gmail.com|b21997d6b4cbdf84b149|>|HEAD -> refs/heads/better-tests|better typing for rebase mode
++b21997d6b4cbdf84b149d8e6a2c4d06a8e9ec164|1640824515|Jesse Duffield|jessedduffield@gmail.com|e94e8fc5b6fab4cb755f|>|refs/remotes/origin/better-tests|fix logging
++e94e8fc5b6fab4cb755f29f1bdb3ee5e001df35c|1640823749|Jesse Duffield|jessedduffield@gmail.com|d8084cd558925eb7c9c3|>|tag: refs/tags/123, tag: refs/tags/456|refactor
 +d8084cd558925eb7c9c38afeed5725c21653ab90|1640821426|Jesse Duffield|jessedduffield@gmail.com|65f910ebd85283b5cce9|>||WIP
 +65f910ebd85283b5cce9bf67d03d3f1a9ea3813a|1640821275|Jesse Duffield|jessedduffield@gmail.com|26c07b1ab33860a1a759|>||WIP
 +26c07b1ab33860a1a7591a0638f9925ccf497ffa|1640750752|Jesse Duffield|jessedduffield@gmail.com|3d4470a6c072208722e5|>||WIP
 +3d4470a6c072208722e5ae9a54bcb9634959a1c5|1640748818|Jesse Duffield|jessedduffield@gmail.com|053a66a7be3da43aacdc|>||WIP
 +053a66a7be3da43aacdc7aa78e1fe757b82c4dd2|1640739815|Jesse Duffield|jessedduffield@gmail.com|985fe482e806b172aea4|>||refactoring the config struct`, "|", "\x00")
 
-var singleCommitOutput = strings.ReplaceAll(`+0eea75e8c631fba6b58135697835d58ba4c18dbc|1640826609|Jesse Duffield|jessedduffield@gmail.com|b21997d6b4cbdf84b149|>|HEAD -> better-tests|better typing for rebase mode`, "|", "\x00")
+var singleCommitOutput = strings.ReplaceAll(`+0eea75e8c631fba6b58135697835d58ba4c18dbc|1640826609|Jesse Duffield|jessedduffield@gmail.com|b21997d6b4cbdf84b149|>|HEAD -> refs/heads/better-tests|better typing for rebase mode`, "|", "\x00")
 
-func TestGetCommits(t *testing.T) {
+func TestLoadCommitLogFromScratch(t *testing.T) {
 	type scenario struct {
 		testName           string
 		runner             *oscommands.FakeCmdObjRunner
 		expectedCommitOpts []models.NewCommitOpts
 		expectedError      error
 		logOrder           string
-		opts               GetCommitsOptions
+		opts               CommitLogOptions
 		mainBranches       []string
 	}
 
@@ -42,10 +42,10 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName: "should return no commits if there are none",
 			logOrder: "topo-order",
-			opts:     GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:     CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
-				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--no-show-signature", "--"}, "", nil),
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, "", nil),
 
 			expectedCommitOpts: []models.NewCommitOpts{},
 			expectedError:      nil,
@@ -53,10 +53,10 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName: "should use proper upstream name for branch",
 			logOrder: "topo-order",
-			opts:     GetCommitsOptions{RefName: "refs/heads/mybranch", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:     CommitLogOptions{RefName: "refs/heads/mybranch", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
-				ExpectGitArgs([]string{"log", "refs/heads/mybranch", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--no-show-signature", "--"}, "", nil),
+				ExpectGitArgs([]string{"log", "refs/heads/mybranch", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, "", nil),
 
 			expectedCommitOpts: []models.NewCommitOpts{},
 			expectedError:      nil,
@@ -64,13 +64,13 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName:     "should return commits if they are present",
 			logOrder:     "topo-order",
-			opts:         GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:         CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			mainBranches: []string{"master", "main", "develop"},
 			runner: oscommands.NewFakeRunner(t).
 				// here it's seeing which commits are yet to be pushed
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}", "^refs/remotes/origin/master", "^refs/remotes/origin/main"}, "0eea75e8c631fba6b58135697835d58ba4c18dbc\n", nil).
 				// here it's actually getting all the commits in a formatted form, one per line
-				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--no-show-signature", "--"}, commitsOutput, nil).
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, commitsOutput, nil).
 				// here it's testing which of the configured main branches have an upstream
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "master@{u}"}, "refs/remotes/origin/master", nil).       // this one does
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "main@{u}"}, "", errors.New("error")).                   // this one doesn't, so it checks origin instead
@@ -89,7 +89,7 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusUnpushed,
 					Action:        models.ActionNone,
 					Tags:          nil,
-					ExtraInfo:     "(HEAD -> better-tests)",
+					Decorations:   []models.Decoration{{Kind: models.DecorationHead, Name: "HEAD", Branch: "better-tests"}},
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640826609,
@@ -103,7 +103,7 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusPushed,
 					Action:        models.ActionNone,
 					Tags:          nil,
-					ExtraInfo:     "(origin/better-tests)",
+					Decorations:   []models.Decoration{{Kind: models.DecorationRemoteBranch, Name: "origin/better-tests"}},
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640824515,
@@ -117,7 +117,7 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusPushed,
 					Action:        models.ActionNone,
 					Tags:          []string{"123", "456"},
-					ExtraInfo:     "(tag: 123, tag: 456)",
+					Decorations:   []models.Decoration{{Kind: models.DecorationTag, Name: "123"}, {Kind: models.DecorationTag, Name: "456"}},
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640823749,
@@ -131,7 +131,6 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusPushed,
 					Action:        models.ActionNone,
 					Tags:          nil,
-					ExtraInfo:     "",
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640821426,
@@ -145,7 +144,6 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusPushed,
 					Action:        models.ActionNone,
 					Tags:          nil,
-					ExtraInfo:     "",
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640821275,
@@ -159,7 +157,6 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusMerged,
 					Action:        models.ActionNone,
 					Tags:          nil,
-					ExtraInfo:     "",
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640750752,
@@ -173,7 +170,6 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusMerged,
 					Action:        models.ActionNone,
 					Tags:          nil,
-					ExtraInfo:     "",
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640748818,
@@ -187,7 +183,6 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusMerged,
 					Action:        models.ActionNone,
 					Tags:          nil,
-					ExtraInfo:     "",
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640739815,
@@ -201,13 +196,13 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName:     "should not call rev-list for mainBranches if none exist",
 			logOrder:     "topo-order",
-			opts:         GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:         CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			mainBranches: []string{"master", "main"},
 			runner: oscommands.NewFakeRunner(t).
 				// here it's seeing which commits are yet to be pushed
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "0eea75e8c631fba6b58135697835d58ba4c18dbc\n", nil).
 				// here it's actually getting all the commits in a formatted form, one per line
-				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--no-show-signature", "--"}, singleCommitOutput, nil).
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, singleCommitOutput, nil).
 				// here it's testing which of the configured main branches exist; neither does
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "master@{u}"}, "", errors.New("error")).
 				ExpectGitArgs([]string{"rev-parse", "--verify", "--quiet", "refs/remotes/origin/master"}, "", errors.New("error")).
@@ -223,7 +218,7 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusUnpushed,
 					Action:        models.ActionNone,
 					Tags:          nil,
-					ExtraInfo:     "(HEAD -> better-tests)",
+					Decorations:   []models.Decoration{{Kind: models.DecorationHead, Name: "HEAD", Branch: "better-tests"}},
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640826609,
@@ -237,13 +232,13 @@ func TestGetCommits(t *testing.T) {
 		{
 			testName:     "should call rev-list with all main branches that exist",
 			logOrder:     "topo-order",
-			opts:         GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
+			opts:         CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
 			mainBranches: []string{"master", "main", "develop", "1.0-hotfixes"},
 			runner: oscommands.NewFakeRunner(t).
 				// here it's seeing which commits are yet to be pushed
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}", "^refs/remotes/origin/master", "^refs/remotes/origin/develop", "^refs/remotes/origin/1.0-hotfixes"}, "0eea75e8c631fba6b58135697835d58ba4c18dbc\n", nil).
 				// here it's actually getting all the commits in a formatted form, one per line
-				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--no-show-signature", "--"}, singleCommitOutput, nil).
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--no-show-signature", "--"}, singleCommitOutput, nil).
 				// here it's testing which of the configured main branches exist
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "master@{u}"}, "refs/remotes/origin/master", nil).
 				ExpectGitArgs([]string{"rev-parse", "--symbolic-full-name", "main@{u}"}, "", errors.New("error")).
@@ -261,7 +256,7 @@ func TestGetCommits(t *testing.T) {
 					Status:        models.StatusUnpushed,
 					Action:        models.ActionNone,
 					Tags:          nil,
-					ExtraInfo:     "(HEAD -> better-tests)",
+					Decorations:   []models.Decoration{{Kind: models.DecorationHead, Name: "HEAD", Branch: "better-tests"}},
 					AuthorName:    "Jesse Duffield",
 					AuthorEmail:   "jessedduffield@gmail.com",
 					UnixTimestamp: 1640826609,
@@ -273,23 +268,12 @@ func TestGetCommits(t *testing.T) {
 			expectedError: nil,
 		},
 		{
-			testName: "should not specify order if `log.order` is `default`",
-			logOrder: "default",
-			opts:     GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, IncludeRebaseCommits: false},
-			runner: oscommands.NewFakeRunner(t).
-				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
-				ExpectGitArgs([]string{"log", "HEAD", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--no-show-signature", "--"}, "", nil),
-
-			expectedCommitOpts: []models.NewCommitOpts{},
-			expectedError:      nil,
-		},
-		{
 			testName: "should set filter path",
-			logOrder: "default",
-			opts:     GetCommitsOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, FilterPath: "src"},
+			logOrder: "topo-order",
+			opts:     CommitLogOptions{RefName: "HEAD", RefForPushedStatus: &models.Branch{Name: "mybranch"}, FilterPath: "src"},
 			runner: oscommands.NewFakeRunner(t).
 				ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
-				ExpectGitArgs([]string{"log", "HEAD", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--abbrev=40", "--follow", "--name-status", "--no-show-signature", "--", "src"}, "", nil),
+				ExpectGitArgs([]string{"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full", "--follow", "--name-status", "--no-show-signature", "--", "src"}, "", nil),
 
 			expectedCommitOpts: []models.NewCommitOpts{},
 			expectedError:      nil,
@@ -321,11 +305,26 @@ func TestGetCommits(t *testing.T) {
 			opts := scenario.opts
 			opts.MainBranches = NewMainBranches(common, cmd)
 			opts.HashPool = hashPool
-			commits, err := builder.GetCommits(opts)
+			if opts.FilterPath == "" {
+				// It asks what the refs point to before and after loading the
+				// log, so that a later load can reuse its commits
+				for range 2 {
+					scenario.runner.
+						ExpectGitArgs([]string{"rev-parse", "HEAD", "--symbolic-full-name", "HEAD"},
+							"0eea75e8c631fba6b58135697835d58ba4c18dbc\nrefs/heads/mybranch\n", nil).
+						ExpectGitArgs([]string{"for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)"}, "", nil)
+				}
+			}
+			commits, _, more, err := builder.LoadCommitLog(opts, 300)
+			assert.Nil(t, more, "all commits are in the first batch")
 
 			expectedCommits := lo.Map(scenario.expectedCommitOpts,
 				func(opts models.NewCommitOpts, _ int) *models.Commit { return models.NewCommit(hashPool, opts) })
-			assert.Equal(t, expectedCommits, commits)
+			if len(expectedCommits) == 0 {
+				assert.Empty(t, commits)
+			} else {
+				assert.Equal(t, expectedCommits, commits)
+			}
 			assert.Equal(t, scenario.expectedError, err)
 
 			scenario.runner.CheckForMissingCalls()
@@ -538,6 +537,110 @@ func TestCommitLoader_getConflictedCommitImpl(t *testing.T) {
 	}
 }
 
+func TestCommitLoaderGetHydratedTodoCommitsReusesExistingCommit(t *testing.T) {
+	hashPool := &utils.StringPool{}
+	runner := oscommands.NewFakeRunner(t)
+	loader := &CommitLoader{
+		cmd: oscommands.NewDummyCmdObjBuilder(runner),
+	}
+	existingCommit := models.NewCommit(hashPool, models.NewCommitOpts{
+		Hash:          "0123456789012345678901234567890123456789",
+		Name:          "hydrated subject",
+		AuthorName:    "Jane Doe",
+		AuthorEmail:   "jane@example.com",
+		UnixTimestamp: 1234,
+		Parents:       []string{"1123456789012345678901234567890123456789"},
+		Status:        models.StatusRebasing,
+		Action:        todo.Pick,
+	})
+	refreshedTodo := models.NewCommit(hashPool, models.NewCommitOpts{
+		Hash:       existingCommit.Hash(),
+		Name:       "subject from the todo file",
+		Status:     models.StatusConflicted,
+		Action:     todo.Fixup,
+		ActionFlag: "-C",
+	})
+
+	commits, err := loader.getHydratedTodoCommits(
+		hashPool,
+		[]*models.Commit{refreshedTodo},
+		[]*models.Commit{existingCommit},
+		false,
+	)
+
+	assert.NoError(t, err)
+	assert.Equal(t, []*models.Commit{
+		models.NewCommit(hashPool, models.NewCommitOpts{
+			Hash:          existingCommit.Hash(),
+			Name:          "hydrated subject",
+			AuthorName:    "Jane Doe",
+			AuthorEmail:   "jane@example.com",
+			UnixTimestamp: 1234,
+			Parents:       []string{"1123456789012345678901234567890123456789"},
+			Status:        models.StatusConflicted,
+			Action:        todo.Fixup,
+			ActionFlag:    "-C",
+		}),
+	}, commits)
+	assert.Equal(t, todo.Pick, existingCommit.Action)
+	assert.Equal(t, models.StatusRebasing, existingCommit.Status)
+	runner.CheckForMissingCalls()
+}
+
+func TestCommitLoaderGetHydratedTodoCommitsLoadsMissingCommit(t *testing.T) {
+	hashPool := &utils.StringPool{}
+	existingHash := "0123456789012345678901234567890123456789"
+	missingHash := "2123456789012345678901234567890123456789"
+	missingCommitOutput := strings.ReplaceAll(
+		`+2123456789012345678901234567890123456789|1235|John Doe|john@example.com||>|tag: refs/tags/new|new subject`,
+		"|",
+		"\x00",
+	)
+	runner := oscommands.NewFakeRunner(t).ExpectGitArgs(
+		[]string{
+			"-c", "log.showSignature=false", "show", "--no-patch", "--oneline", "--abbrev=20",
+			prettyFormat, decorateFull, missingHash,
+		},
+		missingCommitOutput,
+		nil,
+	)
+	loader := &CommitLoader{
+		cmd: oscommands.NewDummyCmdObjBuilder(runner),
+	}
+	existingCommit := models.NewCommit(hashPool, models.NewCommitOpts{
+		Hash:   existingHash,
+		Name:   "existing subject",
+		Status: models.StatusRebasing,
+		Action: todo.Pick,
+	})
+	refreshedTodos := []*models.Commit{
+		models.NewCommit(hashPool, models.NewCommitOpts{
+			Hash:   existingHash,
+			Status: models.StatusRebasing,
+			Action: todo.Pick,
+		}),
+		models.NewCommit(hashPool, models.NewCommitOpts{
+			Hash:   missingHash,
+			Status: models.StatusRebasing,
+			Action: todo.Edit,
+		}),
+	}
+
+	commits, err := loader.getHydratedTodoCommits(
+		hashPool,
+		refreshedTodos,
+		[]*models.Commit{existingCommit},
+		false,
+	)
+
+	assert.NoError(t, err)
+	assert.Len(t, commits, 2)
+	assert.Equal(t, "existing subject", commits[0].Name)
+	assert.Equal(t, "new subject", commits[1].Name)
+	assert.Equal(t, todo.Edit, commits[1].Action)
+	runner.CheckForMissingCalls()
+}
+
 func TestCommitLoader_setCommitStatuses(t *testing.T) {
 	type scenario struct {
 		testName           string
@@ -609,13 +712,13 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 	}{
 		{
 			testName:       "normal commit line with all fields",
-			line:           "0eea75e8c631fba6b58135697835d58ba4c18dbc\x001640826609\x00Jesse Duffield\x00jessedduffield@gmail.com\x00b21997d6b4cbdf84b149\x00>\x00HEAD -> better-tests\x00better typing for rebase mode",
+			line:           "0eea75e8c631fba6b58135697835d58ba4c18dbc\x001640826609\x00Jesse Duffield\x00jessedduffield@gmail.com\x00b21997d6b4cbdf84b149\x00>\x00HEAD -> refs/heads/better-tests\x00better typing for rebase mode",
 			showDivergence: false,
 			expectedCommit: models.NewCommit(hashPool, models.NewCommitOpts{
 				Hash:          "0eea75e8c631fba6b58135697835d58ba4c18dbc",
 				Name:          "better typing for rebase mode",
 				Tags:          nil,
-				ExtraInfo:     "(HEAD -> better-tests)",
+				Decorations:   []models.Decoration{{Kind: models.DecorationHead, Name: "HEAD", Branch: "better-tests"}},
 				UnixTimestamp: 1640826609,
 				AuthorName:    "Jesse Duffield",
 				AuthorEmail:   "jessedduffield@gmail.com",
@@ -625,13 +728,13 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 		},
 		{
 			testName:       "normal commit line with left divergence",
-			line:           "hash123\x001234567890\x00John Doe\x00john@example.com\x00parent1 parent2\x00<\x00origin/main\x00commit message",
+			line:           "hash123\x001234567890\x00John Doe\x00john@example.com\x00parent1 parent2\x00<\x00refs/remotes/origin/main\x00commit message",
 			showDivergence: true,
 			expectedCommit: models.NewCommit(hashPool, models.NewCommitOpts{
 				Hash:          "hash123",
 				Name:          "commit message",
 				Tags:          nil,
-				ExtraInfo:     "(origin/main)",
+				Decorations:   []models.Decoration{{Kind: models.DecorationRemoteBranch, Name: "origin/main"}},
 				UnixTimestamp: 1234567890,
 				AuthorName:    "John Doe",
 				AuthorEmail:   "john@example.com",
@@ -641,13 +744,13 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 		},
 		{
 			testName:       "commit line with tags in extraInfo",
-			line:           "abc123\x001640000000\x00Jane Smith\x00jane@example.com\x00parenthash\x00>\x00tag: v1.0, tag: release\x00tagged release",
+			line:           "abc123\x001640000000\x00Jane Smith\x00jane@example.com\x00parenthash\x00>\x00tag: refs/tags/v1.0, tag: refs/tags/release\x00tagged release",
 			showDivergence: true,
 			expectedCommit: models.NewCommit(hashPool, models.NewCommitOpts{
 				Hash:          "abc123",
 				Name:          "tagged release",
 				Tags:          []string{"v1.0", "release"},
-				ExtraInfo:     "(tag: v1.0, tag: release)",
+				Decorations:   []models.Decoration{{Kind: models.DecorationTag, Name: "v1.0"}, {Kind: models.DecorationTag, Name: "release"}},
 				UnixTimestamp: 1640000000,
 				AuthorName:    "Jane Smith",
 				AuthorEmail:   "jane@example.com",
@@ -663,7 +766,6 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 				Hash:          "def456",
 				Name:          "simple commit",
 				Tags:          nil,
-				ExtraInfo:     "",
 				UnixTimestamp: 1640000000,
 				AuthorName:    "Bob Wilson",
 				AuthorEmail:   "bob@example.com",
@@ -679,7 +781,6 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 				Hash:          "root123",
 				Name:          "initial commit",
 				Tags:          nil,
-				ExtraInfo:     "",
 				UnixTimestamp: 1640000000,
 				AuthorName:    "Alice Cooper",
 				AuthorEmail:   "alice@example.com",
@@ -719,7 +820,7 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 				Hash:          "hash",
 				Name:          "",
 				Tags:          nil,
-				ExtraInfo:     "(extraInfo)",
+				Decorations:   []models.Decoration{{Kind: models.DecorationOther, Name: "extraInfo"}},
 				UnixTimestamp: 0,
 				AuthorName:    "author",
 				AuthorEmail:   "email",
@@ -735,7 +836,6 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 				Hash:          "hash",
 				Name:          "",
 				Tags:          nil,
-				ExtraInfo:     "",
 				UnixTimestamp: 0,
 				AuthorName:    "author",
 				AuthorEmail:   "email",
@@ -751,7 +851,7 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 				Hash:          "hash",
 				Name:          "message",
 				Tags:          nil,
-				ExtraInfo:     "(extraInfo)",
+				Decorations:   []models.Decoration{{Kind: models.DecorationOther, Name: "extraInfo"}},
 				UnixTimestamp: 0,
 				AuthorName:    "author",
 				AuthorEmail:   "email",
@@ -773,7 +873,6 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 				Hash:          "special123",
 				Name:          "fix: handle \x00 null bytes and 'quotes'",
 				Tags:          nil,
-				ExtraInfo:     "",
 				UnixTimestamp: 1640000000,
 				AuthorName:    "Dev User",
 				AuthorEmail:   "dev@example.com",
@@ -793,4 +892,252 @@ func TestCommitLoader_extractCommitFromLine(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadCommitLogFilteredByLines(t *testing.T) {
+	// git log -L follows the lines into the commits before the file was
+	// renamed from old.txt to new.txt, and shows no changes for merges
+	output := strings.ReplaceAll(`|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|1640826609|Author|author@example.com|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|>||change the lines
+diff --git a/new.txt b/new.txt
+--- a/new.txt
++++ b/new.txt
+@@ -3,3 +3,4 @@
+ three
+---- a/looks like a header
+++++ b/looks like a header
++@@ -1 +1 @@
+ five
+
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|1640826608|Author|author@example.com|cccccccccccccccccccccccccccccccccccccccc dddddddddddddddddddddddddddddddddddddddd|>||merge
+|cccccccccccccccccccccccccccccccccccccccc|1640826607|Author|author@example.com|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|>||rename the file
+diff --git a/old.txt b/new.txt
+--- a/old.txt
++++ b/new.txt
+@@ -2,3 +3,3 @@
+ three
+-four
++4
+ five
+
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|1640826606|Author|author@example.com||>||add the file
+diff --git a/old.txt b/old.txt
+--- /dev/null
++++ b/old.txt
+@@ -0,0 +1,2 @@
++three
++four
+@@ -0,0 +5,1 @@
++five
+`, "|", "\x00")
+
+	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{"rev-list", "refs/heads/mybranch", "^mybranch@{u}"}, "", nil).
+		ExpectGitArgs([]string{
+			"-c", "diff.dstPrefix=b/", "-c", "diff.srcPrefix=a/", "-c", "diff.noprefix=false",
+			"log", "HEAD", "--topo-order", "--oneline", "--pretty=format:%x00%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s", "--decorate=full",
+			"--no-color", "-L3,6:new.txt", "--no-show-signature", "--",
+		}, output, nil)
+	common := common.NewDummyCommon()
+	common.UserConfig().Git.Log.Order = "topo-order"
+	common.UserConfig().Git.MainBranches = nil
+	cmd := oscommands.NewDummyCmdObjBuilder(runner)
+	loader := &CommitLoader{
+		Common:              common,
+		cmd:                 cmd,
+		getWorkingTreeState: func() models.WorkingTreeState { return models.WorkingTreeState{} },
+		dotGitDir:           ".git",
+		readFile:            func(string) ([]byte, error) { return []byte(""), nil },
+		walkFiles:           func(string, filepath.WalkFunc) error { return nil },
+	}
+
+	commits, _, more, err := loader.LoadCommitLog(CommitLogOptions{
+		RefName:            "HEAD",
+		RefForPushedStatus: &models.Branch{Name: "mybranch"},
+		FilterPath:         "new.txt",
+		FilterLines:        &models.LineRange{Start: 3, End: 6},
+		MainBranches:       NewMainBranches(common, cmd),
+		HashPool:           &utils.StringPool{},
+	}, 300)
+	assert.NoError(t, err)
+	assert.Nil(t, more, "all commits are in the first batch")
+
+	type commitLines struct {
+		name        string
+		filterPaths []string
+		lineRanges  []models.LineRange
+	}
+	assert.Equal(t,
+		[]commitLines{
+			{name: "change the lines", filterPaths: []string{"new.txt"}, lineRanges: []models.LineRange{{Start: 3, End: 6}}},
+			{name: "merge"},
+			{name: "rename the file", filterPaths: []string{"old.txt", "new.txt"}, lineRanges: []models.LineRange{{Start: 3, End: 5}}},
+			{name: "add the file", filterPaths: []string{"old.txt"}, lineRanges: []models.LineRange{{Start: 1, End: 2}, {Start: 5, End: 5}}},
+		},
+		lo.Map(commits, func(commit *models.Commit, _ int) commitLines {
+			return commitLines{name: commit.Name, filterPaths: commit.FilterPaths(), lineRanges: commit.LineRanges()}
+		}))
+
+	runner.CheckForMissingCalls()
+}
+
+func TestGetLocalBranchesWithUpstreams(t *testing.T) {
+	runner := oscommands.NewFakeRunner(t).ExpectGitArgs(
+		[]string{"for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes"},
+		strings.Join([]string{
+			"refs/heads/pushed\x00refs/remotes/origin/pushed",
+			"refs/heads/local\x00",
+			"refs/heads/gone\x00refs/remotes/origin/gone",
+			"refs/heads/tracking-local\x00refs/heads/local",
+			"refs/remotes/origin/pushed\x00",
+		}, "\n"),
+		nil,
+	)
+	loader := newCommitLoaderForTest(runner)
+
+	branches, upstreams := loader.getLocalBranchesWithUpstreams()
+	assert.Equal(t, []string{"refs/heads/pushed", "refs/heads/tracking-local"}, branches)
+	assert.Equal(t, []string{"refs/remotes/origin/pushed", "refs/heads/local"}, upstreams)
+	runner.CheckForMissingCalls()
+}
+
+// TestLoadCommitLogOfUpstreams runs git in a real repository, and checks that a
+// log shows the commits of the upstreams that its OtherRefs ask for
+func TestLoadCommitLogOfUpstreams(t *testing.T) {
+	// base - m1 (main) - u1 (origin/main, the upstream of main)
+	//    \
+	//     f1 (feature, checked out) - u2 (origin/feature, the upstream of feature)
+	//    \
+	//     o1 (origin/other)
+	// The upstream of gone, origin/gone, doesn't exist.
+	setup := func(repo gitRepo) {
+		repo.git("init", "--quiet", "--initial-branch=main")
+		repo.git("remote", "add", "origin", "https://example.com/repo.git")
+		repo.commitAt("base", 1)
+		repo.commitAt("m1", 2)
+		repo.commitAt("u1", 3)
+		repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+		repo.git("reset", "--quiet", "--hard", "HEAD~")
+		repo.git("branch", "--quiet", "--set-upstream-to=origin/main")
+		repo.git("checkout", "--quiet", "--detach", "main~")
+		repo.commitAt("o1", 4)
+		repo.git("update-ref", "refs/remotes/origin/other", "HEAD")
+		repo.git("checkout", "--quiet", "-b", "feature", "main~")
+		repo.commitAt("f1", 5)
+		repo.commitAt("u2", 6)
+		repo.git("update-ref", "refs/remotes/origin/feature", "HEAD")
+		repo.git("reset", "--quiet", "--hard", "HEAD~")
+		repo.git("branch", "--quiet", "--set-upstream-to=origin/feature")
+		repo.git("branch", "--quiet", "gone", "main")
+		repo.git("config", "branch.gone.remote", "origin")
+		repo.git("config", "branch.gone.merge", "refs/heads/gone")
+	}
+
+	scenarios := []struct {
+		name      string
+		otherRefs OtherRefs
+		expected  []string
+	}{
+		{
+			name:      "upstream of the checked-out branch",
+			otherRefs: OtherRefs{UpstreamOf: "refs/heads/feature"},
+			expected:  []string{"u2", "f1", "base"},
+		},
+		{
+			name:      "upstream that doesn't exist",
+			otherRefs: OtherRefs{UpstreamOf: "refs/heads/gone"},
+			expected:  []string{"f1", "base"},
+		},
+		{
+			name:      "upstreams of local branches",
+			otherRefs: OtherRefs{UpstreamsOfLocalBranches: true},
+			expected:  []string{"u2", "f1", "u1", "m1", "base"},
+		},
+		{
+			name:      "local branches and their upstreams",
+			otherRefs: OtherRefs{LocalBranches: true, UpstreamsOfLocalBranches: true},
+			expected:  []string{"u2", "f1", "u1", "m1", "base"},
+		},
+		{
+			name:      "local and remote branches",
+			otherRefs: OtherRefs{LocalBranches: true, RemoteBranches: true, UpstreamOf: "refs/heads/feature"},
+			expected:  []string{"u2", "f1", "o1", "u1", "m1", "base"},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			loader, repo := newCommitLoaderForGitRepoTest(t)
+			loader.UserConfig().Git.Log.Order = "topo-order"
+			setup(repo)
+			opts := CommitLogOptions{
+				RefName:      "HEAD",
+				OtherRefs:    s.otherRefs,
+				MainBranches: NewMainBranches(loader.Common, loader.cmd),
+				HashPool:     &utils.StringPool{},
+			}
+			names := func(commits []*models.Commit) []string {
+				return lo.Map(commits, func(commit *models.Commit, _ int) string { return commit.Name })
+			}
+
+			commits, _, more, err := loader.LoadCommitLog(opts, 300, nil)
+			assert.NoError(t, err)
+			assert.Nil(t, more)
+			assert.Equal(t, s.expected, names(commits))
+
+			var streamed []*models.Commit
+			err = loader.StreamCommits(opts, nil, func(commit *models.Commit) bool {
+				streamed = append(streamed, commit)
+				return false
+			})
+			assert.NoError(t, err)
+			assert.Equal(t, s.expected, names(streamed))
+		})
+	}
+}
+
+// TestLoadCommitLogOfGivenRefs runs git in a real repository, and checks that a
+// log shows the commits of the refs that its OtherRefs name, and leaves out
+// those that don't exist
+func TestLoadCommitLogOfGivenRefs(t *testing.T) {
+	loader, repo := newCommitLoaderForGitRepoTest(t)
+	loader.UserConfig().Git.Log.Order = "topo-order"
+	// base - m1 (main, checked out)
+	//    \
+	//     o1 (origin/other) - t1 (tag v1)
+	repo.git("init", "--quiet", "--initial-branch=main")
+	repo.commitAt("base", 1)
+	repo.git("checkout", "--quiet", "--detach")
+	repo.commitAt("o1", 2)
+	repo.git("update-ref", "refs/remotes/origin/other", "HEAD")
+	repo.commitAt("t1", 3)
+	repo.git("tag", "--annotate", "--message", "v1", "v1")
+	repo.git("checkout", "--quiet", "main")
+	repo.commitAt("m1", 4)
+
+	opts := CommitLogOptions{
+		RefName: "HEAD",
+		OtherRefs: OtherRefs{
+			Refs: []string{"refs/remotes/origin/other", "refs/heads/missing", "refs/tags/v1"},
+		},
+		MainBranches: NewMainBranches(loader.Common, loader.cmd),
+		HashPool:     &utils.StringPool{},
+	}
+	names := func(commits []*models.Commit) []string {
+		return lo.Map(commits, func(commit *models.Commit, _ int) string { return commit.Name })
+	}
+	expected := []string{"m1", "t1", "o1", "base"}
+
+	commits, log, more, err := loader.LoadCommitLog(opts, 300, nil)
+	assert.NoError(t, err)
+	assert.Nil(t, more)
+	assert.Equal(t, expected, names(commits))
+	assert.Equal(t, []string{"refs/heads/missing"}, log.MissingRefs())
+
+	var streamed []*models.Commit
+	err = loader.StreamCommits(opts, nil, func(commit *models.Commit) bool {
+		streamed = append(streamed, commit)
+		return false
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, expected, names(streamed))
 }

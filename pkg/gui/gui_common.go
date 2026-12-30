@@ -39,7 +39,11 @@ func (self *guiCommon) RefreshFromWorker(opts types.RefreshOptions) {
 }
 
 func (self *guiCommon) PostRefreshUpdate(context types.Context) {
-	self.gui.postRefreshUpdate(context)
+	self.gui.postRefreshUpdate(context, types.OnFocusOpts{})
+}
+
+func (self *guiCommon) PostRefreshUpdateWithOptions(context types.Context, opts types.OnFocusOpts) {
+	self.gui.postRefreshUpdate(context, opts)
 }
 
 func (self *guiCommon) RunSubprocessAndRefresh(cmdObj *oscommands.CmdObj) error {
@@ -81,16 +85,16 @@ func (self *guiCommon) ContextForKey(key types.ContextKey) types.Context {
 	return self.gui.State.ContextMgr.ContextForKey(key)
 }
 
-func (self *guiCommon) GetAppState() *config.AppState {
-	return self.gui.Config.GetAppState()
+func (self *guiCommon) ReadAppState() *config.AppState {
+	appState, err := self.gui.Config.ReadAppState()
+	if err != nil {
+		self.gui.Log.Errorf("error when reading app state: %v", err)
+	}
+	return appState
 }
 
-func (self *guiCommon) SaveAppState() error {
-	return self.gui.Config.SaveAppState()
-}
-
-func (self *guiCommon) SaveAppStateAndLogError() {
-	if err := self.gui.Config.SaveAppState(); err != nil {
+func (self *guiCommon) UpdateAppState(update func(state *config.AppState)) {
+	if err := self.gui.Config.UpdateAppState(update); err != nil {
 		self.gui.Log.Errorf("error when saving app state: %v", err)
 	}
 }
@@ -171,14 +175,16 @@ func (self *guiCommon) RenderToMainViews(opts types.RefreshMainOpts) {
 func (self *guiCommon) MainViewPairs() types.MainViewPairs {
 	return types.MainViewPairs{
 		Normal:         self.gui.normalMainContextPair(),
-		Staging:        self.gui.stagingMainContextPair(),
-		PatchBuilding:  self.gui.patchBuildingMainContextPair(),
 		MergeConflicts: self.gui.mergingMainContextPair(),
 	}
 }
 
 func (self *guiCommon) GetViewBufferManagerForView(view *gocui.View) *tasks.ViewBufferManager {
 	return self.gui.getViewBufferManagerForView(view)
+}
+
+func (self *guiCommon) GetOrCreateViewBufferManagerForView(view *gocui.View) *tasks.ViewBufferManager {
+	return self.gui.getManager(view)
 }
 
 func (self *guiCommon) ReadLinesToFillView(view *gocui.View) {
@@ -197,8 +203,8 @@ func (self *guiCommon) CallKeybindingHandler(binding *types.Binding) error {
 	return self.gui.callKeybindingHandler(binding)
 }
 
-func (self *guiCommon) ResetKeybindings() error {
-	return self.gui.resetKeybindings()
+func (self *guiCommon) ResetKeybindings() {
+	self.gui.resetKeybindings()
 }
 
 func (self *guiCommon) IsAnyModeActive() bool {
@@ -219,6 +225,21 @@ func (self *guiCommon) RunningIntegrationTest() bool {
 
 func (self *guiCommon) InDemo() bool {
 	return self.gui.integrationTest != nil && self.gui.integrationTest.IsDemo()
+}
+
+func (self *guiCommon) WithWaitingStatus(message string, f func(gocui.Task) error) error {
+	self.gui.helpers.AppStatus.WithWaitingStatus(message, f)
+	return nil
+}
+
+func (self *guiCommon) WithBackgroundWaitingStatus(message string, f func() error) error {
+	self.gui.helpers.AppStatus.WithBackgroundWaitingStatus(message, f)
+	return nil
+}
+
+func (self *guiCommon) WithWaitingStatusBlockingInput(opts types.WaitingStatusOpts, f func(gocui.Task) error) error {
+	self.gui.helpers.AppStatus.WithWaitingStatusBlockingInput(opts, f)
+	return nil
 }
 
 func (self *guiCommon) WithInlineStatus(item types.HasUrn, operation types.ItemOperation, contextKey types.ContextKey, f func(gocui.Task) error) error {

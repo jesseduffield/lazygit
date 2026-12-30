@@ -9,6 +9,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/common"
+	"github.com/jesseduffield/lazygit/pkg/gui/branchstack"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/authors"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/graph"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation/icons"
@@ -17,25 +18,8 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/kyokomi/emoji/v2"
 	"github.com/samber/lo"
-	"github.com/sasha-s/go-deadlock"
 	"github.com/stefanhaller/git-todo-parser/todo"
 )
-
-type pipeSetCacheKey struct {
-	commitHash  string
-	commitCount int
-	divergence  models.Divergence
-}
-
-var (
-	pipeSetCache = make(map[pipeSetCacheKey][][]graph.Pipe)
-	mutex        deadlock.Mutex
-)
-
-type bisectBounds struct {
-	newIndex int
-	oldIndex int
-}
 
 func GetCommitListDisplayStrings(
 	common *common.Common,
@@ -55,11 +39,10 @@ func GetCommitListDisplayStrings(
 	startIdx int,
 	endIdx int,
 	showGraph bool,
+	graphSymbolSet graph.SymbolSet,
 	bisectInfo *git_commands.BisectInfo,
+	listCache *CommitListCache,
 ) [][]string {
-	mutex.Lock()
-	defer mutex.Unlock()
-
 	if len(commits) == 0 {
 		return nil
 	}
@@ -72,8 +55,6 @@ func GetCommitListDisplayStrings(
 	rebaseOffset := min(indexOfFirstNonTODOCommit(commits), endIdx)
 
 	filteredCommits := commits[startIdx:endIdx]
-
-	bisectBounds := getbisectBounds(commits, bisectInfo)
 
 	// function expects to be passed the index of the commit in terms of the `commits` slice
 	var getGraphLine func(int) string
@@ -92,34 +73,35 @@ func GetCommitListDisplayStrings(
 
 			if localSectionStart > 0 {
 				// we have some remote commits
-				pipeSets := loadPipesets(commits[:localSectionStart])
 				if startIdx < localSectionStart {
 					// some of the remote commits are visible
 					start := startIdx
 					end := min(endIdx, localSectionStart)
-					graphPipeSets := pipeSets[start:end]
+					graphPipeSets := listCache.graph.pipeSets(commits[:localSectionStart], start, end)
 					graphCommits := commits[start:end]
 					graphLines := graph.RenderAux(
 						graphPipeSets,
 						graphCommits,
 						selectedCommitHashPtr,
+						graphSymbolSet,
 					)
 					allGraphLines = append(allGraphLines, graphLines...)
 				}
 			}
 			if localSectionStart < len(commits) {
 				// we have some local commits
-				pipeSets := loadPipesets(commits[localSectionStart:])
 				if localSectionStart < endIdx {
 					// some of the local commits are visible
 					graphOffset := max(startIdx, localSectionStart)
 					pipeSetOffset := max(startIdx-localSectionStart, 0)
-					graphPipeSets := pipeSets[pipeSetOffset : endIdx-localSectionStart]
+					graphPipeSets := listCache.graph.pipeSets(
+						commits[localSectionStart:], pipeSetOffset, endIdx-localSectionStart)
 					graphCommits := commits[graphOffset:endIdx]
 					graphLines := graph.RenderAux(
 						graphPipeSets,
 						graphCommits,
 						selectedCommitHashPtr,
+						graphSymbolSet,
 					)
 					allGraphLines = append(allGraphLines, graphLines...)
 				}
@@ -133,14 +115,17 @@ func GetCommitListDisplayStrings(
 			// but we'll never include TODO commits as part of the graph because it'll be messy)
 			graphOffset := max(startIdx, rebaseOffset)
 
-			pipeSets := loadPipesets(commits[rebaseOffset:])
-			pipeSetOffset := max(startIdx-rebaseOffset, 0)
-			graphPipeSets := pipeSets[pipeSetOffset:max(endIdx-rebaseOffset, 0)]
+			var graphPipeSets [][]graph.Pipe
+			if rebaseOffset < endIdx {
+				pipeSetOffset := max(startIdx-rebaseOffset, 0)
+				graphPipeSets = listCache.graph.pipeSets(commits[rebaseOffset:], pipeSetOffset, endIdx-rebaseOffset)
+			}
 			graphCommits := commits[graphOffset:endIdx]
 			graphLines := graph.RenderAux(
 				graphPipeSets,
 				graphCommits,
 				selectedCommitHashPtr,
+				graphSymbolSet,
 			)
 			getGraphLine = func(idx int) string {
 				if idx >= graphOffset {
@@ -154,43 +139,51 @@ func GetCommitListDisplayStrings(
 	}
 
 	// Determine the hashes of the local branches for which we want to show a
-	// branch marker in the commits list. We only want to do this for branches
-	// that are not the current branch, and not any of the main branches. The
-	// goal is to visualize stacks of local branches, so anything that doesn't
-	// contribute to a branch stack shouldn't show a marker.
+	// branch marker in the commits list.
 	//
 	// If there are other branches pointing to the current head commit, we only
 	// want to show the marker if the rebase.updateRefs config is on.
+	headHash := branchstack.TopHashOfCurrentBranch(commits)
 	branchHeadsToVisualize := set.NewFromSlice(lo.FilterMap(branches,
 		func(b *models.Branch, index int) (string, bool) {
 			return b.CommitHash,
-				// Don't consider branches that don't have a commit hash. As far
-				// as I can see, this happens for a detached head, so filter
-				// these out
-				b.CommitHash != "" &&
-					// Don't show a marker for the current branch
-					b.Name != currentBranchName &&
-					// Don't show a marker for main branches
-					!lo.Contains(common.UserConfig().Git.MainBranches, b.Name) &&
-					// Don't show a marker for the head commit unless the
-					// rebase.updateRefs config is on
-					(hasRebaseUpdateRefsConfig || b.CommitHash != commits[0].Hash())
+				branchstack.IsStackBranch(b, currentBranchName, common.UserConfig().Git.MainBranches) &&
+					(hasRebaseUpdateRefsConfig || b.CommitHash != headHash)
 		}))
+
+	reservedWidths := getReservedColumnWidths(
+		listCache, commits, common.UserConfig().Gui.CommitHashLength, fullDescription,
+		timeFormat, shortTimeFormat, now, bisectInfo)
+
+	mergedIntoLocalMainBranch := listCache.merged.get(
+		commits, branches, common.UserConfig().Git.MainBranches)
+
+	// With the whole git graph shown, mark the head commit and show the
+	// names of the branches, so that it is clear which commits belong to
+	// which branch
+	showBranchNames := listCache.otherBranches.get(commits)
+	headIdx := -1
+	if showBranchNames {
+		headIdx = models.HeadCommitIdx(commits)
+	}
 
 	lines := make([][]string, 0, len(filteredCommits))
 	var bisectStatus BisectStatus
 	willBeRebased := markedBaseCommit == ""
 	for i, commit := range filteredCommits {
 		unfilteredIdx := i + startIdx
-		bisectStatus = getBisectStatus(unfilteredIdx, commit.Hash(), bisectInfo, bisectBounds)
+		bisectStatus = getBisectStatus(commit.Hash(), bisectInfo)
 		isMarkedBaseCommit := commit.Hash() != "" && commit.Hash() == markedBaseCommit
 		if isMarkedBaseCommit {
 			willBeRebased = true
 		}
-		lines = append(lines, displayCommit(
+		lines = append(lines, getCommitCells(
 			common,
 			commit,
+			unfilteredIdx == headIdx,
+			showBranchNames,
 			branchHeadsToVisualize,
+			mergedIntoLocalMainBranch.Includes(commit.Hash()),
 			hasRebaseUpdateRefsConfig,
 			cherryPickedCommitHashSet,
 			isMarkedBaseCommit,
@@ -204,32 +197,68 @@ func GetCommitListDisplayStrings(
 			fullDescription,
 			bisectStatus,
 			bisectInfo,
-		))
+		).columns(reservedWidths))
 	}
 	return lines
 }
 
-func getbisectBounds(commits []*models.Commit, bisectInfo *git_commands.BisectInfo) *bisectBounds {
-	if !bisectInfo.Bisecting() {
-		return nil
+// The width of a column is the width of the widest string in it, and a column
+// whose strings are all empty is left out entirely. The panels that show a
+// commit list hand over only the lines that are on screen, so several columns
+// would change their width, or come and go, as the user scrolls. These are the
+// widths those columns need for all the commits in the list.
+type reservedColumnWidths struct {
+	hash        int
+	bisect      int
+	description int
+	action      int
+}
+
+// precondition: commits is not empty
+func getReservedColumnWidths(
+	listCache *CommitListCache,
+	commits []*models.Commit,
+	hashLength int,
+	fullDescription bool,
+	timeFormat string,
+	shortTimeFormat string,
+	now time.Time,
+	bisectInfo *git_commands.BisectInfo,
+) reservedColumnWidths {
+	result := listCache.widths.get(commits, hashLength, bisectInfo)
+
+	if fullDescription {
+		// Formatting the date of every commit on every render would be too
+		// expensive, so measure the oldest one only. It is the one least likely
+		// to be from today, and so the one most likely to be shown in the long
+		// time format; with a conventional time format that one is both wider
+		// than the short format and the same width for every date, which makes
+		// it the width the whole column needs. An unconventional format can
+		// break either of those assumptions, and then some of the column's
+		// width still comes and goes; it can never reserve more width than one
+		// of the commits asks for, though.
+		result.description = utils.StringWidth(utils.UnixToDateSmart(
+			now, commits[len(commits)-1].UnixTimestamp, timeFormat, shortTimeFormat))
 	}
 
-	bisectBounds := &bisectBounds{}
+	return result
+}
 
-	for i, commit := range commits {
-		if commit.Hash() == bisectInfo.GetNewHash() {
-			bisectBounds.newIndex = i
+// widen makes the hash, bisect and action columns wide enough for commits
+func (self *reservedColumnWidths) widen(
+	commits []*models.Commit,
+	hashLength int,
+	bisectInfo *git_commands.BisectInfo,
+) {
+	for _, commit := range commits {
+		self.hash = max(self.hash, utils.StringWidth(getHashText(commit, hashLength)))
+		if commit.IsTODO() {
+			self.action = max(self.action, utils.StringWidth(getActionText(commit)))
 		}
-
-		status, ok := bisectInfo.Status(commit.Hash())
-		if ok && status == git_commands.BisectStatusOld {
-			bisectBounds.oldIndex = i
-			return bisectBounds
-		}
+		bisectStatus := getBisectStatus(commit.Hash(), bisectInfo)
+		self.bisect = max(self.bisect,
+			utils.StringWidth(getBisectStatusText(bisectStatus, bisectInfo)))
 	}
-
-	// shouldn't land here
-	return nil
 }
 
 // precondition: slice is not empty
@@ -244,29 +273,6 @@ func indexOfFirstNonTODOCommit(commits []*models.Commit) int {
 	return 0
 }
 
-func loadPipesets(commits []*models.Commit) [][]graph.Pipe {
-	// given that our cache key is a commit hash and a commit count, it's very important that we don't actually try to render pipes
-	// when dealing with things like filtered commits.
-	cacheKey := pipeSetCacheKey{
-		commitHash:  commits[0].Hash(),
-		commitCount: len(commits),
-		divergence:  commits[0].Divergence,
-	}
-
-	pipeSets, ok := pipeSetCache[cacheKey]
-	if !ok {
-		// pipe sets are unique to a commit head. and a commit count. Sometimes we haven't loaded everything for that.
-		// so let's just cache it based on that.
-		getStyle := func(commit *models.Commit) *style.TextStyle {
-			return authors.AuthorStyle(commit.AuthorName)
-		}
-		pipeSets = graph.GetPipeSets(commits, getStyle)
-		pipeSetCache[cacheKey] = pipeSets
-	}
-
-	return pipeSets
-}
-
 // similar to the git_commands.BisectStatus but more gui-focused
 type BisectStatus int
 
@@ -275,19 +281,18 @@ const (
 	BisectStatusOld
 	BisectStatusNew
 	BisectStatusSkipped
-	// adding candidate here which isn't present in the commands package because
-	// we need to actually go through the commits to get this info
+	// a commit that has no mark, and that the bisect hasn't ruled out yet
 	BisectStatusCandidate
 	// also adding this
 	BisectStatusCurrent
 )
 
-func getBisectStatus(index int, commitHash string, bisectInfo *git_commands.BisectInfo, bisectBounds *bisectBounds) BisectStatus {
+func getBisectStatus(commitHash string, bisectInfo *git_commands.BisectInfo) BisectStatus {
 	if !bisectInfo.Started() {
 		return BisectStatusNone
 	}
 
-	if bisectInfo.GetCurrentHash() == commitHash {
+	if bisectInfo.HasCommitToTest() && bisectInfo.GetCurrentHash() == commitHash {
 		return BisectStatusCurrent
 	}
 
@@ -302,7 +307,7 @@ func getBisectStatus(index int, commitHash string, bisectInfo *git_commands.Bise
 			return BisectStatusSkipped
 		}
 	} else {
-		if bisectBounds != nil && index >= bisectBounds.newIndex && index <= bisectBounds.oldIndex {
+		if bisectInfo.IsCandidate(commitHash) {
 			return BisectStatusCandidate
 		}
 		return BisectStatusNone
@@ -313,24 +318,18 @@ func getBisectStatus(index int, commitHash string, bisectInfo *git_commands.Bise
 }
 
 func getBisectStatusText(bisectStatus BisectStatus, bisectInfo *git_commands.BisectInfo) string {
-	if bisectStatus == BisectStatusNone {
-		return ""
-	}
-
-	style := getBisectStatusColor(bisectStatus)
-
 	switch bisectStatus {
 	case BisectStatusNew:
-		return style.Sprintf("<-- " + bisectInfo.NewTerm())
+		return "<-- " + bisectInfo.NewTerm()
 	case BisectStatusOld:
-		return style.Sprintf("<-- " + bisectInfo.OldTerm())
+		return "<-- " + bisectInfo.OldTerm()
 	case BisectStatusCurrent:
 		// TODO: i18n
-		return style.Sprintf("<-- current")
+		return "<-- current"
 	case BisectStatusSkipped:
-		return style.Sprintf("<-- skipped")
+		return "<-- skipped"
 	case BisectStatusCandidate:
-		return style.Sprintf("?")
+		return "?"
 	case BisectStatusNone:
 		return ""
 	}
@@ -338,10 +337,65 @@ func getBisectStatusText(bisectStatus BisectStatus, bisectInfo *git_commands.Bis
 	return ""
 }
 
-func displayCommit(
+func getHashText(commit *models.Commit, hashLength int) string {
+	hash := commit.Hash()
+	if hashLength >= len(hash) {
+		return hash
+	}
+	if hashLength > 0 {
+		return hash[:hashLength]
+	}
+	if !icons.IsIconEnabled() { // hashLength <= 0
+		return "*"
+	}
+	return ""
+}
+
+func getActionText(commit *models.Commit) string {
+	if commit.Action == models.ActionNone {
+		return ""
+	}
+
+	text := commit.Action.String()
+	// Only show the flag for fixup commands (where -C changes the meaning)
+	if commit.ActionFlag() != "" && commit.Action == todo.Fixup {
+		text += " " + commit.ActionFlag()
+	}
+	return text
+}
+
+// The cells of a commit's row in a list of commits, before they are padded to
+// the widths of their columns
+type commitCells struct {
+	divergence  string
+	hash        string
+	bisect      string
+	description string
+	action      string
+	author      string
+	// The graph, followed by marks, tags or a branch head, and the subject
+	message string
+}
+
+func (self commitCells) columns(reservedWidths reservedColumnWidths) []string {
+	return []string{
+		self.divergence,
+		utils.WithPadding(self.hash, reservedWidths.hash, utils.AlignLeft),
+		utils.WithPadding(self.bisect, reservedWidths.bisect, utils.AlignLeft),
+		utils.WithPadding(self.description, reservedWidths.description, utils.AlignLeft),
+		utils.WithPadding(self.action, reservedWidths.action, utils.AlignLeft),
+		self.author,
+		self.message,
+	}
+}
+
+func getCommitCells(
 	common *common.Common,
 	commit *models.Commit,
+	markAsHead bool,
+	showBranchNames bool,
 	branchHeadsToVisualize *set.Set[string],
+	isMergedIntoLocalMainBranch bool,
 	hasRebaseUpdateRefsConfig bool,
 	cherryPickedCommitHashSet *set.Set[string],
 	isMarkedBaseCommit bool,
@@ -355,18 +409,16 @@ func displayCommit(
 	fullDescription bool,
 	bisectStatus BisectStatus,
 	bisectInfo *git_commands.BisectInfo,
-) []string {
-	bisectString := getBisectStatusText(bisectStatus, bisectInfo)
+) commitCells {
+	bisectString := ""
+	if bisectText := getBisectStatusText(bisectStatus, bisectInfo); bisectText != "" {
+		bisectString = getBisectStatusColor(bisectStatus).Sprint(bisectText)
+	}
 
-	hashString := ""
 	hashColor := getHashColor(commit, diffName, cherryPickedCommitHashSet, bisectStatus, bisectInfo)
-	hashLength := common.UserConfig().Gui.CommitHashLength
-	if hashLength >= len(commit.Hash()) {
-		hashString = hashColor.Sprint(commit.Hash())
-	} else if hashLength > 0 {
-		hashString = hashColor.Sprint(commit.Hash()[:hashLength])
-	} else if !icons.IsIconEnabled() { // hashLength <= 0
-		hashString = hashColor.Sprint("*")
+	hashString := ""
+	if hashText := getHashText(commit, common.UserConfig().Gui.CommitHashLength); hashText != "" {
+		hashString = hashColor.Sprint(hashText)
 	}
 
 	divergenceString := ""
@@ -384,32 +436,42 @@ func displayCommit(
 	}
 
 	actionString := ""
-	if commit.Action != models.ActionNone {
-		actionStr := commit.Action.String()
-		// Only show the flag for fixup commands (where -C changes the meaning)
-		if commit.ActionFlag != "" && commit.Action == todo.Fixup {
-			actionStr += " " + commit.ActionFlag
-		}
-		actionString = actionColorMap(commit.Action, commit.Status).Sprint(actionStr)
+	if actionText := getActionText(commit); actionText != "" {
+		actionString = actionColorMap(commit.Action, commit.Status).Sprint(actionText)
 	}
 
 	tagString := ""
 	if fullDescription {
-		if commit.ExtraInfo != "" {
-			tagString = style.FgMagenta.SetBold().Sprint(commit.ExtraInfo) + " "
+		if decorations := commit.Decorations(); len(decorations) > 0 {
+			tagString = decorationsString(decorations) + " "
 		}
 	} else {
-		if len(commit.Tags) > 0 {
-			tagString = theme.DiffTerminalColor.SetBold().Sprint(strings.Join(commit.Tags, " ")) + " "
+		if len(commit.Tags()) > 0 {
+			tagString = decorationTagStyle.Sprint(strings.Join(commit.Tags(), " ")) + " "
+		}
+
+		if showBranchNames {
+			if branchNames := branchNamesString(commit.Decorations()); branchNames != "" {
+				tagString = branchNames + " " + tagString
+			}
 		}
 
 		if branchHeadsToVisualize.Includes(commit.Hash()) &&
-			// Don't show branch head on commits that are already merged to a main branch
-			commit.Status != models.StatusMerged &&
+			// Don't show branch head on commits that are already merged to a
+			// main branch, be it its remote branch or the local one
+			commit.Status != models.StatusMerged && !isMergedIntoLocalMainBranch &&
+			// Nor on the commits of other branches in the whole git graph;
+			// they aren't stacked below the current branch
+			!commit.NotOnCurrentBranch &&
 			// Don't show branch head on a "pick" todo if the rebase.updateRefs config is on
 			!(commit.IsTODO() && hasRebaseUpdateRefsConfig) {
 			tagString = style.FgCyan.SetBold().Sprint(
 				lo.Ternary(icons.IsIconEnabled(), icons.BRANCH_ICON, "*") + " " + tagString)
+		}
+
+		// The full description has HEAD among the decorations
+		if markAsHead {
+			tagString = decorationHeadStyle.Sprint("HEAD") + " " + tagString
 		}
 	}
 
@@ -428,7 +490,10 @@ func displayCommit(
 	} else if isMarkedBaseCommit {
 		rebaseFromHere := style.FgYellow.Sprint(common.Tr.MarkedCommitMarker)
 		mark = fmt.Sprintf("%s ", rebaseFromHere)
-	} else if !willBeRebased {
+	} else if !willBeRebased &&
+		// A rebase of the current branch leaves the commits of other branches
+		// in the whole git graph alone
+		!commit.NotOnCurrentBranch {
 		willBeRebased := style.FgYellow.Sprint("✓")
 		mark = fmt.Sprintf("%s ", willBeRebased)
 	}
@@ -439,25 +504,21 @@ func displayCommit(
 	}
 	author := authors.AuthorWithLength(commit.AuthorName, authorLength)
 
-	cols := make([]string, 0, 7)
-	cols = append(
-		cols,
-		divergenceString,
-		hashString,
-		bisectString,
-		descriptionString,
-		actionString,
-		author,
-		graphLine+mark+tagString+theme.DefaultTextColor.Sprint(name),
-	)
-
-	return cols
+	return commitCells{
+		divergence:  divergenceString,
+		hash:        hashString,
+		bisect:      bisectString,
+		description: descriptionString,
+		action:      actionString,
+		author:      author,
+		message:     graphLine + mark + tagString + theme.DefaultTextColor.Sprint(name),
+	}
 }
 
 func getBisectStatusColor(status BisectStatus) style.TextStyle {
 	switch status {
 	case BisectStatusNone:
-		return style.FgBlack
+		return theme.DefaultTextColor.SetDim()
 	case BisectStatusNew:
 		return style.FgRed
 	case BisectStatusOld:
@@ -494,7 +555,7 @@ func getHashColor(
 		hashColor = style.FgYellow
 	case models.StatusMerged:
 		hashColor = style.FgGreen
-	case models.StatusRebasing, models.StatusCherryPickingOrReverting, models.StatusConflicted:
+	case models.StatusRebasing, models.StatusCherryPickingOrReverting, models.StatusApplyingPatch, models.StatusConflicted:
 		hashColor = style.FgBlue
 	case models.StatusReflog:
 		hashColor = style.FgBlue

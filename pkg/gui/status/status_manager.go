@@ -7,6 +7,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 	"github.com/sasha-s/go-deadlock"
 )
@@ -29,12 +30,13 @@ type StatusManager struct {
 type WaitingStatusHandle struct {
 	statusManager *StatusManager
 	message       string
+	lowPriority   bool
 	renderFunc    func()
 	id            int
 }
 
 func (self *WaitingStatusHandle) Show() {
-	self.id = self.statusManager.addStatus(self.message, "waiting", types.ToastKindStatus)
+	self.id = self.statusManager.addStatus(self.message, "waiting", types.ToastKindStatus, self.lowPriority)
 	self.renderFunc()
 }
 
@@ -47,6 +49,8 @@ type appStatus struct {
 	statusType string
 	color      gocui.Attribute
 	id         int
+	// A status with low priority is shown only while there is no other status
+	lowPriority bool
 }
 
 func NewStatusManager() *StatusManager {
@@ -54,22 +58,45 @@ func NewStatusManager() *StatusManager {
 }
 
 func (self *StatusManager) WithWaitingStatus(message string, renderFunc func(), f func(*WaitingStatusHandle) error) error {
-	handle := &WaitingStatusHandle{statusManager: self, message: message, renderFunc: renderFunc, id: -1}
-	handle.Show()
+	return self.withWaitingStatus(message, false, renderFunc, f)
+}
+
+// WithLowPriorityWaitingStatus is WithWaitingStatus for work that lazygit does
+// on its own, such as an automatic fetch. Its status is shown only while there
+// is no other status, so that it doesn't hide the status of something that the
+// user is waiting for.
+func (self *StatusManager) WithLowPriorityWaitingStatus(message string, renderFunc func(), f func(*WaitingStatusHandle) error) error {
+	return self.withWaitingStatus(message, true, renderFunc, f)
+}
+
+func (self *StatusManager) withWaitingStatus(message string, lowPriority bool, renderFunc func(), f func(*WaitingStatusHandle) error) error {
+	handle := self.showWaitingStatus(message, lowPriority, renderFunc)
 	defer handle.Hide()
 
 	return f(handle)
 }
 
-func (self *StatusManager) AddToastStatus(message string, kind types.ToastKind) int {
-	id := self.addStatus(message, "toast", kind)
+// ShowWaitingStatus shows a waiting status until Hide is called on the handle
+// that it returns
+func (self *StatusManager) ShowWaitingStatus(message string, renderFunc func()) *WaitingStatusHandle {
+	return self.showWaitingStatus(message, false, renderFunc)
+}
 
-	go func() {
+func (self *StatusManager) showWaitingStatus(message string, lowPriority bool, renderFunc func()) *WaitingStatusHandle {
+	handle := &WaitingStatusHandle{statusManager: self, message: message, lowPriority: lowPriority, renderFunc: renderFunc, id: -1}
+	handle.Show()
+	return handle
+}
+
+func (self *StatusManager) AddToastStatus(message string, kind types.ToastKind) int {
+	id := self.addStatus(message, "toast", kind, false)
+
+	go utils.Safe(func() {
 		delay := lo.Ternary(kind == types.ToastKindError, time.Second*4, time.Second*2)
 		time.Sleep(delay)
 
 		self.removeStatus(id)
-	}()
+	})
 
 	return id
 }
@@ -81,7 +108,20 @@ func (self *StatusManager) GetStatusString(userConfig *config.UserConfig) (strin
 	if len(self.statuses) == 0 {
 		return "", gocui.ColorDefault
 	}
-	topStatus := self.statuses[0]
+	// A toast disappears after a few seconds, but a waiting status can stay for
+	// much longer. So a toast is shown above any waiting status; if it weren't,
+	// a toast that is added before a long operation starts would never be seen.
+	topStatus, found := lo.Find(self.statuses, func(status appStatus) bool {
+		return status.statusType == "toast"
+	})
+	if !found {
+		topStatus, found = lo.Find(self.statuses, func(status appStatus) bool {
+			return !status.lowPriority
+		})
+	}
+	if !found {
+		topStatus = self.statuses[0]
+	}
 	if topStatus.statusType == "waiting" {
 		return topStatus.message + " " + presentation.Loader(time.Now(), userConfig.Gui.Spinner), topStatus.color
 	}
@@ -128,7 +168,7 @@ func (self *StatusManager) ReleaseRenderLoopIfEmpty() bool {
 	return true
 }
 
-func (self *StatusManager) addStatus(message string, statusType string, kind types.ToastKind) int {
+func (self *StatusManager) addStatus(message string, statusType string, kind types.ToastKind, lowPriority bool) int {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
 
@@ -141,10 +181,11 @@ func (self *StatusManager) addStatus(message string, statusType string, kind typ
 	}
 
 	newStatus := appStatus{
-		message:    message,
-		statusType: statusType,
-		color:      color,
-		id:         id,
+		message:     message,
+		statusType:  statusType,
+		color:       color,
+		id:          id,
+		lowPriority: lowPriority,
 	}
 	self.statuses = append([]appStatus{newStatus}, self.statuses...)
 

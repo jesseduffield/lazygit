@@ -13,21 +13,21 @@ var CustomCommandsSubmenu = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:         config.Keybinding{"x"},
+				Key:         config.NewKeybinding("x"),
 				Description: "My Custom Commands",
 				CommandMenu: []config.CustomCommand{
 					{
-						Key:     config.Keybinding{"1"},
+						Key:     config.NewKeybinding("1"),
 						Context: "global",
 						Command: "touch myfile-global",
 					},
 					{
-						Key:     config.Keybinding{"2"},
+						Key:     config.NewKeybinding("2"),
 						Context: "files",
 						Command: "touch myfile-files",
 					},
 					{
-						Key:     config.Keybinding{"3"},
+						Key:     config.NewKeybinding("3"),
 						Context: "commits",
 						Command: "touch myfile-commits",
 					},
@@ -39,7 +39,7 @@ var CustomCommandsSubmenu = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Files().
 			Focus().
 			IsEmpty().
-			Press(config.Keybinding{"x"}).
+			Press(config.NewKeybinding("x")).
 			Tap(func() {
 				t.ExpectPopup().Menu().
 					Title(Equals("My Custom Commands")).
@@ -55,7 +55,7 @@ var CustomCommandsSubmenu = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Commits().
 			Focus().
-			Press(config.Keybinding{"x"}).
+			Press(config.NewKeybinding("x")).
 			Tap(func() {
 				t.ExpectPopup().Menu().
 					Title(Equals("My Custom Commands")).
@@ -63,7 +63,7 @@ var CustomCommandsSubmenu = NewIntegrationTest(NewIntegrationTestArgs{
 						Contains("1 touch myfile-global"),
 						Contains("3 touch myfile-commits"),
 					)
-				t.GlobalPress(config.Keybinding{"3"})
+				t.GlobalPress(config.NewKeybinding("3"))
 			})
 
 		t.Views().Files().

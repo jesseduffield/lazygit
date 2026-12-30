@@ -5,17 +5,16 @@ import (
 	. "github.com/jesseduffield/lazygit/pkg/integration/components"
 )
 
-var customCommandContent = `
-customCommands:
+var customCommandContent = `customCommands:
   - key: 'a'
     command: 'git checkout {{.Form.Branch}}'
     context: 'localBranches'
     prompts:
-    - type: 'input'
-      title: 'Enter a branch name to checkout:'
-      key: 'Branch'
-			suggestions:
-				preset: 'branches'
+      - type: 'input'
+        title: 'Enter a branch name to checkout'
+        key: 'Branch'
+        suggestions:
+          preset: 'branches'
 `
 
 var CustomCommand = NewIntegrationTest(NewIntegrationTestArgs{
@@ -28,7 +27,7 @@ var CustomCommand = NewIntegrationTest(NewIntegrationTestArgs{
 
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"a"},
+				Key:     config.NewKeybinding("a"),
 				Context: "localBranches",
 				Command: `git checkout {{.Form.Branch}}`,
 				Prompts: []config.CustomCommandPrompt{
@@ -63,7 +62,7 @@ var CustomCommand = NewIntegrationTest(NewIntegrationTestArgs{
 		t.Views().Branches().
 			Focus().
 			Wait(500).
-			Press(config.Keybinding{"a"}).
+			Press(config.NewKeybinding("a")).
 			Tap(func() {
 				t.Wait(500)
 

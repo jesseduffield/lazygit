@@ -31,8 +31,7 @@ var CrudLightweight = NewIntegrationTest(NewIntegrationTestArgs{
 			Tap(func() {
 				t.Views().Main().ContainsLines(
 					Equals("Lightweight tag: new-tag"),
-					Equals(""),
-					Equals("---"),
+					Contains("─────"),
 				)
 			}).
 			PressEnter().

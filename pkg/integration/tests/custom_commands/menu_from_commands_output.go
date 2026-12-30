@@ -20,7 +20,7 @@ var MenuFromCommandsOutput = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"a"},
+				Key:     config.NewKeybinding("a"),
 				Context: "localBranches",
 				Command: "git checkout {{ index .PromptResponses 1 }}",
 				Prompts: []config.CustomCommandPrompt{
@@ -46,7 +46,7 @@ var MenuFromCommandsOutput = NewIntegrationTest(NewIntegrationTestArgs{
 
 		t.Views().Branches().
 			Focus().
-			Press(config.Keybinding{"a"})
+			Press(config.NewKeybinding("a"))
 
 		t.ExpectPopup().Prompt().
 			Title(Equals("Which git command do you want to run?")).

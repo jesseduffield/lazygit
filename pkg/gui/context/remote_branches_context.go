@@ -29,7 +29,7 @@ func NewRemoteBranchesContext(
 	)
 
 	getDisplayStrings := func(_ int, _ int) [][]string {
-		return presentation.GetRemoteBranchListDisplayStrings(viewModel.GetItems(), c.Modes().Diffing.Ref)
+		return presentation.GetRemoteBranchListDisplayStrings(viewModel.GetItems(), c.Modes().Diffing.Ref, c.Model().HandPickedRefs)
 	}
 
 	return &RemoteBranchesContext{

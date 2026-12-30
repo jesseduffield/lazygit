@@ -5,8 +5,10 @@
 package gocui
 
 import (
-	"github.com/gdamore/tcell/v3"
-	"github.com/gdamore/tcell/v3/vt"
+	"time"
+
+	"github.com/stefanhaller/tcell/v3"
+	"github.com/stefanhaller/tcell/v3/vt"
 )
 
 // We probably don't want this being a global variable for YOLO for now
@@ -56,7 +58,13 @@ var runeReplacements = map[rune]string{
 func (g *Gui) tcellInit(runeReplacements map[rune]string) error {
 	tcell.SetEncodingFallback(tcell.EncodingFallbackASCII)
 
-	s, e := tcell.NewScreen()
+	tty, e := tcell.NewDevTty()
+	if e != nil {
+		return e
+	}
+	colorSchemeTty := newColorSchemeTty(tty)
+
+	s, e := tcell.NewTerminfoScreenFromTty(colorSchemeTty)
 	if e != nil {
 		return e
 	}
@@ -68,6 +76,7 @@ func (g *Gui) tcellInit(runeReplacements map[rune]string) error {
 	registerRuneFallbacks(s, runeReplacements)
 
 	g.screen = s
+	g.colorSchemeTty = colorSchemeTty
 	Screen = s
 	return nil
 }
@@ -156,6 +165,8 @@ type gocuiEventType uint8
 //
 //	The 'Mod', 'Key' and 'Ch' fields are valid if 'Type' is 'eventKey'.
 //	The 'MouseX' and 'MouseY' fields are valid if 'Type' is 'eventMouse'.
+//	The 'When' field is valid if 'Type' is 'eventMouse'. It is the time the
+//	  input was read, which can be well before the main loop handles the event.
 //	The 'Width' and 'Height' fields are valid if 'Type' is 'eventResize'.
 //	The 'Focused' field is valid if 'Type' is 'eventFocus'.
 //	The 'Start' field is valid if 'Type' is 'eventPaste'. It is true for the
@@ -169,9 +180,15 @@ type GocuiEvent struct {
 	Err     error
 	MouseX  int
 	MouseY  int
+	When    time.Time
 	Focused bool
 	Start   bool
 	N       int
+
+	// WheelMod holds the keyboard modifiers that the terminal reported with a wheel
+	// event. The modifier of a wheel event's Key is ModNone, whatever modifiers are
+	// held.
+	WheelMod Modifier
 
 	// task tracks the processing of this event for idle detection. Events
 	// replayed by integration tests carry a task from the moment they are
@@ -210,20 +227,18 @@ var (
 
 // this wrapper struct has public keys so we can easily serialize/deserialize to JSON
 type TcellKeyEventWrapper struct {
-	Timestamp int64
-	Mod       tcell.ModMask
-	Key       tcell.Key
-	Ch        string
+	Mod tcell.ModMask
+	Key tcell.Key
+	Ch  string
 
 	task Task // see GocuiEvent.task
 }
 
-func NewTcellKeyEventWrapper(event *tcell.EventKey, timestamp int64) *TcellKeyEventWrapper {
+func NewTcellKeyEventWrapper(event *tcell.EventKey) *TcellKeyEventWrapper {
 	return &TcellKeyEventWrapper{
-		Timestamp: timestamp,
-		Mod:       event.Modifiers(),
-		Key:       event.Key(),
-		Ch:        event.Str(),
+		Mod: event.Modifiers(),
+		Key: event.Key(),
+		Ch:  event.Str(),
 	}
 }
 
@@ -232,43 +247,45 @@ func (wrapper TcellKeyEventWrapper) toTcellEvent() tcell.Event {
 }
 
 type TcellMouseEventWrapper struct {
-	Timestamp  int64
 	X          int
 	Y          int
 	ButtonMask tcell.ButtonMask
 	ModMask    tcell.ModMask
+	When       time.Time
 
 	task Task // see GocuiEvent.task
 }
 
-func NewTcellMouseEventWrapper(event *tcell.EventMouse, timestamp int64) *TcellMouseEventWrapper {
+func NewTcellMouseEventWrapper(event *tcell.EventMouse) *TcellMouseEventWrapper {
 	x, y := event.Position()
 	return &TcellMouseEventWrapper{
-		Timestamp:  timestamp,
 		X:          x,
 		Y:          y,
 		ButtonMask: event.Buttons(),
 		ModMask:    event.Modifiers(),
+		When:       event.When(),
 	}
 }
 
 func (wrapper TcellMouseEventWrapper) toTcellEvent() tcell.Event {
-	return tcell.NewEventMouse(wrapper.X, wrapper.Y, wrapper.ButtonMask, wrapper.ModMask)
+	event := tcell.NewEventMouse(wrapper.X, wrapper.Y, wrapper.ButtonMask, wrapper.ModMask)
+	event.SetEventTime(wrapper.When)
+	return event
 }
 
 type TcellResizeEventWrapper struct {
-	Timestamp int64
-	Width     int
-	Height    int
+	Width  int
+	Height int
+
+	task Task // see GocuiEvent.task
 }
 
-func NewTcellResizeEventWrapper(event *tcell.EventResize, timestamp int64) *TcellResizeEventWrapper {
+func NewTcellResizeEventWrapper(event *tcell.EventResize) *TcellResizeEventWrapper {
 	w, h := event.Size()
 
 	return &TcellResizeEventWrapper{
-		Timestamp: timestamp,
-		Width:     w,
-		Height:    h,
+		Width:  w,
+		Height: h,
 	}
 }
 
@@ -277,21 +294,35 @@ func (wrapper TcellResizeEventWrapper) toTcellEvent() tcell.Event {
 }
 
 type TcellFocusEventWrapper struct {
-	Timestamp int64
-	Focused   bool
+	Focused bool
 
 	task Task // see GocuiEvent.task
 }
 
-func NewTcellFocusEventWrapper(event *tcell.EventFocus, timestamp int64) *TcellFocusEventWrapper {
+func NewTcellFocusEventWrapper(event *tcell.EventFocus) *TcellFocusEventWrapper {
 	return &TcellFocusEventWrapper{
-		Timestamp: timestamp,
-		Focused:   event.Focused,
+		Focused: event.Focused,
 	}
 }
 
 func (wrapper TcellFocusEventWrapper) toTcellEvent() tcell.Event {
 	return tcell.NewEventFocus(wrapper.Focused)
+}
+
+type TcellPasteEventWrapper struct {
+	Start bool
+
+	task Task // see GocuiEvent.task
+}
+
+func NewTcellPasteEventWrapper(event *tcell.EventPaste) *TcellPasteEventWrapper {
+	return &TcellPasteEventWrapper{
+		Start: event.Start(),
+	}
+}
+
+func (wrapper TcellPasteEventWrapper) toTcellEvent() tcell.Event {
+	return tcell.NewEventPaste(wrapper.Start)
 }
 
 // pollEvent get tcell.Event and transform it into gocuiEvent
@@ -301,15 +332,19 @@ func (g *Gui) pollEvent() GocuiEvent {
 	if g.playRecording {
 		select {
 		case ev := <-g.replayedEvents.Keys:
-			tev = (ev).toTcellEvent()
+			tev = ev.toTcellEvent()
 			task = ev.task
 		case ev := <-g.replayedEvents.Resizes:
-			tev = (ev).toTcellEvent()
+			tev = ev.toTcellEvent()
+			task = ev.task
 		case ev := <-g.replayedEvents.MouseEvents:
-			tev = (ev).toTcellEvent()
+			tev = ev.toTcellEvent()
 			task = ev.task
 		case ev := <-g.replayedEvents.FocusEvents:
-			tev = (ev).toTcellEvent()
+			tev = ev.toTcellEvent()
+			task = ev.task
+		case ev := <-g.replayedEvents.PasteEvents:
+			tev = ev.toTcellEvent()
 			task = ev.task
 		}
 	} else {
@@ -363,12 +398,24 @@ func gocuiEventFromTcellEvent(tev tcell.Event) GocuiEvent {
 		}
 
 		wheeling := mouseKey == MouseWheelUp || mouseKey == MouseWheelDown || mouseKey == MouseWheelLeft || mouseKey == MouseWheelRight
+		wheelMod := ModNone
+		if wheeling {
+			wheelMod = Modifier(tev.Modifiers())
+		}
 
 		// process button events (not wheel events)
 		button &= tcell.ButtonMask(0xff)
+		newButtonPress := false
+		buttonReleased := false
 		if button != tcell.ButtonNone && lastMouseKey == tcell.ButtonNone {
+			newButtonPress = true
 			lastMouseKey = button
+			// The keyboard modifiers held at press time apply to the whole gesture:
+			// the press, every drag event, and the release. Snapshotting them here
+			// keeps a modified press from producing events that match unmodified
+			// bindings, and ignores modifier changes while the button is held.
 			lastMouseMod = tev.Modifiers()
+			mouseMod = Modifier(lastMouseMod)
 			switch button {
 			case tcell.ButtonPrimary:
 				mouseKey = MouseLeft
@@ -386,6 +433,7 @@ func gocuiEventFromTcellEvent(tev tcell.Event) GocuiEvent {
 		switch tev.Buttons() {
 		case tcell.ButtonNone:
 			if lastMouseKey != tcell.ButtonNone {
+				buttonReleased = true
 				switch lastMouseKey {
 				case tcell.ButtonPrimary:
 					dragState = NOT_DRAGGING
@@ -400,7 +448,7 @@ func gocuiEventFromTcellEvent(tev tcell.Event) GocuiEvent {
 		default:
 		}
 
-		if !wheeling {
+		if !wheeling && !buttonReleased {
 			switch dragState {
 			case NOT_DRAGGING:
 				return GocuiEvent{
@@ -410,20 +458,36 @@ func gocuiEventFromTcellEvent(tev tcell.Event) GocuiEvent {
 				}
 			// if we haven't released the left mouse button and we've moved the cursor then we're dragging
 			case MAYBE_DRAGGING:
-				if x != lastX || y != lastY {
-					dragState = DRAGGING
+				if x == lastX && y == lastY {
+					// Deliver the button press itself, but swallow held-button
+					// motion events within the same cell: they carry no new
+					// information, and if they fell through they would be
+					// delivered with the default MouseRelease key.
+					if !newButtonPress {
+						return GocuiEvent{Type: eventNone}
+					}
+					break
 				}
+				// The first movement is already part of the drag; give it the
+				// same key and modifier as the DRAGGING events below so it
+				// reaches drag bindings instead of being delivered with the
+				// default MouseRelease key.
+				dragState = DRAGGING
+				mouseMod = Modifier(lastMouseMod) | ModMotion
+				mouseKey = MouseLeft
 			case DRAGGING:
-				mouseMod = ModMotion
+				mouseMod = Modifier(lastMouseMod) | ModMotion
 				mouseKey = MouseLeft
 			}
 		}
 
 		return GocuiEvent{
-			Type:   eventMouse,
-			MouseX: x,
-			MouseY: y,
-			Key:    NewKey(mouseKey, "", mouseMod),
+			Type:     eventMouse,
+			MouseX:   x,
+			MouseY:   y,
+			Key:      NewKey(mouseKey, "", mouseMod),
+			When:     tev.When(),
+			WheelMod: wheelMod,
 		}
 	case *tcell.EventFocus:
 		return GocuiEvent{

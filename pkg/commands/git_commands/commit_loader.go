@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
@@ -36,6 +34,10 @@ type CommitLoader struct {
 	walkFiles           func(root string, fn filepath.WalkFunc) error
 	dotGitDir           string
 	*GitCommon
+
+	// The author names and emails of the commits loaded so far, so that each
+	// of them is in memory once, not once for every commit
+	authorPool utils.StringPool
 }
 
 // making our dependencies explicit for the sake of easier testing
@@ -55,101 +57,31 @@ func NewCommitLoader(
 	}
 }
 
-type GetCommitsOptions struct {
-	Limit                bool
-	FilterPath           string
+// CommitLogOptions say which log LoadCommitLog loads
+type CommitLogOptions struct {
+	Skip       int // the number of commits to leave out at the start
+	FilterPath string
+	// If not nil, log only the commits that change this range of lines of
+	// the file at FilterPath, as `git log -L` does. The range is a range of
+	// lines in the version of the file at RefName. git log -L can't start
+	// from more than one commit, so OtherRefs must be empty.
+	FilterLines          *models.LineRange
 	FilterAuthor         string
 	IncludeRebaseCommits bool
 	RefName              string     // e.g. "HEAD" or "my_branch"
 	RefForPushedStatus   models.Ref // the ref to use for determining pushed/unpushed status
-	// determines if we show the whole git graph i.e. pass the '--all' flag
-	All bool
+	// The refs whose commits the log shows besides those of RefName
+	OtherRefs OtherRefs
+	// The full names of the refs that OtherRefs names one by one, as the
+	// loader found them (see refTargets.refNames)
+	refNames []string
+	// If true, follow only the first parent of merge commits, as git log
+	// --first-parent does
+	FirstParent bool
 	// If non-empty, show divergence from this ref (left-right log)
 	RefToShowDivergenceFrom string
 	MainBranches            *MainBranches
 	HashPool                *utils.StringPool
-}
-
-// GetCommits obtains the commits of the current branch
-func (self *CommitLoader) GetCommits(opts GetCommitsOptions) ([]*models.Commit, error) {
-	commits := []*models.Commit{}
-
-	if opts.IncludeRebaseCommits && opts.FilterPath == "" {
-		var err error
-		commits, err = self.MergeRebasingCommits(opts.HashPool, commits)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	wg := sync.WaitGroup{}
-
-	wg.Add(2)
-
-	var logErr error
-	go utils.Safe(func() {
-		defer wg.Done()
-
-		var realCommits []*models.Commit
-		realCommits, logErr = loadCommits(self.getLogCmd(opts), opts.FilterPath, func(line string) (*models.Commit, bool) {
-			return self.extractCommitFromLine(opts.HashPool, line, opts.RefToShowDivergenceFrom != ""), false
-		})
-		if logErr == nil {
-			commits = append(commits, realCommits...)
-		}
-	})
-
-	var unmergedCommitHashes *set.Set[string]
-	var remoteUnmergedCommitHashes *set.Set[string]
-	mainBranches := opts.MainBranches.Get()
-
-	go utils.Safe(func() {
-		defer wg.Done()
-
-		if len(mainBranches) > 0 {
-			unmergedCommitHashes = self.getReachableHashes(opts.RefName, mainBranches)
-			if opts.RefToShowDivergenceFrom != "" {
-				remoteUnmergedCommitHashes = self.getReachableHashes(opts.RefToShowDivergenceFrom, mainBranches)
-			}
-		}
-	})
-
-	var unpushedCommitHashes *set.Set[string]
-	if opts.RefForPushedStatus != nil {
-		unpushedCommitHashes = self.getReachableHashes(opts.RefForPushedStatus.FullRefName(),
-			append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
-	}
-
-	wg.Wait()
-
-	if logErr != nil {
-		return nil, logErr
-	}
-
-	if len(commits) == 0 {
-		return commits, nil
-	}
-
-	if opts.RefToShowDivergenceFrom != "" {
-		sort.SliceStable(commits, func(i, j int) bool {
-			// In the divergence view we want incoming commits to come first
-			return commits[i].Divergence > commits[j].Divergence
-		})
-
-		_, localSectionStart, found := lo.FindIndexOf(commits, func(commit *models.Commit) bool {
-			return commit.Divergence == models.DivergenceLeft
-		})
-		if !found {
-			localSectionStart = len(commits)
-		}
-
-		setCommitStatuses(unpushedCommitHashes, remoteUnmergedCommitHashes, commits[:localSectionStart])
-		setCommitStatuses(unpushedCommitHashes, unmergedCommitHashes, commits[localSectionStart:])
-	} else {
-		setCommitStatuses(unpushedCommitHashes, unmergedCommitHashes, commits)
-	}
-
-	return commits, nil
 }
 
 func (self *CommitLoader) MergeRebasingCommits(hashPool *utils.StringPool, commits []*models.Commit) ([]*models.Commit, error) {
@@ -173,8 +105,13 @@ func (self *CommitLoader) MergeRebasingCommits(hashPool *utils.StringPool, commi
 		addConflictedRebasingCommit = false
 	}
 
+	if workingTreeState.ApplyingPatches {
+		result = append(self.getPendingPatches(hashPool), result...)
+		addConflictedRebasingCommit = false
+	}
+
 	if workingTreeState.Rebasing {
-		rebasingCommits, err := self.getHydratedRebasingCommits(hashPool, addConflictedRebasingCommit)
+		rebasingCommits, err := self.getHydratedRebasingCommits(hashPool, commits, addConflictedRebasingCommit)
 		if err != nil {
 			return nil, err
 		}
@@ -207,28 +144,18 @@ func (self *CommitLoader) extractCommitFromLine(hashPool *utils.StringPool, line
 	if showDivergence {
 		divergence = lo.Ternary(split[5] == "<", models.DivergenceLeft, models.DivergenceRight)
 	}
-	extraInfo := strings.TrimSpace(split[6])
+	decorations := parseDecorations(strings.TrimSpace(split[6]))
+	var tags []string
+	for _, decoration := range decorations {
+		if decoration.Kind == models.DecorationTag {
+			tags = append(tags, decoration.Name)
+		}
+	}
 
-	// message (and the \x00 before it) might not be present if extraInfo is extremely long
+	// message (and the \x00 before it) might not be present if the decorations are extremely long
 	message := ""
 	if len(split) > 7 {
 		message = split[7]
-	}
-
-	var tags []string
-
-	if extraInfo != "" {
-		extraInfoFields := strings.SplitSeq(extraInfo, ",")
-		for extraInfoField := range extraInfoFields {
-			extraInfoField = strings.TrimSpace(extraInfoField)
-			re := regexp.MustCompile(`tag: (.+)`)
-			tagMatch := re.FindStringSubmatch(extraInfoField)
-			if len(tagMatch) > 1 {
-				tags = append(tags, tagMatch[1])
-			}
-		}
-
-		extraInfo = "(" + extraInfo + ")"
 	}
 
 	unitTimestampInt, _ := strconv.Atoi(unixTimestamp)
@@ -238,29 +165,38 @@ func (self *CommitLoader) extractCommitFromLine(hashPool *utils.StringPool, line
 		parents = strings.Split(parentHashes, " ")
 	}
 
+	// The fields of the commit mustn't be parts of the line; that would keep
+	// the whole line in memory for as long as the commit is
 	return models.NewCommit(hashPool, models.NewCommitOpts{
 		Hash:          hash,
-		Name:          message,
+		Name:          strings.Clone(message),
 		Tags:          tags,
-		ExtraInfo:     extraInfo,
+		Decorations:   decorations,
 		UnixTimestamp: int64(unitTimestampInt),
-		AuthorName:    authorName,
-		AuthorEmail:   authorEmail,
+		AuthorName:    *self.authorPool.Add(authorName),
+		AuthorEmail:   *self.authorPool.Add(authorEmail),
 		Parents:       parents,
 		Divergence:    divergence,
 	})
 }
 
-func (self *CommitLoader) getHydratedRebasingCommits(hashPool *utils.StringPool, addConflictingCommit bool) ([]*models.Commit, error) {
-	return self.getHydratedTodoCommits(hashPool, self.getRebasingCommits(hashPool, addConflictingCommit), false)
+func (self *CommitLoader) getHydratedRebasingCommits(hashPool *utils.StringPool, existingCommits []*models.Commit, addConflictingCommit bool) ([]*models.Commit, error) {
+	return self.getHydratedTodoCommits(hashPool, self.getRebasingCommits(hashPool, addConflictingCommit), existingCommits, false)
 }
 
 func (self *CommitLoader) getHydratedSequencerCommits(hashPool *utils.StringPool, workingTreeState models.WorkingTreeState) ([]*models.Commit, error) {
 	commits := self.getSequencerCommits(hashPool)
 	if len(commits) > 0 {
 		// If we have any commits in .git/sequencer/todo, then the last one of
-		// those is the conflicting one.
-		commits[len(commits)-1].Status = models.StatusConflicted
+		// those is the one that git stopped at.
+		switch getCurrentSequencerTodoState(self.cmd, self.repoPaths.WorktreeGitDirPath()) {
+		case sequencerTodoStarted:
+			commits[len(commits)-1].Status = models.StatusConflicted
+		case sequencerTodoNotStarted:
+			// It is still pending like the other ones
+		case sequencerTodoCommitted:
+			commits = commits[:len(commits)-1]
+		}
 	} else {
 		// For single-commit cherry-picks and reverts, git apparently doesn't
 		// use the sequencer; in that case, CHERRY_PICK_HEAD or REVERT_HEAD is
@@ -271,39 +207,56 @@ func (self *CommitLoader) getHydratedSequencerCommits(hashPool *utils.StringPool
 		}
 	}
 
-	return self.getHydratedTodoCommits(hashPool, commits, true)
+	return self.getHydratedTodoCommits(hashPool, commits, nil, true)
 }
 
-func (self *CommitLoader) getHydratedTodoCommits(hashPool *utils.StringPool, todoCommits []*models.Commit, todoFileHasShortHashes bool) ([]*models.Commit, error) {
+func (self *CommitLoader) getHydratedTodoCommits(
+	hashPool *utils.StringPool,
+	todoCommits []*models.Commit,
+	existingCommits []*models.Commit,
+	todoFileHasShortHashes bool,
+) ([]*models.Commit, error) {
 	if len(todoCommits) == 0 {
 		return nil, nil
 	}
 
-	commitHashes := lo.FilterMap(todoCommits, func(commit *models.Commit, _ int) (string, bool) {
-		return commit.Hash(), commit.Hash() != ""
-	})
-
-	// note that we're not filtering these as we do non-rebasing commits just because
-	// I suspect that will cause some damage
-	cmdObj := self.cmd.New(
-		NewGitCmd("show").
-			Config("log.showSignature=false").
-			Arg("--no-patch", "--oneline", "--abbrev=20", prettyFormat).
-			Arg(commitHashes...).
-			ToArgv(),
-	).DontLog()
-
+	// A refresh of only the rebasing todos should reuse the already loaded todos to avoid
+	// unnecessary git show calls.
 	fullCommits := map[string]*models.Commit{}
-	err := cmdObj.RunAndProcessLines(func(line string) (bool, error) {
-		if line == "" || line[0] != '+' {
-			return false, nil
+	for _, commit := range existingCommits {
+		if commit.IsTODO() && commit.Hash() != "" {
+			// Make a copy of the commit; that's necessary to avoid mutating the original commit
+			// when we later reuse it in the loop at the end of this function.
+			fullCommits[commit.Hash()] = lo.ToPtr(*commit)
 		}
-		commit := self.extractCommitFromLine(hashPool, line[1:], false)
-		fullCommits[commit.Hash()] = commit
-		return false, nil
+	}
+
+	commitHashesToFetch := lo.FilterMap(todoCommits, func(commit *models.Commit, _ int) (string, bool) {
+		return commit.Hash(), commit.Hash() != "" && fullCommits[commit.Hash()] == nil
 	})
-	if err != nil {
-		return nil, err
+
+	if len(commitHashesToFetch) > 0 {
+		// note that we're not filtering these as we do non-rebasing commits just because
+		// I suspect that will cause some damage
+		cmdObj := self.cmd.New(
+			NewGitCmd("show").
+				Config("log.showSignature=false").
+				Arg("--no-patch", "--oneline", "--abbrev=20", prettyFormat, decorateFull).
+				Arg(commitHashesToFetch...).
+				ToArgv(),
+		).DontLog()
+
+		err := cmdObj.RunAndProcessLines(func(line string) (bool, error) {
+			if line == "" || line[0] != commitMarker {
+				return false, nil
+			}
+			commit := self.extractCommitFromLine(hashPool, line[1:], false)
+			fullCommits[commit.Hash()] = commit
+			return false, nil
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	findFullCommit := lo.Ternary(todoFileHasShortHashes,
@@ -325,7 +278,7 @@ func (self *CommitLoader) getHydratedTodoCommits(hashPool *utils.StringPool, tod
 			hydratedCommits = append(hydratedCommits, rebasingCommit)
 		} else if commit := findFullCommit(rebasingCommit.Hash()); commit != nil {
 			commit.Action = rebasingCommit.Action
-			commit.ActionFlag = rebasingCommit.ActionFlag
+			commit.SetActionFlag(rebasingCommit.ActionFlag())
 			commit.Status = rebasingCommit.Status
 			hydratedCommits = append(hydratedCommits, commit)
 		}
@@ -413,38 +366,7 @@ func (self *CommitLoader) getConflictedCommitImpl(hashPool *utils.StringPool, to
 		return nil
 	}
 
-	// In certain cases, git reschedules commands that failed. One example is if
-	// a patch would overwrite an untracked file (another one is an "exec" that
-	// failed, but we don't care about that here because we dealt with exec
-	// already above). To detect this, compare the last command of the "done"
-	// file against the first command of "git-rebase-todo"; if they are the
-	// same, the command was rescheduled.
-	if len(doneTodos) > 0 && len(todos) > 0 && doneTodos[len(doneTodos)-1] == todos[0] {
-		// Command was rescheduled, no need to display it
-		return nil
-	}
-
-	// Older versions of git have a bug whereby, if a command is rescheduled,
-	// the last successful command is appended to the "done" file again. To
-	// detect this, we need to compare the second-to-last done entry against the
-	// first todo entry, and also compare the last done entry against the
-	// last-but-two done entry; this latter check is needed for the following
-	// case:
-	//   pick A
-	//   exec make test
-	//   pick B
-	//   exec make test
-	// If pick B fails with conflicts, then the "done" file contains
-	//   pick A
-	//   exec make test
-	//   pick B
-	// and git-rebase-todo contains
-	//   exec make test
-	// Without the last condition we would erroneously treat this as the exec
-	// command being rescheduled, so we wouldn't display our fake entry for
-	// "pick B".
-	if len(doneTodos) >= 3 && len(todos) > 0 && doneTodos[len(doneTodos)-2] == todos[0] &&
-		doneTodos[len(doneTodos)-1] == doneTodos[len(doneTodos)-3] {
+	if utils.LastDoneTodoWasRescheduled(doneTodos, todos) {
 		// Command was rescheduled, no need to display it
 		return nil
 	}
@@ -513,29 +435,23 @@ func (self *CommitLoader) getSequencerCommits(hashPool *utils.StringPool) []*mod
 }
 
 func (self *CommitLoader) getConflictedSequencerCommit(hashPool *utils.StringPool, workingTreeState models.WorkingTreeState) *models.Commit {
-	var shaFile string
+	var ref string
 	var action todo.TodoCommand
 	if workingTreeState.CherryPicking {
-		shaFile = "CHERRY_PICK_HEAD"
+		ref = "CHERRY_PICK_HEAD"
 		action = todo.Pick
 	} else if workingTreeState.Reverting {
-		shaFile = "REVERT_HEAD"
+		ref = "REVERT_HEAD"
 		action = todo.Revert
 	} else {
 		return nil
 	}
-	bytesContent, err := self.readFile(filepath.Join(self.repoPaths.WorktreeGitDirPath(), shaFile))
-	if err != nil {
-		self.Log.Error(fmt.Sprintf("error occurred reading %s: %s", shaFile, err.Error()))
-		// we assume an error means the file doesn't exist so we just return
-		return nil
-	}
-	lines := strings.Split(string(bytesContent), "\n")
-	if len(lines) == 0 {
+	hash := readRootRef(self.cmd, self.repoPaths.WorktreeGitDirPath(), ref)
+	if hash == "" {
 		return nil
 	}
 	return models.NewCommit(hashPool, models.NewCommitOpts{
-		Hash:   lines[0],
+		Hash:   hash,
 		Status: models.StatusConflicted,
 		Action: action,
 	})
@@ -547,38 +463,126 @@ func setCommitStatuses(unpushedCommitHashes *set.Set[string], unmergedCommitHash
 			continue
 		}
 
-		if unmergedCommitHashes == nil || unmergedCommitHashes.Includes(commit.Hash()) {
-			if unpushedCommitHashes != nil && unpushedCommitHashes.Includes(commit.Hash()) {
-				commits[i].Status = models.StatusUnpushed
-			} else {
-				commits[i].Status = models.StatusPushed
-			}
-		} else {
-			commits[i].Status = models.StatusMerged
-		}
+		commits[i].Status = commitStatus(commit.Hash(), unpushedCommitHashes, unmergedCommitHashes)
 	}
 }
 
-func (self *CommitLoader) getReachableHashes(refName string, notRefNames []string) *set.Set[string] {
-	output, _, err := self.cmd.New(
+func commitStatus(hash string, unpushedCommitHashes *set.Set[string], unmergedCommitHashes *set.Set[string]) models.CommitStatus {
+	if unmergedCommitHashes == nil || unmergedCommitHashes.Includes(hash) {
+		if unpushedCommitHashes != nil && unpushedCommitHashes.Includes(hash) {
+			return models.StatusUnpushed
+		}
+		return models.StatusPushed
+	}
+	return models.StatusMerged
+}
+
+// getUnmergedHashes returns the hashes of the commits of the log of opts that
+// aren't on any of mainBranches, or nil if there are no main branches. The
+// statuses of the commits are computed from it (see commitStatus). Closing
+// stop terminates git; stop may be nil.
+func (self *CommitLoader) getUnmergedHashes(opts CommitLogOptions, mainBranches []string, stop <-chan struct{}) *set.Set[string] {
+	if len(mainBranches) == 0 {
+		return nil
+	}
+
+	return self.getReachableHashes(stop, append([]string{opts.RefName}, opts.OtherRefs.args()...), opts.refNames, mainBranches)
+}
+
+// getUnpushedHashes returns the hashes of the commits of the log of opts that
+// aren't on the upstream of opts.RefForPushedStatus or on any of mainBranches,
+// or nil if hasUnpushedHashes is false for opts. The statuses of the commits
+// are computed from it (see commitStatus). Closing stop terminates git; stop
+// may be nil.
+//
+// A log of several refs has no single upstream. There, a commit is unpushed if
+// it is on a local branch that has an upstream, and on none of these
+// upstreams. As in the log of a single branch, the commits of a branch without
+// an upstream are never unpushed.
+func (self *CommitLoader) getUnpushedHashes(opts CommitLogOptions, mainBranches []string, stop <-chan struct{}) *set.Set[string] {
+	if !hasUnpushedHashes(opts) {
+		return nil
+	}
+
+	if !opts.OtherRefs.IsEmpty() {
+		branches, upstreams := self.getLocalBranchesWithUpstreams()
+		if len(branches) == 0 {
+			return set.New[string]()
+		}
+		return self.getReachableHashes(stop, branches, nil, append(upstreams, mainBranches...))
+	}
+
+	return self.getReachableHashes(stop, []string{opts.RefForPushedStatus.FullRefName()}, nil,
+		append([]string{opts.RefForPushedStatus.RefName() + "@{u}"}, mainBranches...))
+}
+
+// hasUnpushedHashes returns whether the commits of the log of opts can be
+// unpushed, rather than only merged or pushed
+func hasUnpushedHashes(opts CommitLogOptions) bool {
+	return !opts.OtherRefs.IsEmpty() || opts.RefForPushedStatus != nil
+}
+
+// getLocalBranchesWithUpstreams returns the full names of the local branches
+// whose upstream exists, and the full names of these upstreams
+func (self *CommitLoader) getLocalBranchesWithUpstreams() ([]string, []string) {
+	output, err := self.cmd.New(
+		NewGitCmd("for-each-ref").
+			Arg("--format=%(refname)%00%(upstream)", "refs/heads", "refs/remotes").
+			ToArgv(),
+	).
+		DontLog().
+		RunWithOutput()
+	if err != nil {
+		return nil, nil
+	}
+
+	lines := utils.SplitLines(output)
+	existingRefs := set.NewFromSlice(lo.Map(lines, func(line string, _ int) string {
+		refName, _, _ := strings.Cut(line, "\x00")
+		return refName
+	}))
+
+	var branches, upstreams []string
+	for _, line := range lines {
+		refName, upstream, _ := strings.Cut(line, "\x00")
+		if upstream != "" && existingRefs.Includes(upstream) {
+			branches = append(branches, refName)
+			upstreams = append(upstreams, upstream)
+		}
+	}
+	return branches, upstreams
+}
+
+// getReachableHashes returns the hashes of the commits that are reachable from
+// any of refNames and stdinRefNames but not from any of notRefNames. git gets
+// stdinRefNames on its standard input (see withRefNamesOnStdin). Closing stop
+// terminates git, and the result is then of no use; stop may be nil.
+func (self *CommitLoader) getReachableHashes(stop <-chan struct{}, refNames []string, stdinRefNames []string, notRefNames []string) *set.Set[string] {
+	hashes := set.New[string]()
+	err := withRefNamesOnStdin(self.cmd.New(
 		NewGitCmd("rev-list").
-			Arg(refName).
+			Arg(refNames...).
+			ArgIf(len(stdinRefNames) > 0, refNamesOnStdinArgs...).
 			Arg(lo.Map(notRefNames, func(name string, _ int) string {
 				return "^" + name
 			})...).
 			ToArgv(),
-	).
+	), stdinRefNames).
+		TerminateWhenClosed(stop).
 		DontLog().
-		RunWithOutputs()
+		RunAndProcessLines(func(line string) (bool, error) {
+			hashes.Add(line)
+			return false, nil
+		})
 	if err != nil {
 		return set.New[string]()
 	}
 
-	return set.NewFromSlice(utils.SplitLines(output))
+	return hashes
 }
 
-// getLogCmd gets the git log.
-func (self *CommitLoader) getLogCmd(opts GetCommitsOptions) *oscommands.CmdObj {
+// getLogCmd gets the git log. extraArgs are more options for it.
+func (self *CommitLoader) getLogCmd(opts CommitLogOptions, extraArgs ...string) *oscommands.CmdObj {
 	gitLogOrder := self.UserConfig().Git.Log.Order
 
 	refSpec := opts.RefName
@@ -586,23 +590,142 @@ func (self *CommitLoader) getLogCmd(opts GetCommitsOptions) *oscommands.CmdObj {
 		refSpec += "..." + opts.RefToShowDivergenceFrom
 	}
 
-	cmdArgs := NewGitCmd("log").
+	filterByPath := opts.FilterPath != "" && opts.FilterLines == nil
+	filterByLines := opts.FilterLines != nil
+	cmd := NewGitCmd("log")
+	lineRangeArg := ""
+	if filterByLines {
+		// We read the paths in the patch that git log -L outputs
+		cmd = cmd.ParseableDiffPrefixes()
+		lineRangeArg = fmt.Sprintf("-L%d,%d:%s", opts.FilterLines.Start, opts.FilterLines.End, opts.FilterPath)
+	}
+
+	cmdArgs := cmd.
 		Arg(refSpec).
-		ArgIf(gitLogOrder != "default", "--"+gitLogOrder).
-		ArgIf(opts.All, "--all").
+		Arg("--"+gitLogOrder).
+		Arg(opts.OtherRefs.args()...).
+		ArgIf(len(opts.refNames) > 0, refNamesOnStdinArgs...).
+		ArgIf(opts.FirstParent, "--first-parent").
 		Arg("--oneline").
-		Arg(prettyFormat).
-		Arg("--abbrev=40").
+		ArgIfElse(filterByLines, lineLogPrettyFormat, prettyFormat).
+		Arg(decorateFull).
 		ArgIf(opts.FilterAuthor != "", "--author="+opts.FilterAuthor).
-		ArgIf(opts.Limit, "-300").
-		ArgIf(opts.FilterPath != "", "--follow", "--name-status").
+		ArgIf(opts.Skip > 0, fmt.Sprintf("--skip=%d", opts.Skip)).
+		ArgIf(filterByPath, "--follow", "--name-status").
+		ArgIf(filterByLines, "--no-color", lineRangeArg).
 		Arg("--no-show-signature").
 		ArgIf(opts.RefToShowDivergenceFrom != "", "--left-right").
+		Arg(extraArgs...).
 		Arg("--").
-		ArgIf(opts.FilterPath != "", opts.FilterPath).
+		// git log -L doesn't take a pathspec
+		ArgIf(filterByPath, opts.FilterPath).
 		ToArgv()
 
-	return self.cmd.New(cmdArgs).DontLog()
+	return withRefNamesOnStdin(self.cmd.New(cmdArgs), opts.refNames).DontLog()
 }
 
-const prettyFormat = `--pretty=format:+%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s`
+// The arguments that make git log and git rev-list read more refs to start at
+// from their standard input (see withRefNamesOnStdin). git reads them where it
+// gets --stdin, so they come after the refs before it on the command line.
+// It ignores those that don't exist; one may have been deleted since we listed
+// it.
+var refNamesOnStdinArgs = []string{"--stdin", "--ignore-missing"}
+
+// withRefNamesOnStdin passes refNames to cmdObj, which runs git log or git
+// rev-list with refNamesOnStdinArgs, on its standard input. There may be too
+// many of them for the command line on Windows.
+func withRefNamesOnStdin(cmdObj *oscommands.CmdObj, refNames []string) *oscommands.CmdObj {
+	if len(refNames) == 0 {
+		return cmdObj
+	}
+	return cmdObj.SetStdin(strings.Join(refNames, "\n"))
+}
+
+// OtherRefs says which refs a log shows the commits of besides those of its
+// RefName. A log whose OtherRefs aren't empty is a log of several refs.
+type OtherRefs struct {
+	LocalBranches  bool
+	RemoteBranches bool
+	Tags           bool
+	// The full name of a branch whose upstream the log shows, or ""
+	UpstreamOf string
+	// Whether the log shows the upstreams of all local branches
+	UpstreamsOfLocalBranches bool
+	// The full names of more refs. The log leaves out those that don't exist.
+	Refs []string
+}
+
+// AllBranchesAndTags are the other refs of a log of all local and remote
+// branches and of all tags. Unlike --all, they leave out the refs that aren't
+// branches or tags, such as the stash, notes, and the prefetched remote
+// branches of git maintenance.
+var AllBranchesAndTags = OtherRefs{LocalBranches: true, RemoteBranches: true, Tags: true}
+
+// IsEmpty returns whether the log shows the commits of its RefName only
+func (self OtherRefs) IsEmpty() bool {
+	return !self.LocalBranches && !self.RemoteBranches && !self.Tags && !self.namesRefs()
+}
+
+// namesRefs returns whether the log shows the commits of refs that it names one
+// by one, rather than by their kinds. The loader has to find out their names
+// (see refTargets.refNames).
+func (self OtherRefs) namesRefs() bool {
+	return self.UpstreamOf != "" || self.UpstreamsOfLocalBranches || len(self.Refs) > 0
+}
+
+// equal returns whether self and other ask for the same refs
+func (self OtherRefs) equal(other OtherRefs) bool {
+	return self.LocalBranches == other.LocalBranches &&
+		self.RemoteBranches == other.RemoteBranches &&
+		self.Tags == other.Tags &&
+		self.UpstreamOf == other.UpstreamOf &&
+		self.UpstreamsOfLocalBranches == other.UpstreamsOfLocalBranches &&
+		slices.Equal(self.Refs, other.Refs)
+}
+
+// A kind of refs whose commits a log can show
+type refKind struct {
+	// The argument that makes git log and git rev-list start at these refs
+	arg string
+	// The prefix of their full names
+	prefix string
+}
+
+// kinds returns the kinds of refs whose commits the log shows, in the order in
+// which git log gets them
+func (self OtherRefs) kinds() []refKind {
+	var result []refKind
+	if self.LocalBranches {
+		result = append(result, refKind{arg: "--branches", prefix: "refs/heads/"})
+	}
+	if self.RemoteBranches {
+		result = append(result, refKind{arg: "--remotes", prefix: "refs/remotes/"})
+	}
+	if self.Tags {
+		result = append(result, refKind{arg: "--tags", prefix: "refs/tags/"})
+	}
+	return result
+}
+
+// args returns the arguments that make git log and git rev-list start at the
+// refs
+func (self OtherRefs) args() []string {
+	return lo.Map(self.kinds(), func(kind refKind, _ int) string { return kind.arg })
+}
+
+const (
+	prettyFormatFields = `%H%x00%at%x00%aN%x00%ae%x00%P%x00%m%x00%D%x00%s`
+	prettyFormat       = `--pretty=format:` + string(commitMarker) + prettyFormatFields
+	// git log -L outputs the patch of each commit, and the lines of a patch
+	// can start with '+'. So the commit lines start with a NUL character,
+	// which no line of a patch starts with. The %x00 is lineLogCommitMarker;
+	// it can't be written as a NUL character, because an argument of a
+	// command can't contain one.
+	lineLogPrettyFormat = `--pretty=format:%x00` + prettyFormatFields
+
+	// Makes the decorations (%D) name the refs in full, whatever git's
+	// log.decorate config says, so that parseDecorations can tell local
+	// branches from remote ones. Every command that outputs prettyFormat must
+	// pass it.
+	decorateFull = "--decorate=full"
+)

@@ -19,10 +19,36 @@ type CommitFilesContext struct {
 }
 
 var (
-	_ types.IListContext       = (*CommitFilesContext)(nil)
-	_ types.DiffableContext    = (*CommitFilesContext)(nil)
-	_ types.IFilterableContext = (*CommitFilesContext)(nil)
+	_ types.IListContext           = (*CommitFilesContext)(nil)
+	_ types.DiffableContext        = (*CommitFilesContext)(nil)
+	_ types.IFilterableContext     = (*CommitFilesContext)(nil)
+	_ types.DiffMainViewContext    = (*CommitFilesContext)(nil)
+	_ types.PullRequestDiffContext = (*CommitFilesContext)(nil)
+	_ types.BranchDiffContext      = (*CommitFilesContext)(nil)
 )
+
+func (self *CommitFilesContext) GetDiffMainViewType() types.DiffMainViewType {
+	return types.DiffMainViewTypePatchBuilding
+}
+
+// PullRequestDiff asks the panel this one was entered from. The files listed here are
+// those of the commits selected there, and that panel knows which branch's pull request
+// those commits are in.
+func (self *CommitFilesContext) PullRequestDiff() types.PullRequestDiff {
+	if parent, ok := self.GetParentContext().(types.PullRequestDiffContext); ok {
+		return parent.PullRequestDiff()
+	}
+	return types.PullRequestDiff{}
+}
+
+// BranchOfDiff asks the panel this one was entered from, since the files listed here
+// are those of the commits selected there.
+func (self *CommitFilesContext) BranchOfDiff() *models.Branch {
+	if parent, ok := self.GetParentContext().(types.BranchDiffContext); ok {
+		return parent.BranchOfDiff()
+	}
+	return nil
+}
 
 func NewCommitFilesContext(c *ContextCommon) *CommitFilesContext {
 	viewModel := filetree.NewCommitFileTreeViewModel(
@@ -73,18 +99,31 @@ func (self *CommitFilesContext) GetDiffTerminals() []string {
 }
 
 func (self *CommitFilesContext) RefForAdjustingLineNumberInDiff() string {
-	if refs := self.GetRefRange(); refs != nil {
-		return refs.To.RefName()
-	}
-	return self.GetRef().RefName()
+	from, to, reverse := self.GetFromToAndReverseForDiff()
+	return lo.Ternary(reverse, from, to)
 }
 
-func (self *CommitFilesContext) GetFromAndToForDiff() (string, string) {
-	if refs := self.GetRefRange(); refs != nil {
-		return refs.From.ParentRefName(), refs.To.RefName()
+func (self *CommitFilesContext) GetFromToAndReverseForDiff() (string, string, bool) {
+	return FromToAndReverseForDiff(self.GetRef(), self.GetRefRange())
+}
+
+// FromToAndReverseForDiff gives the two ends to diff for a ref, or for a range of them,
+// and whether to diff them the other way round: a range runs from the parent of its
+// first ref to its last, a single ref from its own parent to itself. A pending revert
+// runs the other way round, since the revert undoes its commit.
+func FromToAndReverseForDiff(ref models.Ref, refRange *types.RefRange) (string, string, bool) {
+	if refRange != nil {
+		return refRange.From.ParentRefName(), refRange.To.RefName(), false
 	}
-	ref := self.GetRef()
-	return ref.ParentRefName(), ref.RefName()
+	commit, isCommit := ref.(*models.Commit)
+	return ref.ParentRefName(), ref.RefName(), isCommit && commit.IsPendingRevert()
+}
+
+// GetCommit returns the commit whose files the panel shows, or nil if the panel
+// shows the files of something else, such as a stash entry.
+func (self *CommitFilesContext) GetCommit() *models.Commit {
+	commit, _ := self.GetRef().(*models.Commit)
+	return commit
 }
 
 func (self *CommitFilesContext) ReInit(ref models.Ref, refRange *types.RefRange) {

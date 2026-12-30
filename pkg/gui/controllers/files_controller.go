@@ -9,6 +9,8 @@ import (
 	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/filetree"
@@ -21,6 +23,9 @@ type FilesController struct {
 	baseController
 	*ListControllerTrait[*filetree.FileNode]
 	c *ControllerCommon
+
+	// what this panel offers on the diff it shows in the focused main view
+	diffActions *WorkingTreeDiffActions
 }
 
 var _ types.IController = &FilesController{}
@@ -36,6 +41,7 @@ func NewFilesController(
 			c.Contexts().Files.GetSelected,
 			c.Contexts().Files.GetSelectedItems,
 		),
+		diffActions: NewWorkingTreeDiffActions(c),
 	}
 }
 
@@ -46,6 +52,7 @@ func (self *FilesController) GetKeybindings(opts types.KeybindingsOpts) []*types
 			Handler:           self.withItems(self.press),
 			GetDisabledReason: self.require(self.itemsSelected(self.canStageSelection)),
 			Description:       self.c.Tr.Stage,
+			DescriptionFunc:   self.descriptionForSection(self.c.Tr.Stage, self.c.Tr.Unstage),
 			Tooltip:           self.c.Tr.StageTooltip,
 			DisplayOnScreen:   true,
 		},
@@ -130,10 +137,12 @@ func (self *FilesController) GetKeybindings(opts types.KeybindingsOpts) []*types
 			OpensMenu:   true,
 		},
 		{
-			Keys:        opts.GetKeys(opts.Config.Files.ToggleStagedAll),
-			Handler:     self.toggleStagedAll,
-			Description: self.c.Tr.ToggleStagedAll,
-			Tooltip:     self.c.Tr.ToggleStagedAllTooltip,
+			Keys:              opts.GetKeys(opts.Config.Files.ToggleStagedAll),
+			Handler:           self.toggleStagedAll,
+			GetDisabledReason: self.require(self.anyFilesDisplayed, self.canStageAll),
+			Description:       self.c.Tr.ToggleStagedAll,
+			DescriptionFunc:   self.descriptionForSection(self.c.Tr.ToggleStagedAll, self.c.Tr.UnstageAll),
+			Tooltip:           self.c.Tr.ToggleStagedAllTooltip,
 		},
 		{
 			Keys:              opts.GetKeys(opts.Config.Universal.GoInto),
@@ -148,8 +157,10 @@ func (self *FilesController) GetKeybindings(opts types.KeybindingsOpts) []*types
 			GetDisabledReason: self.require(self.itemsSelected(self.canRemove)),
 			Description:       self.c.Tr.Discard,
 			Tooltip:           self.c.Tr.DiscardFileChangesTooltip,
-			OpensMenu:         true,
-			DisplayOnScreen:   true,
+			TooltipFunc:       self.discardTooltip,
+			// With sections, it asks for confirmation instead
+			OpensMenu:       !self.c.UserConfig().Gui.SeparateStagedAndUnstagedFiles,
+			DisplayOnScreen: true,
 		},
 		{
 			Keys:        opts.GetKeys(opts.Config.Commits.ViewResetOptions),
@@ -237,7 +248,7 @@ func (self *FilesController) GetOnClick() func(opts gocui.ViewMouseBindingOpts) 
 			return nil
 		}
 
-		self.context().FileTreeViewModel.ToggleCollapsed(node.GetInternalPath())
+		self.context().FileTreeViewModel.ToggleCollapsed(node.GetInternalPath(), node.Section)
 		self.c.PostRefreshUpdate(self.context())
 
 		return nil
@@ -270,8 +281,67 @@ func (self *FilesController) GetOnRenderToMain() func() {
 				return
 			}
 
+			if node.File != nil && node.File.DirectoryKind != models.NotADirectory {
+				self.renderDirectoryEntry(node.File)
+				return
+			}
+
 			self.renderWorkingTreeDiff(node)
 		})
+	}
+}
+
+// renderDirectoryEntry renders an entry that git status reports as a whole
+// directory. It explains what the directory is and what to do about it, and
+// below a divider shows the status of the repository that it is, or the files
+// in it if it isn't one.
+func (self *FilesController) renderDirectoryEntry(file *models.File) {
+	self.c.Helpers().MergeConflicts.ResetMergeState()
+
+	placeholders := map[string]string{"path": file.Path}
+	var description string
+	var heading string
+	var cmdObj *oscommands.CmdObj
+	if file.DirectoryKind == models.PlainDirectory {
+		description = utils.ResolvePlaceholderString(self.c.Tr.PlainDirectoryDescription, placeholders)
+		heading = utils.ResolvePlaceholderString(self.c.Tr.PlainDirectoryFiles, placeholders)
+		cmdObj = self.c.Git().WorkingTree.UntrackedFilesCmdObj(file.Path)
+	} else {
+		description = self.nestedRepositoryDescription(file)
+		heading = utils.ResolvePlaceholderString(self.c.Tr.NestedRepositoryStatus, placeholders)
+		cmdObj = self.c.Git().WorkingTree.NestedRepositoryStatusCmdObj(file.Path)
+	}
+
+	prefix := types.PrefixForWidth(func(width int) string {
+		return wrapForReadability(description, width) + "\n\n" + titledRule(heading, width) + "\n\n"
+	})
+	self.renderToMainWithTask(types.NewRunCommandTaskWithPrefix(cmdObj.GetCmd(), prefix))
+}
+
+// titledRule returns a horizontal line across the given width with a title in
+// it, for dividing a view's content into sections
+func titledRule(title string, width int) string {
+	start := "── " + title + " "
+	return start + strings.Repeat("─", max(width-utils.StringWidth(start), 0))
+}
+
+func (self *FilesController) nestedRepositoryDescription(file *models.File) string {
+	placeholders := self.c.Helpers().WorkingTree.NestedRepositoryPlaceholders(file)
+
+	switch {
+	case file.IsWorktree:
+		return utils.ResolvePlaceholderString(self.c.Tr.WorktreeInsideRepoDescription, placeholders)
+	case file.IsSubmodule(self.c.Model().Submodules):
+		return utils.ResolvePlaceholderString(self.c.Tr.UntrackedSubmoduleDescription, placeholders)
+	case file.DirectoryKind == models.RemovedSubmodule:
+		return utils.ResolvePlaceholderString(self.c.Tr.RemovedSubmoduleDescription, placeholders)
+	default:
+		discardHint := self.c.Tr.NestedRepositoryDiscardHint
+		if self.c.Git().WorkingTree.NestedRepositoryHasOwnGitDir(file.Path) {
+			discardHint = self.c.Tr.NestedRepositoryDiscardWarning
+		}
+		return utils.ResolvePlaceholderString(
+			self.c.Tr.NestedRepositoryDescription+"\n\n"+discardHint, placeholders)
 	}
 }
 
@@ -328,7 +398,7 @@ func (self *FilesController) renderSubmoduleConflict(node *filetree.FileNode) {
 // (it was resolved in an editor), in which case the caller should fall back to
 // showing the file's diff.
 func (self *FilesController) renderInlineMergeConflict(node *filetree.FileNode) bool {
-	hasConflicts, err := self.c.Helpers().MergeConflicts.SetMergeState(node.GetPath())
+	hasConflicts, err := self.c.Helpers().MergeConflicts.SetMergeState(node.File)
 	if err != nil {
 		return true
 	}
@@ -347,7 +417,7 @@ func (self *FilesController) renderNonTextualConflict(node *filetree.FileNode) {
 	message := self.conflictResolutionHint(node.File.GetMergeStateDescription(self.c.Tr))
 
 	if node.File.ShortStatus == "DU" || node.File.ShortStatus == "UD" {
-		cmdObj := self.c.Git().Diff.DiffCmdObj([]string{"--base", "--", node.GetPath()})
+		cmdObj := self.c.Git().Diff.DiffCmdObj([]string{"--base", "--", node.GetPath()}, git_commands.DiffModeRendered)
 		prefix := message + "\n\n"
 		if node.File.ShortStatus == "DU" {
 			prefix += self.c.Tr.MergeConflictIncomingDiff
@@ -355,7 +425,7 @@ func (self *FilesController) renderNonTextualConflict(node *filetree.FileNode) {
 			prefix += self.c.Tr.MergeConflictCurrentDiff
 		}
 		prefix += "\n\n"
-		self.renderToMainWithTask(types.NewRunPtyTaskWithPrefix(cmdObj.GetCmd(), prefix))
+		self.renderToMainWithTask(types.NewRunDiffRendererTaskWithPrefix(cmdObj.GetCmd(), types.StaticPrefix(prefix)))
 		return
 	}
 
@@ -365,56 +435,70 @@ func (self *FilesController) renderNonTextualConflict(node *filetree.FileNode) {
 func (self *FilesController) renderWorkingTreeDiff(node *filetree.FileNode) {
 	self.c.Helpers().MergeConflicts.ResetMergeState()
 
-	split := self.c.UserConfig().Gui.SplitDiff == "always" || (node.GetHasUnstagedChanges() && node.GetHasStagedChanges())
-	mainShowsStaged := !split && node.GetHasStagedChanges()
+	// The unstaged side of a file's diff is shown in the main pane and the staged side
+	// in the secondary one, each only where there is a side to show — so a side is
+	// always in the same place, whatever the file happens to have. A file with nothing
+	// unstaged therefore shows its staged changes in the secondary pane, which then has
+	// the whole section to itself. Configured to always split, both panes are shown
+	// whether or not there is anything on either side.
+	alwaysSplit := self.c.UserConfig().Gui.SplitDiff == "always"
+	showStaged := node.GetHasStagedChanges() || alwaysSplit
+	showUnstaged := node.GetHasUnstagedChanges() || alwaysSplit || !showStaged
 
-	pathOverrides := self.pathOverridesForDiff(node)
-	cmdObj := self.c.Git().WorkingTree.WorktreeFileDiffCmdObj(node, false, mainShowsStaged, pathOverrides)
-	title := self.c.Tr.UnstagedChanges
-	if mainShowsStaged {
-		title = self.c.Tr.StagedChanges
+	// A row of a section stands for one side of its files, so only that side is
+	// shown, in the pane where it is shown without sections.
+	switch node.Section {
+	case filetree.UnstagedSection:
+		showUnstaged, showStaged = true, false
+	case filetree.StagedSection:
+		showUnstaged, showStaged = false, true
+	case filetree.NoSection:
 	}
-	refreshOpts := types.RefreshMainOpts{
-		Pair: self.c.MainViewPairs().Normal,
-		Main: &types.ViewUpdateOpts{
-			Task:     types.NewRunPtyTask(cmdObj.GetCmd()),
-			SubTitle: self.c.Helpers().Diff.IgnoringWhitespaceSubTitle(),
-			Title:    title,
-		},
-	}
 
-	if split {
-		cmdObj := self.c.Git().WorkingTree.WorktreeFileDiffCmdObj(node, false, true, pathOverrides)
+	// While the main view is focused to act on this diff, it may have to be git's own
+	// rather than the diff renderer's; both panes have to agree about that.
+	mode := self.c.Helpers().DiffLine.MainViewDiffMode()
 
-		title := self.c.Tr.StagedChanges
-		if mainShowsStaged {
-			title = self.c.Tr.UnstagedChanges
+	paths := self.pathsForDiff(node)
+	refreshOpts := types.RefreshMainOpts{Pair: self.c.MainViewPairs().Normal}
+
+	if showUnstaged {
+		cmdObj := self.c.Git().WorkingTree.WorktreeFileDiffCmdObj(node, mode, false, paths)
+		refreshOpts.Main = &types.ViewUpdateOpts{
+			Task:           types.NewMainViewDiffTask(cmdObj.GetCmd(), mode),
+			SubTitle:       self.c.Helpers().Diff.IgnoringWhitespaceSubTitle(),
+			Title:          self.c.Tr.UnstagedChanges,
+			NothingToActOn: !node.GetHasUnstagedChanges(),
 		}
+	}
 
+	if showStaged {
+		cmdObj := self.c.Git().WorkingTree.WorktreeFileDiffCmdObj(node, mode, true, paths)
 		refreshOpts.Secondary = &types.ViewUpdateOpts{
-			Title:    title,
-			SubTitle: self.c.Helpers().Diff.IgnoringWhitespaceSubTitle(),
-			Task:     types.NewRunPtyTask(cmdObj.GetCmd()),
+			Task:           types.NewMainViewDiffTask(cmdObj.GetCmd(), mode),
+			SubTitle:       self.c.Helpers().Diff.IgnoringWhitespaceSubTitle(),
+			Title:          self.c.Tr.StagedChanges,
+			NothingToActOn: !node.GetHasStagedChanges(),
 		}
 	}
 
 	self.c.RenderToMainViews(refreshOpts)
 }
 
-func (self *FilesController) GetOnDoubleClick() func() error {
-	return self.withItemGraceful(func(node *filetree.FileNode) error {
-		return self.press([]*filetree.FileNode{node})
-	})
+func (self *FilesController) GetFocusedMainViewDiffSource() types.FocusedMainViewDiffSource {
+	return self.diffActions
 }
 
-func (self *FilesController) GetOnClickFocusedMainView() func(mainViewName string, clickedLineIdx int) error {
-	return func(mainViewName string, clickedLineIdx int) error {
-		node := self.getSelectedItem()
-		if node != nil && node.File != nil {
-			return self.EnterFile(types.OnFocusOpts{ClickedWindowName: mainViewName, ClickedViewLineIdx: clickedLineIdx})
+func (self *FilesController) GetOnDoubleClick() func() error {
+	return self.withItemGraceful(func(node *filetree.FileNode) error {
+		nodes := []*filetree.FileNode{node}
+		if disabledReason := self.canStageSelection(nodes); disabledReason != nil {
+			self.c.ErrorToast(self.c.Tr.DisabledMenuItemPrefix + disabledReason.Text)
+			return nil
 		}
-		return nil
-	}
+
+		return self.press(nodes)
+	})
 }
 
 // if we are dealing with a status for which there is no key in this map,
@@ -490,6 +574,11 @@ func (self *FilesController) optimisticChange(nodes []*filetree.FileNode, optimi
 	}
 
 	if rerender {
+		// A file whose status changed may have to move to the other section,
+		// which only a rebuild of the trees does.
+		if self.context().IsSectioned() {
+			self.context().FileTreeViewModel.SetTree()
+		}
 		self.c.PostRefreshUpdate(self.c.Contexts().Files)
 	}
 
@@ -504,7 +593,8 @@ func (self *FilesController) optimisticChange(nodes []*filetree.FileNode, optimi
 //
 // If any node has unstaged changes we stage the nodes that have them (staging
 // already-staged deleted files/folders would fail); otherwise we unstage all
-// the nodes.
+// the nodes. With sections, the section decides instead: the nodes of the
+// unstaged section are staged, and those of the staged section are unstaged.
 func (self *FilesController) toggleStaged(
 	nodes []*filetree.FileNode,
 	stageAction string,
@@ -522,7 +612,16 @@ func (self *FilesController) toggleStaged(
 
 	nodes = normalisedSelectedNodes(nodes)
 
-	unstagedNodes := filterNodesHaveUnstagedChanges(nodes, self.c.Model().Submodules)
+	// A range never spans both sections
+	section := filetree.NoSection
+	if len(nodes) > 0 {
+		section = nodes[0].Section
+	}
+
+	var unstagedNodes []*filetree.FileNode
+	if section != filetree.StagedSection {
+		unstagedNodes = filterNodesHaveUnstagedChanges(nodes, self.c.Model().Submodules)
+	}
 
 	// Staging a submodule that only has dirty or untracked content (no new
 	// commit) is a no-op: the parent repo can't stage that content. When that's
@@ -550,8 +649,9 @@ func (self *FilesController) toggleStaged(
 	}
 
 	// If there's nothing staged to unstage either, then the only thing we acted
-	// on was an unstageable submodule and nothing happened, so say why.
-	if !someNodesHaveStagedChanges(nodes) {
+	// on was an unstageable submodule and nothing happened, so say why. In the
+	// unstaged section, this is so even if there is something staged.
+	if section == filetree.UnstagedSection || !someNodesHaveStagedChanges(nodes) {
 		return errors.New(self.c.Tr.NothingToStageForSubmodule)
 	}
 
@@ -642,19 +742,30 @@ func (self *FilesController) press(nodes []*filetree.FileNode) error {
 	return nil
 }
 
-// pathOverridesForDiff returns file paths to override the node's path in diff
-// commands when a text filter is active and the node is a directory. This
-// ensures the diff only shows filtered/visible files.
-func (self *FilesController) pathOverridesForDiff(node *filetree.FileNode) []string {
-	if !node.IsFile() && self.context().IsFiltering() {
-		var paths []string
-		_ = node.ForEachFile(func(file *models.File) error {
-			paths = append(paths, file.Path)
-			return nil
-		})
-		return paths
+func (self *FilesController) pathsForDiff(node *filetree.FileNode) []string {
+	return diffPathsForNode(
+		node.Raw(), self.context().GetRoot(node.Section).Raw(), self.c.Model().Files, self.context().IsFiltering())
+}
+
+// descriptionForSection describes a command that stages in the unstaged section
+// and unstages in the staged one.
+func (self *FilesController) descriptionForSection(stage string, unstage string) func() string {
+	return func() string {
+		if self.selectedSection() == filetree.StagedSection {
+			return unstage
+		}
+		return stage
 	}
-	return nil
+}
+
+// selectedSection returns the section of the files panel that the selection is
+// in, or NoSection if the panel has no sections or nothing is selected.
+func (self *FilesController) selectedSection() filetree.FileTreeSection {
+	node := self.context().GetSelected()
+	if node == nil {
+		return filetree.NoSection
+	}
+	return node.Section
 }
 
 // unstageFilteredFiles unstages only the visible (filtered) files from the
@@ -692,16 +803,8 @@ func (self *FilesController) context() *context.WorkingTreeContext {
 	return self.c.Contexts().Files
 }
 
-func (self *FilesController) getSelectedFile() *models.File {
-	node := self.context().GetSelected()
-	if node == nil {
-		return nil
-	}
-	return node.File
-}
-
 func (self *FilesController) enter() error {
-	return self.EnterFile(types.OnFocusOpts{ClickedWindowName: "", ClickedViewLineIdx: -1})
+	return self.enterFile(-1)
 }
 
 func (self *FilesController) collapseAll() error {
@@ -720,7 +823,10 @@ func (self *FilesController) expandAll() error {
 	return nil
 }
 
-func (self *FilesController) EnterFile(opts types.OnFocusOpts) error {
+// enterFile focuses the diff of the selected file, which is where the commands that
+// act on its lines live. clickedViewLineIdx is the row of the diff a click landed on,
+// or -1 when the diff wasn't clicked.
+func (self *FilesController) enterFile(clickedViewLineIdx int) error {
 	node := self.context().GetSelected()
 	if node == nil {
 		return nil
@@ -742,15 +848,7 @@ func (self *FilesController) EnterFile(opts types.OnFocusOpts) error {
 		return self.c.Helpers().Repos.EnterSubmodule(submoduleConfig)
 	}
 
-	if file.HasInlineMergeConflicts {
-		return self.switchToMerge()
-	}
-
-	context := lo.Ternary(opts.ClickedWindowName == "secondary", self.c.Contexts().StagingSecondary, self.c.Contexts().Staging)
-	self.c.Context().Push(context, opts)
-	self.c.Helpers().PatchBuilding.ShowHunkStagingHint()
-
-	return nil
+	return focusMainView(self.c, self.context(), clickedViewLineIdx)
 }
 
 // conflictResolutionHint formats a conflict description for the main view,
@@ -759,11 +857,18 @@ func (self *FilesController) EnterFile(opts types.OnFocusOpts) error {
 func (self *FilesController) conflictResolutionHint(description string) string {
 	message := description + "\n\n" + fmt.Sprintf(self.c.Tr.MergeConflictPressEnterToResolve,
 		self.c.UserConfig().Keybinding.Universal.GoInto)
-	if self.c.Views().Main.InnerWidth() > 70 {
-		lines, _, _ := utils.WrapViewLinesToWidth(true, false, message, 70, 4)
-		message = strings.Join(lines, "\n")
+	return wrapForReadability(message, self.c.Views().Main.InnerWidth())
+}
+
+// wrapForReadability wraps a message for the main view when the view is wide
+// enough that long lines would otherwise hurt readability.
+func wrapForReadability(message string, viewWidth int) string {
+	const readableWidth = 70
+	if viewWidth <= readableWidth {
+		return message
 	}
-	return message
+	lines, _, _ := utils.WrapViewLinesToWidth(true, false, message, readableWidth, 4)
+	return strings.Join(lines, "\n")
 }
 
 // conflictNeedsResolutionDialog reports whether a file's merge conflict can only
@@ -787,7 +892,8 @@ func (self *FilesController) conflictNeedsResolutionDialog(file *models.File) bo
 
 // canStageSelection disables staging when a multiple selection includes a file
 // with a conflict that must be resolved through a dialog; those have to be
-// resolved one at a time.
+// resolved one at a time. It also disables it when the selection includes an
+// embedded repository.
 func (self *FilesController) canStageSelection(nodes []*filetree.FileNode) *types.DisabledReason {
 	if len(nodes) > 1 {
 		for _, node := range nodes {
@@ -801,6 +907,39 @@ func (self *FilesController) canStageSelection(nodes []*filetree.FileNode) *type
 				}
 			}
 		}
+	}
+
+	for _, node := range nodes {
+		if nestedRepository := node.FindFirstFileBy(self.c.Helpers().WorkingTree.IsEmbeddedRepository); nestedRepository != nil {
+			return self.c.Helpers().WorkingTree.CantStageNestedRepository(nestedRepository)
+		}
+	}
+
+	return nil
+}
+
+// canStageAll disables staging all files when that would stage an embedded
+// repository.
+func (self *FilesController) canStageAll() *types.DisabledReason {
+	// In the staged section, this unstages everything, which a nested
+	// repository doesn't get in the way of.
+	if self.selectedSection() == filetree.StagedSection {
+		return nil
+	}
+
+	var nestedRepository *models.File
+	switch self.stageAllScope() {
+	case stageAllVisibleFiles:
+		nestedRepository = self.context().FileTreeViewModel.GetRoot(self.selectedSection()).FindFirstFileBy(self.c.Helpers().WorkingTree.IsEmbeddedRepository)
+	case stageAllTrackedFiles:
+		// A nested repository is never tracked
+		return nil
+	default:
+		nestedRepository, _ = lo.Find(self.c.Model().Files, self.c.Helpers().WorkingTree.IsEmbeddedRepository)
+	}
+
+	if nestedRepository != nil {
+		return self.c.Helpers().WorkingTree.CantStageNestedRepository(nestedRepository)
 	}
 
 	return nil
@@ -916,6 +1055,17 @@ func (self *FilesController) openSubmoduleConflictMenu(file *models.File) error 
 	})
 }
 
+// The stage-all command acts on the file tree as it is displayed, so there has
+// to be something in it. This is also the case before the first files refresh
+// has come in, when there is no tree at all yet.
+func (self *FilesController) anyFilesDisplayed() *types.DisabledReason {
+	if self.context().FileTreeViewModel.Len() == 0 {
+		return &types.DisabledReason{Text: self.c.Tr.NoChangedFiles}
+	}
+
+	return nil
+}
+
 func (self *FilesController) toggleStagedAll() error {
 	if err := self.toggleStagedAllWithLock(); err != nil {
 		return err
@@ -927,22 +1077,44 @@ func (self *FilesController) toggleStagedAll() error {
 	return nil
 }
 
+// What staging all files stages
+type stageAllScope int
+
+const (
+	// Only the files that are visible, because a text filter is active
+	stageAllVisibleFiles stageAllScope = iota
+	// Only tracked files, because only those are shown
+	stageAllTrackedFiles
+	stageAllFiles
+)
+
+func (self *FilesController) stageAllScope() stageAllScope {
+	if self.context().IsFiltering() {
+		return stageAllVisibleFiles
+	}
+	if self.context().GetStatusFilter() == filetree.DisplayTracked {
+		return stageAllTrackedFiles
+	}
+	return stageAllFiles
+}
+
 func (self *FilesController) toggleStagedAllWithLock() error {
-	root := self.context().FileTreeViewModel.GetRoot()
+	root := self.context().FileTreeViewModel.GetRoot(self.selectedSection())
 
 	stage := func(unstagedNodes []*filetree.FileNode) error {
-		if self.context().IsFiltering() {
-			// When filtering, only stage visible files
+		switch self.stageAllScope() {
+		case stageAllVisibleFiles:
 			var paths []string
 			_ = root.ForEachFile(func(file *models.File) error {
 				paths = append(paths, file.Path)
 				return nil
 			})
 			return self.c.Git().WorkingTree.StageFiles(paths, nil)
+		case stageAllTrackedFiles:
+			return self.c.Git().WorkingTree.StageAll(true)
+		default:
+			return self.c.Git().WorkingTree.StageAll(false)
 		}
-
-		onlyTrackedFiles := self.context().GetStatusFilter() == filetree.DisplayTracked
-		return self.c.Git().WorkingTree.StageAll(onlyTrackedFiles)
 	}
 
 	unstage := func(nodes []*filetree.FileNode) error {
@@ -1258,15 +1430,6 @@ func (self *FilesController) openDiffTool(node *filetree.FileNode) error {
 	)
 }
 
-func (self *FilesController) switchToMerge() error {
-	file := self.getSelectedFile()
-	if file == nil {
-		return nil
-	}
-
-	return self.c.Helpers().MergeConflicts.SwitchToMerge(file.Path)
-}
-
 func (self *FilesController) createStashMenu() error {
 	return self.c.Menu(types.CreateMenuOptions{
 		Title: self.c.Tr.StashOptions,
@@ -1343,10 +1506,8 @@ func (self *FilesController) openMergeConflictMenu(nodes []*filetree.FileNode) e
 }
 
 func (self *FilesController) canOpenMergeConflictMenu(nodes []*filetree.FileNode) *types.DisabledReason {
-	normalizedNodes := flattenSelectedNodesToFiles(nodes)
-
-	hasFileNodesWithConflicts := lo.SomeBy(normalizedNodes, func(node *filetree.FileNode) bool {
-		return node.File != nil && node.File.HasInlineMergeConflicts
+	hasFileNodesWithConflicts := lo.SomeBy(nodes, func(node *filetree.FileNode) bool {
+		return node.SomeFile(func(file *models.File) bool { return file.HasInlineMergeConflicts })
 	})
 
 	if !hasFileNodesWithConflicts {
@@ -1490,7 +1651,7 @@ func (self *FilesController) handleToggleDirCollapsed() error {
 		return nil
 	}
 
-	self.context().FileTreeViewModel.ToggleCollapsed(node.GetInternalPath())
+	self.context().FileTreeViewModel.ToggleCollapsed(node.GetInternalPath(), node.Section)
 
 	self.c.PostRefreshUpdate(self.c.Contexts().Files)
 
@@ -1508,13 +1669,20 @@ func (self *FilesController) handleStashSave(stashFunc func(message string) erro
 	self.c.Prompt(types.PromptOpts{
 		Title: self.c.Tr.StashChanges,
 		HandleConfirm: func(stashComment string) error {
-			self.c.LogAction(action)
+			return self.c.WithWaitingStatusBlockingInput(
+				types.WaitingStatusOpts{Message: self.c.Tr.StashingStatus},
+				func(gocui.Task) error {
+					self.c.LogAction(action)
 
-			if err := stashFunc(stashComment); err != nil {
-				return err
-			}
-			self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.STASH, types.FILES}})
-			return nil
+					if err := stashFunc(stashComment); err != nil {
+						return err
+					}
+					self.c.RefreshFromWorker(types.RefreshOptions{
+						BatchUIUpdates: true,
+						Scope:          []types.RefreshableView{types.STASH, types.FILES},
+					})
+					return nil
+				})
 		},
 		AllowEmptyInput: true,
 	})
@@ -1523,7 +1691,7 @@ func (self *FilesController) handleStashSave(stashFunc func(message string) erro
 }
 
 func (self *FilesController) onClickMain(opts gocui.ViewMouseBindingOpts) error {
-	return self.EnterFile(types.OnFocusOpts{ClickedWindowName: "main", ClickedViewLineIdx: opts.Y})
+	return self.enterFile(opts.Y)
 }
 
 func (self *FilesController) fetch() error {
@@ -1642,7 +1810,8 @@ func fileHasStageableUnstagedChanges(file *models.File, submodules []*models.Sub
 // submodules that have dirty or untracked content but no new commit: the
 // parent repo can't stage that content. If a regular file (or a submodule with
 // a stageable new commit) is among them, staging does something, so this
-// returns false.
+// returns false. The same goes for a submodule whose directory is untracked:
+// staging it adds the submodule to the index.
 func (self *FilesController) stagingWouldBeNoOp(nodes []*filetree.FileNode) (bool, error) {
 	submodules := self.c.Model().Submodules
 
@@ -1650,7 +1819,7 @@ func (self *FilesController) stagingWouldBeNoOp(nodes []*filetree.FileNode) (boo
 	hasOtherStageableChanges := false
 	for _, node := range nodes {
 		_ = node.ForEachFile(func(file *models.File) error {
-			if file.IsSubmodule(submodules) {
+			if file.IsSubmodule(submodules) && file.ShortStatus != "??" {
 				submodulePaths = append(submodulePaths, file.Path)
 			} else if file.HasUnstagedChanges {
 				hasOtherStageableChanges = true
@@ -1683,23 +1852,40 @@ func findSubmoduleNode(nodes []*filetree.FileNode, submodules []*models.Submodul
 	return nil
 }
 
+func findWorktreeNode(nodes []*filetree.FileNode) *models.File {
+	for _, node := range nodes {
+		if worktreeFile := node.FindFirstFileBy(func(f *models.File) bool { return f.IsWorktree }); worktreeFile != nil {
+			return worktreeFile
+		}
+	}
+	return nil
+}
+
 func (self *FilesController) canRemove(selectedNodes []*filetree.FileNode) *types.DisabledReason {
-	// Return disabled if the selection contains multiple changed items and includes a submodule change.
+	// Return disabled if the selection contains multiple changed items and
+	// includes a submodule change or a worktree. These have menus of their own.
 	submodules := self.c.Model().Submodules
 	hasFiles := false
 	uniqueSelectedSubmodules := set.New[*models.SubmoduleConfig]()
+	uniqueSelectedWorktreePaths := set.New[string]()
 
 	for _, node := range selectedNodes {
 		_ = node.ForEachFile(func(f *models.File) error {
 			if submodule := f.SubmoduleConfig(submodules); submodule != nil {
 				uniqueSelectedSubmodules.Add(submodule)
+			} else if f.IsWorktree {
+				uniqueSelectedWorktreePaths.Add(f.Path)
 			} else {
 				hasFiles = true
 			}
 			return nil
 		})
-		if uniqueSelectedSubmodules.Len() > 0 && (hasFiles || uniqueSelectedSubmodules.Len() > 1) {
+		if uniqueSelectedSubmodules.Len() > 0 &&
+			(hasFiles || uniqueSelectedWorktreePaths.Len() > 0 || uniqueSelectedSubmodules.Len() > 1) {
 			return &types.DisabledReason{Text: self.c.Tr.MultiSelectNotSupportedForSubmodules}
+		}
+		if uniqueSelectedWorktreePaths.Len() > 0 && (hasFiles || uniqueSelectedWorktreePaths.Len() > 1) {
+			return &types.DisabledReason{Text: self.c.Tr.MultiSelectNotSupportedForWorktrees}
 		}
 	}
 
@@ -1729,24 +1915,40 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 		return self.c.Menu(types.CreateMenuOptions{Title: submoduleNode.GetPath(), Items: menuItems})
 	}
 
+	// Likewise, if we have a worktree, it is the only thing selected
+	if worktreeFile := findWorktreeNode(selectedNodes); worktreeFile != nil {
+		if worktree, ok := self.c.Helpers().WorkingTree.WorktreeForFile(worktreeFile); ok {
+			return self.c.Helpers().BranchesHelper.RemoveWorktreeMenu(worktree)
+		}
+	}
+
+	if section := selectedNodes[0].Section; section != filetree.NoSection {
+		return self.discardInSection(selectedNodes, section)
+	}
+
 	discardAllChangesItem := types.MenuItem{
 		Label: self.c.Tr.DiscardAllChanges,
 		OnPress: func() error {
-			self.c.LogAction(self.c.Tr.Actions.DiscardAllChangesInFile)
+			return self.confirmDiscardingNestedRepositories(selectedNodes, func() error {
+				self.c.LogAction(self.c.Tr.Actions.DiscardAllChangesInFile)
 
-			if self.context().IsSelectingRange() {
-				defer self.context().CancelRangeSelect()
-			}
+				if self.context().IsSelectingRange() {
+					defer self.context().CancelRangeSelect()
+				}
 
-			nodes := lo.Map(selectedNodes, func(n *filetree.FileNode, _ int) git_commands.IFileNode { return n })
-			if err := self.c.Git().WorkingTree.DiscardAllDirChanges(nodes); err != nil {
-				return err
-			}
+				nodes := lo.Map(selectedNodes, func(n *filetree.FileNode, _ int) git_commands.IFileNode { return n })
+				if err := self.c.Git().WorkingTree.DiscardAllDirChanges(nodes); err != nil {
+					return err
+				}
 
-			self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.FILES, types.WORKTREES}})
-			return nil
+				self.c.Refresh(types.RefreshOptions{
+					Scope: []types.RefreshableView{types.FILES, types.WORKTREES},
+					Then:  self.c.Helpers().MergeAndRebase.AbortSquashMergeIfNoChangesAreLeft,
+				})
+				return nil
+			})
 		},
-		Keys: self.c.KeybindingsOpts().GetKeys(self.c.UserConfig().Keybinding.Files.ConfirmDiscard),
+		Keys: config.GetValidatedKeyBindingKeys(self.c.UserConfig().Keybinding.Files.ConfirmDiscard),
 		Tooltip: utils.ResolvePlaceholderString(
 			self.c.Tr.DiscardAllTooltip,
 			map[string]string{
@@ -1758,19 +1960,21 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 	discardUnstagedChangesItem := types.MenuItem{
 		Label: self.c.Tr.DiscardUnstagedChanges,
 		OnPress: func() error {
-			self.c.LogAction(self.c.Tr.Actions.DiscardAllUnstagedChangesInFile)
+			return self.confirmDiscardingNestedRepositories(selectedNodes, func() error {
+				self.c.LogAction(self.c.Tr.Actions.DiscardAllUnstagedChangesInFile)
 
-			if self.context().IsSelectingRange() {
-				defer self.context().CancelRangeSelect()
-			}
+				if self.context().IsSelectingRange() {
+					defer self.context().CancelRangeSelect()
+				}
 
-			nodes := lo.Map(selectedNodes, func(n *filetree.FileNode, _ int) git_commands.IFileNode { return n })
-			if err := self.c.Git().WorkingTree.DiscardUnstagedDirChanges(nodes); err != nil {
-				return err
-			}
+				nodes := lo.Map(selectedNodes, func(n *filetree.FileNode, _ int) git_commands.IFileNode { return n })
+				if err := self.c.Git().WorkingTree.DiscardUnstagedDirChanges(nodes); err != nil {
+					return err
+				}
 
-			self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.FILES, types.WORKTREES}})
-			return nil
+				self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.FILES, types.WORKTREES}})
+				return nil
+			})
 		},
 		Keys: menuKey('u'),
 		Tooltip: utils.ResolvePlaceholderString(
@@ -1781,16 +1985,232 @@ func (self *FilesController) remove(selectedNodes []*filetree.FileNode) error {
 		),
 	}
 
-	if !someNodesHaveStagedChanges(selectedNodes) || !someNodesHaveUnstagedChanges(selectedNodes) {
-		discardUnstagedChangesItem.DisabledReason = &types.DisabledReason{Text: self.c.Tr.DiscardUnstagedDisabled}
+	discardUnstagedChangesItem.DisabledReason = discardOnlyDisabledReason(
+		someNodesHaveUnstagedChanges(selectedNodes), someNodesHaveStagedChanges(selectedNodes),
+		self.c.Tr.NoUnstagedChangesToDiscard, self.c.Tr.DiscardOnlyUnstagedSameAsAll)
+
+	discardStagedChangesItem := types.MenuItem{
+		Label: self.c.Tr.DiscardOnlyStagedChanges,
+		OnPress: func() error {
+			self.c.LogAction(self.c.Tr.Actions.DiscardAllStagedChangesInFile)
+
+			if err := self.diffActions.DiscardStagedChangesOfFiles(filesWithStagedChangesToDiscard(selectedNodes)); err != nil {
+				return err
+			}
+
+			if self.context().IsSelectingRange() {
+				self.context().CancelRangeSelect()
+			}
+
+			self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.FILES, types.WORKTREES}})
+			return nil
+		},
+		Keys: menuKey('s'),
+		Tooltip: utils.ResolvePlaceholderString(
+			self.c.Tr.DiscardOnlyStagedTooltip,
+			map[string]string{
+				"path": self.formattedPaths(selectedNodes),
+			},
+		),
+		DisabledReason: discardOnlyDisabledReason(
+			len(filesWithStagedChangesToDiscard(selectedNodes)) > 0, someNodesHaveUnstagedChanges(selectedNodes),
+			self.c.Tr.NoStagedChangesToDiscard, self.c.Tr.DiscardOnlyStagedSameAsAll),
 	}
 
 	menuItems := []*types.MenuItem{
 		&discardAllChangesItem,
 		&discardUnstagedChangesItem,
+		&discardStagedChangesItem,
 	}
 
 	return self.c.Menu(types.CreateMenuOptions{Title: self.c.Tr.DiscardChangesTitle, Items: menuItems})
+}
+
+// discardTooltip describes what d does: with sections, it discards the changes of the
+// selected rows' side, and without them, it opens a menu.
+func (self *FilesController) discardTooltip() string {
+	switch self.selectedSection() {
+	case filetree.UnstagedSection:
+		return self.c.Tr.DiscardUnstagedInSectionTooltip
+	case filetree.StagedSection:
+		return self.c.Tr.DiscardStagedInSectionTooltip
+	case filetree.NoSection:
+	}
+	return self.c.Tr.DiscardFileChangesTooltip
+}
+
+// discardInSection discards the changes of the selected rows' side, after asking. In
+// the unstaged section, these are the unstaged changes; a conflicted file has nothing
+// else, so all of its changes are discarded, as "Discard all changes" does without
+// sections. In the staged section, these are the staged changes, from both the index and
+// the working tree; if that isn't possible for one of the files, it says so instead of
+// asking.
+func (self *FilesController) discardInSection(selectedNodes []*filetree.FileNode, section filetree.FileTreeSection) error {
+	var prompt string
+	var discard func() error
+	if section == filetree.StagedSection {
+		discardStaged, err := self.diffActions.PrepareDiscardStagedChangesOfFiles(filesWithStagedChangesToDiscard(selectedNodes))
+		if err != nil {
+			return err
+		}
+		prompt = self.c.Tr.DiscardStagedInSectionPrompt
+		discard = func() error {
+			self.c.LogAction(self.c.Tr.Actions.DiscardAllStagedChangesInFile)
+			return discardStaged()
+		}
+	} else {
+		prompt = self.c.Tr.DiscardUnstagedInSectionPrompt
+		discard = func() error {
+			self.c.LogAction(self.c.Tr.Actions.DiscardAllUnstagedChangesInFile)
+			for _, node := range selectedNodes {
+				err := node.ForEachFile(func(file *models.File) error {
+					if file.HasMergeConflicts {
+						return self.c.Git().WorkingTree.DiscardAllFileChanges(file)
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+			}
+			nodes := lo.Map(selectedNodes, func(n *filetree.FileNode, _ int) git_commands.IFileNode {
+				return nodeWithoutConflicts{n}
+			})
+			return self.c.Git().WorkingTree.DiscardUnstagedDirChanges(nodes)
+		}
+	}
+
+	self.c.Confirm(types.ConfirmOpts{
+		Title: self.c.Tr.DiscardChangesTitle,
+		Prompt: utils.ResolvePlaceholderString(prompt,
+			map[string]string{"path": self.formattedPaths(selectedNodes)}),
+		HandleConfirm: func() error {
+			return self.confirmDiscardingNestedRepositories(selectedNodes, func() error {
+				if err := discard(); err != nil {
+					return err
+				}
+				if self.context().IsSelectingRange() {
+					self.context().CancelRangeSelect()
+				}
+				self.c.Refresh(types.RefreshOptions{
+					Scope: []types.RefreshableView{types.FILES, types.WORKTREES},
+					Then:  self.c.Helpers().MergeAndRebase.AbortSquashMergeIfNoChangesAreLeft,
+				})
+				return nil
+			})
+		},
+	})
+	return nil
+}
+
+// nodeWithoutConflicts is a node of the files panel with its conflicted files left
+// out, for discarding the unstaged changes of the others with git checkout, which
+// refuses for a conflicted file.
+type nodeWithoutConflicts struct {
+	git_commands.IFileNode
+}
+
+func (self nodeWithoutConflicts) ForEachFile(cb func(*models.File) error) error {
+	return self.IFileNode.ForEachFile(func(file *models.File) error {
+		if file.HasMergeConflicts {
+			return nil
+		}
+		return cb(file)
+	})
+}
+
+func (self nodeWithoutConflicts) GetFilePathsMatching(test func(*models.File) bool) []string {
+	return self.IFileNode.GetFilePathsMatching(func(file *models.File) bool {
+		return !file.HasMergeConflicts && test(file)
+	})
+}
+
+// filesWithStagedChangesToDiscard returns the files under the given nodes that have
+// staged changes. A file with merge conflicts has none, even though the first letter of
+// its status isn't a space: its two letters say what each side of the merge did.
+func filesWithStagedChangesToDiscard(nodes []*filetree.FileNode) []*models.File {
+	var files []*models.File
+	for _, node := range nodes {
+		_ = node.ForEachFile(func(file *models.File) error {
+			if file.HasStagedChanges && !file.HasMergeConflicts {
+				files = append(files, file)
+			}
+			return nil
+		})
+	}
+	return files
+}
+
+// discardOnlyDisabledReason disables an item of the discard menu that discards only the
+// staged or only the unstaged changes of the selected items: if there are no such
+// changes, there is nothing for it to do, and if there are no changes of the other kind,
+// it would do the same as discarding all changes. "Discard all changes" is the item for
+// that. It comes first and is always enabled, so that pressing enter in the menu always
+// discards all changes of whatever is selected.
+func discardOnlyDisabledReason(
+	hasChangesToDiscard bool, hasChangesToKeep bool, nothingToDiscard string, sameAsAll string,
+) *types.DisabledReason {
+	if !hasChangesToDiscard {
+		return &types.DisabledReason{Text: nothingToDiscard}
+	}
+	if !hasChangesToKeep {
+		return &types.DisabledReason{Text: sameAsAll}
+	}
+	return nil
+}
+
+// confirmDiscardingNestedRepositories calls discard, but asks first if
+// discarding the given nodes would discard something of a nested repository in
+// them that can't be restored: the repository itself, if it keeps its git dir
+// inside its directory, or changes that it has that aren't committed.
+func (self *FilesController) confirmDiscardingNestedRepositories(nodes []*filetree.FileNode, discard func() error) error {
+	var nestedRepositories []*models.File
+	for _, node := range nodes {
+		_ = node.ForEachFile(func(file *models.File) error {
+			if file.IsNestedRepository() {
+				nestedRepositories = append(nestedRepositories, file)
+			}
+			return nil
+		})
+	}
+
+	if len(nestedRepositories) == 0 {
+		return discard()
+	}
+
+	return self.c.WithWaitingStatus(self.c.Tr.CheckingNestedRepositories, func(gocui.Task) error {
+		var losses []string
+		for _, file := range nestedRepositories {
+			placeholders := map[string]string{"path": file.Path}
+			if self.c.Git().WorkingTree.NestedRepositoryHasOwnGitDir(file.Path) {
+				losses = append(losses, utils.ResolvePlaceholderString(
+					self.c.Tr.NestedRepositoryHistoryWouldBeLost, placeholders))
+				continue
+			}
+
+			// If we can't tell, assume that there are changes, so that we ask
+			hasChanges, err := self.c.Git().WorkingTree.NestedRepositoryHasUncommittedChanges(file.Path)
+			if hasChanges || err != nil {
+				losses = append(losses, utils.ResolvePlaceholderString(
+					self.c.Tr.NestedRepositoryChangesWouldBeLost, placeholders))
+			}
+		}
+
+		self.c.OnUIThread(func() error {
+			if len(losses) == 0 {
+				return discard()
+			}
+
+			self.c.Confirm(types.ConfirmOpts{
+				Title:         self.c.Tr.DiscardChangesTitle,
+				Prompt:        self.c.Tr.DiscardNestedRepositoriesPrompt + "\n\n- " + strings.Join(losses, "\n- "),
+				HandleConfirm: discard,
+			})
+			return nil
+		})
+
+		return nil
+	})
 }
 
 func (self *FilesController) ResetSubmodule(submodule *models.SubmoduleConfig) error {

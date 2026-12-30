@@ -23,13 +23,13 @@ type Helpers struct {
 	Files          *FilesHelper
 	WorkingTree    *WorkingTreeHelper
 	BranchesHelper *BranchesHelper
+	BranchLog      *BranchLogHelper
 	Tags           *TagsHelper
 	MergeAndRebase *MergeAndRebaseHelper
 	MergeConflicts *MergeConflictsHelper
 	CherryPick     *CherryPickHelper
 	Host           *HostHelper
-	PatchBuilding  *PatchBuildingHelper
-	Staging        *StagingHelper
+	CustomPatch    *CustomPatchHelper
 	GPG            *GpgHelper
 	Upstream       *UpstreamHelper
 	AmendHelper    *AmendHelper
@@ -38,57 +38,73 @@ type Helpers struct {
 	SuspendResume  *SuspendResumeHelper
 	Snake          *SnakeHelper
 	// lives in context package because our contexts need it to render to main
-	Diff              *DiffHelper
-	Repos             *ReposHelper
-	RecordDirectory   *RecordDirectoryHelper
-	Update            *UpdateHelper
-	Window            *WindowHelper
-	View              *ViewHelper
-	Refresh           *RefreshHelper
-	Confirmation      *ConfirmationHelper
-	Mode              *ModeHelper
-	AppStatus         *AppStatusHelper
-	InlineStatus      *InlineStatusHelper
-	WindowArrangement *WindowArrangementHelper
-	Search            *SearchHelper
-	Worktree          *WorktreeHelper
-	SubCommits        *SubCommitsHelper
+	Diff                 *DiffHelper
+	DiffLine             *DiffLineHelper
+	CommitJump           *CommitJumpHelper
+	LineOrigin           *LineOriginHelper
+	ConflictOrigin       *ConflictOriginHelper
+	Requests             *RequestsHelper
+	Repos                *ReposHelper
+	RecordDirectory      *RecordDirectoryHelper
+	Update               *UpdateHelper
+	Window               *WindowHelper
+	View                 *ViewHelper
+	Refresh              *RefreshHelper
+	Confirmation         *ConfirmationHelper
+	Mode                 *ModeHelper
+	AppStatus            *AppStatusHelper
+	InlineStatus         *InlineStatusHelper
+	WindowArrangement    *WindowArrangementHelper
+	SidePanelResize      *SidePanelResizeHelper
+	Search               *SearchHelper
+	Worktree             *WorktreeHelper
+	SubCommits           *SubCommitsHelper
+	CommitMessageOverlay *CommitMessageOverlayHelper
+	HandPickedRefs       *HandPickedRefsHelper
 }
 
 func NewStubHelpers() *Helpers {
 	return &Helpers{
-		Refs:              &RefsHelper{},
-		Bisect:            &BisectHelper{},
-		Suggestions:       &SuggestionsHelper{},
-		Files:             &FilesHelper{},
-		WorkingTree:       &WorkingTreeHelper{},
-		Tags:              &TagsHelper{},
-		MergeAndRebase:    &MergeAndRebaseHelper{},
-		MergeConflicts:    &MergeConflictsHelper{},
-		CherryPick:        &CherryPickHelper{},
-		Host:              &HostHelper{},
-		PatchBuilding:     &PatchBuildingHelper{},
-		Staging:           &StagingHelper{},
-		GPG:               &GpgHelper{},
-		Upstream:          &UpstreamHelper{},
-		AmendHelper:       &AmendHelper{},
-		FixupHelper:       &FixupHelper{},
-		Commits:           &CommitsHelper{},
-		Snake:             &SnakeHelper{},
-		Diff:              &DiffHelper{},
-		Repos:             &ReposHelper{},
-		RecordDirectory:   &RecordDirectoryHelper{},
-		Update:            &UpdateHelper{},
-		Window:            &WindowHelper{},
-		View:              &ViewHelper{},
-		Refresh:           &RefreshHelper{},
-		Confirmation:      &ConfirmationHelper{},
-		Mode:              &ModeHelper{},
-		AppStatus:         &AppStatusHelper{},
-		InlineStatus:      &InlineStatusHelper{},
-		WindowArrangement: &WindowArrangementHelper{},
-		Search:            &SearchHelper{},
-		Worktree:          &WorktreeHelper{},
-		SubCommits:        &SubCommitsHelper{},
+		Refs:                 &RefsHelper{},
+		Bisect:               &BisectHelper{},
+		Suggestions:          &SuggestionsHelper{},
+		Files:                &FilesHelper{},
+		WorkingTree:          &WorkingTreeHelper{},
+		BranchLog:            &BranchLogHelper{},
+		Tags:                 &TagsHelper{},
+		MergeAndRebase:       &MergeAndRebaseHelper{},
+		MergeConflicts:       &MergeConflictsHelper{},
+		CherryPick:           &CherryPickHelper{},
+		Host:                 &HostHelper{},
+		CustomPatch:          &CustomPatchHelper{},
+		GPG:                  &GpgHelper{},
+		Upstream:             &UpstreamHelper{},
+		AmendHelper:          &AmendHelper{},
+		FixupHelper:          &FixupHelper{},
+		Commits:              &CommitsHelper{},
+		Snake:                &SnakeHelper{},
+		Diff:                 &DiffHelper{},
+		DiffLine:             &DiffLineHelper{},
+		CommitJump:           &CommitJumpHelper{},
+		LineOrigin:           &LineOriginHelper{},
+		ConflictOrigin:       &ConflictOriginHelper{},
+		Requests:             &RequestsHelper{},
+		Repos:                &ReposHelper{},
+		RecordDirectory:      &RecordDirectoryHelper{},
+		Update:               &UpdateHelper{},
+		Window:               &WindowHelper{},
+		View:                 &ViewHelper{},
+		Refresh:              &RefreshHelper{},
+		Confirmation:         &ConfirmationHelper{},
+		Mode:                 &ModeHelper{},
+		AppStatus:            &AppStatusHelper{},
+		InlineStatus:         &InlineStatusHelper{},
+		WindowArrangement:    &WindowArrangementHelper{},
+		SidePanelResize:      &SidePanelResizeHelper{},
+		Search:               &SearchHelper{},
+		Worktree:             &WorktreeHelper{},
+		SubCommits:           &SubCommitsHelper{},
+		CommitMessageOverlay: &CommitMessageOverlayHelper{},
+		HandPickedRefs:       &HandPickedRefsHelper{},
 	}
 }

@@ -31,6 +31,13 @@ func (self *PromptDriver) Type(value string) *PromptDriver {
 	return self
 }
 
+// pastes the text the way a terminal does it
+func (self *PromptDriver) Paste(text string) *PromptDriver {
+	self.t.paste(text)
+
+	return self
+}
+
 func (self *PromptDriver) Clear() *PromptDriver {
 	self.t.press(ClearKey)
 
@@ -68,7 +75,7 @@ func (self *PromptDriver) SuggestionTopLines(matchers ...*TextMatcher) *PromptDr
 }
 
 func (self *PromptDriver) ConfirmFirstSuggestion() {
-	self.t.press(self.t.keys.Universal.TogglePanel[0])
+	self.t.press(self.t.keys.Universal.TogglePanel.Keys[0])
 	self.t.Views().Suggestions().
 		IsFocused().
 		SelectedLineIdx(0).
@@ -76,7 +83,7 @@ func (self *PromptDriver) ConfirmFirstSuggestion() {
 }
 
 func (self *PromptDriver) ConfirmSuggestion(matcher *TextMatcher) {
-	self.t.press(self.t.keys.Universal.TogglePanel[0])
+	self.t.press(self.t.keys.Universal.TogglePanel.Keys[0])
 	self.t.Views().Suggestions().
 		IsFocused().
 		NavigateToLine(matcher).
@@ -84,19 +91,19 @@ func (self *PromptDriver) ConfirmSuggestion(matcher *TextMatcher) {
 }
 
 func (self *PromptDriver) DeleteSuggestion(matcher *TextMatcher) *PromptDriver {
-	self.t.press(self.t.keys.Universal.TogglePanel[0])
+	self.t.press(self.t.keys.Universal.TogglePanel.Keys[0])
 	self.t.Views().Suggestions().
 		IsFocused().
 		NavigateToLine(matcher)
-	self.t.press(self.t.keys.Universal.Remove[0])
+	self.t.press(self.t.keys.Universal.Remove.Keys[0])
 	return self
 }
 
 func (self *PromptDriver) EditSuggestion(matcher *TextMatcher) *PromptDriver {
-	self.t.press(self.t.keys.Universal.TogglePanel[0])
+	self.t.press(self.t.keys.Universal.TogglePanel.Keys[0])
 	self.t.Views().Suggestions().
 		IsFocused().
 		NavigateToLine(matcher)
-	self.t.press(self.t.keys.Universal.Edit[0])
+	self.t.press(self.t.keys.Universal.Edit.Keys[0])
 	return self
 }

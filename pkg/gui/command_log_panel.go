@@ -106,7 +106,6 @@ func (gui *Gui) getRandomTip() string {
 			"In flat file view, merge conflicts are sorted to the top. To switch to flat file view press '%s'",
 			config.Files.ToggleTreeView,
 		),
-		"If you want to learn Go and can think of ways to improve lazygit, join the team! Click 'Ask Question' and express your interest",
 		fmt.Sprintf(
 			"If you press '%s'/'%s' you can undo/redo your changes. Be wary though, this only applies to branches/commits, so only do this if your worktree is clear.\nDocs: %s",
 			config.Universal.Undo,
@@ -169,8 +168,8 @@ func (gui *Gui) getRandomTip() string {
 		),
 		fmt.Sprintf(
 			"You can now navigate the side panels with '%s' and '%s'",
-			config.Universal.NextBlockAlt2,
-			config.Universal.PrevBlockAlt2,
+			config.Universal.NextBlock,
+			config.Universal.PrevBlock,
 		),
 
 		"You can use lazygit with a bare repo by passing the --git-dir and --work-tree arguments as you would for the git CLI",
@@ -186,7 +185,7 @@ func (gui *Gui) getRandomTip() string {
 		// links
 		fmt.Sprintf(
 			"If you want a git diff with syntax colouring, check out lazygit's integration with delta:\n%s",
-			constants.Links.Docs.CustomPagers,
+			constants.Links.Docs.CustomDiffRenderers,
 		),
 		fmt.Sprintf(
 			"You can build your own custom menus and commands to run from within lazygit. For examples see:\n%s",
@@ -196,6 +195,7 @@ func (gui *Gui) getRandomTip() string {
 			"If you ever find a bug, do not hesitate to raise an issue on the repo:\n%s",
 			constants.Links.Issues,
 		),
+		"You can alt-click a line in a diff to open it in your editor. Not all terminals support this; if yours doesn't, try shift-click instead.",
 	}
 
 	rnd := rand.New(rand.NewSource(time.Now().UnixNano()))

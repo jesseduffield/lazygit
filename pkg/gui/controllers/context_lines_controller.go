@@ -1,11 +1,8 @@
 package controllers
 
 import (
-	"errors"
 	"fmt"
-	"math"
 
-	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 )
 
@@ -41,6 +38,12 @@ func (self *ContextLinesController) GetKeybindings(opts types.KeybindingsOpts) [
 			Description: self.c.Tr.DecreaseContextInDiffView,
 			Tooltip:     self.c.Tr.DecreaseContextInDiffViewTooltip,
 		},
+		{
+			Keys:        opts.GetKeys(opts.Config.Universal.ToggleWholeFileInDiffView),
+			Handler:     self.ToggleWholeFile,
+			Description: self.c.Tr.ToggleWholeFileInDiffView,
+			Tooltip:     self.c.Tr.ToggleWholeFileInDiffViewTooltip,
+		},
 	}
 
 	return bindings
@@ -51,47 +54,34 @@ func (self *ContextLinesController) Context() types.Context {
 }
 
 func (self *ContextLinesController) Increase() error {
-	if err := self.checkCanChangeContext(); err != nil {
-		return err
-	}
-
-	if self.c.UserConfig().Git.DiffContextSize < math.MaxUint64 {
-		self.c.UserConfig().Git.DiffContextSize++
-	}
+	self.c.State().GetDiffOptionsManager().IncreaseContextSize()
 	return self.applyChange()
 }
 
 func (self *ContextLinesController) Decrease() error {
-	if err := self.checkCanChangeContext(); err != nil {
-		return err
-	}
+	self.c.State().GetDiffOptionsManager().DecreaseContextSize()
+	return self.applyChange()
+}
 
-	if self.c.UserConfig().Git.DiffContextSize > 0 {
-		self.c.UserConfig().Git.DiffContextSize--
-	}
+func (self *ContextLinesController) ToggleWholeFile() error {
+	self.c.State().GetDiffOptionsManager().ToggleWholeFile()
 	return self.applyChange()
 }
 
 func (self *ContextLinesController) applyChange() error {
-	self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, self.c.UserConfig().Git.DiffContextSize))
+	manager := self.c.State().GetDiffOptionsManager()
+	if manager.ShowsWholeFile() {
+		self.c.Toast(self.c.Tr.ShowingWholeFilesInDiffView)
+	} else {
+		self.c.Toast(fmt.Sprintf(self.c.Tr.DiffContextSizeChanged, manager.ContextSize()))
+	}
 
 	currentContext := self.c.Context().CurrentSide()
-	switch currentContext.GetKey() {
-	// we make an exception for our staging and patch building contexts because they actually need to refresh their state afterwards.
-	case context.PATCH_BUILDING_MAIN_CONTEXT_KEY:
-		self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.PATCH_BUILDING}})
-	case context.STAGING_MAIN_CONTEXT_KEY, context.STAGING_SECONDARY_CONTEXT_KEY:
-		self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.STAGING}})
-	default:
-		currentContext.HandleRenderToMain()
-	}
-	return nil
-}
-
-func (self *ContextLinesController) checkCanChangeContext() error {
-	if self.c.Git().Patch.PatchBuilder.Active() {
-		return errors.New(self.c.Tr.CantChangeContextSizeError)
-	}
-
+	// The diff is about to be rendered again with more or less context around
+	// each change, which reads as the lines you were looking at moving up or down
+	// the view; keep them where they are instead.
+	self.c.Helpers().DiffLine.PreserveDiffPositionOnRerender(self.c.Contexts().Normal.GetView())
+	self.c.Helpers().DiffLine.PreserveDiffPositionOnRerender(self.c.Contexts().NormalSecondary.GetView())
+	currentContext.HandleRenderToMain()
 	return nil
 }

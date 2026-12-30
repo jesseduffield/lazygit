@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/config"
+	"github.com/jesseduffield/lazygit/pkg/gocui"
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
 )
 
@@ -13,6 +14,8 @@ type TestDriver struct {
 	gui        integrationTypes.GuiDriver
 	keys       config.KeybindingConfig
 	inputDelay int
+	mouseX     int
+	mouseY     int
 	*assertionHelper
 	shell *Shell
 }
@@ -22,7 +25,7 @@ func NewTestDriver(gui integrationTypes.GuiDriver, shell *Shell, keys config.Key
 		gui:             gui,
 		keys:            keys,
 		inputDelay:      inputDelay,
-		assertionHelper: &assertionHelper{gui: gui},
+		assertionHelper: newAssertionHelper(gui),
 		shell:           shell,
 	}
 }
@@ -58,11 +61,104 @@ func (self *TestDriver) click(x, y int) {
 	self.Wait(self.inputDelay)
 }
 
+func (self *TestDriver) doubleClick(x, y int) {
+	self.SetCaption(fmt.Sprintf("Double-clicking %d, %d", x, y))
+	self.gui.DoubleClick(x, y)
+	self.Wait(self.inputDelay)
+}
+
+func (self *TestDriver) clickWithModifier(x, y int, modifier gocui.Modifier, what string) {
+	self.SetCaption(fmt.Sprintf("%s-clicking %d, %d", what, x, y))
+	self.gui.ClickWithModifier(x, y, modifier)
+	self.Wait(self.inputDelay)
+}
+
+func (self *TestDriver) clickAndHold(x, y int) {
+	self.SetCaption(fmt.Sprintf("Clicking and holding %d, %d", x, y))
+	self.mouseX, self.mouseY = x, y
+	self.gui.ClickAndHold(x, y)
+	self.Wait(self.inputDelay)
+}
+
+func (self *TestDriver) mouseMove(x, y int) {
+	self.SetCaption(fmt.Sprintf("Moving mouse to %d, %d", x, y))
+	self.mouseX, self.mouseY = x, y
+	self.gui.MouseMove(x, y)
+	self.Wait(self.inputDelay)
+}
+
+func (self *TestDriver) repeatMouseMove() {
+	self.mouseMove(self.mouseX, self.mouseY)
+}
+
+func (self *TestDriver) scrollWheelDown(x, y int) {
+	self.SetCaption(fmt.Sprintf("Scrolling down at %d, %d", x, y))
+	self.gui.ScrollWheelDown(x, y)
+	self.Wait(self.inputDelay)
+}
+
+func (self *TestDriver) scrollWheelLeft(x, y int) {
+	self.SetCaption(fmt.Sprintf("Scrolling left at %d, %d", x, y))
+	self.gui.ScrollWheelLeft(x, y)
+	self.Wait(self.inputDelay)
+}
+
+func (self *TestDriver) scrollWheelRight(x, y int) {
+	self.SetCaption(fmt.Sprintf("Scrolling right at %d, %d", x, y))
+	self.gui.ScrollWheelRight(x, y)
+	self.Wait(self.inputDelay)
+}
+
+func (self *TestDriver) hover(x, y int) {
+	self.SetCaption(fmt.Sprintf("Hovering at %d, %d", x, y))
+	self.mouseX, self.mouseY = x, y
+	self.gui.Hover(x, y)
+	self.Wait(self.inputDelay)
+}
+
+func (self *TestDriver) mouseRelease() {
+	self.SetCaption(fmt.Sprintf("Releasing mouse at %d, %d", self.mouseX, self.mouseY))
+	self.gui.MouseRelease(self.mouseX, self.mouseY)
+	self.Wait(self.inputDelay)
+}
+
 // Should only be used in specific cases where you're doing something weird!
 // E.g. invoking a global keybinding from within a popup.
 // You probably shouldn't use this function, and should instead go through a view like t.Views().Commit().Focus().Press(...)
 func (self *TestDriver) GlobalPress(key config.Keybinding) {
-	self.press(key[0])
+	self.press(key.Keys[0])
+}
+
+// Presses the key and waits until lazygit has handled it, but not until it is
+// idle. Use it to press a key while lazygit is still busy with a git command
+// that an earlier key started, for example one that the test holds until it
+// lets it go on; call WaitUntilIdle after that. Unlike pressing a key through a
+// view, this doesn't check which view is focused, because that can't be done
+// while lazygit is busy.
+func (self *TestDriver) PressWithoutWaitingForIdle(key config.Keybinding) {
+	self.gui.PressKeyWithoutWaitingForIdle(key.Keys[0])
+}
+
+func (self *TestDriver) WaitUntilIdle() {
+	self.gui.WaitUntilIdle()
+}
+
+// asserts that the terminal's text cursor is shown, i.e. that there is a text
+// field to type into
+func (self *TestDriver) CursorIsVisible() *TestDriver {
+	self.assertWithRetries(func() (bool, string) {
+		return self.gui.CursorVisible(), "Expected the cursor to be visible"
+	})
+
+	return self
+}
+
+func (self *TestDriver) CursorIsHidden() *TestDriver {
+	self.assertWithRetries(func() (bool, string) {
+		return !self.gui.CursorVisible(), "Expected the cursor to be hidden"
+	})
+
+	return self
 }
 
 // FocusIn simulates the terminal window regaining focus, which causes lazygit
@@ -70,6 +166,33 @@ func (self *TestDriver) GlobalPress(key config.Keybinding) {
 func (self *TestDriver) FocusIn() {
 	self.SetCaption("Focusing window")
 	self.gui.FocusIn()
+	self.Wait(self.inputDelay)
+}
+
+// FocusOut simulates the terminal window losing focus.
+func (self *TestDriver) FocusOut() {
+	self.SetCaption("Unfocusing window")
+	self.gui.FocusOut()
+	self.Wait(self.inputDelay)
+}
+
+// ResizeTerminal simulates resizing the terminal window. Only a headless
+// test can do this, so the test must have a Width and a Height.
+func (self *TestDriver) ResizeTerminal(width, height int) {
+	self.SetCaption(fmt.Sprintf("Resizing terminal to %dx%d", width, height))
+	self.gui.ResizeTerminal(width, height)
+	self.Wait(self.inputDelay)
+}
+
+// Change state.yml the way another lazygit instance would, e.g. to test that
+// lazygit picks up the change when its window regains focus
+func (self *TestDriver) UpdateAppStateFile(update func(*config.AppState)) {
+	self.gui.UpdateAppStateFile(update)
+}
+
+func (self *TestDriver) paste(text string) {
+	self.SetCaption(fmt.Sprintf("Pasting %q", text))
+	self.gui.Paste(text)
 	self.Wait(self.inputDelay)
 }
 
@@ -108,6 +231,15 @@ func (self *TestDriver) LogUI(message string) {
 
 func (self *TestDriver) Log(message string) {
 	self.gui.LogUI(message)
+}
+
+// RefreshInBackground performs the refresh that lazygit's background routines
+// perform on a timer, e.g. to pick up changes made by RunCommand. Tests use this
+// rather than turning those routines on and waiting for them.
+func (self *TestDriver) RefreshInBackground() {
+	self.SetCaption("Refreshing in the background")
+	self.gui.RefreshInBackground()
+	self.Wait(self.inputDelay)
 }
 
 // allows the user to run shell commands during the test to emulate background activity

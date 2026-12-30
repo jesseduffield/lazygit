@@ -19,10 +19,11 @@ func GetTagListDisplayStrings(
 	diffName string,
 	tr *i18n.TranslationSet,
 	userConfig *config.UserConfig,
+	handPickedRefs types.HandPickedRefs,
 ) [][]string {
 	return lo.Map(tags, func(tag *models.Tag, _ int) []string {
 		diffed := tag.Name == diffName
-		return getTagDisplayStrings(tag, getItemOperation(tag), diffed, tr, userConfig)
+		return getTagDisplayStrings(tag, getItemOperation(tag), diffed, handPickedRefs.Includes(tag), tr, userConfig)
 	})
 }
 
@@ -31,6 +32,7 @@ func getTagDisplayStrings(
 	t *models.Tag,
 	itemOperation types.ItemOperation,
 	diffed bool,
+	handPicked bool,
 	tr *i18n.TranslationSet,
 	userConfig *config.UserConfig,
 ) []string {
@@ -38,7 +40,8 @@ func getTagDisplayStrings(
 	if diffed {
 		textStyle = theme.DiffTerminalColor
 	}
-	res := make([]string, 0, 2)
+	res := make([]string, 0, 4)
+	res = append(res, lo.Ternary(handPicked, handPickedIcon(), ""))
 	if icons.IsIconEnabled() {
 		res = append(res, textStyle.Sprint(icons.IconForTag(t)))
 	}

@@ -6,12 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gdamore/tcell/v3"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
+	"github.com/jesseduffield/lazygit/pkg/ipc"
+	"github.com/stefanhaller/tcell/v3"
 )
 
 // this gives our integration test a way of interacting with the gui for sending keypresses
@@ -36,64 +37,207 @@ func (self *GuiDriver) PressKeysRapidly(keyStrs ...string) {
 	self.CheckAllToastsAcknowledged()
 
 	for _, keyStr := range keyStrs {
-		key, ok := config.KeyFromLabel(keyStr)
-		if !ok {
-			self.Fail("Unrecognized key: " + keyStr)
-		}
-
-		self.gui.g.ReplayKeyEvent(gocui.NewTcellKeyEventWrapper(
-			tcell.NewEventKey(tcell.Key(key.KeyName()), key.Str(), tcell.ModMask(key.Mod())),
-			0,
-		))
+		self.replayKey(keyStr)
 	}
 
 	self.waitTillIdle()
 }
 
-func (self *GuiDriver) Click(x, y int) {
+// PressKeyWithoutWaitingForIdle presses the given key and waits until lazygit
+// has handled it, but not until it is idle. Work that the key started, such as
+// a git command on a worker, may still be running.
+func (self *GuiDriver) PressKeyWithoutWaitingForIdle(keyStr string) {
 	self.CheckAllToastsAcknowledged()
 
-	self.gui.g.ReplayMouseEvent(gocui.NewTcellMouseEventWrapper(
-		tcell.NewEventMouse(x, y, tcell.ButtonPrimary, 0),
-		0,
+	self.gui.g.WaitUntilDone(self.replayKey(keyStr))
+}
+
+func (self *GuiDriver) replayKey(keyStr string) *gocui.TaskImpl {
+	key, ok := config.KeyFromLabel(keyStr)
+	if !ok {
+		self.Fail("Unrecognized key: " + keyStr)
+	}
+
+	return self.gui.g.ReplayKeyEvent(gocui.NewTcellKeyEventWrapper(
+		tcell.NewEventKey(tcell.Key(key.KeyName()), key.Str(), tcell.ModMask(key.Mod())),
 	))
+}
+
+func (self *GuiDriver) Click(x, y int) {
+	self.ClickWithModifier(x, y, gocui.ModNone)
+}
+
+// ClickWithModifier clicks with a keyboard modifier held down for the whole
+// gesture, as a terminal reports it.
+func (self *GuiDriver) ClickWithModifier(x, y int, modifier gocui.Modifier) {
+	self.CheckAllToastsAcknowledged()
+
+	self.replayMouseEvent(x, y, tcell.ButtonPrimary, modifier)
+	self.replayMouseEvent(x, y, tcell.ButtonNone, modifier)
+}
+
+func (self *GuiDriver) DoubleClick(x, y int) {
+	self.CheckAllToastsAcknowledged()
+
+	for range 2 {
+		self.replayMouseEventWithoutWaiting(x, y, tcell.ButtonPrimary, gocui.ModNone)
+		self.replayMouseEventWithoutWaiting(x, y, tcell.ButtonNone, gocui.ModNone)
+	}
 	self.waitTillIdle()
+}
+
+func (self *GuiDriver) ClickAndHold(x, y int) {
+	self.CheckAllToastsAcknowledged()
+	self.replayMouseEvent(x, y, tcell.ButtonPrimary, gocui.ModNone)
+}
+
+// MouseMove reports the mouse at a new position with the left button still
+// held down, i.e. a drag movement.
+func (self *GuiDriver) MouseMove(x, y int) {
+	self.replayMouseEvent(x, y, tcell.ButtonPrimary, gocui.ModNone)
+}
+
+// Hover reports the mouse at a new position with no button held down. It must
+// not be used while a button is held, because the event would then be a
+// release.
+func (self *GuiDriver) Hover(x, y int) {
+	self.replayMouseEvent(x, y, tcell.ButtonNone, gocui.ModNone)
+}
+
+func (self *GuiDriver) ScrollWheelDown(x, y int) {
+	self.replayMouseEvent(x, y, tcell.WheelDown, gocui.ModNone)
+}
+
+func (self *GuiDriver) ScrollWheelLeft(x, y int) {
+	self.replayMouseEvent(x, y, tcell.WheelLeft, gocui.ModNone)
+}
+
+func (self *GuiDriver) ScrollWheelRight(x, y int) {
+	self.replayMouseEvent(x, y, tcell.WheelRight, gocui.ModNone)
+}
+
+func (self *GuiDriver) MouseRelease(x, y int) {
+	self.replayMouseEvent(x, y, tcell.ButtonNone, gocui.ModNone)
+}
+
+func (self *GuiDriver) MouseReleaseWithoutWaiting(x, y int) {
+	self.replayMouseEventWithoutWaiting(x, y, tcell.ButtonNone, gocui.ModNone)
+}
+
+func (self *GuiDriver) WaitUntilIdle() {
+	self.waitTillIdle()
+}
+
+func (self *GuiDriver) OnUIThreadAndWait(f func()) {
+	_ = self.gui.g.OnUIThreadAndWait(f)
+}
+
+func (self *GuiDriver) replayMouseEvent(x, y int, buttons tcell.ButtonMask, modifier gocui.Modifier) {
+	self.replayMouseEventWithoutWaiting(x, y, buttons, modifier)
+	self.waitTillIdle()
+}
+
+func (self *GuiDriver) replayMouseEventWithoutWaiting(
+	x, y int, buttons tcell.ButtonMask, modifier gocui.Modifier,
+) {
 	self.gui.g.ReplayMouseEvent(gocui.NewTcellMouseEventWrapper(
-		tcell.NewEventMouse(x, y, tcell.ButtonNone, 0),
-		0,
+		tcell.NewEventMouse(x, y, buttons, tcell.ModMask(modifier)),
 	))
-	self.waitTillIdle()
+}
+
+// replayFocusIn takes the focus away before handing it back, because that's the
+// only way a terminal can report regaining it, and lazygit only reacts to focus
+// reports that change the focus (see gocui.Gui.IsFocused).
+func (self *GuiDriver) replayFocusIn() {
+	self.gui.g.ReplayFocusEvent(gocui.NewTcellFocusEventWrapper(
+		tcell.NewEventFocus(false),
+	))
+	self.gui.g.ReplayFocusEvent(gocui.NewTcellFocusEventWrapper(
+		tcell.NewEventFocus(true),
+	))
 }
 
 // FocusIn simulates the terminal window regaining focus, which is how lazygit
 // learns to reload changed config files. Tests use it to exercise the live
 // config-reload path.
 func (self *GuiDriver) FocusIn() {
+	self.replayFocusIn()
+
+	self.waitTillIdle()
+}
+
+// FocusOut simulates the terminal window losing focus.
+func (self *GuiDriver) FocusOut() {
 	self.gui.g.ReplayFocusEvent(gocui.NewTcellFocusEventWrapper(
-		tcell.NewEventFocus(true),
-		0,
+		tcell.NewEventFocus(false),
 	))
 
 	self.waitTillIdle()
 }
 
+func (self *GuiDriver) ResizeTerminal(width, height int) {
+	self.gui.g.ReplayResize(width, height)
+
+	self.waitTillIdle()
+}
+
+func (self *GuiDriver) UpdateAppStateFile(update func(*config.AppState)) {
+	if err := self.gui.Config.UpdateAppState(update); err != nil {
+		self.Fail(fmt.Sprintf("Failed to update state.yml: %v", err))
+	}
+}
+
+// Paste sends the events that a terminal with bracketed paste mode sends: the
+// start of the paste, a key press for each character, and the end of the paste.
+func (self *GuiDriver) Paste(text string) {
+	self.CheckAllToastsAcknowledged()
+
+	self.gui.g.ReplayPasteEvent(gocui.NewTcellPasteEventWrapper(tcell.NewEventPaste(true)))
+	for _, char := range text {
+		self.gui.g.ReplayKeyEvent(gocui.NewTcellKeyEventWrapper(keyEventForPastedCharacter(char)))
+	}
+	self.gui.g.ReplayPasteEvent(gocui.NewTcellPasteEventWrapper(tcell.NewEventPaste(false)))
+
+	self.waitTillIdle()
+}
+
+func keyEventForPastedCharacter(char rune) *tcell.EventKey {
+	switch char {
+	case '\n':
+		return tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone)
+	case '\t':
+		return tcell.NewEventKey(tcell.KeyTab, "", tcell.ModNone)
+	default:
+		return tcell.NewEventKey(tcell.KeyRune, string(char), tcell.ModNone)
+	}
+}
+
 func (self *GuiDriver) FocusInAndClick(x, y int) {
 	self.CheckAllToastsAcknowledged()
 
-	self.gui.g.ReplayFocusEvent(gocui.NewTcellFocusEventWrapper(
-		tcell.NewEventFocus(true),
-		0,
-	))
+	self.replayFocusIn()
 	self.gui.g.ReplayMouseEvent(gocui.NewTcellMouseEventWrapper(
 		tcell.NewEventMouse(x, y, tcell.ButtonPrimary, 0),
-		0,
 	))
 	self.waitTillIdle()
 	self.gui.g.ReplayMouseEvent(gocui.NewTcellMouseEventWrapper(
 		tcell.NewEventMouse(x, y, tcell.ButtonNone, 0),
-		0,
 	))
 	self.waitTillIdle()
+}
+
+// RefreshInBackground performs the refresh that the background routines perform
+// on a timer (see BackgroundRoutineMgr). Tests drive it directly rather than
+// turning those routines on, so that they neither wait for a timer nor depend on
+// one firing at a particular moment.
+func (self *GuiDriver) RefreshInBackground() {
+	self.gui.c.RefreshFromWorker(types.RefreshOptions{Background: true})
+
+	self.waitTillIdle()
+}
+
+func (self *GuiDriver) SendRequest(request ipc.Request) error {
+	return self.gui.handleRequest(request)
 }
 
 func (self *GuiDriver) PretendMergeOrRebaseStartedInLazygit() {
@@ -125,6 +269,10 @@ func (self *GuiDriver) CurrentContext() types.Context {
 	// driver runs on the test goroutine, not the UI thread, so it must bypass
 	// the UI-thread assertion that accessor carries.
 	return self.gui.State.ContextMgr.Current()
+}
+
+func (self *GuiDriver) CursorVisible() bool {
+	return self.gui.g.Cursor
 }
 
 func (self *GuiDriver) ContextForView(viewName string) types.Context {
@@ -200,12 +348,12 @@ func (self *GuiDriver) TopViewInWindow(windowName string) *gocui.View {
 }
 
 func (self *GuiDriver) SetCaption(caption string) {
-	self.gui.setCaption(caption)
+	self.OnUIThreadAndWait(func() { self.gui.setCaption(caption) })
 	self.waitTillIdle()
 }
 
 func (self *GuiDriver) SetCaptionPrefix(prefix string) {
-	self.gui.setCaptionPrefix(prefix)
+	self.OnUIThreadAndWait(func() { self.gui.setCaptionPrefix(prefix) })
 	self.waitTillIdle()
 }
 

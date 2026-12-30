@@ -1,8 +1,11 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -83,25 +86,45 @@ func TestMigrationOfRenamedKeys(t *testing.T) {
 		},
 		{
 			name: "Rename several",
-			input: `gui:
-  windowSize: half
-  skipUnstageLineWarning: true
-keybinding:
-  universal:
-    executeCustomCommand: a
-`,
-			expected: `gui:
-  screenMode: half
-  skipDiscardChangeWarning: true
-keybinding:
-  universal:
-    executeShellCommand: a
-`,
+			input: "gui:\n" +
+				"  windowSize: half\n" +
+				"  skipUnstageLineWarning: true\n" +
+				"keybinding:\n" +
+				"  universal:\n" +
+				"    executeCustomCommand: a\n" +
+				"    cyclePagers: b\n" +
+				"    cyclePagersReverse: c\n",
+			expected: "gui:\n" +
+				"  screenMode: half\n" +
+				"  skipDiscardChangeWarning: true\n" +
+				"keybinding:\n" +
+				"  universal:\n" +
+				"    executeShellCommand: a\n" +
+				"    cycleDiffRenderers: b\n" +
+				"    cycleDiffRenderersReverse: c\n",
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Renamed 'gui.skipUnstageLineWarning' to 'skipDiscardChangeWarning'",
 				"Renamed 'keybinding.universal.executeCustomCommand' to 'executeShellCommand'",
+				"Renamed 'keybinding.universal.cyclePagers' to 'cycleDiffRenderers'",
+				"Renamed 'keybinding.universal.cyclePagersReverse' to 'cycleDiffRenderersReverse'",
 				"Renamed 'gui.windowSize' to 'screenMode'",
+			},
+		},
+		{
+			name: "Rename staging view options",
+			input: `gui:
+  wrapLinesInStagingView: false
+  useHunkModeInStagingView: true
+`,
+			expected: `gui:
+  wrapLinesInDiffView: false
+  useHunkModeInDiffView: true
+`,
+			expectedDidChange: true,
+			expectedChanges: []string{
+				"Renamed 'gui.wrapLinesInStagingView' to 'wrapLinesInDiffView'",
+				"Renamed 'gui.useHunkModeInStagingView' to 'useHunkModeInDiffView'",
 			},
 		},
 	}
@@ -146,13 +169,13 @@ func TestMigrationOfMovedKeys(t *testing.T) {
 			name: "Move worktree keybinding into the universal section",
 			input: `keybinding:
   universal:
-    quit: q
+    edit: e
   worktrees:
     viewWorktreeOptions: w
 `,
 			expected: `keybinding:
   universal:
-    quit: q
+    edit: e
     newWorktree: w
 `,
 			expectedDidChange: true,
@@ -170,6 +193,32 @@ func TestMigrationOfMovedKeys(t *testing.T) {
 `,
 			expectedDidChange: true,
 			expectedChanges:   []string{"Moved 'keybinding.worktrees.viewWorktreeOptions' to 'keybinding.universal.newWorktree'"},
+		},
+		{
+			name: "Move author and branch colors into the theme",
+			input: `gui:
+  authorColors:
+    John Smith: red
+  theme:
+    activeBorderColor:
+      - green
+  branchColorPatterns:
+    ^docs/: blue
+`,
+			expected: `gui:
+  theme:
+    activeBorderColor:
+      - green
+    authorColors:
+      John Smith: red
+    branchColorPatterns:
+      ^docs/: blue
+`,
+			expectedDidChange: true,
+			expectedChanges: []string{
+				"Moved 'gui.authorColors' to 'gui.theme.authorColors'",
+				"Moved 'gui.branchColorPatterns' to 'gui.theme.branchColorPatterns'",
+			},
 		},
 	}
 
@@ -205,7 +254,7 @@ func TestMigrateNullKeybindingsToDisabled(t *testing.T) {
 			name: "No change needed",
 			input: `keybinding:
   universal:
-    quit: q
+    edit: e
 `,
 			expectedDidChange: false,
 			expectedChanges:   []string{},
@@ -214,32 +263,32 @@ func TestMigrateNullKeybindingsToDisabled(t *testing.T) {
 			name: "Change one",
 			input: `keybinding:
   universal:
-    quit: null
+    edit: null
 `,
 			expected: `keybinding:
   universal:
-    quit: <disabled>
+    edit: <disabled>
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.quit'"},
+			expectedChanges:   []string{"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.edit'"},
 		},
 		{
 			name: "Change several",
 			input: `keybinding:
   universal:
-    quit: null
+    edit: null
     return: <esc>
     new: null
 `,
 			expected: `keybinding:
   universal:
-    quit: <disabled>
+    edit: <disabled>
     return: <esc>
     new: <disabled>
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
-				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.quit'",
+				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.edit'",
 				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.new'",
 			},
 		},
@@ -470,629 +519,6 @@ func TestCustomCommandsOutputMigration(t *testing.T) {
 	}
 }
 
-var largeConfiguration = []byte(`
-# Config relating to the Lazygit UI
-gui:
-  # The number of lines you scroll by when scrolling the main window
-  scrollHeight: 2
-
-  # If true, allow scrolling past the bottom of the content in the main window
-  scrollPastBottom: true
-
-  # See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#scroll-off-margin
-  scrollOffMargin: 2
-
-  # One of: 'margin' (default) | 'jump'
-  scrollOffBehavior: margin
-
-  # The number of spaces per tab; used for everything that's shown in the main view, but probably mostly relevant for diffs.
-  # Note that when using a pager, the pager has its own tab width setting, so you need to pass it separately in the pager command.
-  tabWidth: 4
-
-  # If true, capture mouse events.
-  # When mouse events are captured, it's a little harder to select text: e.g. requiring you to hold the option key when on macOS.
-  mouseEvents: true
-
-  # If true, do not show a warning when amending a commit.
-  skipAmendWarning: false
-
-  # If true, do not show a warning when discarding changes in the staging view.
-  skipDiscardChangeWarning: false
-
-  # If true, do not show warning when applying/popping the stash
-  skipStashWarning: false
-
-  # If true, do not show a warning when attempting to commit without any staged files; instead stage all unstaged files.
-  skipNoStagedFilesWarning: false
-
-  # If true, do not show a warning when rewording a commit via an external editor
-  skipRewordInEditorWarning: false
-
-  # Fraction of the total screen width to use for the left side section. You may want to pick a small number (e.g. 0.2) if you're using a narrow screen, so that you can see more of the main section.
-  # Number from 0 to 1.0.
-  sidePanelWidth: 0.3333
-
-  # If true, increase the height of the focused side window; creating an accordion effect.
-  expandFocusedSidePanel: false
-
-  # The weight of the expanded side panel, relative to the other panels. 2 means
-  # twice as tall as the other panels. Only relevant if expandFocusedSidePanel is true.
-  expandedSidePanelWeight: 2
-
-  # Sometimes the main window is split in two (e.g. when the selected file has both staged and unstaged changes). This setting controls how the two sections are split.
-  # Options are:
-  # - 'horizontal': split the window horizontally
-  # - 'vertical': split the window vertically
-  # - 'flexible': (default) split the window horizontally if the window is wide enough, otherwise split vertically
-  mainPanelSplitMode: flexible
-
-  # How the window is split when in half screen mode (i.e. after hitting '+' once).
-  # Possible values:
-  # - 'left': split the window horizontally (side panel on the left, main view on the right)
-  # - 'top': split the window vertically (side panel on top, main view below)
-  enlargedSideViewLocation: left
-
-  # If true, wrap lines in the staging view to the width of the view. This
-  # makes it much easier to work with diffs that have long lines, e.g.
-  # paragraphs of markdown text.
-  wrapLinesInStagingView: true
-
-  # One of 'auto' (default) | 'en' | 'zh-CN' | 'zh-TW' | 'pl' | 'nl' | 'ja' | 'ko' | 'ru'
-  language: auto
-
-  # Format used when displaying time e.g. commit time.
-  # Uses Go's time format syntax: https://pkg.go.dev/time#Time.Format
-  timeFormat: 02 Jan 06
-
-  # Format used when displaying time if the time is less than 24 hours ago.
-  # Uses Go's time format syntax: https://pkg.go.dev/time#Time.Format
-  shortTimeFormat: 3:04PM
-
-  # Config relating to colors and styles.
-  # See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#color-attributes
-  theme:
-    # Border color of focused window
-    activeBorderColor:
-      - green
-      - bold
-
-    # Border color of non-focused windows
-    inactiveBorderColor:
-      - default
-
-    # Border color of focused window when searching in that window
-    searchingActiveBorderColor:
-      - cyan
-      - bold
-
-    # Color of keybindings help text in the bottom line
-    optionsTextColor:
-      - blue
-
-    # Background color of selected line.
-    # See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#highlighting-the-selected-line
-    selectedLineBgColor:
-      - blue
-
-    # Background color of selected line when view doesn't have focus.
-    inactiveViewSelectedLineBgColor:
-      - bold
-
-    # Foreground color of copied commit
-    cherryPickedCommitFgColor:
-      - blue
-
-    # Background color of copied commit
-    cherryPickedCommitBgColor:
-      - cyan
-
-    # Foreground color of marked base commit (for rebase)
-    markedBaseCommitFgColor:
-      - blue
-
-    # Background color of marked base commit (for rebase)
-    markedBaseCommitBgColor:
-      - yellow
-
-    # Color for file with unstaged changes
-    unstagedChangesColor:
-      - red
-
-    # Default text color
-    defaultFgColor:
-      - default
-
-  # Config relating to the commit length indicator
-  commitLength:
-    # If true, show an indicator of commit message length
-    show: true
-
-  # If true, show the '5 of 20' footer at the bottom of list views
-  showListFooter: true
-
-  # If true, display the files in the file views as a tree. If false, display the files as a flat list.
-  # This can be toggled from within Lazygit with the '' key, but that will not change the default.
-  showFileTree: true
-
-  # If true, show the number of lines changed per file in the Files view
-  showNumstatInFilesView: false
-
-  # If true, show a random tip in the command log when Lazygit starts
-  showRandomTip: true
-
-  # If true, show the command log
-  showCommandLog: true
-
-  # If true, show the bottom line that contains keybinding info and useful buttons. If false, this line will be hidden except to display a loader for an in-progress action.
-  showBottomLine: true
-
-  # If true, show jump-to-window keybindings in window titles.
-  showPanelJumps: true
-
-  # Deprecated: use nerdFontsVersion instead
-  showIcons: false
-
-  # Nerd fonts version to use.
-  # One of: '2' | '3' | empty string (default)
-  # If empty, do not show icons.
-  nerdFontsVersion: ""
-
-  # If true (default), file icons are shown in the file views. Only relevant if NerdFontsVersion is not empty.
-  showFileIcons: true
-
-  # Length of author name in (non-expanded) commits view. 2 means show initials only.
-  commitAuthorShortLength: 2
-
-  # Length of author name in expanded commits view. 2 means show initials only.
-  commitAuthorLongLength: 17
-
-  # Length of commit hash in commits view. 0 shows '*' if NF icons aren't on.
-  commitHashLength: 8
-
-  # If true, show commit hashes alongside branch names in the branches view.
-  showBranchCommitHash: false
-
-  # Whether to show the divergence from the base branch in the branches view.
-  # One of: 'none' | 'onlyArrow'  | 'arrowAndNumber'
-  showDivergenceFromBaseBranch: none
-
-  # Height of the command log view
-  commandLogSize: 8
-
-  # Whether to split the main window when viewing file changes.
-  # One of: 'auto' | 'always'
-  # If 'auto', only split the main window when a file has both staged and unstaged changes
-  splitDiff: auto
-
-  # Default size for focused window. Can be changed from within Lazygit with '+' and '_' (but this won't change the default).
-  # One of: 'normal' (default) | 'half' | 'full'
-  screenMode: normal
-
-  # Window border style.
-  # One of 'rounded' (default) | 'single' | 'double' | 'hidden' | 'bold'
-  border: rounded
-
-  # If true, show a seriously epic explosion animation when nuking the working tree.
-  animateExplosion: true
-
-  # Whether to stack UI components on top of each other.
-  # One of 'auto' (default) | 'always' | 'never'
-  portraitMode: auto
-
-  # How things are filtered when typing '/'.
-  # One of 'substring' (default) | 'fuzzy'
-  filterMode: substring
-
-  # Config relating to the spinner.
-  spinner:
-    # The frames of the spinner animation.
-    frames:
-      - '|'
-      - /
-      - '-'
-      - \
-
-    # The "speed" of the spinner in milliseconds.
-    rate: 50
-
-  # Status panel view.
-  # One of 'dashboard' (default) | 'allBranchesLog'
-  statusPanelView: dashboard
-
-  # If true, jump to the Files panel after popping a stash
-  switchToFilesAfterStashPop: true
-
-  # If true, jump to the Files panel after applying a stash
-  switchToFilesAfterStashApply: true
-
-  # If true, when using the panel jump keys (default 1 through 5) and target panel is already active, go to next tab instead
-  switchTabsWithPanelJumpKeys: false
-
-# Config relating to git
-git:
-  # See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_Pagers.md
-  paging:
-    # Value of the --color arg in the git diff command. Some pagers want this to be set to 'always' and some want it set to 'never'
-    colorArg: always
-
-    # e.g.
-    # diff-so-fancy
-    # delta --dark --paging=never
-    # ydiff -p cat -s --wrap --width={{columnWidth}}
-    pager: ""
-
-    useConfig: false
-
-    # e.g. 'difft --color=always'
-    externalDiffCommand: ""
-
-  # Config relating to committing
-  commit:
-    # If true, pass '--signoff' flag when committing
-    signOff: false
-
-    # Automatic WYSIWYG wrapping of the commit message as you type
-    autoWrapCommitMessage: true
-
-    # If autoWrapCommitMessage is true, the width to wrap to
-    autoWrapWidth: 72
-
-  # Config relating to merging
-  merging:
-    # If true, run merges in a subprocess so that if a commit message is required, Lazygit will not hang
-    # Only applicable to unix users.
-    manualCommit: false
-
-    # Extra args passed to , e.g. --no-ff
-    args: ""
-
-    # The commit message to use for a squash merge commit. Can contain "{{selectedRef}}" and "{{currentBranch}}" placeholders.
-    squashMergeMessage: Squash merge {{selectedRef}} into {{currentBranch}}
-
-  # list of branches that are considered 'main' branches, used when displaying commits
-  mainBranches:
-    - master
-    - main
-
-  # Prefix to use when skipping hooks. E.g. if set to 'WIP', then pre-commit hooks will be skipped when the commit message starts with 'WIP'
-  skipHookPrefix: WIP
-
-  # If true, periodically fetch from remote
-  autoFetch: true
-
-  # If true, periodically refresh files and submodules
-  autoRefresh: true
-
-  # If true, poll the repo periodically for external ref changes (commits,
-  # branch updates, checkouts made outside lazygit) and refresh when one
-  # is detected. Independent of autoRefresh, which only governs the files
-  # panel.
-  autoDetectExternalChanges: true
-
-  # If true, pass the --all arg to git fetch
-  fetchAll: true
-
-  # If true, lazygit will automatically stage files that used to have merge
-  # conflicts but no longer do; and it will also ask you if you want to
-  # continue a merge or rebase if you've resolved all conflicts. If false, it
-  # won't do either of these things.
-  autoStageResolvedConflicts: true
-
-  # Command used when displaying the current branch git log in the main window
-  branchLogCmd: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
-
-  # Command used to display git log of all branches in the main window.
-  # Deprecated: Use allBranchesLogCmds instead.
-  allBranchesLogCmd: git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium
-
-  # If true, do not spawn a separate process when using GPG
-  overrideGpg: false
-
-  # If true, do not allow force pushes
-  disableForcePushing: false
-
-  # See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#predefined-branch-name-prefix
-  branchPrefix: ""
-
-  # If true, parse emoji strings in commit messages e.g. render :rocket: as 🚀
-  # (This should really be under 'gui', not 'git')
-  parseEmoji: false
-
-  # Config for showing the log in the commits view
-  log:
-    # One of: 'date-order' | 'author-date-order' | 'topo-order' | 'default'
-    # 'topo-order' makes it easier to read the git log graph, but commits may not
-    # appear chronologically. See https://git-scm.com/docs/
-    #
-    # Deprecated: Configure this with Log menu -> Commit sort order (<c-l> in the commits window by default).
-    order: topo-order
-
-    # This determines whether the git graph is rendered in the commits panel
-    # One of 'always' | 'never' | 'when-maximised'
-    #
-    # Deprecated: Configure this with Log menu -> Show git graph (<c-l> in the commits window by default).
-    showGraph: always
-
-    # displays the whole git graph by default in the commits view (equivalent to passing the --all argument to git log)
-    showWholeGraph: false
-
-  # When copying commit hashes to the clipboard, truncate them to this
-  # length. Set to 40 to disable truncation.
-  truncateCopiedCommitHashesTo: 12
-
-# Periodic update checks
-update:
-  # One of: 'prompt' (default) | 'background' | 'never'
-  method: prompt
-
-  # Period in days between update checks
-  days: 14
-
-# Background refreshes
-refresher:
-  # File/submodule refresh interval in seconds.
-  # Auto-refresh can be disabled via option 'git.autoRefresh'.
-  refreshInterval: 10
-
-  # Re-fetch interval in seconds.
-  # Auto-fetch can be disabled via option 'git.autoFetch'.
-  fetchInterval: 60
-
-  # Interval in seconds at which lazygit polls for external ref changes
-  # (commits, branch updates, checkouts made outside lazygit).
-  # Detection can be disabled via option 'git.autoDetectExternalChanges'.
-  externalChangeCheckInterval: 2
-
-# If true, show a confirmation popup before quitting Lazygit
-confirmOnQuit: false
-
-# If true, exit Lazygit when the user presses escape in a context where there is nothing to cancel/close
-quitOnTopLevelReturn: false
-
-# Config relating to things outside of Lazygit like how files are opened, copying to clipboard, etc
-os:
-  # Command for editing a file. Should contain "{{filename}}".
-  edit: ""
-
-  # Command for editing a file at a given line number. Should contain
-  # "{{filename}}", and may optionally contain "{{line}}".
-  editAtLine: ""
-
-  # Same as EditAtLine, except that the command needs to wait until the
-  # window is closed.
-  editAtLineAndWait: ""
-
-  # Whether lazygit suspends until an edit process returns
-  editInTerminal: false
-
-  # For opening a directory in an editor
-  openDirInEditor: ""
-
-  # A built-in preset that sets all of the above settings. Supported presets
-  # are defined in the getPreset function in editor_presets.go.
-  editPreset: ""
-
-  # Command for opening a file, as if the file is double-clicked. Should
-  # contain "{{filename}}", but doesn't support "{{line}}".
-  open: ""
-
-  # Command for opening a link. Should contain "{{link}}".
-  openLink: ""
-
-  # EditCommand is the command for editing a file.
-  # Deprecated: use Edit instead. Note that semantics are different:
-  # EditCommand is just the command itself, whereas Edit contains a
-  # "{{filename}}" variable.
-  editCommand: ""
-
-  # EditCommandTemplate is the command template for editing a file
-  # Deprecated: use EditAtLine instead.
-  editCommandTemplate: ""
-
-  # OpenCommand is the command for opening a file
-  # Deprecated: use Open instead.
-  openCommand: ""
-
-  # OpenLinkCommand is the command for opening a link
-  # Deprecated: use OpenLink instead.
-  openLinkCommand: ""
-
-  # CopyToClipboardCmd is the command for copying to clipboard.
-  # See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-command-for-copying-to-and-pasting-from-clipboard
-  copyToClipboardCmd: ""
-
-  # ReadFromClipboardCmd is the command for reading the clipboard.
-  # See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-command-for-copying-to-and-pasting-from-clipboard
-  readFromClipboardCmd: ""
-
-# If true, don't display introductory popups upon opening Lazygit.
-disableStartupPopups: false
-
-# What to do when opening Lazygit outside of a git repo.
-# - 'prompt': (default) ask whether to initialize a new repo or open in the most recent repo
-# - 'create': initialize a new repo
-# - 'skip': open most recent repo
-# - 'quit': exit Lazygit
-notARepository: prompt
-
-# If true, display a confirmation when subprocess terminates. This allows you to view the output of the subprocess before returning to Lazygit.
-promptToReturnFromSubprocess: true
-
-# Keybindings
-keybinding:
-  universal:
-    quit: q
-    quit-alt1: <c-c>
-    return: <esc>
-    quitWithoutChangingDirectory: Q
-    togglePanel: <tab>
-    prevItem: <up>
-    nextItem: <down>
-    prevItem-alt: k
-    nextItem-alt: j
-    prevPage: ','
-    nextPage: .
-    scrollLeft: H
-    scrollRight: L
-    gotoTop: <
-    gotoBottom: '>'
-    toggleRangeSelect: v
-    rangeSelectDown: <s-down>
-    rangeSelectUp: <s-up>
-    prevBlock: <left>
-    nextBlock: <right>
-    prevBlock-alt: h
-    nextBlock-alt: l
-    nextBlock-alt2: <tab>
-    prevBlock-alt2: <backtab>
-    jumpToBlock:
-      - "1"
-      - "2"
-      - "3"
-      - "4"
-      - "5"
-    nextMatch: "n"
-    prevMatch: "N"
-    startSearch: /
-    optionMenu: <disabled>
-    optionMenu-alt1: '?'
-    select: <space>
-    goInto: <enter>
-    confirm: <enter>
-    confirmInEditor: <a-enter>
-    remove: d
-    new: "n"
-    edit: e
-    openFile: o
-    scrollUpMain: <pgup>
-    scrollDownMain: <pgdown>
-    scrollUpMain-alt1: K
-    scrollDownMain-alt1: J
-    scrollUpMain-alt2: <c-u>
-    scrollDownMain-alt2: <c-d>
-    executeShellCommand: ':'
-    createRebaseOptionsMenu: m
-
-    # 'Files' appended for legacy reasons
-    pushFiles: P
-
-    # 'Files' appended for legacy reasons
-    pullFiles: p
-    refresh: R
-    createPatchOptionsMenu: <c-p>
-    nextTab: ']'
-    prevTab: '['
-    nextScreenMode: +
-    prevScreenMode: _
-    undo: z
-    redo: Z
-    filteringMenu: <c-s>
-    diffingMenu: W
-    diffingMenu-alt: <c-e>
-    copyToClipboard: <c-o>
-    openRecentRepos: <c-r>
-    submitEditorText: <enter>
-    extrasMenu: '@'
-    toggleWhitespaceInDiffView: <c-w>
-    increaseContextInDiffView: '}'
-    decreaseContextInDiffView: '{'
-    increaseRenameSimilarityThreshold: )
-    decreaseRenameSimilarityThreshold: (
-    openDiffTool: <c-t>
-  status:
-    checkForUpdate: u
-    recentRepos: <enter>
-    allBranchesLogGraph: a
-  files:
-    commitChanges: c
-    commitChangesWithoutHook: w
-    amendLastCommit: A
-    commitChangesWithEditor: C
-    findBaseCommitForFixup: <c-f>
-    confirmDiscard: x
-    ignoreFile: i
-    refreshFiles: r
-    stashAllChanges: s
-    viewStashOptions: S
-    toggleStagedAll: a
-    viewResetOptions: D
-    fetch: f
-    openMergeOptions: M
-    openStatusFilter: <c-b>
-    copyFileInfoToClipboard: "y"
-    collapseAll: '-'
-    expandAll: =
-  branches:
-    createPullRequest: o
-    viewPullRequestOptions: O
-    copyPullRequestURL: <c-y>
-    checkoutBranchByName: c
-    forceCheckoutBranch: F
-    rebaseBranch: r
-    renameBranch: R
-    mergeIntoCurrentBranch: M
-    viewGitFlowOptions: i
-    fastForward: f
-    createTag: T
-    pushTag: P
-    setUpstream: u
-    fetchRemote: f
-    sortOrder: s
-  worktrees:
-    viewWorktreeOptions: w
-  commits:
-    squashDown: s
-    renameCommit: r
-    renameCommitWithEditor: R
-    viewResetOptions: g
-    markCommitAsFixup: f
-    createFixupCommit: F
-    squashAboveCommits: S
-    moveDownCommit: <c-j>
-    moveUpCommit: <c-k>
-    amendToCommit: A
-    resetCommitAuthor: a
-    pickCommit: p
-    revertCommit: t
-    cherryPickCopy: C
-    pasteCommits: V
-    markCommitAsBaseForRebase: B
-    tagCommit: T
-    checkoutCommit: <space>
-    resetCherryPick: <c-R>
-    copyCommitAttributeToClipboard: "y"
-    openLogMenu: <c-l>
-    openInBrowser: o
-    viewBisectOptions: b
-    startInteractiveRebase: i
-  amendAttribute:
-    resetAuthor: a
-    setAuthor: A
-    addCoAuthor: c
-  stash:
-    popStash: g
-    renameStash: r
-  commitFiles:
-    checkoutCommitFile: c
-  main:
-    toggleSelectHunk: a
-    pickBothHunks: b
-    editSelectHunk: E
-  submodules:
-    init: i
-    update: u
-    bulkMenu: b
-  commitMessage:
-    commitMenu: <c-o>
-`)
-
-func BenchmarkMigrationOnLargeConfiguration(b *testing.B) {
-	for b.Loop() {
-		changes := NewChangesSet()
-		_, _, _ = computeMigratedConfig("path doesn't matter", largeConfiguration, changes)
-	}
-}
-
 func TestAllBranchesLogCmdMigrations(t *testing.T) {
 	scenarios := []struct {
 		name              string
@@ -1113,13 +539,16 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
   allBranchesLogCmd: git log --graph --oneline
 `,
 			expected: `git:
-  allBranchesLogCmds:
-    - git log --graph --oneline
+  allBranchesLogs:
+    - customLogCommand: git log --graph --oneline
+    - {}
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Created git.allBranchesLogCmds array containing value of git.allBranchesLogCmd",
 				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
 			},
 		},
 		{
@@ -1130,24 +559,32 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
     - git log --graph --oneline --pretty
 `,
 			expected: `git:
-  allBranchesLogCmds:
-    - git log --graph --oneline
-    - git log --graph --oneline --pretty
+  allBranchesLogs:
+    - customLogCommand: git log --graph --oneline
+    - customLogCommand: git log --graph --oneline --pretty
+    - {}
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Prepended git.allBranchesLogCmd value to git.allBranchesLogCmds array",
 				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
 			},
 		},
 		{
-			name: "Only Cmds set have no changes",
+			name: "Only Cmds set",
 			input: `git:
   allBranchesLogCmds:
     - git log
 `,
-			expected:        "",
-			expectedChanges: []string{},
+			expected: `git:
+  allBranchesLogs:
+    - customLogCommand: git log
+    - {}
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'", "Added lazygit's own log to 'git.allBranchesLogs'"},
 		},
 		{
 			name: "Removes Empty Cmd When at end of yaml",
@@ -1157,11 +594,16 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
   allBranchesLogCmd:
 `,
 			expected: `git:
-  allBranchesLogCmds:
-    - git log --graph --oneline
+  allBranchesLogs:
+    - customLogCommand: git log --graph --oneline
+    - {}
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Removed obsolete git.allBranchesLogCmd"},
+			expectedChanges: []string{
+				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
+			},
 		},
 		{
 			name: "Migrates when sequence defined inline",
@@ -1170,12 +612,18 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
   allBranchesLogCmd: baz
 `,
 			expected: `git:
-  allBranchesLogCmds: [baz, foo, bar]
+  allBranchesLogs:
+    - customLogCommand: baz
+    - customLogCommand: foo
+    - customLogCommand: bar
+    - {}
 `,
 			expectedDidChange: true,
 			expectedChanges: []string{
 				"Prepended git.allBranchesLogCmd value to git.allBranchesLogCmds array",
 				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
 			},
 		},
 		{
@@ -1187,12 +635,198 @@ func TestAllBranchesLogCmdMigrations(t *testing.T) {
   foo: bar
 `,
 			expected: `git:
-  allBranchesLogCmds:
-    - git log --graph --oneline
+  allBranchesLogs:
+    - customLogCommand: git log --graph --oneline
+    - {}
   foo: bar
 `,
 			expectedDidChange: true,
-			expectedChanges:   []string{"Removed obsolete git.allBranchesLogCmd"},
+			expectedChanges: []string{
+				"Removed obsolete git.allBranchesLogCmd",
+				"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'",
+				"Added lazygit's own log to 'git.allBranchesLogs'",
+			},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestAllBranchesLogCmdsMigration(t *testing.T) {
+	scenarios := []struct {
+		name              string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "No git section",
+			input:             "gui:\n  showIcons: true\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "Commands",
+			input: `git:
+  allBranchesLogCmds:
+    - git log --graph --all # mine
+    - git log --graph --all --oneline
+  foo: bar
+`,
+			expected: `git:
+  allBranchesLogs:
+    - customLogCommand: git log --graph --all # mine
+    - customLogCommand: git log --graph --all --oneline
+    - {}
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'", "Added lazygit's own log to 'git.allBranchesLogs'"},
+		},
+		{
+			name: "Empty and repeated commands",
+			input: `git:
+  allBranchesLogCmds:
+    - git log --graph --all
+    - ""
+    - git log --graph --all
+    - git log --all
+`,
+			expected: `git:
+  allBranchesLogs:
+    - customLogCommand: git log --graph --all
+    - customLogCommand: git log --all
+    - {}
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.allBranchesLogCmds' to 'git.allBranchesLogs'", "Added lazygit's own log to 'git.allBranchesLogs'"},
+		},
+		{
+			name: "No commands",
+			input: `git:
+  allBranchesLogCmds: []
+  foo: bar
+`,
+			expected: `git:
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Removed 'git.allBranchesLogCmds', which had no commands"},
+		},
+		{
+			name: "Null",
+			input: `git:
+  allBranchesLogCmds:
+  foo: bar
+`,
+			expected: `git:
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Removed 'git.allBranchesLogCmds', which had no commands"},
+		},
+		{
+			name: "Both keys",
+			input: `git:
+  allBranchesLogCmds:
+    - git log --graph --all
+  allBranchesLogs:
+    - customLogCommand: git log --all
+`,
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestBranchLogCmdMigration(t *testing.T) {
+	scenarios := []struct {
+		name              string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "No git section",
+			input:             "gui:\n  showIcons: true\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "Command",
+			input: `git:
+  branchLogCmd: git log --graph --oneline {{branchName}} -- # mine
+  foo: bar
+`,
+			expected: `git:
+  branchLogs:
+    - customLogCommand: git log --graph --oneline {{branchName}} -- # mine
+    - {}
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'", "Added lazygit's own log to 'git.branchLogs'"},
+		},
+		{
+			name: "Quoted command",
+			input: `git:
+  branchLogCmd: "git log --graph --oneline {{branchName}} --"
+`,
+			expected: `git:
+  branchLogs:
+    - customLogCommand: "git log --graph --oneline {{branchName}} --"
+    - {}
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'git.branchLogCmd' to 'git.branchLogs'", "Added lazygit's own log to 'git.branchLogs'"},
+		},
+		{
+			name: "Empty command",
+			input: `git:
+  branchLogCmd: ""
+  foo: bar
+`,
+			expected: `git:
+  foo: bar
+`,
+			expectedDidChange: true,
+			expectedChanges:   []string{"Removed empty 'git.branchLogCmd'"},
+		},
+		{
+			name: "Both keys",
+			input: `git:
+  branchLogCmd: git log --graph {{branchName}} --
+  branchLogs:
+    - customLogCommand: git log {{branchName}} --
+`,
+			expectedDidChange: false,
+			expectedChanges:   []string{},
 		},
 	}
 
@@ -1218,6 +852,7 @@ func TestPagerMigration(t *testing.T) {
 		expectedDidChange bool
 		expectedChanges   []string
 	}{
+		// Migrate 'paging' to 'pagers' array
 		{
 			name:              "Incomplete Configuration Passes uneventfully",
 			input:             "git:",
@@ -1226,68 +861,203 @@ func TestPagerMigration(t *testing.T) {
 		},
 		{
 			name: "No paging section",
-			input: `git:
-  autoFetch: true
-`,
-			expected: `git:
-  autoFetch: true
-`,
-			expectedDidChange: false,
-			expectedChanges:   []string{},
-		},
-		{
-			name: "Both paging and pagers exist",
-			input: `git:
-  paging:
-    pager: delta --dark --paging=never
-  pagers:
-    - diff: diff-so-fancy
-`,
-			expected: `git:
-  paging:
-    pager: delta --dark --paging=never
-  pagers:
-    - diff: diff-so-fancy
-`,
+			input: "git:\n" +
+				"  autoFetch: true\n",
+			expected: "git:\n" +
+				"  autoFetch: true\n",
 			expectedDidChange: false,
 			expectedChanges:   []string{},
 		},
 		{
 			name: "paging is not an object",
-			input: `git:
-  paging: 5
-`,
-			expected: `git:
-  paging: 5
-`,
+			input: "git:\n" +
+				"  paging: 5\n",
+			expected: "git:\n" +
+				"  paging: 5\n",
 			expectedDidChange: false,
 			expectedChanges:   []string{},
 		},
 		{
-			name: "paging is moved to pagers array (keeping the order)",
-			input: `git:
-  paging:
-    pager: delta --dark --paging=never
-  autoFetch: true
-`,
-			expected: `git:
-  pagers:
-    - pager: delta --dark --paging=never
-  autoFetch: true
-`,
-			expectedDidChange: true,
-			expectedChanges:   []string{"Moved git.paging object to git.pagers array"},
+			name: "pagers is not an array",
+			input: "git:\n" +
+				"  pagers: 5\n",
+			expected: "git:\n" +
+				"  pagers: 5\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
 		},
 		{
-			name: "paging is moved to pagers array even if empty",
-			input: `git:
-  paging: {}
-`,
-			expected: `git:
-  pagers: [{}]
-`,
+			name: "paging and pagers coexist",
+			input: "git:\n" +
+				"  paging:\n" +
+				"    pager: delta --dark --paging=never\n" +
+				"  pagers:\n" +
+				"    - pager: diff-so-fancy\n",
+			expected: "git:\n" +
+				"  paging:\n" +
+				"    pager: delta --dark --paging=never\n" +
+				"  diffRenderers:\n" +
+				"    - command: diff-so-fancy\n",
 			expectedDidChange: true,
-			expectedChanges:   []string{"Moved git.paging object to git.pagers array"},
+			expectedChanges: []string{
+				"Renamed git.pagers to git.diffRenderers",
+				"Renamed 'pager' to 'command' in git pager",
+			},
+		},
+		{
+			name: "paging and diffRenderers coexist",
+			input: "git:\n" +
+				"  paging:\n" +
+				"    pager: delta --dark --paging=never\n" +
+				"  diffRenderers:\n" +
+				"    - command: diff-so-fancy\n",
+			expected: "git:\n" +
+				"  paging:\n" +
+				"    pager: delta --dark --paging=never\n" +
+				"  diffRenderers:\n" +
+				"    - command: diff-so-fancy\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "pagers and diffRenderers coexist",
+			input: "git:\n" +
+				"  pagers:\n" +
+				"    - pager: delta --dark --paging=never\n" +
+				"  diffRenderers:\n" +
+				"    - command: diff-so-fancy\n",
+			expected: "git:\n" +
+				"  pagers:\n" +
+				"    - pager: delta --dark --paging=never\n" +
+				"  diffRenderers:\n" +
+				"    - command: diff-so-fancy\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "paging is moved to diffRenderers array preserving fields and order",
+			input: "git:\n" +
+				"  paging:\n" +
+				"    name: delta\n" +
+				"    colorArg: never\n" +
+				"    pager: delta --dark --paging=never\n" +
+				"  autoFetch: true\n",
+			expected: "git:\n" +
+				"  diffRenderers:\n" +
+				"    - name: delta\n" +
+				"      colorArg: never\n" +
+				"      command: delta --dark --paging=never\n" +
+				"  autoFetch: true\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				"Moved git.paging object to git.pagers array",
+				"Renamed git.pagers to git.diffRenderers",
+				"Renamed 'pager' to 'command' in git pager",
+			},
+		},
+		{
+			name: "paging is moved to diffRenderers array even if empty",
+			input: "git:\n" +
+				"  paging: {}\n",
+			expected: "git:\n" +
+				"  diffRenderers:\n" +
+				"    - type: rawGit\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				"Moved git.paging object to git.pagers array",
+				"Renamed git.pagers to git.diffRenderers",
+				"Changed git pager without a command to 'type: rawGit'",
+			},
+		},
+
+		// Migrate 'pagers' array to 'diffRenderers' array
+		{
+			name: "empty pagers array is renamed",
+			input: "git:\n" +
+				"  pagers: []\n",
+			expected: "git:\n" +
+				"  diffRenderers: []\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{"Renamed git.pagers to git.diffRenderers"},
+		},
+		{
+			name: "pagers array entries are adapted",
+			input: "git:\n" +
+				"  pagers:\n" +
+				"    - name: delta\n" +
+				"      colorArg: never\n" +
+				"      pager: delta --dark --paging=never\n" +
+				"    - name: difft\n" +
+				"      colorArg: never\n" +
+				"      externalDiffCommand: difft --color=always\n" +
+				"    - name: git-config\n" +
+				"      colorArg: never\n" +
+				"      useExternalDiffGitConfig: TRUE\n" +
+				"    - name: git\n" +
+				"      colorArg: never\n" +
+				"  autoFetch: true\n",
+			expected: "git:\n" +
+				"  diffRenderers:\n" +
+				"    - name: delta\n" +
+				"      colorArg: never\n" +
+				"      command: delta --dark --paging=never\n" +
+				"    - name: difft\n" +
+				"      colorArg: never\n" +
+				"      command: difft --color=always\n" +
+				"      type: extDiff\n" +
+				"    - name: git-config\n" +
+				"      colorArg: never\n" +
+				"      type: extDiff\n" +
+				"    - name: git\n" +
+				"      colorArg: never\n" +
+				"      type: rawGit\n" +
+				"  autoFetch: true\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				"Renamed git.pagers to git.diffRenderers",
+				"Renamed 'pager' to 'command' in git pager",
+				"Changed 'externalDiffCommand' to 'command' with 'type: extDiff' in git pager",
+				"Changed 'useExternalDiffGitConfig: true' to 'type: extDiff' in git pager",
+				"Changed git pager without a command to 'type: rawGit'",
+			},
+		},
+		{
+			name: "zero-valued mechanism fields do not take precedence and are removed",
+			input: "git:\n" +
+				"  pagers:\n" +
+				"    - pager: delta --dark --paging=never\n" +
+				"      externalDiffCommand: null\n" +
+				"      useExternalDiffGitConfig: false\n" +
+				"    - pager: \"\"\n" +
+				"      externalDiffCommand: difft --color=always\n" +
+				"      useExternalDiffGitConfig: false\n" +
+				"    - pager: null\n" +
+				"      externalDiffCommand: \"\"\n" +
+				"      useExternalDiffGitConfig: YES\n" +
+				"    - pager: \"\"\n" +
+				"      externalDiffCommand:\n" +
+				"      useExternalDiffGitConfig: false\n" +
+				"    - useExternalDiffGitConfig: null\n",
+			expected: "git:\n" +
+				"  diffRenderers:\n" +
+				"    - command: delta --dark --paging=never\n" +
+				"    - command: difft --color=always\n" +
+				"      type: extDiff\n" +
+				"    - type: extDiff\n" +
+				"    - type: rawGit\n" +
+				"    - type: rawGit\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				"Renamed git.pagers to git.diffRenderers",
+				"Renamed 'pager' to 'command' in git pager",
+				"Removed empty 'externalDiffCommand' from git pager",
+				"Removed 'useExternalDiffGitConfig: false' from git pager",
+				"Changed 'externalDiffCommand' to 'command' with 'type: extDiff' in git pager",
+				"Removed empty 'pager' from git pager",
+				"Changed 'useExternalDiffGitConfig: true' to 'type: extDiff' in git pager",
+				"Changed git pager without a command to 'type: rawGit'",
+				"Removed empty 'useExternalDiffGitConfig' from git pager",
+			},
 		},
 	}
 
@@ -1303,4 +1073,652 @@ func TestPagerMigration(t *testing.T) {
 			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
 		})
 	}
+}
+
+func TestBranchColorsMigration(t *testing.T) {
+	moved := "Moved 'gui.branchColorPatterns' to 'gui.theme.branchColorPatterns'"
+
+	scenarios := []struct {
+		name              string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name: "No branchColors",
+			input: "gui:\n" +
+				"  theme:\n" +
+				"    branchColorPatterns:\n" +
+				"      '^docs/': blue\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "branchColors is not an object",
+			input: "gui:\n" +
+				"  branchColors: 5\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "branchColors is converted to patterns",
+			input: "gui:\n" +
+				"  scrollHeight: 2\n" +
+				"  branchColors:\n" +
+				"    feature: green\n" +
+				"    v1.x: '#ff0000'\n" +
+				"    123: red\n" +
+				"  mouseEvents: false\n",
+			expected: "gui:\n" +
+				"  scrollHeight: 2\n" +
+				"  mouseEvents: false\n" +
+				"  theme:\n" +
+				"    branchColorPatterns:\n" +
+				"      ^feature(/|$): green\n" +
+				"      ^v1\\.x(/|$): '#ff0000'\n" +
+				"      ^123(/|$): red\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'gui.branchColors' to 'gui.branchColorPatterns'", moved},
+		},
+		{
+			name: "branchColors is removed if branchColorPatterns is set",
+			input: "gui:\n" +
+				"  branchColors:\n" +
+				"    feature: green\n" +
+				"  branchColorPatterns:\n" +
+				"    '^docs/': blue\n",
+			expected: "gui:\n" +
+				"  theme:\n" +
+				"    branchColorPatterns:\n" +
+				"      '^docs/': blue\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{"Removed 'gui.branchColors'; it had no effect because 'gui.branchColorPatterns' is set", moved},
+		},
+		{
+			name: "branchColors replaces an empty branchColorPatterns",
+			input: "gui:\n" +
+				"  branchColorPatterns: {}\n" +
+				"  branchColors:\n" +
+				"    feature: green\n",
+			expected: "gui:\n" +
+				"  theme:\n" +
+				"    branchColorPatterns:\n" +
+				"      ^feature(/|$): green\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'gui.branchColors' to 'gui.branchColorPatterns'", moved},
+		},
+		{
+			name: "branchColors replaces a null branchColorPatterns",
+			input: "gui:\n" +
+				"  branchColorPatterns:\n" +
+				"  branchColors:\n" +
+				"    feature: green\n",
+			expected: "gui:\n" +
+				"  theme:\n" +
+				"    branchColorPatterns:\n" +
+				"      ^feature(/|$): green\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{"Converted 'gui.branchColors' to 'gui.branchColorPatterns'", moved},
+		},
+		{
+			name: "branchColors is kept if branchColorPatterns is not an object",
+			input: "gui:\n" +
+				"  branchColorPatterns: 5\n" +
+				"  branchColors:\n" +
+				"    feature: green\n",
+			expected: "gui:\n" +
+				"  branchColors:\n" +
+				"    feature: green\n" +
+				"  theme:\n" +
+				"    branchColorPatterns: 5\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{moved},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestIgnoredConfigFiles(t *testing.T) {
+	dir := t.TempDir()
+	loadedPath := filepath.Join(dir, "loaded.yml")
+	ignoredPath := filepath.Join(dir, "ignored.yml")
+	assert.NoError(t, os.WriteFile(loadedPath, []byte("os:\n  edit: loaded-editor\n"), 0o644))
+	assert.NoError(t, os.WriteFile(ignoredPath, []byte("os:\n  edit: ignored-editor\n"), 0o644))
+
+	shouldIgnore := func(path string) bool { return path == ignoredPath }
+	appConfig := NewDummyAppConfig()
+	err := appConfig.ReloadUserConfigForRepo([]*ConfigFile{
+		{Path: loadedPath, Policy: ConfigFilePolicySkipIfMissing, ShouldIgnore: shouldIgnore},
+		{Path: ignoredPath, Policy: ConfigFilePolicySkipIfMissing, ShouldIgnore: shouldIgnore},
+	})
+	assert.NoError(t, err)
+
+	assert.Equal(t, "loaded-editor", appConfig.GetUserConfig().OS.Edit)
+	assert.Equal(t, []string{loadedPath}, appConfig.GetUserConfigPaths())
+	assert.Equal(t, []string{ignoredPath}, appConfig.GetIgnoredUserConfigPaths())
+}
+
+func TestIgnoredConfigFileOnReload(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	appConfig := NewDummyAppConfig()
+	err := appConfig.ReloadUserConfigForRepo([]*ConfigFile{
+		{Path: path, Policy: ConfigFilePolicySkipIfMissing, ShouldIgnore: func(string) bool { return true }},
+	})
+	assert.NoError(t, err)
+	assert.Empty(t, appConfig.GetIgnoredUserConfigPaths())
+
+	// A file that appears later is checked too
+	assert.NoError(t, os.WriteFile(path, []byte("os:\n  edit: my-editor\n"), 0o644))
+	err, didChange := appConfig.ReloadChangedUserConfigFiles()
+	assert.NoError(t, err)
+	assert.True(t, didChange)
+	assert.NotEqual(t, "my-editor", appConfig.GetUserConfig().OS.Edit)
+	assert.Equal(t, []string{path}, appConfig.GetIgnoredUserConfigPaths())
+
+	// An ignored file that doesn't change doesn't cause a reload
+	err, didChange = appConfig.ReloadChangedUserConfigFiles()
+	assert.NoError(t, err)
+	assert.False(t, didChange)
+
+	// A deleted file is no longer reported as ignored
+	assert.NoError(t, os.Remove(path))
+	err, didChange = appConfig.ReloadChangedUserConfigFiles()
+	assert.NoError(t, err)
+	assert.True(t, didChange)
+	assert.Empty(t, appConfig.GetIgnoredUserConfigPaths())
+}
+
+func TestBaseAndOverrideConfigFiles(t *testing.T) {
+	configDir := useTempConfigDir(t)
+	dir := t.TempDir()
+	userPath := filepath.Join(configDir, ConfigFilename)
+	basePath := filepath.Join(dir, "base.yml")
+	repoPath := filepath.Join(dir, "repo.yml")
+	overridePath := filepath.Join(dir, "override.yml")
+
+	// Each file sets one setting less than the one before, so the value of each
+	// setting shows which file wins.
+	writeFile := func(path string, content string) {
+		t.Helper()
+		assert.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	}
+	writeFile(basePath, "os:\n  edit: base\n  editAtLine: base\n  open: base\n  openLink: base\n")
+	writeFile(userPath, "os:\n  editAtLine: user\n  open: user\n  openLink: user\n")
+	writeFile(repoPath, "os:\n  open: repo\n  openLink: repo\n")
+	writeFile(overridePath, "os:\n  openLink: override\n")
+
+	t.Setenv("LG_BASE_CONFIG_FILE", basePath)
+	t.Setenv("LG_OVERRIDE_CONFIG_FILE", overridePath)
+	appConfig, err := newAppConfig(t)
+	assert.NoError(t, err)
+
+	osSettings := func() []string {
+		osConfig := appConfig.GetUserConfig().OS
+		return []string{osConfig.Edit, osConfig.EditAtLine, osConfig.Open, osConfig.OpenLink}
+	}
+	assert.Equal(t, []string{"base", "user", "user", "override"}, osSettings())
+
+	err = appConfig.ReloadUserConfigForRepo([]*ConfigFile{
+		{Path: repoPath, Policy: ConfigFilePolicySkipIfMissing},
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"base", "user", "repo", "override"}, osSettings())
+
+	// Only the user's own config files are offered for editing
+	assert.Equal(t, []string{userPath, repoPath}, appConfig.GetUserConfigPaths())
+
+	// Editor integrations may rewrite their files while lazygit is running
+	writeFile(overridePath, "os:\n  openLink: changed\n")
+	future := time.Now().Add(time.Hour)
+	assert.NoError(t, os.Chtimes(overridePath, future, future))
+	err, didChange := appConfig.ReloadChangedUserConfigFiles()
+	assert.NoError(t, err)
+	assert.True(t, didChange)
+	assert.Equal(t, []string{"base", "user", "repo", "changed"}, osSettings())
+}
+
+func TestSkipHookPrefixMigration(t *testing.T) {
+	converted := "Converted 'git.skipHookPrefix' to 'git.skipHookPrefixes'"
+
+	scenarios := []struct {
+		name              string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "Empty input",
+			input:             "",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "No skipHookPrefix",
+			input: "git:\n" +
+				"  skipHookPrefixes:\n" +
+				"    - WIP\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "skipHookPrefix is converted to a list",
+			input: "git:\n" +
+				"  autoFetch: false\n" +
+				"  skipHookPrefix: WIP # comment\n" +
+				"  autoRefresh: false\n",
+			expected: "git:\n" +
+				"  autoFetch: false\n" +
+				"  skipHookPrefixes: # comment\n" +
+				"    - WIP\n" +
+				"  autoRefresh: false\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{converted},
+		},
+		{
+			name: "Quoting is kept",
+			input: "git:\n" +
+				"  skipHookPrefix: \"[WIP]\"\n",
+			expected: "git:\n" +
+				"  skipHookPrefixes:\n" +
+				"    - \"[WIP]\"\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{converted},
+		},
+		{
+			name: "Empty skipHookPrefix becomes an empty list",
+			input: "git:\n" +
+				"  skipHookPrefix: \"\"\n",
+			expected: "git:\n" +
+				"  skipHookPrefixes: []\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{converted},
+		},
+		{
+			name: "skipHookPrefix is not a string",
+			input: "git:\n" +
+				"  skipHookPrefix: 5\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "skipHookPrefixes exists already",
+			input: "git:\n" +
+				"  skipHookPrefix: WIP\n" +
+				"  skipHookPrefixes:\n" +
+				"    - fixup!\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestDefaultLogOrderMigration(t *testing.T) {
+	removed := "Removed obsolete 'git.log.order: default'"
+
+	scenarios := []struct {
+		name              string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "Empty input",
+			input:             "",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "Another order is kept",
+			input: "git:\n" +
+				"  log:\n" +
+				"    order: date-order\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "The default order is removed",
+			input: "git:\n" +
+				"  log:\n" +
+				"    order: default\n" +
+				"    showGraph: always\n",
+			expected: "git:\n" +
+				"  log:\n" +
+				"    showGraph: always\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{removed},
+		},
+		{
+			name: "The default order is removed if it is the only key",
+			input: "git:\n" +
+				"  log:\n" +
+				"    order: default\n",
+			expected: "git:\n" +
+				"  log: {}\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{removed},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestLegacyAltKeybindingsMigration(t *testing.T) {
+	merged := func(alt string, main string) string {
+		return "Merged 'keybinding.universal." + alt + "' into 'keybinding.universal." + main + "'"
+	}
+	added := func(key string, alt string, main string) string {
+		return "Added '" + key + "', the former default of 'keybinding.universal." + alt +
+			"', to 'keybinding.universal." + main + "'"
+	}
+
+	scenarios := []struct {
+		name              string
+		platform          string
+		input             string
+		expected          string
+		expectedDidChange bool
+		expectedChanges   []string
+	}{
+		{
+			name:              "Empty input",
+			input:             "",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "A list is kept",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: [i, <up>]\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "A single key gets the former default of the -alt field",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: x # comment\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [x, <ctrl+c>] # comment\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{added("<ctrl+c>", "quit-alt1", "quit")},
+		},
+		{
+			name: "A single key gets the former defaults of two -alt fields",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    scrollDownMain: '<c-f>'\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    scrollDownMain: ['<c-f>', J, <ctrl+d>]\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				added("J", "scrollDownMain-alt1", "scrollDownMain"),
+				added("<ctrl+d>", "scrollDownMain-alt2", "scrollDownMain"),
+			},
+		},
+		{
+			name: "A disabled keybinding keeps the former default of the -alt field",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: <disabled>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: k\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{added("k", "prevItem-alt", "prevItem")},
+		},
+		{
+			name: "An -alt field is merged into a single key",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: i\n" +
+				"    nextItem: [k, <down>]\n" +
+				"    prevItem-alt: u\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevItem: [i, u]\n" +
+				"    nextItem: [k, <down>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("prevItem-alt", "prevItem")},
+		},
+		{
+			name: "An -alt field is merged into a list, which keeps its style",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem:\n" +
+				"      - e\n" +
+				"      - <down>\n" +
+				"    nextItem-alt: n\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem:\n" +
+				"      - e\n" +
+				"      - <down>\n" +
+				"      - n\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("nextItem-alt", "nextItem")},
+		},
+		{
+			name: "An -alt field that is a list is merged",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit-alt1: [<ctrl+c>, x]\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <ctrl+c>, x]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("quit-alt1", "quit")},
+		},
+		{
+			name: "Keys are not repeated",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <ctrl+c>]\n" +
+				"    quit-alt1: <ctrl+c>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <ctrl+c>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("quit-alt1", "quit")},
+		},
+		{
+			name: "Keys are not repeated if they have different labels",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <c-c>]\n" +
+				"    quit-alt1: <ctrl+c>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: [q, <c-c>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("quit-alt1", "quit")},
+		},
+		{
+			name: "A single key that is the former default of the -alt field is kept",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    quit: <c-c>\n",
+			expectedDidChange: false,
+			expectedChanges:   []string{},
+		},
+		{
+			name: "Without the main keybinding, its default key is used, and it takes the place of the -alt field",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextMatch: '='\n" +
+				"    prevItem-alt: 'u' # comment\n" +
+				"    prevMatch: '-'\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextMatch: '='\n" +
+				"    prevItem: [<up>, 'u'] # comment\n" +
+				"    prevMatch: '-'\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("prevItem-alt", "prevItem")},
+		},
+		{
+			name: "A disabled -alt field leaves the default key of the main keybinding",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem-alt: <disabled>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem: <down>\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("nextItem-alt", "nextItem")},
+		},
+		{
+			name: "A null -alt field is disabled",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem-alt: null\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    nextItem: <down>\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				"Changed 'null' to '<disabled>' for keybinding 'keybinding.universal.nextItem-alt'",
+				merged("nextItem-alt", "nextItem"),
+			},
+		},
+		{
+			name: "One of two -alt fields",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevBlock-alt: n\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    prevBlock: [<left>, n, <backtab>]\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				merged("prevBlock-alt", "prevBlock"),
+				added("<backtab>", "prevBlock-alt2", "prevBlock"),
+			},
+		},
+		{
+			name: "Two -alt fields",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    scrollUpMain-alt1: U\n" +
+				"    undo: l\n" +
+				"    scrollUpMain-alt2: <c-u>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    scrollUpMain: [<pgup>, U, <c-u>]\n" +
+				"    undo: l\n",
+			expectedDidChange: true,
+			expectedChanges: []string{
+				merged("scrollUpMain-alt1", "scrollUpMain"),
+				merged("scrollUpMain-alt2", "scrollUpMain"),
+			},
+		},
+		{
+			name: "Keys are quoted if needed",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    gotoBottom-alt: G\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    gotoBottom: ['>', G]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("gotoBottom-alt", "gotoBottom")},
+		},
+		{
+			name:     "The default key of the main keybinding depends on the platform",
+			platform: "darwin",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    confirmInEditor-alt: <c-y>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    confirmInEditor: [<meta+enter>, <c-y>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("confirmInEditor-alt", "confirmInEditor")},
+		},
+		{
+			name:     "The default key of the main keybinding on other platforms",
+			platform: "linux",
+			input: "keybinding:\n" +
+				"  universal:\n" +
+				"    confirmInEditor-alt: <c-y>\n",
+			expected: "keybinding:\n" +
+				"  universal:\n" +
+				"    confirmInEditor: [<ctrl+enter>, <c-y>]\n",
+			expectedDidChange: true,
+			expectedChanges:   []string{merged("confirmInEditor-alt", "confirmInEditor")},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			t.Setenv("LAZYGIT_KEYBINDING_PLATFORM", s.platform)
+			changes := NewChangesSet()
+			actual, didChange, err := computeMigratedConfig("path doesn't matter", []byte(s.input), changes)
+			assert.NoError(t, err)
+			assert.Equal(t, s.expectedDidChange, didChange)
+			if didChange {
+				assert.Equal(t, s.expected, string(actual))
+			}
+			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestKeybindingListReplacesDefaultKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	assert.NoError(t, os.WriteFile(path, []byte("keybinding:\n"+
+		"  universal:\n"+
+		"    prevItem: [i, <up>]\n"+
+		"    nextItem: [k, <down>]\n"), 0o644))
+
+	userConfig, err := loadUserConfigWithDefaults([]*ConfigFile{
+		{Path: path, Policy: ConfigFilePolicyErrorIfMissing},
+	}, true)
+	assert.NoError(t, err)
+
+	universal := userConfig.Keybinding.Universal
+	assert.Equal(t,
+		[][]string{{"i", "<up>"}, {"k", "<down>"}},
+		[][]string{universal.PrevItem.Keys, universal.NextItem.Keys})
 }

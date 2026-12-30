@@ -43,11 +43,6 @@ func (self *ViewTrait) SetContent(content string) {
 	self.view.SetContent(content)
 }
 
-func (self *ViewTrait) SetHighlight(highlight bool) {
-	self.view.Highlight = highlight
-	self.view.HighlightInactive = false
-}
-
 func (self *ViewTrait) SetFooter(value string) {
 	self.view.Footer = value
 }
@@ -69,6 +64,18 @@ func (self *ViewTrait) ScrollLeft() {
 
 func (self *ViewTrait) ScrollRight() {
 	self.view.ScrollRight(self.horizontalScrollAmount())
+}
+
+func (self *ViewTrait) ScrollLeftBy(amount int) {
+	self.view.ScrollLeft(amount)
+}
+
+func (self *ViewTrait) ScrollRightBy(amount int) {
+	self.view.ScrollRight(amount)
+}
+
+func (self *ViewTrait) ClampOriginXToContent() {
+	self.view.ClampOriginXToContent()
 }
 
 func (self *ViewTrait) horizontalScrollAmount() int {

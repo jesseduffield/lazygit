@@ -19,12 +19,11 @@ import (
 	"strings"
 
 	"github.com/jesseduffield/generics/maps"
-	"github.com/jesseduffield/lazycore/pkg/utils"
 	"github.com/jesseduffield/lazygit/pkg/app"
 	"github.com/jesseduffield/lazygit/pkg/config"
-	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/i18n"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -49,7 +48,7 @@ func CommandToRun() string {
 }
 
 func GetKeybindingsDir() string {
-	return utils.GetLazyRootDirectory() + "/docs-master/keybindings"
+	return utils.MustFindLazygitRootDirectory() + "/docs-master/keybindings"
 }
 
 func generateAtDir(cheatsheetDir string) {
@@ -58,10 +57,11 @@ func generateAtDir(cheatsheetDir string) {
 		log.Fatal(err)
 	}
 	mConfig := config.NewDummyAppConfig()
+	logger := app.NewLogger(mConfig.GetDebug())
 
 	for lang := range translationSetsByLang {
 		mConfig.GetUserConfig().Gui.Language = lang
-		common, err := app.NewCommon(mConfig)
+		common, err := app.NewCommon(mConfig, logger)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -70,7 +70,7 @@ func generateAtDir(cheatsheetDir string) {
 			log.Fatal(err)
 		}
 		common.Tr = tr
-		mApp, _ := app.NewApp(mConfig, nil, common)
+		mApp, _ := app.NewApp(mConfig, nil, "", common)
 		path := cheatsheetDir + "/Keybindings_" + lang + ".md"
 		file, err := os.Create(path)
 		if err != nil {
@@ -99,36 +99,35 @@ func writeString(file *os.File, str string) {
 
 func localisedTitle(tr *i18n.TranslationSet, str string) string {
 	contextTitleMap := map[string]string{
-		"global":            tr.GlobalTitle,
-		"navigation":        tr.NavigationTitle,
-		"branches":          tr.BranchesTitle,
-		"localBranches":     tr.LocalBranchesTitle,
-		"files":             tr.FilesTitle,
-		"status":            tr.StatusTitle,
-		"submodules":        tr.SubmodulesTitle,
-		"subCommits":        tr.SubCommitsTitle,
-		"remoteBranches":    tr.RemoteBranchesTitle,
-		"remotes":           tr.RemotesTitle,
-		"reflogCommits":     tr.ReflogCommitsTitle,
-		"tags":              tr.TagsTitle,
-		"commitFiles":       tr.CommitFilesTitle,
-		"commitMessage":     tr.CommitSummaryTitle,
-		"commitDescription": tr.CommitDescriptionTitle,
-		"commits":           tr.CommitsTitle,
-		"confirmation":      tr.ConfirmationTitle,
-		"prompt":            tr.PromptTitle,
-		"information":       tr.InformationTitle,
-		"main":              tr.NormalTitle,
-		"patchBuilding":     tr.PatchBuildingTitle,
-		"mergeConflicts":    tr.MergingTitle,
-		"staging":           tr.StagingTitle,
-		"menu":              tr.MenuTitle,
-		"search":            tr.SearchTitle,
-		"secondary":         tr.SecondaryTitle,
-		"stash":             tr.StashTitle,
-		"suggestions":       tr.SuggestionsCheatsheetTitle,
-		"extras":            tr.ExtrasTitle,
-		"worktrees":         tr.WorktreesTitle,
+		"global":               tr.GlobalTitle,
+		"navigation":           tr.NavigationTitle,
+		"branches":             tr.BranchesTitle,
+		"localBranches":        tr.LocalBranchesTitle,
+		"files":                tr.FilesTitle,
+		"status":               tr.StatusTitle,
+		"submodules":           tr.SubmodulesTitle,
+		"subCommits":           tr.SubCommitsTitle,
+		"remoteBranches":       tr.RemoteBranchesTitle,
+		"remotes":              tr.RemotesTitle,
+		"reflogCommits":        tr.ReflogCommitsTitle,
+		"tags":                 tr.TagsTitle,
+		"commitFiles":          tr.CommitFilesTitle,
+		"commitMessage":        tr.CommitSummaryTitle,
+		"commitDescription":    tr.CommitDescriptionTitle,
+		"commitMessageOverlay": tr.CommitMessageOverlayTitle,
+		"commits":              tr.CommitsTitle,
+		"confirmation":         tr.ConfirmationTitle,
+		"prompt":               tr.PromptTitle,
+		"information":          tr.InformationTitle,
+		"main":                 tr.NormalTitle,
+		"mergeConflicts":       tr.MergingTitle,
+		"menu":                 tr.MenuTitle,
+		"search":               tr.SearchTitle,
+		"secondary":            tr.SecondaryTitle,
+		"stash":                tr.StashTitle,
+		"suggestions":          tr.SuggestionsCheatsheetTitle,
+		"extras":               tr.ExtrasTitle,
+		"worktrees":            tr.WorktreesTitle,
 	}
 
 	title, ok := contextTitleMap[str]
@@ -140,12 +139,7 @@ func localisedTitle(tr *i18n.TranslationSet, str string) string {
 }
 
 func getBindingSections(bindings []*types.Binding, tr *i18n.TranslationSet) []*bindingSection {
-	excludedViews := []string{"stagingSecondary", "patchBuildingSecondary"}
 	bindingsToDisplay := lo.Filter(bindings, func(binding *types.Binding, _ int) bool {
-		if lo.Contains(excludedViews, binding.ViewName) {
-			return false
-		}
-
 		return (binding.Description != "" || binding.Alternative != "") && len(binding.Keys) > 0
 	})
 
@@ -196,7 +190,7 @@ func getHeader(binding *types.Binding, tr *i18n.TranslationSet) header {
 
 func formatSections(tr *i18n.TranslationSet, bindingSections []*bindingSection) string {
 	var content strings.Builder
-	content.WriteString(fmt.Sprintf("# Lazygit %s\n", tr.Keybindings))
+	fmt.Fprintf(&content, "# Lazygit %s\n", tr.Keybindings)
 
 	for _, section := range bindingSections {
 		content.WriteString(formatTitle(section.title))
@@ -214,9 +208,9 @@ func formatTitle(title string) string {
 	return fmt.Sprintf("\n## %s\n\n", title)
 }
 
-func keyLabels(keys []gocui.Key) string {
-	return strings.Join(lo.Map(keys, func(k gocui.Key, _ int) string {
-		return config.LabelForKey(k)
+func keyLabels(keys []types.BindingKey) string {
+	return strings.Join(lo.Map(keys, func(k types.BindingKey, _ int) string {
+		return config.LabelForKey(k.Key)
 	}), ", ")
 }
 

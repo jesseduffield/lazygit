@@ -7,7 +7,10 @@ import (
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/spf13/afero"
+	"github.com/stefanhaller/git-todo-parser/todo"
 )
 
 type StatusCommands struct {
@@ -26,8 +29,10 @@ func (self *StatusCommands) WorkingTreeState() models.WorkingTreeState {
 	result := models.WorkingTreeState{}
 	result.Rebasing, _ = self.IsInRebase()
 	result.Merging, _ = self.IsInMergeState()
-	result.CherryPicking, _ = self.IsInCherryPick()
-	result.Reverting, _ = self.IsInRevert()
+	result.CherryPicking = self.IsInCherryPick()
+	result.Reverting = self.IsInRevert()
+	result.ApplyingPatches, _ = self.IsApplyingPatches()
+	result.SquashMerging, _ = self.IsInSquashMerge()
 	return result
 }
 
@@ -40,7 +45,19 @@ func (self *StatusCommands) IsInRebase() (bool, error) {
 	if err == nil && exists {
 		return true, nil
 	}
-	return self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "rebase-apply"))
+
+	// "git am" uses the rebase-apply directory too
+	exists, err = self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "rebase-apply"))
+	if err != nil || !exists {
+		return false, err
+	}
+	isApplyingPatches, err := self.IsApplyingPatches()
+	return !isApplyingPatches, err
+}
+
+// IsApplyingPatches tells whether a "git am" is in progress
+func (self *StatusCommands) IsApplyingPatches() (bool, error) {
+	return self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "rebase-apply", "applying"))
 }
 
 // IsInMergeState states whether we are still mid-merge
@@ -48,40 +65,160 @@ func (self *StatusCommands) IsInMergeState() (bool, error) {
 	return self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "MERGE_HEAD"))
 }
 
-func (self *StatusCommands) IsInCherryPick() (bool, error) {
-	exists, err := self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "CHERRY_PICK_HEAD"))
-	if err != nil || !exists {
-		return exists, err
-	}
-	// Sometimes, CHERRY_PICK_HEAD is present during rebases even if no
-	// cherry-pick is in progress. I suppose this is because rebase used to be
-	// implemented as a series of cherry-picks, so this could be remnants of
-	// code that is shared between cherry-pick and rebase, or something. The way
-	// to tell if this is the case is to check for the presence of the
-	// stopped-sha file, which records the sha of the last pick that was
-	// executed before the rebase stopped, and seeing if the sha in that file is
-	// the same as the one in CHERRY_PICK_HEAD.
-	cherryPickHead, err := os.ReadFile(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "CHERRY_PICK_HEAD"))
+// MergeHead returns the commit that a merge in progress merges into HEAD, or
+// "" if there is no merge in progress. git writes several commits for a merge
+// of several branches at once; it returns the first of them.
+func (self *StatusCommands) MergeHead() string {
+	content, err := os.ReadFile(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "MERGE_HEAD"))
 	if err != nil {
-		return false, err
+		return ""
 	}
-	stoppedSha, err := os.ReadFile(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "rebase-merge", "stopped-sha"))
-	if err != nil {
-		// If we get an error we assume the file doesn't exist
-		return true, nil
-	}
-	cherryPickHeadStr := strings.TrimSpace(string(cherryPickHead))
-	stoppedShaStr := strings.TrimSpace(string(stoppedSha))
-	// Need to use HasPrefix here because the cherry-pick HEAD is a full sha1,
-	// but stopped-sha is an abbreviated sha1
-	if strings.HasPrefix(cherryPickHeadStr, stoppedShaStr) {
-		return false, nil
-	}
-	return true, nil
+	hash, _, _ := strings.Cut(strings.TrimSpace(string(content)), "\n")
+	return hash
 }
 
-func (self *StatusCommands) IsInRevert() (bool, error) {
-	return self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "REVERT_HEAD"))
+// IsInSquashMerge tells whether "git merge --squash" has staged changes that
+// haven't been committed yet. "git merge --squash" writes SQUASH_MSG, a message
+// for committing them, but no MERGE_HEAD. "git commit" uses the message and
+// removes the file; so do "git reset" without paths, switching branches, and
+// "git stash".
+func (self *StatusCommands) IsInSquashMerge() (bool, error) {
+	return self.os.FileExists(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "SQUASH_MSG"))
+}
+
+// SquashMergeMessage returns the message in SQUASH_MSG (see IsInSquashMerge), or
+// an empty string if there is no squash merge in progress
+func (self *StatusCommands) SquashMergeMessage() string {
+	content, err := os.ReadFile(filepath.Join(self.repoPaths.WorktreeGitDirPath(), "SQUASH_MSG"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(content))
+}
+
+// squashMergeHeadFile is the file in the git dir of the worktree in which
+// lazygit records the commit that a squash merge merges, if lazygit started
+// the squash merge. Unlike a merge, a squash merge doesn't write MERGE_HEAD.
+// The message that git writes to SQUASH_MSG names the commit, but lazygit
+// replaces that message with its own.
+const squashMergeHeadFile = "LAZYGIT_SQUASH_MERGE_HEAD"
+
+// SquashMergeHead returns the commit that a squash merge in progress merges,
+// or "" if there is no squash merge in progress, or if the commit isn't known.
+// Unlike a merge, a squash merge doesn't write MERGE_HEAD, but the message
+// that it writes to SQUASH_MSG lists the commits that it merges like git log
+// does: the merged commit first. When lazygit starts a squash merge, it
+// replaces that message with its own, and records the merged commit in a file
+// of its own (see squashMergeHeadFile). If SQUASH_MSG has the list, it goes
+// first: the file can only disagree with it if it is left over from an
+// earlier squash merge that ended while lazygit wasn't running.
+func (self *StatusCommands) SquashMergeHead() string {
+	if isInSquashMerge, _ := self.IsInSquashMerge(); !isInSquashMerge {
+		return ""
+	}
+
+	for line := range strings.SplitSeq(self.SquashMergeMessage(), "\n") {
+		if hash, ok := strings.CutPrefix(line, "commit "); ok {
+			return strings.TrimSpace(hash)
+		}
+	}
+
+	content, err := os.ReadFile(filepath.Join(self.repoPaths.WorktreeGitDirPath(), squashMergeHeadFile))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(content))
+}
+
+// MergeOrSquashMergeHead returns the commit that a merge or a squash merge in
+// progress merges (see MergeHead and SquashMergeHead), or "" if there is
+// neither
+func (self *StatusCommands) MergeOrSquashMergeHead() string {
+	if hash := self.MergeHead(); hash != "" {
+		return hash
+	}
+	return self.SquashMergeHead()
+}
+
+// RemoveStaleSquashMergeHead deletes the file in which lazygit records the
+// commit that a squash merge merges (see squashMergeHeadFile), if no squash
+// merge is in progress any more
+func (self *StatusCommands) RemoveStaleSquashMergeHead() {
+	if isInSquashMerge, err := self.IsInSquashMerge(); err != nil || isInSquashMerge {
+		return
+	}
+	_ = os.Remove(filepath.Join(self.repoPaths.WorktreeGitDirPath(), squashMergeHeadFile))
+}
+
+func (self *StatusCommands) IsInCherryPick() bool {
+	return self.hasCherryPickHead() || self.sequencerCommand() == todo.Pick
+}
+
+func (self *StatusCommands) hasCherryPickHead() bool {
+	gitDir := self.repoPaths.WorktreeGitDirPath()
+	cherryPickHead := readRootRef(self.cmd, gitDir, "CHERRY_PICK_HEAD")
+	return cherryPickHead != "" &&
+		!cherryPickHeadBelongsToRebase(gitDir, cherryPickHead, self.config.GetCoreCommentChar())
+}
+
+// cherryPickHeadBelongsToRebase tells whether CHERRY_PICK_HEAD, whose value is
+// cherryPickHead, belongs to a pick of the rebase that is in progress in
+// gitDir, rather than to a cherry-pick. A rebase writes CHERRY_PICK_HEAD when it
+// has applied the changes of a pick, and removes it when it has committed them.
+// So it is still there if the rebase stopped because the pick conflicted; git
+// records the pick in rebase-merge/stopped-sha then. It is also still there if
+// git couldn't commit the changes, for example because a git version before
+// 2.98 couldn't take the index lock. Git exits without writing stopped-sha in
+// that case, but the pick is the last line of rebase-merge/done.
+func cherryPickHeadBelongsToRebase(gitDir string, cherryPickHead string, commentChar byte) bool {
+	// The hashes in these files may be abbreviated
+	isPrefixOfCherryPickHead := func(hash string) bool {
+		return hash != "" && strings.HasPrefix(cherryPickHead, hash)
+	}
+
+	stoppedSha, err := os.ReadFile(filepath.Join(gitDir, "rebase-merge", "stopped-sha"))
+	if err == nil && isPrefixOfCherryPickHead(strings.TrimSpace(string(stoppedSha))) {
+		return true
+	}
+
+	doneTodos, err := utils.ReadRebaseTodoFile(filepath.Join(gitDir, "rebase-merge", "done"), commentChar)
+	return err == nil && len(doneTodos) > 0 && isPrefixOfCherryPickHead(doneTodos[len(doneTodos)-1].Commit)
+}
+
+// rebaseStoppedBeforeCommittingPick tells whether the rebase that is in
+// progress in gitDir has applied the changes of a pick, but exited before it
+// could commit them (see cherryPickHeadBelongsToRebase). "git rebase
+// --continue" refuses to commit the changes in that case, because git didn't
+// write the message file that it writes when a pick conflicts.
+func rebaseStoppedBeforeCommittingPick(cmd oscommands.ICmdObjBuilder, gitDir string, commentChar byte) bool {
+	cherryPickHead := readRootRef(cmd, gitDir, "CHERRY_PICK_HEAD")
+	if cherryPickHead == "" {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(gitDir, "rebase-merge", "message")); err == nil {
+		return false
+	}
+	return cherryPickHeadBelongsToRebase(gitDir, cherryPickHead, commentChar)
+}
+
+func (self *StatusCommands) IsInRevert() bool {
+	return readRootRef(self.cmd, self.repoPaths.WorktreeGitDirPath(), "REVERT_HEAD") != "" ||
+		self.sequencerCommand() == todo.Revert
+}
+
+// sequencerCommand returns the command of the first todo of a cherry-pick or
+// revert of several commits that is in progress, or 0 if there is none. Git
+// keeps the todos of such an operation in .git/sequencer. If it stops before it
+// starts to apply a commit (for example because the commit would overwrite an
+// untracked file), it doesn't write CHERRY_PICK_HEAD or REVERT_HEAD. Like git
+// status, we still consider the cherry-pick or revert to be in progress then.
+func (self *StatusCommands) sequencerCommand() todo.TodoCommand {
+	todos, err := utils.ReadRebaseTodoFile(
+		filepath.Join(self.repoPaths.WorktreeGitDirPath(), "sequencer", "todo"), self.config.GetCoreCommentChar())
+	if err != nil || len(todos) == 0 {
+		return 0
+	}
+	return todos[0].Command
 }
 
 // RefsSnapshot returns a string fingerprint of the current state of local
@@ -117,14 +254,14 @@ func (self *StatusCommands) RefsSnapshot() (string, error) {
 // process) and its content is exactly the symref-or-hash distinction we want
 // ("ref: refs/heads/foo" when attached, the raw hash when detached). The
 // reftable backend, however, doesn't keep a real .git/HEAD — it writes a fixed
-// stub ("ref: refs/heads/.invalid") that never reflects the actual HEAD. When
-// we see that stub (or the file is missing/unreadable) we fall back to
-// porcelain commands, which are backend-agnostic.
+// stub (ReftableHeadStub) that never reflects the actual HEAD. When we see that
+// stub (or the file is missing/unreadable) we fall back to porcelain commands,
+// which are backend-agnostic.
 func (self *StatusCommands) headSnapshot() (string, error) {
 	headPath := filepath.Join(self.repoPaths.WorktreeGitDirPath(), "HEAD")
 	if content, err := afero.ReadFile(self.Fs, headPath); err == nil {
 		head := strings.TrimSpace(string(content))
-		if head != "" && head != "ref: refs/heads/.invalid" {
+		if head != "" && head != ReftableHeadStub {
 			return head, nil
 		}
 	}
@@ -153,4 +290,15 @@ func (self *StatusCommands) BranchBeingRebased() string {
 		}
 	}
 	return ""
+}
+
+// NameOfBranchBeingRebased returns the name (e.g. "mybranch") of the branch
+// that is currently being rebased. It returns an empty string if we're not in
+// a rebase, or if the rebase started on a detached HEAD.
+func (self *StatusCommands) NameOfBranchBeingRebased() string {
+	branchName, ok := strings.CutPrefix(self.BranchBeingRebased(), "refs/heads/")
+	if !ok {
+		return ""
+	}
+	return branchName
 }

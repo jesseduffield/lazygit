@@ -3,6 +3,8 @@ package components
 import (
 	"fmt"
 	"os"
+
+	"github.com/samber/lo"
 )
 
 const (
@@ -29,6 +31,11 @@ const (
 	// values inherited from the host environment
 	PATH = "PATH"
 	TERM = "TERM"
+	// The hash algorithm of the repos that the tests create, "sha1" or "sha256"
+	GIT_DEFAULT_HASH = "GIT_DEFAULT_HASH"
+	// How the repos that the tests create store their refs, "files" or
+	// "reftable". Git versions before 2.45 ignore this.
+	GIT_DEFAULT_REF_FORMAT = "GIT_DEFAULT_REF_FORMAT"
 )
 
 // Tests will inherit these environment variables from the host environment, rather
@@ -38,16 +45,19 @@ const (
 var hostEnvironmentAllowlist = [...]string{
 	PATH,
 	TERM,
+	GIT_DEFAULT_HASH,
+	GIT_DEFAULT_REF_FORMAT,
 }
 
 // Returns a copy of the environment filtered by
 // hostEnvironmentAllowlist
 func allowedHostEnvironment() []string {
-	env := []string{}
-	for _, envVar := range hostEnvironmentAllowlist {
-		env = append(env, fmt.Sprintf("%s=%s", envVar, os.Getenv(envVar)))
-	}
-	return env
+	return lo.FilterMap(hostEnvironmentAllowlist[:], func(envVar string, _ int) (string, bool) {
+		// Leave out variables that aren't set; git exits with an error if
+		// GIT_DEFAULT_HASH is empty
+		value, isSet := os.LookupEnv(envVar)
+		return fmt.Sprintf("%s=%s", envVar, value), isSet
+	})
 }
 
 func NewTestEnvironment(rootDir string) []string {

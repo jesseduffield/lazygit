@@ -9,6 +9,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/theme"
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/samber/lo"
 )
 
 type ConfirmationHelper struct {
@@ -52,14 +53,6 @@ func (self *ConfirmationHelper) wrappedPromptConfirmationFunction(
 	preserveWhitespace bool,
 ) func() error {
 	return func() error {
-		if self.c.GocuiGui().IsPasting {
-			// The user is pasting multi-line text into a prompt; we don't want to handle the
-			// line feeds as "confirm" keybindings. Simply ignoring them is the best we can do; this
-			// will cause the entire pasted text to appear as a single line in the prompt. Hopefully
-			// the user knows that ctrl-u allows them to delete it again...
-			return nil
-		}
-
 		response := getResponse()
 		if !preserveWhitespace {
 			response = strings.TrimSpace(response)
@@ -117,27 +110,36 @@ func (self *ConfirmationHelper) getPopupPanelDimensionsAux(contentWidth int, con
 		y0 += 1
 		return x0, y0, x0 + panelWidth - 1, y0 + panelHeight - 1
 	}
-	return width/2 - panelWidth/2,
-		height/2 - panelHeight/2 - panelHeight%2,
-		// Currently, X1/Y1 of a gocui view is one less than you would expect based on its
-		// width/height, so we need to subtract 1 here. See
-		// https://github.com/jesseduffield/lazygit/commit/f6f2a52dee8bba3ebd7e3b34b4b7c7d3e3795f3e
-		width/2 + panelWidth/2 - 1,
-		height/2 + panelHeight/2 - 1
+	x0 := (width - panelWidth) / 2
+	y0 := height/2 - panelHeight/2 - panelHeight%2
+	// Currently, X1/Y1 of a gocui view is one less than you would expect based on its
+	// width/height, so we need to subtract 1 here. See
+	// https://github.com/jesseduffield/lazygit/commit/f6f2a52dee8bba3ebd7e3b34b4b7c7d3e3795f3e
+	return x0, y0, x0 + panelWidth - 1, y0 + panelHeight - 1
 }
+
+const (
+	// The width a popup panel keeps as long as it fits into the window at all,
+	// even when the panel asks for less.
+	popupPanelMinWidth = 80
+
+	// The margin we try to leave between a popup panel and the sides of the
+	// window, so that the panel doesn't sit flush against them as soon as the
+	// window gets a little narrow.
+	popupPanelMargin = 3
+)
 
 // Returns the outer width of the view, including its frame. To decide how to wrap text, subtract 2.
 // Also, note that X1-X0 of the view is one less than this.
-func (self *ConfirmationHelper) getPopupPanelWidth(maxWidth int) int {
-	width, _ := self.c.GocuiGui().Size()
-	// we want a minimum width up to a point, then we do it based on ratio, but only up to the given max width
-	panelWidth := min(4*width/7, maxWidth)
-	minWidth := 80
-	if panelWidth < minWidth {
-		panelWidth = min(width-2, minWidth)
-	}
+func (self *ConfirmationHelper) getPopupPanelWidth(requestedWidth int) int {
+	windowWidth, _ := self.c.GocuiGui().Size()
+	// A panel gets the width it asks for as long as the margin fits beside it.
+	// It gives the margin up before it goes below the minimum width, and a
+	// column on either side is all it leaves in the end.
+	widthWithMargin := windowWidth - 2*popupPanelMargin
+	widthAtMinWidth := min(popupPanelMinWidth, windowWidth-2)
 
-	return panelWidth
+	return min(requestedWidth, max(widthWithMargin, widthAtMinWidth))
 }
 
 func (self *ConfirmationHelper) prepareConfirmationPanel(
@@ -317,25 +319,82 @@ func (self *ConfirmationHelper) ResizeCurrentPopupPanels() {
 			self.resizePromptPanel(parentPopupContext)
 		case self.c.Contexts().CommitMessage, self.c.Contexts().CommitDescription:
 			self.ResizeCommitMessagePanels(parentPopupContext)
+		case self.c.Contexts().CommitMessageOverlay:
+			self.resizeCommitMessageOverlay()
 		}
 
 		parentPopupContext = c
 	}
 }
 
+// The width a menu grows to when the window is wide enough for it. Its content
+// is two columns narrower than this, for the frame.
+const menuMaxWidth = 90
+
+// The rows that a filter row adds to a menu popup: one for the input, and one
+// for its bottom border. Its top border is the menu's bottom border.
+const menuFilterRowHeight = 2
+
+// The prompts for the filter row, from the most to the least informative. The
+// keybindings menu can also filter by keybinding, which is worth spelling out
+// when there is room for it.
+func (self *ConfirmationHelper) menuFilterPromptCandidates() []string {
+	if self.c.Contexts().Menu.AllowFilteringKeybindings() {
+		return []string{self.c.Tr.FilterPrefixMenu, self.c.Tr.FilterPrefix}
+	}
+
+	return []string{self.c.Tr.FilterPrefix}
+}
+
+// Returns the first prompt that still leaves room to type in, or no prompt at
+// all if the row is too narrow even for the shortest one.
+func menuFilterPrompt(candidates []string, contentWidth int) string {
+	const minimumInputWidth = 4
+
+	for _, candidate := range candidates {
+		if utils.StringWidth(candidate)+minimumInputWidth <= contentWidth {
+			return candidate
+		}
+	}
+
+	return ""
+}
+
 func (self *ConfirmationHelper) resizeMenu(parentPopupContext types.Context) {
+	menuContext := self.c.Contexts().Menu
 	// we want the unfiltered length here so that if we're filtering we don't
 	// resize the window
-	itemCount := self.c.Contexts().Menu.UnfilteredLen()
+	itemCount := menuContext.UnfilteredLen()
 	offset := 3
-	panelWidth := self.getPopupPanelWidth(90)
+	panelWidth := self.getPopupPanelWidth(menuMaxWidth)
 	contentWidth := panelWidth - 2 // minus 2 for the frame
 	promptLinesCount := self.layoutMenuPrompt(contentWidth)
-	x0, y0, x1, y1 := self.getPopupPanelDimensionsForContentHeight(contentWidth, itemCount+offset+promptLinesCount, parentPopupContext)
-	menuBottom := y1 - offset
+	// The row is reserved for the whole time the menu is open, even though it only
+	// becomes visible once the user starts typing, so that revealing it doesn't
+	// move the menu.
+	filterRowHeight := lo.Ternary(menuContext.FilterAsYouType(), menuFilterRowHeight, 0)
+	x0, y0, x1, y1 := self.getPopupPanelDimensionsForContentHeight(
+		contentWidth, itemCount+offset+promptLinesCount+filterRowHeight, parentPopupContext)
+	menuBottom := y1 - offset - filterRowHeight
 	_, _ = self.c.GocuiGui().SetView(self.c.Views().Menu.Name(), x0, y0, x1, menuBottom, 0)
 
 	tooltipTop := menuBottom + 1
+	if menuContext.FilterAsYouType() {
+		filterRowBottom := menuBottom + filterRowHeight
+		// The row hangs off the bottom of the menu, sharing its bottom border.
+		_, _ = self.c.GocuiGui().SetView(self.c.Views().MenuFilterFrame.Name(), x0, menuBottom, x1, filterRowBottom, 0)
+
+		prompt := menuFilterPrompt(self.menuFilterPromptCandidates(), contentWidth)
+		self.c.Views().MenuFilterFrame.SetContent(prompt)
+		// A view's content starts one column inside its bounds, so the input field
+		// starts one column to the left of where its text is to appear.
+		inputLeft := x0 + utils.StringWidth(prompt)
+		_, _ = self.c.GocuiGui().SetView(self.c.Views().MenuFilter.Name(), inputLeft, menuBottom, x1, filterRowBottom, 0)
+
+		if menuContext.FilterStarted() {
+			tooltipTop = filterRowBottom + 1
+		}
+	}
 	tooltip := ""
 	selectedItem := self.c.Contexts().Menu.GetSelected()
 	if selectedItem != nil {
@@ -382,6 +441,45 @@ func (self *ConfirmationHelper) resizeConfirmationPanel(parentPopupContext types
 	contentHeight := getMessageHeight(true, false, prompt, contentWidth, confirmationView.TabWidth)
 	x0, y0, x1, y1 := self.getPopupPanelDimensionsAux(contentWidth, contentHeight, parentPopupContext)
 	_, _ = self.c.GocuiGui().SetView(confirmationView.Name(), x0, y0, x1, y1, 0)
+}
+
+// The narrowest content that the commit message popup takes over the main view.
+// If the main view is narrower, or hidden behind a side panel that takes the
+// whole screen, the popup sits in the middle of the screen like other popups.
+const commitMessageOverlayMinContentWidth = 40
+
+// resizeCommitMessageOverlay places the commit message popup over the top of the
+// main view. It is inset from the main view's frame, so that the frame stays
+// visible around it. It is as wide as the message's longest line and as tall as
+// the message, up to the size of the main view.
+func (self *ConfirmationHelper) resizeCommitMessageOverlay() {
+	view := self.c.Views().CommitMessageOverlay
+	message := view.Buffer()
+	widestLine := widestLineWidth(message)
+	contentHeight := getMessageHeight(false, false, message, widestLine, view.TabWidth)
+	mainX0, mainY0, mainX1, mainY1 := self.c.Views().Main.Dimensions()
+	x0, y0, maxX1 := mainX0+2, mainY0+1, mainX1-2
+	if maxX1-x0-1 < commitMessageOverlayMinContentWidth {
+		contentWidth := min(widestLine, self.getPopupPanelWidth(widestLine+2)-2)
+		x0, y0, x1, y1 := self.getPopupPanelDimensionsAux(contentWidth, contentHeight, nil)
+		_, _ = self.c.GocuiGui().SetView(view.Name(), x0, y0, x1, y1, 0)
+		return
+	}
+	x1 := min(x0+widestLine+1, maxX1)
+	y1 := min(y0+contentHeight+1, mainY1-1)
+	_, _ = self.c.GocuiGui().SetView(view.Name(), x0, y0, x1, y1, 0)
+}
+
+func widestLineWidth(text string) int {
+	header, message, _ := strings.Cut(text, "\n\n")
+	getWidth := func(text string) int {
+		return lo.Max(lo.Map(strings.Split(text, "\n"), func(line string, _ int) int {
+			return utils.StringWidth(line)
+		}))
+	}
+	// Since the message is indented by 4 spaces, add four more so that there's the
+	// same margin on the right (unless the header is wider)
+	return max(getWidth(header), getWidth(message)+4)
 }
 
 func (self *ConfirmationHelper) resizePromptPanel(parentPopupContext types.Context) {
@@ -440,7 +538,7 @@ func (self *ConfirmationHelper) TooltipForMenuItem(menuItem *types.MenuItem) str
 		if tooltip != "" {
 			tooltip += "\n\n"
 		}
-		tooltip += style.FgRed.Sprintf(self.c.Tr.DisabledMenuItemPrefix) + menuItem.DisabledReason.Text
+		tooltip += style.FgRed.Sprint(self.c.Tr.DisabledMenuItemPrefix) + menuItem.DisabledReason.Text
 	}
 	return tooltip
 }

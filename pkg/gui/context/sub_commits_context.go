@@ -1,12 +1,12 @@
 package context
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
+	"github.com/jesseduffield/lazygit/pkg/gui/branchstack"
 	"github.com/jesseduffield/lazygit/pkg/gui/presentation"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/samber/lo"
@@ -19,13 +19,46 @@ type SubCommitsContext struct {
 	*ListContextTrait
 	*DynamicTitleBuilder
 	*SearchTrait
+
+	jumpHistory JumpHistory
 }
 
 var (
-	_ types.IListContext       = (*SubCommitsContext)(nil)
-	_ types.DiffableContext    = (*SubCommitsContext)(nil)
-	_ types.ISearchableContext = (*SubCommitsContext)(nil)
+	_ types.IListContext                 = (*SubCommitsContext)(nil)
+	_ types.DiffableContext              = (*SubCommitsContext)(nil)
+	_ types.IAppendableSearchableContext = (*SubCommitsContext)(nil)
+	_ types.DiffMainViewContext          = (*SubCommitsContext)(nil)
+	_ types.PullRequestDiffContext       = (*SubCommitsContext)(nil)
+	_ types.BranchDiffContext            = (*SubCommitsContext)(nil)
 )
+
+func (self *SubCommitsContext) GetDiffMainViewType() types.DiffMainViewType {
+	return types.DiffMainViewTypePatchBuilding
+}
+
+// This panel shows the commits of the branch it was entered from, and of the branches
+// below it in a stack. PullRequestDiff looks for their pull request among those
+// branches. The panel is also entered from a tag, a remote branch and the reflog, none of
+// which a pull request is made from.
+func (self *SubCommitsContext) PullRequestDiff() types.PullRequestDiff {
+	branch, ok := self.GetRef().(*models.Branch)
+	if !ok {
+		return types.PullRequestDiff{}
+	}
+
+	_, selectionStart, selectionEnd := self.GetSelectedItems()
+	startIdx, endIdx := commitRangeShownInDiff(
+		selectionStart, selectionEnd, self.GetSelectedLineIdx(), self.GetSelectedRefRangeForDiffFiles())
+	return pullRequestDiff(
+		self.GetCommits(), startIdx, endIdx, branch.Name, self.c.Model().Branches, self.c.Model().PullRequestsMap)
+}
+
+// BranchOfDiff is nil if the panel was entered from a tag, a remote branch or the
+// reflog instead of a local branch.
+func (self *SubCommitsContext) BranchOfDiff() *models.Branch {
+	branch, _ := self.GetRef().(*models.Branch)
+	return branch
+}
 
 func NewSubCommitsContext(
 	c *ContextCommon,
@@ -34,9 +67,9 @@ func NewSubCommitsContext(
 		ListViewModel: NewListViewModel(
 			func() []*models.Commit { return c.Model().SubCommits },
 		),
-		ref:          nil,
-		limitCommits: true,
+		ref: nil,
 	}
+	listCache := presentation.NewCommitListCache()
 
 	getDisplayStrings := func(startIdx int, endIdx int) [][]string {
 		// This can happen if a sub-commits view is asked to be rerendered while
@@ -76,7 +109,9 @@ func NewSubCommitsContext(
 			startIdx,
 			endIdx,
 			shouldShowGraph(c),
+			commitGraphSymbolSet(c),
 			git_commands.NewNullBisectInfo(),
+			listCache,
 		)
 	}
 
@@ -90,7 +125,7 @@ func NewSubCommitsContext(
 			}
 			result = append(result, &NonModelItem{
 				Index:   upstreamIdx,
-				Content: fmt.Sprintf("--- %s ---", c.Tr.DivergenceSectionHeaderRemote),
+				Content: formatListSectionHeader(c.Tr.DivergenceSectionHeaderRemote),
 			})
 
 			_, localIdx, found := lo.FindIndexOf(
@@ -100,7 +135,7 @@ func NewSubCommitsContext(
 			}
 			result = append(result, &NonModelItem{
 				Index:   localIdx,
-				Content: fmt.Sprintf("--- %s ---", c.Tr.DivergenceSectionHeaderLocal),
+				Content: formatListSectionHeader(c.Tr.DivergenceSectionHeaderLocal),
 			})
 		}
 
@@ -143,8 +178,8 @@ type SubCommitsViewModel struct {
 	refToShowDivergenceFrom string
 	*ListViewModel[*models.Commit]
 
-	limitCommits    bool
 	showBranchHeads bool
+	mergedHash      string
 }
 
 func (self *SubCommitsViewModel) SetRef(ref models.Ref) {
@@ -169,6 +204,23 @@ func (self *SubCommitsViewModel) SetShowBranchHeads(value bool) {
 
 func (self *SubCommitsViewModel) GetShowBranchHeads() bool {
 	return self.showBranchHeads
+}
+
+func (self *SubCommitsViewModel) SetMergedHash(hash string) {
+	self.mergedHash = hash
+}
+
+// GetMergedHash returns the commit that a merge in progress merges into HEAD,
+// if the panel was opened to show the commits that the merge merges, or ""
+// otherwise
+func (self *SubCommitsViewModel) GetMergedHash() string {
+	return self.mergedHash
+}
+
+// JumpHistory returns the history of the jumps to the origins of lines that
+// the panel made since it was opened
+func (self *SubCommitsContext) JumpHistory() *JumpHistory {
+	return &self.jumpHistory
 }
 
 func (self *SubCommitsContext) CanRebase() bool {
@@ -200,14 +252,6 @@ func (self *SubCommitsContext) GetCommits() []*models.Commit {
 	return self.getModel()
 }
 
-func (self *SubCommitsContext) SetLimitCommits(value bool) {
-	self.limitCommits = value
-}
-
-func (self *SubCommitsContext) GetLimitCommits() bool {
-	return self.limitCommits
-}
-
 func (self *SubCommitsContext) GetDiffTerminals() []string {
 	itemId := self.GetSelectedItemId()
 
@@ -223,22 +267,20 @@ func (self *SubCommitsContext) RefForAdjustingLineNumberInDiff() string {
 }
 
 func (self *SubCommitsContext) ModelSearchResults(searchStr string, caseSensitive bool) []gocui.SearchPosition {
-	return searchModelCommits(caseSensitive, self.GetCommits(), self.ColumnPositions(), self.modelToViewIndexConverter(), searchStr)
+	return self.ModelSearchResultsFrom(0, searchStr, caseSensitive)
+}
+
+func (self *SubCommitsContext) ModelSearchResultsFrom(start int, searchStr string, caseSensitive bool) []gocui.SearchPosition {
+	return searchModelCommits(caseSensitive, self.GetCommits(), start, self.ColumnPositions(), self.modelToViewIndexConverter(), searchStr)
 }
 
 func (self *SubCommitsContext) IndexForGotoBottom() int {
 	commits := self.GetCommits()
-	selectedIdx := self.GetSelectedLineIdx()
-	if selectedIdx >= 0 && selectedIdx < len(commits)-1 {
-		if commits[selectedIdx+1].Status != models.StatusMerged {
-			_, idx, found := lo.FindIndexOf(commits, func(c *models.Commit) bool {
-				return c.Status == models.StatusMerged
-			})
-			if found {
-				return idx - 1
-			}
-		}
+	var branchesBelow []*models.Branch
+	if self.GetShowBranchHeads() {
+		branchesBelow = branchstack.BranchesBelow(
+			commits, self.c.Model().Branches, self.GetRef().RefName(), self.c.UserConfig().Git.MainBranches)
 	}
-
-	return self.list.Len() - 1
+	return indexForGotoBottomInCommits(
+		commits, self.GetSelectedLineIdx(), branchesBelow, git_commands.NewNullBisectInfo())
 }

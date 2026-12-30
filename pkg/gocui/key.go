@@ -4,7 +4,7 @@
 
 package gocui
 
-import "github.com/gdamore/tcell/v3"
+import "github.com/stefanhaller/tcell/v3"
 
 type Key struct {
 	keyName KeyName
@@ -59,6 +59,12 @@ func (k Key) Mod() Modifier {
 
 func (k Key) IsSet() bool {
 	return k.keyName != 0
+}
+
+// IsPrintable reports whether the key stands for a character that can be typed
+// into a text field.
+func (k Key) IsPrintable() bool {
+	return k.keyName == KeyName(tcell.KeyRune) && k.str != "" && k.mod == ModNone
 }
 
 func (k Key) Equals(otherKey Key) bool {

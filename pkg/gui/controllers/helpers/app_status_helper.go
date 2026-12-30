@@ -58,18 +58,19 @@ func (self appStatusHelperTask) Continue() {
 	self.waitingStatusHandle.Show()
 }
 
-// WithWaitingStatus wraps a function and shows a waiting status while the function is still executing
 func (self *AppStatusHelper) WithWaitingStatus(message string, f func(gocui.Task) error) {
 	self.c.OnWorker(func(task gocui.Task) error {
-		return self.WithWaitingStatusImpl(message, f, task)
+		return self.WithWaitingStatusImpl(message, false, f, task)
 	})
 }
 
 // WithWaitingStatusImpl is WithWaitingStatus for callers that already run on a
 // goroutine of their own (e.g. the auto-fetch poller) rather than wanting the
 // work dispatched to a worker. task is used to hide the status while the task
-// is paused; it may be nil for callers whose f ignores its task.
-func (self *AppStatusHelper) WithWaitingStatusImpl(message string, f func(gocui.Task) error, task gocui.Task) error {
+// is paused; it may be nil for callers whose f ignores its task. lowPriority is
+// for work that lazygit does on its own; see
+// StatusManager.WithLowPriorityWaitingStatus.
+func (self *AppStatusHelper) WithWaitingStatusImpl(message string, lowPriority bool, f func(gocui.Task) error, task gocui.Task) error {
 	// A waiting status means lazygit is driving a git operation itself (often
 	// one that internally runs a rebase and continues it). Pause the background
 	// routines for its duration so they don't refresh from an intermediate
@@ -77,38 +78,56 @@ func (self *AppStatusHelper) WithWaitingStatusImpl(message string, f func(gocui.
 	self.c.PauseBackgroundRefreshes(true)
 	defer self.c.PauseBackgroundRefreshes(false)
 
-	return self.statusMgr().WithWaitingStatus(message, self.renderAppStatus, func(waitingStatusHandle *status.WaitingStatusHandle) error {
+	withWaitingStatus := self.statusMgr().WithWaitingStatus
+	if lowPriority {
+		withWaitingStatus = self.statusMgr().WithLowPriorityWaitingStatus
+	}
+	return withWaitingStatus(message, self.renderAppStatus, func(waitingStatusHandle *status.WaitingStatusHandle) error {
 		return f(appStatusHelperTask{task, waitingStatusHandle})
 	})
 }
 
-// WithWaitingStatusBlockingInput is like WithWaitingStatus, but it also blocks
-// keyboard input for the whole duration of the operation: keys the user presses
-// while it runs are buffered and replayed against the post-operation state (see
-// gocui.BeginBlockingEvents). Use it for operations that manipulate an
-// in-progress rebase or otherwise rewrite commits, where a racing keypress
-// would target the wrong commit or todo.
-//
-// Must be called on the UI thread: the block is begun synchronously here, before
-// the operation is dispatched to a worker, so no keypress can slip through in
-// between.
-func (self *AppStatusHelper) WithWaitingStatusBlockingInput(message string, f func(gocui.Task) error) {
-	self.c.GocuiGui().BeginBlockingEvents()
-	// Hide the rebasing-mode indicator (and its reset button) while we drive the
-	// rebase ourselves; it reflects the transient on-disk state and would
-	// otherwise flash on for the duration of the operation.
-	self.modeHelper.SetSuppressRebasingMode(true)
-	self.c.OnWorker(func(task gocui.Task) error {
-		// End the block and restore the mode indicator once the operation and its
-		// refresh have applied their UI updates: OnUIThread queues this after the
-		// refresh's model bounces and Then (which RefreshFromWorker has already
-		// enqueued by the time f returns), so the replayed keys act on the
-		// refreshed state and any resulting rebase state shows correctly.
-		defer self.c.OnUIThread(func() error {
-			self.modeHelper.SetSuppressRebasingMode(false)
-			return self.c.GocuiGui().EndBlockingEvents()
+// ShowWaitingStatus shows a waiting status until the function that it returns
+// is called. It is for waiting for something across several calls on the UI
+// thread, as opposed to waiting for a function to finish its work.
+func (self *AppStatusHelper) ShowWaitingStatus(message string) func() {
+	return self.statusMgr().ShowWaitingStatus(message, self.renderAppStatus).Hide
+}
+
+func (self *AppStatusHelper) WithBackgroundWaitingStatus(message string, f func() error) {
+	self.c.OnWorkerBackground(func(gocui.Task) error {
+		return self.statusMgr().WithWaitingStatus(message, self.renderAppStatus, func(*status.WaitingStatusHandle) error {
+			return f()
 		})
-		return self.WithWaitingStatusImpl(message, f, task)
+	})
+}
+
+func (self *AppStatusHelper) WithWaitingStatusBlockingInput(opts types.WaitingStatusOpts, f func(gocui.Task) error) {
+	// Begin the block synchronously, before the operation is dispatched to a
+	// worker, so no keypress can slip through in between.
+	self.c.GocuiGui().BeginBlockingEvents()
+	if opts.HideWorkingTreeState {
+		self.modeHelper.SetSuppressWorkingTreeStateMode(true)
+	}
+	self.c.OnWorker(func(task gocui.Task) error {
+		defer self.endBlockingInput(opts.HideWorkingTreeState)
+		return self.WithWaitingStatusImpl(opts.Message, false, f, task)
+	})
+}
+
+// endBlockingInput lets input through again once the operation and its refresh
+// have applied their UI updates, and restores the mode indicator with it.
+// OnUIThread queues this after the refresh's model bounces and Then (which
+// RefreshFromWorker has already enqueued by the time the operation returns), so
+// the replayed keys act on the refreshed state and any resulting working tree
+// state shows correctly.
+func (self *AppStatusHelper) endBlockingInput(hideWorkingTreeState bool) {
+	self.c.OnUIThread(func() error {
+		if hideWorkingTreeState {
+			self.modeHelper.SetSuppressWorkingTreeStateMode(false)
+		}
+		self.c.GocuiGui().EndBlockingEvents()
+		return nil
 	})
 }
 

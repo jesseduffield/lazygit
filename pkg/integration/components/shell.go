@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -154,6 +155,14 @@ func (self *Shell) Merge(name string) *Shell {
 	return self.RunCommand([]string{"git", "merge", "--commit", "--no-ff", name})
 }
 
+func (self *Shell) CherryPick(ref string) *Shell {
+	return self.RunCommand([]string{"git", "cherry-pick", ref})
+}
+
+func (self *Shell) ContinueCherryPick() *Shell {
+	return self.RunCommand([]string{"git", "-c", "core.editor=true", "cherry-pick", "--continue"})
+}
+
 func (self *Shell) ContinueMerge() *Shell {
 	return self.RunCommand([]string{"git", "-c", "core.editor=true", "merge", "--continue"})
 }
@@ -262,6 +271,39 @@ func (self *Shell) CreateNCommitsStartingAt(n, startIndex int) *Shell {
 	return self
 }
 
+// CreateNEmptyCommits creates n empty commits on the current branch, with the
+// messages "commit-0001" and so on. It creates them all with a single git
+// fast-import, so it is fast enough for tests that need hundreds of commits.
+func (self *Shell) CreateNEmptyCommits(n int) *Shell {
+	ref, err := self.runCommandWithOutput([]string{"git", "symbolic-ref", "HEAD"})
+	if err != nil {
+		self.fail(fmt.Sprintf("error getting the current branch: %s", ref))
+	}
+	ref = strings.TrimSpace(ref)
+	_, err = self.runCommandWithOutput([]string{"git", "rev-parse", "--verify", "--quiet", "HEAD"})
+	headExists := err == nil
+
+	var stream strings.Builder
+	for i := 1; i <= n; i++ {
+		message := fmt.Sprintf("commit-%04d", i)
+		fmt.Fprintf(&stream, "commit %s\ncommitter CI <CI@example.com> %d +0000\ndata %d\n%s\n",
+			ref, 1700000000+i, len(message), message)
+		if i == 1 && headExists {
+			fmt.Fprintf(&stream, "from %s^0\n", ref)
+		}
+	}
+
+	cmd := exec.Command("git", "fast-import", "--quiet")
+	cmd.Env = self.env
+	cmd.Dir = self.dir
+	cmd.Stdin = strings.NewReader(stream.String())
+	if output, err := cmd.CombinedOutput(); err != nil {
+		self.fail(fmt.Sprintf("error running git fast-import: %s", string(output)))
+	}
+
+	return self
+}
+
 // Only to be used in demos, because the list might change and we don't want
 // tests to break when it does.
 func (self *Shell) CreateNCommitsWithRandomMessages(n int) *Shell {
@@ -269,7 +311,7 @@ func (self *Shell) CreateNCommitsWithRandomMessages(n int) *Shell {
 		file := RandomFiles[i]
 		self.CreateFileAndAdd(
 			file.Name,
-			file.Content,
+			file.Content+"\n",
 		).
 			Commit(RandomCommitMessages[i])
 	}
@@ -404,6 +446,14 @@ func (self *Shell) RemoveRemoteBranch(remoteName string, branch string) *Shell {
 	return self
 }
 
+func (self *Shell) Pull() *Shell {
+	return self.RunCommand([]string{"git", "pull", "--no-edit"})
+}
+
+func (self *Shell) ContinueRebase() *Shell {
+	return self.RunCommand([]string{"git", "-c", "core.editor=true", "rebase", "--continue"})
+}
+
 func (self *Shell) HardReset(ref string) *Shell {
 	self.RunCommand([]string{"git", "reset", "--hard", ref})
 	return self
@@ -414,8 +464,8 @@ func (self *Shell) Stash(message string) *Shell {
 	return self
 }
 
-func (self *Shell) StartBisect(good string, bad string) *Shell {
-	self.RunCommand([]string{"git", "bisect", "start", good, bad})
+func (self *Shell) StartBisect(bad string, good string) *Shell {
+	self.RunCommand([]string{"git", "bisect", "start", bad, good})
 	return self
 }
 

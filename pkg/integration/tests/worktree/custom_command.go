@@ -12,7 +12,7 @@ var CustomCommand = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"d"},
+				Key:     config.NewKeybinding("d"),
 				Context: "worktrees",
 				Command: "git worktree remove {{ .SelectedWorktree.Path | quote }}",
 			},
@@ -32,7 +32,7 @@ var CustomCommand = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("linked-worktree"),
 			).
 			NavigateToLine(Contains("linked-worktree")).
-			Press(config.Keybinding{"d"}).
+			Press(config.NewKeybinding("d")).
 			Lines(
 				Contains("(main worktree)"),
 			)

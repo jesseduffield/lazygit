@@ -3,8 +3,8 @@ package git_config
 import (
 	"os/exec"
 	"strings"
-	"sync"
 
+	"github.com/sasha-s/go-deadlock"
 	"github.com/sirupsen/logrus"
 )
 
@@ -31,7 +31,7 @@ type CachedGitConfig struct {
 	dir             string
 	runGitConfigCmd func(*exec.Cmd) (string, error)
 	log             *logrus.Entry
-	mutex           sync.Mutex
+	mutex           deadlock.Mutex
 }
 
 func NewStdCachedGitConfig(log *logrus.Entry) *CachedGitConfig {
@@ -43,7 +43,7 @@ func NewCachedGitConfig(runGitConfigCmd func(*exec.Cmd) (string, error), log *lo
 		cache:           make(map[string]string),
 		runGitConfigCmd: runGitConfigCmd,
 		log:             log,
-		mutex:           sync.Mutex{},
+		mutex:           deadlock.Mutex{},
 	}
 }
 

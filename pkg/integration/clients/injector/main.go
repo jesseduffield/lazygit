@@ -10,6 +10,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/integration/components"
 	"github.com/jesseduffield/lazygit/pkg/integration/tests"
 	integrationTypes "github.com/jesseduffield/lazygit/pkg/integration/types"
+	"github.com/jesseduffield/lazygit/pkg/updates"
 	"github.com/mitchellh/go-ps"
 )
 
@@ -26,7 +27,7 @@ func main() {
 		Commit:      "",
 		Date:        "",
 		Version:     "",
-		BuildSource: "integration test",
+		BuildSource: updates.BuildSourceIntegrationTest,
 	}
 
 	integrationTest := getIntegrationTest()

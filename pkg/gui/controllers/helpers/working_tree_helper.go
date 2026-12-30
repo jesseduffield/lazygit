@@ -13,6 +13,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/style"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/samber/lo"
 )
 
@@ -113,6 +114,48 @@ func (self *WorkingTreeHelper) FileForSubmodule(submodule *models.SubmoduleConfi
 	return nil
 }
 
+// WorktreeForFile returns the worktree that an entry of the files panel is, if
+// it is one
+func (self *WorkingTreeHelper) WorktreeForFile(file *models.File) (*models.Worktree, bool) {
+	return worktreeOfFile(file, self.c.Model().Worktrees, self.c.Git().RepoPaths.WorktreePath())
+}
+
+// NestedRepositoryPlaceholders returns the placeholders for the texts that
+// tell you what to do about a nested repository
+func (self *WorkingTreeHelper) NestedRepositoryPlaceholders(file *models.File) map[string]string {
+	keybindings := self.c.UserConfig().Keybinding
+	return map[string]string{
+		"path":       file.Path,
+		"discardKey": keybindings.Universal.Remove.String(),
+		"removeKey":  keybindings.Universal.Remove.String(),
+		"ignoreKey":  keybindings.Files.IgnoreFile.String(),
+		"stageKey":   keybindings.Universal.Select.String(),
+	}
+}
+
+// IsEmbeddedRepository reports whether the file is a nested repository that
+// git add would record as an embedded repository: a gitlink without an entry
+// in .gitmodules. If .gitmodules lists the file's path, git add records a
+// submodule instead. You get such a file, for example, if you unstage a
+// submodule that you have just added.
+func (self *WorkingTreeHelper) IsEmbeddedRepository(file *models.File) bool {
+	return file.IsNestedRepository() && !file.IsSubmodule(self.c.Model().Submodules)
+}
+
+// CantStageNestedRepository returns why the given embedded repository can't be
+// staged. Nobody wants an embedded repository, so we don't let you stage one,
+// and say how to get rid of it instead.
+func (self *WorkingTreeHelper) CantStageNestedRepository(file *models.File) *types.DisabledReason {
+	text := self.c.Tr.StageNestedRepositoryDisabled
+	if file.IsWorktree {
+		text = self.c.Tr.StageWorktreeDisabled
+	}
+
+	return &types.DisabledReason{
+		Text: utils.ResolvePlaceholderString(text, self.NestedRepositoryPlaceholders(file)),
+	}
+}
+
 func (self *WorkingTreeHelper) OpenMergeTool() error {
 	self.c.LogAction(self.c.Tr.Actions.OpenMergeTool)
 	return self.c.RunSubprocessAndRefresh(
@@ -132,11 +175,12 @@ func (self *WorkingTreeHelper) HandleCommitPressWithMessage(initialMessage strin
 				OnConfirm: func(summary string, description string) error {
 					return self.handleCommit(summary, description, forceSkipHooks)
 				},
-				OnSwitchToEditor: func(filepath string) error {
-					return self.switchFromCommitMessagePanelToEditor(filepath, forceSkipHooks)
+				OnSwitchToEditor: func(filepath string, summary string, description string) error {
+					return self.switchFromCommitMessagePanelToEditor(filepath, summary, description, forceSkipHooks)
 				},
-				ForceSkipHooks:  forceSkipHooks,
-				SkipHooksPrefix: self.c.UserConfig().Git.SkipHookPrefix,
+				SkipHooks: func(summary string, description string) bool {
+					return forceSkipHooks || self.c.Git().Commit.ShouldSkipHooks(summary, description)
+				},
 			},
 		)
 
@@ -159,7 +203,7 @@ func (self *WorkingTreeHelper) handleCommit(summary string, description string, 
 		})
 }
 
-func (self *WorkingTreeHelper) switchFromCommitMessagePanelToEditor(filepath string, forceSkipHooks bool) error {
+func (self *WorkingTreeHelper) switchFromCommitMessagePanelToEditor(filepath string, summary string, description string, forceSkipHooks bool) error {
 	// We won't be able to tell whether the commit was successful, because
 	// RunSubprocessAndRefresh doesn't return the error (it opens an error alert
 	// itself and returns nil on error). But even if we could, we wouldn't have
@@ -170,7 +214,7 @@ func (self *WorkingTreeHelper) switchFromCommitMessagePanelToEditor(filepath str
 
 	self.c.LogAction(self.c.Tr.Actions.Commit)
 	return self.c.RunSubprocessAndRefresh(
-		self.c.Git().Commit.CommitInEditorWithMessageFileCmdObj(filepath, forceSkipHooks),
+		self.c.Git().Commit.CommitInEditorWithMessageFileCmdObj(filepath, summary, description, forceSkipHooks),
 	)
 }
 
@@ -193,8 +237,10 @@ func (self *WorkingTreeHelper) HandleWIPCommitPress() error {
 	var initialMessage string
 	preservedMessage := self.c.Contexts().CommitMessage.GetPreservedMessageAndLogError()
 	if preservedMessage == "" {
-		// Use the skipHook prefix only if we don't have a preserved message
-		initialMessage = self.c.UserConfig().Git.SkipHookPrefix
+		// Use the first skipHook prefix only if we don't have a preserved message
+		if prefixes := self.c.UserConfig().Git.SkipHookPrefixes; len(prefixes) > 0 {
+			initialMessage = prefixes[0]
+		}
 	}
 	return self.HandleCommitPressWithMessage(initialMessage, true)
 }
@@ -203,6 +249,9 @@ func (self *WorkingTreeHelper) HandleCommitPress() error {
 	var initialMessage string
 	preservedMessage := self.c.Contexts().CommitMessage.GetPreservedMessageAndLogError()
 	if preservedMessage == "" {
+		initialMessage = self.c.Git().Status.SquashMergeMessage()
+	}
+	if preservedMessage == "" && initialMessage == "" {
 		commitPrefixConfigs := self.commitPrefixConfigsForRepo()
 		for _, commitPrefixConfig := range commitPrefixConfigs {
 			prefixPattern := commitPrefixConfig.Pattern
@@ -232,16 +281,12 @@ func (self *WorkingTreeHelper) WithEnsureCommittableFiles(handler func() error) 
 	}
 
 	if !self.AnyStagedFiles() {
+		if nestedRepository, ok := lo.Find(self.c.Model().Files, self.IsEmbeddedRepository); ok {
+			return errors.New(self.CantStageNestedRepository(nestedRepository).Text)
+		}
+
 		if self.c.UserConfig().Gui.SkipNoStagedFilesWarning {
-			self.c.LogAction(self.c.Tr.Actions.StageAllFiles)
-			if err := self.c.Git().WorkingTree.StageAll(false); err != nil {
-				return err
-			}
-			self.c.Refresh(types.RefreshOptions{
-				Scope: []types.RefreshableView{types.FILES},
-				Then:  handler,
-			})
-			return nil
+			return self.stageAllAndThen(handler)
 		}
 
 		return self.promptToStageAllAndRetry(handler)
@@ -250,18 +295,24 @@ func (self *WorkingTreeHelper) WithEnsureCommittableFiles(handler func() error) 
 	return handler()
 }
 
+func (self *WorkingTreeHelper) stageAllAndThen(then func() error) error {
+	self.c.LogAction(self.c.Tr.Actions.StageAllFiles)
+	if err := self.c.Git().WorkingTree.StageAll(false); err != nil {
+		return err
+	}
+	self.c.Refresh(types.RefreshOptions{
+		Scope: []types.RefreshableView{types.FILES},
+		Then:  then,
+	})
+	return nil
+}
+
 func (self *WorkingTreeHelper) promptToStageAllAndRetry(retry func() error) error {
 	self.c.Confirm(types.ConfirmOpts{
 		Title:  self.c.Tr.NoFilesStagedTitle,
 		Prompt: self.c.Tr.NoFilesStagedPrompt,
 		HandleConfirm: func() error {
-			self.c.LogAction(self.c.Tr.Actions.StageAllFiles)
-			if err := self.c.Git().WorkingTree.StageAll(false); err != nil {
-				return err
-			}
-			self.c.Refresh(types.RefreshOptions{Scope: []types.RefreshableView{types.FILES}})
-
-			return retry()
+			return self.stageAllAndThen(retry)
 		},
 	})
 

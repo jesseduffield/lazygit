@@ -37,6 +37,12 @@ type CmdObj struct {
 
 	// can be set so that we don't run certain commands simultaneously
 	mutex *deadlock.Mutex
+
+	// see RecoverFromLockErrorWith()
+	lockErrorRecovery func() *CmdObj
+
+	// see TerminateWhenClosed()
+	terminate <-chan struct{}
 }
 
 type CredentialStrategy int
@@ -106,6 +112,14 @@ func (self *CmdObj) RemoveEnvVar(name string) *CmdObj {
 
 func (self *CmdObj) GetEnvVars() []string {
 	return self.cmd.Env
+}
+
+// SetEnviron replaces the command's whole environment, for a command that has
+// to run in the same one as another command rather than in this process's.
+func (self *CmdObj) SetEnviron(env []string) *CmdObj {
+	self.cmd.Env = env
+
+	return self
 }
 
 // sets the working directory
@@ -191,6 +205,46 @@ func (self *CmdObj) WithMutex(mutex *deadlock.Mutex) *CmdObj {
 	self.mutex = mutex
 
 	return self
+}
+
+// RecoverFromLockErrorWith sets what the git command runner does when this
+// command fails because another git process holds a lock (see
+// gitCmdObjRunner.retryOnLockError). Without it, the runner runs the command
+// again. That is wrong for a command that starts an operation of several
+// steps, such as a rebase, if the lock only stopped it partway through.
+//
+// The runner calls recovery after each failed attempt, including the last
+// one, so that recovery can also clean up after the command. It returns the
+// command to run next: this one to run it again, a different one (for
+// example, one that resumes the operation), or nil to give up and return the
+// error.
+func (self *CmdObj) RecoverFromLockErrorWith(recovery func() *CmdObj) *CmdObj {
+	self.lockErrorRecovery = recovery
+
+	return self
+}
+
+func (self *CmdObj) GetLockErrorRecovery() func() *CmdObj {
+	return self.lockErrorRecovery
+}
+
+// TerminateWhenClosed makes RunAndProcessLines ask the command to terminate
+// when the channel gets closed. Returning true from the callback stops the
+// command after it has output a line; this also stops a command that hasn't
+// output anything yet, such as a git log that has to go through the whole
+// history before it can output the first commit. On Windows, the command
+// still runs until it outputs a line.
+//
+// This is only used by RunAndProcessLines; the other ways of running a
+// command, e.g. Run or RunWithOutput, ignore it.
+func (self *CmdObj) TerminateWhenClosed(terminate <-chan struct{}) *CmdObj {
+	self.terminate = terminate
+
+	return self
+}
+
+func (self *CmdObj) GetTerminateChannel() <-chan struct{} {
+	return self.terminate
 }
 
 // runs the command and returns an error if any

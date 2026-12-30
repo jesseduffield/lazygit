@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/hosting_service"
@@ -28,9 +29,41 @@ func TestCaptureLocalCommitSelectionRange(t *testing.T) {
 			expected: &localCommitSelectionRange{
 				selectedHash:   "b",
 				rangeStartHash: "a",
-				selectedIdx:    1,
-				rangeStartIdx:  0,
 				mode:           traits.RangeSelectModeSticky,
+
+				onCurrentBranch:     true,
+				selectedBranchIdx:   1,
+				rangeStartBranchIdx: 0,
+			},
+		},
+		{
+			name:          "captures where the selected commits are among the commits of the current branch",
+			commits:       []*models.Commit{makeCommitOfOtherBranch("x"), makeCommits("a")[0], makeCommitOfOtherBranch("y"), makeCommits("b")[0]},
+			selectedIdx:   3,
+			rangeStartIdx: 1,
+			expected: &localCommitSelectionRange{
+				selectedHash:   "b",
+				rangeStartHash: "a",
+				mode:           traits.RangeSelectModeSticky,
+
+				onCurrentBranch:     true,
+				selectedBranchIdx:   1,
+				rangeStartBranchIdx: 0,
+			},
+		},
+		{
+			name:          "captures that a selected commit isn't on the current branch",
+			commits:       []*models.Commit{makeCommitOfOtherBranch("x"), makeCommits("a")[0]},
+			selectedIdx:   0,
+			rangeStartIdx: 1,
+			expected: &localCommitSelectionRange{
+				selectedHash:   "x",
+				rangeStartHash: "a",
+				mode:           traits.RangeSelectModeSticky,
+
+				onCurrentBranch:     false,
+				selectedBranchIdx:   0,
+				rangeStartBranchIdx: 0,
 			},
 		},
 		{
@@ -74,15 +107,12 @@ func TestFindLocalCommitSelectionRange(t *testing.T) {
 	type expectation struct {
 		selectedIdx   int
 		rangeStartIdx int
-		moved         bool
 		found         bool
 	}
 
 	selectionRange := localCommitSelectionRange{
 		selectedHash:   "b",
 		rangeStartHash: "c",
-		selectedIdx:    1,
-		rangeStartIdx:  2,
 		mode:           traits.RangeSelectModeSticky,
 	}
 
@@ -97,7 +127,6 @@ func TestFindLocalCommitSelectionRange(t *testing.T) {
 			expected: expectation{
 				selectedIdx:   2,
 				rangeStartIdx: 3,
-				moved:         true,
 				found:         true,
 			},
 		},
@@ -126,7 +155,6 @@ func TestFindLocalCommitSelectionRange(t *testing.T) {
 			expected: expectation{
 				selectedIdx:   2,
 				rangeStartIdx: 3,
-				moved:         true,
 				found:         true,
 			},
 		},
@@ -139,7 +167,6 @@ func TestFindLocalCommitSelectionRange(t *testing.T) {
 			expected: expectation{
 				selectedIdx:   0,
 				rangeStartIdx: 1,
-				moved:         true,
 				found:         true,
 			},
 		},
@@ -147,15 +174,138 @@ func TestFindLocalCommitSelectionRange(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			selectedIdx, rangeStartIdx, moved, found := findLocalCommitSelectionRange(testCase.commits, &selectionRange)
+			selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(testCase.commits, &selectionRange)
 			actual := expectation{
 				selectedIdx:   selectedIdx,
 				rangeStartIdx: rangeStartIdx,
-				moved:         moved,
 				found:         found,
 			}
 
 			assert.Equal(t, testCase.expected, actual)
+		})
+	}
+}
+
+func TestFindFirstLocalCommitSelectionRange(t *testing.T) {
+	commits := makeCommits("a", "b", "c", "d")
+	selection := func(selectedHash string, rangeStartHash string) *localCommitSelectionRange {
+		return &localCommitSelectionRange{selectedHash: selectedHash, rangeStartHash: rangeStartHash}
+	}
+
+	idx, selectedIdx, rangeStartIdx, found := findFirstLocalCommitSelectionRange(commits,
+		[]*localCommitSelectionRange{selection("x", "x"), selection("c", "d"), selection("b", "b")})
+	assert.True(t, found)
+	assert.Equal(t, 2, idx)
+	assert.Equal(t, 1, selectedIdx)
+	assert.Equal(t, 1, rangeStartIdx)
+
+	_, _, _, found = findFirstLocalCommitSelectionRange(commits,
+		[]*localCommitSelectionRange{selection("x", "x"), selection("c", "y")})
+	assert.False(t, found)
+}
+
+func TestFindLocalCommitSelectionRangeOfCurrentBranch(t *testing.T) {
+	// During a rebase with the whole git graph shown, the branch that is being
+	// rebased still points at the old commits
+	commits := []*models.Commit{
+		makeTodoCommitWithHash("b", todo.Pick),
+		makeCommitOfOtherBranch("b"),
+		makeCommits("a")[0],
+	}
+
+	selectionRange := localCommitSelectionRange{
+		selectedHash:   "b",
+		rangeStartHash: "b",
+		mode:           traits.RangeSelectModeNone,
+	}
+	selectedIdx, rangeStartIdx, found := findLocalCommitSelectionRange(commits, &selectionRange)
+	assert.True(t, found)
+	assert.Equal(t, 1, selectedIdx)
+	assert.Equal(t, 1, rangeStartIdx)
+
+	selectionRange.onCurrentBranch = true
+	selectedIdx, rangeStartIdx, found = findLocalCommitSelectionRange(commits, &selectionRange)
+	assert.True(t, found)
+	assert.Equal(t, 0, selectedIdx)
+	assert.Equal(t, 0, rangeStartIdx)
+}
+
+func TestLocalCommitSelectionRangeAtSamePlaceInCurrentBranch(t *testing.T) {
+	selectionRange := localCommitSelectionRange{
+		onCurrentBranch:     true,
+		selectedBranchIdx:   2,
+		rangeStartBranchIdx: 1,
+	}
+
+	commits := []*models.Commit{
+		makeCommitOfOtherBranch("x"),
+		makeCommits("a")[0],
+		makeCommitOfOtherBranch("y"),
+		makeCommits("b")[0],
+		makeCommits("c")[0],
+	}
+	selectedIdx, rangeStartIdx := selectionRange.atSamePlaceInCurrentBranch(commits)
+	assert.Equal(t, 4, selectedIdx)
+	assert.Equal(t, 3, rangeStartIdx)
+
+	// If the current branch has fewer commits now, it selects the last one
+	selectedIdx, rangeStartIdx = selectionRange.atSamePlaceInCurrentBranch(commits[:4])
+	assert.Equal(t, 3, selectedIdx)
+	assert.Equal(t, 3, rangeStartIdx)
+}
+
+func TestFindNewConflictedCommit(t *testing.T) {
+	testCases := []struct {
+		name            string
+		previousCommits []*models.Commit
+		commits         []*models.Commit
+		expectedIdx     *int
+	}{
+		{
+			name:            "finds a newly conflicted commit",
+			previousCommits: makeCommits("a", "b"),
+			commits: []*models.Commit{
+				makeCommits("a")[0],
+				makeConflictedCommit("b"),
+			},
+			expectedIdx: lo.ToPtr(1),
+		},
+		{
+			name: "finds a different conflicted commit",
+			previousCommits: []*models.Commit{
+				makeConflictedCommit("a"),
+			},
+			commits: []*models.Commit{
+				makeConflictedCommit("b"),
+			},
+			expectedIdx: lo.ToPtr(0),
+		},
+		{
+			name: "ignores the same conflicted commit",
+			previousCommits: []*models.Commit{
+				makeConflictedCommit("a"),
+			},
+			commits: []*models.Commit{
+				makeConflictedCommit("a"),
+			},
+			expectedIdx: nil,
+		},
+		{
+			name:            "reports not found when there is no conflict",
+			previousCommits: makeCommits("a"),
+			commits:         makeCommits("a", "b"),
+			expectedIdx:     nil,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			idx := findNewConflictedCommit(testCase.previousCommits, testCase.commits)
+
+			assert.Equal(t, testCase.expectedIdx != nil, idx != nil)
+			if idx != nil {
+				assert.Equal(t, *testCase.expectedIdx, *idx)
+			}
 		})
 	}
 }
@@ -252,6 +402,46 @@ func TestGetAuthenticatedGithubRemotes(t *testing.T) {
 	}, callsByHost)
 }
 
+func TestMarkWorktreeFiles(t *testing.T) {
+	worktreePath := filepath.Join("/", "path", "to", "repo")
+	worktrees := []*models.Worktree{
+		{Path: worktreePath},
+		{Path: filepath.Join(worktreePath, "worktree1")},
+		{Path: filepath.Join(worktreePath, "dir", "worktree2")},
+		{Path: filepath.Join("/", "path", "to", "worktree3")},
+	}
+
+	t.Run("marks the files that are worktrees", func(t *testing.T) {
+		files := []*models.File{
+			{Path: "file"},
+			{Path: "worktree1"},
+			{Path: "dir/worktree2"},
+			{Path: "dir"},
+		}
+
+		assert.True(t, markWorktreeFiles(files, worktrees, worktreePath))
+		assert.Equal(t, []*models.File{
+			{Path: "file"},
+			{Path: "worktree1", IsWorktree: true},
+			{Path: "dir/worktree2", IsWorktree: true},
+			{Path: "dir"},
+		}, files)
+	})
+
+	t.Run("reports no change when there is nothing to mark", func(t *testing.T) {
+		files := []*models.File{{Path: "file"}, {Path: "dir"}}
+
+		assert.False(t, markWorktreeFiles(files, worktrees, worktreePath))
+	})
+
+	t.Run("unmarks a file whose worktree is gone", func(t *testing.T) {
+		files := []*models.File{{Path: "worktree1", IsWorktree: true}}
+
+		assert.True(t, markWorktreeFiles(files, nil, worktreePath))
+		assert.Equal(t, []*models.File{{Path: "worktree1"}}, files)
+	})
+}
+
 func makeGithubRemoteInfoList(names ...string) []githubRemoteInfo {
 	return lo.Map(names, func(name string, _ int) githubRemoteInfo {
 		return makeGithubRemoteInfo(name, name)
@@ -281,10 +471,18 @@ func makeCommits(hashes ...string) []*models.Commit {
 	})
 }
 
+func makeCommitOfOtherBranch(hash string) *models.Commit {
+	return models.NewCommit(&utils.StringPool{}, models.NewCommitOpts{Hash: hash, NotOnCurrentBranch: true})
+}
+
 func makeTodoCommit(action todo.TodoCommand) *models.Commit {
 	return models.NewCommit(&utils.StringPool{}, models.NewCommitOpts{Action: action})
 }
 
 func makeTodoCommitWithHash(hash string, action todo.TodoCommand) *models.Commit {
 	return models.NewCommit(&utils.StringPool{}, models.NewCommitOpts{Hash: hash, Action: action})
+}
+
+func makeConflictedCommit(hash string) *models.Commit {
+	return models.NewCommit(&utils.StringPool{}, models.NewCommitOpts{Hash: hash, Status: models.StatusConflicted})
 }

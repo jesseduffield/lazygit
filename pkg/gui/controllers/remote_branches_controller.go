@@ -7,6 +7,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/gui/context"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/samber/lo"
 )
 
 type RemoteBranchesController struct {
@@ -87,6 +88,13 @@ func (self *RemoteBranchesController) GetKeybindings(opts types.KeybindingsOpts)
 			DisplayOnScreen:   true,
 		},
 		{
+			Keys:              opts.GetKeys(opts.Config.Branches.ToggleShowInGraph),
+			Handler:           self.withItems(self.toggleShowInGraph),
+			GetDisabledReason: self.require(self.itemRangeSelected()),
+			Description:       self.c.Tr.ToggleShowInGraph,
+			Tooltip:           self.c.Tr.ToggleShowInGraphTooltip,
+		},
+		{
 			Keys:        opts.GetKeys(opts.Config.Branches.SortOrder),
 			Handler:     self.createSortMenu,
 			Description: self.c.Tr.SortOrder,
@@ -114,22 +122,19 @@ func (self *RemoteBranchesController) GetKeybindings(opts types.KeybindingsOpts)
 func (self *RemoteBranchesController) GetOnRenderToMain() func() {
 	return func() {
 		self.c.Helpers().Diff.WithDiffModeCheck(func() {
-			var task types.UpdateTask
 			remoteBranch := self.context().GetSelected()
 			if remoteBranch == nil {
-				task = types.NewRenderStringTask("No branches for this remote")
-			} else {
-				cmdObj := self.c.Git().Branch.GetGraphCmdObj(remoteBranch.FullRefName())
-				task = types.NewRunCommandTask(cmdObj.GetCmd())
+				self.c.RenderToMainViews(types.RefreshMainOpts{
+					Pair: self.c.MainViewPairs().Normal,
+					Main: &types.ViewUpdateOpts{
+						Title: "Remote Branch",
+						Task:  types.NewRenderStringTask("No branches for this remote"),
+					},
+				})
+				return
 			}
 
-			self.c.RenderToMainViews(types.RefreshMainOpts{
-				Pair: self.c.MainViewPairs().Normal,
-				Main: &types.ViewUpdateOpts{
-					Title: "Remote Branch",
-					Task:  task,
-				},
-			})
+			self.c.Helpers().BranchLog.RenderLog(remoteBranch, "Remote Branch", nil)
 		})
 	}
 }
@@ -148,6 +153,11 @@ func (self *RemoteBranchesController) merge(selectedBranch *models.RemoteBranch)
 
 func (self *RemoteBranchesController) rebase(selectedBranch *models.RemoteBranch) error {
 	return self.c.Helpers().MergeAndRebase.RebaseOntoRef(selectedBranch.FullName())
+}
+
+func (self *RemoteBranchesController) toggleShowInGraph(branches []*models.RemoteBranch) error {
+	self.c.Helpers().HandPickedRefs.Toggle(lo.Map(branches, func(branch *models.RemoteBranch, _ int) models.Ref { return branch }))
+	return nil
 }
 
 func (self *RemoteBranchesController) createSortMenu() error {

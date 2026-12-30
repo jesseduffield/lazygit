@@ -3,6 +3,35 @@
   "$id": "https://github.com/jesseduffield/lazygit/pkg/config/user-config",
   "$ref": "#/$defs/UserConfig",
   "$defs": {
+    "BranchLogConfig": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "A name for the log, shown in the title of the main view."
+        },
+        "customLogCommand": {
+          "type": "string",
+          "description": "The command that prints the log. In git.branchLogs, '{{branchName}}' stands for the selected branch, remote branch or tag. Without a command, lazygit shows the log itself, with the commit graph of the commits panel."
+        },
+        "wrapLines": {
+          "type": "boolean",
+          "description": "Whether long lines of the log wrap. Turn this off for a log with a graph, because a line that wraps breaks up the graph. Only for a customLogCommand; the lines of lazygit's own log never wrap. Default: true"
+        },
+        "firstParent": {
+          "type": "boolean",
+          "description": "If true, lazygit's own log follows only the first parent of each merge commit, as git log --first-parent does. In the log of a branch that other branches were merged into, it shows the merge commits, but not the commits that they brought in. Not for a customLogCommand."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "ColorPatterns": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object",
+      "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-branch-color"
+    },
     "CommitConfig": {
       "properties": {
         "signOff": {
@@ -314,14 +343,63 @@
       "type": "object",
       "description": "Custom icons for filenames and file extensions\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-files-icon--color"
     },
-    "GitConfig": {
+    "DiffRendererConfig": {
       "properties": {
-        "pagers": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "stdinFilter",
+            "extDiff",
+            "rawGit",
+            "builtin"
+          ],
+          "description": "The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff' | 'rawGit' | 'builtin'"
+        },
+        "name": {
+          "type": "string",
+          "description": "A name for the diff renderer, shown in the notification when cycling renderers. If not set, the name is derived from the first word of the renderer command."
+        },
+        "colorArg": {
+          "type": "string",
+          "enum": [
+            "always",
+            "never"
+          ],
+          "description": "Value of the --color arg in the git diff command. Only used for type 'stdinFilter'. Some renderers want this to be set to 'always' and some want it set to 'never'."
+        },
+        "command": {
+          "type": "string",
+          "description": "The command to use for rendering diffs. This is either a stdinFilter or an external diff command, depending on the type field; not applicable if the type is 'rawGit' or 'builtin'.\ne.g.\ndiff-so-fancy\ndelta --dark --paging=never\nydiff -p cat\ndifft --color=always",
+          "examples": [
+            "delta --dark --paging=never",
+            "diff-so-fancy",
+            "ydiff -p cat",
+            "difft --color=always"
+          ]
+        },
+        "args": {
           "items": {
-            "$ref": "#/$defs/PagingConfig"
+            "type": "string"
           },
           "type": "array",
-          "description": "Array of pagers. Each entry has the following format:\n\n  # A name for the pager, shown in the notification when cycling pagers.\n  # If not set, the name is derived from the first word of the pager\n  # command (or of the external diff command).\n  name: \"\"\n\n  # Value of the --color arg in the git diff command. Some pagers want\n  # this to be set to 'always' and some want it set to 'never'\n  colorArg: \"always\"\n\n  # e.g.\n  # diff-so-fancy\n  # delta --dark --paging=never\n  # ydiff -p cat -s --wrap --width={{columnWidth}}\n  pager: \"\"\n\n  # e.g. 'difft --color=always'\n  externalDiffCommand: \"\"\n\n  # If true, Lazygit will use git's `diff.external` config for paging.\n  # The advantage over `externalDiffCommand` is that this can be\n  # configured per file type in .gitattributes; see\n  # https://git-scm.com/docs/gitattributes#_defining_an_external_diff_driver.\n  useExternalDiffGitConfig: false\n\n'pager', 'externalDiffCommand', and 'useExternalDiffGitConfig' are mutually exclusive; set at most one per entry.\n\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_Pagers.md for more information."
+          "description": "Extra arguments (array of strings) passed to the git command. Only applicable if the type is 'rawGit'."
+        },
+        "lineNumbers": {
+          "type": "boolean",
+          "description": "Whether to show line numbers next to the lines of the diff. Only applicable if the type is 'builtin'."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "GitConfig": {
+      "properties": {
+        "diffRenderers": {
+          "items": {
+            "$ref": "#/$defs/DiffRendererConfig"
+          },
+          "type": "array",
+          "description": "Array of diff renderers. If it is empty, lazygit uses its builtin renderer. Each entry has the following format:\n\n  # The type of diff renderer. One of: 'stdinFilter' (default) | 'extDiff'\n  # | 'rawGit' | 'builtin'\n  type: \"stdinFilter\"\n\n  # A name for the diff renderer, shown in the notification when cycling\n  # renderers. If not set, the name is derived from the first word of the\n  # renderer command.\n  name: \"\"\n\n  # Value of the --color arg in the git diff command. Only used for type\n  # 'stdinFilter'. Some renderers want this to be set to 'always' and some\n  # want it set to 'never'.\n  colorArg: \"always\"\n\n  # The command to use for rendering diffs. This is either a stdinFilter or\n  # an external diff command, depending on the type field; not applicable if\n  # the type is 'rawGit' or 'builtin'.\n  # e.g.\n  # diff-so-fancy\n  # delta --dark --paging=never\n  # ydiff -p cat\n  # difft --color=always\n  command: \"\"\n\n  # Extra arguments (array of strings) passed to the git command. Only\n  # applicable if the type is 'rawGit'.\n  args: []\n\n  # Whether to show line numbers next to the lines of the diff. Only\n  # applicable if the type is 'builtin'.\n  lineNumbers: false\n\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md for more information."
         },
         "commit": {
           "$ref": "#/$defs/CommitConfig",
@@ -343,10 +421,16 @@
             "main"
           ]
         },
-        "skipHookPrefix": {
-          "type": "string",
-          "description": "Prefix to use when skipping hooks. E.g. if set to 'WIP', then pre-commit hooks will be skipped when the commit message starts with 'WIP'",
-          "default": "WIP"
+        "skipHookPrefixes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Prefixes to use when skipping hooks. E.g. if set to ['WIP'], then pre-commit hooks will be skipped when the commit message starts with 'WIP'. The first entry in the array will be used for the \"Commit changes without pre-commit hook\" command.",
+          "default": [
+            "WIP"
+          ]
         },
         "autoFetch": {
           "type": "boolean",
@@ -370,7 +454,7 @@
             "onlyMainBranches",
             "allBranches"
           ],
-          "description": "If not \"none\", lazygit will automatically fast-forward local branches to match their upstream after fetching. Applies to branches that are not the currently checked out branch, and only to those that are strictly behind their upstream (as opposed to diverged).\nPossible values: 'none' | 'onlyMainBranches' | 'allBranches'",
+          "description": "If not \"none\", lazygit will automatically fast-forward local branches to match their upstream after fetching. Applies to branches that are not the currently checked out branch, and only to those that are strictly behind their upstream (as opposed to diverged). A branch that is checked out in another worktree is fast-forwarded there, unless that worktree has changes to tracked files or is in the middle of a rebase or bisect.\nPossible values: 'none' | 'onlyMainBranches' | 'allBranches'",
           "default": "onlyMainBranches"
         },
         "fetchAll": {
@@ -383,19 +467,24 @@
           "description": "If true, lazygit will automatically stage files that used to have merge conflicts but no longer do; and it will also ask you if you want to continue a merge or rebase if you've resolved all conflicts. If false, it won't do either of these things.",
           "default": true
         },
-        "branchLogCmd": {
-          "type": "string",
-          "description": "Command used when displaying the current branch git log in the main window",
-          "default": "git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --"
-        },
-        "allBranchesLogCmds": {
+        "branchLogs": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/BranchLogConfig"
           },
           "type": "array",
-          "description": "Commands used to display git log of all branches in the main window, they will be cycled in order of appearance (array of strings)",
+          "description": "The logs that the main window shows for the branch, remote branch or tag that is selected in its panel. With more than one, `|` and `\\` cycle through them. Each entry has the following format:\n\n  # A name for the log, shown in the title of the main view.\n  name: \"\"\n\n  # The command that prints the log. In git.branchLogs, '{{branchName}}'\n  # stands for the selected branch, remote branch or tag. Without a\n  # command, lazygit shows the log itself, with the commit graph of the\n  # commits panel.\n  customLogCommand: \"\"\n\n  # Whether long lines of the log wrap. Turn this off for a log with a\n  # graph, because a line that wraps breaks up the graph. Only for a\n  # customLogCommand; the lines of lazygit's own log never wrap.\n  wrapLines: true\n\n  # If true, lazygit's own log follows only the first parent of each\n  # merge commit, as git log --first-parent does. In the log of a branch\n  # that other branches were merged into, it shows the merge commits, but\n  # not the commits that they brought in. Not for a customLogCommand.\n  firstParent: false",
           "default": [
-            "git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium"
+            {}
+          ]
+        },
+        "allBranchesLogs": {
+          "items": {
+            "$ref": "#/$defs/BranchLogConfig"
+          },
+          "type": "array",
+          "description": "The logs of all branches that the status panel shows in the main window; they are cycled in order of appearance. The entries have the same format as those of branchLogs.",
+          "default": [
+            {}
           ]
         },
         "ignoreWhitespaceInDiffView": {
@@ -405,7 +494,7 @@
         },
         "diffContextSize": {
           "type": "integer",
-          "description": "The number of lines of context to show around each diff hunk. Can be changed from within Lazygit with the `{` and `}` keys.",
+          "description": "The number of lines of context to show around each diff hunk. Can be changed from within Lazygit with the `{` and `}` keys. The `\u0026` key toggles between this and showing whole files.",
           "default": 3
         },
         "renameSimilarityThreshold": {
@@ -476,7 +565,7 @@
         },
         "truncateCopiedCommitHashesTo": {
           "type": "integer",
-          "description": "When copying commit hashes to the clipboard, truncate them to this length. Set to 40 to disable truncation.",
+          "description": "When copying commit hashes to the clipboard, truncate them to this length. Set to 0 to disable truncation.",
           "default": 12
         }
       },
@@ -486,27 +575,6 @@
     },
     "GuiConfig": {
       "properties": {
-        "authorColors": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "type": "object",
-          "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-author-color"
-        },
-        "branchColors": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "type": "object",
-          "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-branch-color\nDeprecated: use branchColorPatterns instead"
-        },
-        "branchColorPatterns": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "type": "object",
-          "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-branch-color"
-        },
         "customIcons": {
           "$ref": "#/$defs/CustomIconsConfig",
           "description": "Custom icons for filenames and file extensions\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-files-icon--color"
@@ -535,7 +603,7 @@
         "tabWidth": {
           "type": "integer",
           "minimum": 1,
-          "description": "The number of spaces per tab; used for everything that's shown in the main view, but probably mostly relevant for diffs.\nNote that when using a pager, the pager has its own tab width setting, so you need to pass it separately in the pager command.",
+          "description": "The number of spaces per tab; used for everything that's shown in the main view, but probably mostly relevant for diffs.\nNote that when using a diff renderer, the renderer has its own tab width setting, so you need to pass it separately in the renderer command.",
           "default": 4
         },
         "mouseEvents": {
@@ -550,7 +618,7 @@
         },
         "skipDiscardChangeWarning": {
           "type": "boolean",
-          "description": "If true, do not show a warning when discarding changes in the staging view.",
+          "description": "If true, do not show a warning when discarding changes from a focused diff.",
           "default": false
         },
         "skipStashWarning": {
@@ -577,7 +645,7 @@
           "type": "number",
           "maximum": 1,
           "minimum": 0,
-          "description": "Fraction of the total screen width to use for the left side section. You may want to pick a small number (e.g. 0.2) if you're using a narrow screen, so that you can see more of the main section.\nNumber from 0 to 1.0.",
+          "description": "Deprecated: drag the boundary between the side panels and the main view with the mouse instead.\nUntil you do that, this is the fraction of the screen width (or of its height in portrait mode) that the side panels take up.",
           "default": 0.3333
         },
         "expandFocusedSidePanel": {
@@ -639,14 +707,14 @@
           "description": "How the window is split when in half screen mode (i.e. after hitting '+' once).\nPossible values:\n- 'left': split the window horizontally (side panel on the left, main view on the right)\n- 'top': split the window vertically (side panel on top, main view below)",
           "default": "left"
         },
-        "wrapLinesInStagingView": {
+        "wrapLinesInDiffView": {
           "type": "boolean",
-          "description": "If true, wrap lines in the staging view to the width of the view. This makes it much easier to work with diffs that have long lines, e.g. paragraphs of markdown text.",
+          "description": "If true, wrap lines in focused diffs to the width of the view. This makes it much easier to work with diffs that have long lines, e.g. paragraphs of markdown text.\nIf false, scroll a focused diff sideways with the scrollLeft and scrollRight keys (H and L by default).",
           "default": true
         },
-        "useHunkModeInStagingView": {
+        "useHunkModeInDiffView": {
           "type": "boolean",
-          "description": "If true, hunk selection mode will be enabled by default when entering the staging view.",
+          "description": "If true, hunk selection mode will be enabled by default when focusing a diff.",
           "default": true
         },
         "language": {
@@ -660,9 +728,11 @@
             "nl",
             "ja",
             "ko",
-            "ru"
+            "ru",
+            "pt",
+            "es"
           ],
-          "description": "One of 'auto' (default) | 'en' | 'zh-CN' | 'zh-TW' | 'pl' | 'nl' | 'ja' | 'ko' | 'ru' | 'pt'",
+          "description": "One of 'auto' (default) | 'en' | 'zh-CN' | 'zh-TW' | 'pl' | 'nl' | 'ja' | 'ko' | 'ru' | 'pt' | 'es'",
           "default": "auto"
         },
         "timeFormat": {
@@ -675,9 +745,443 @@
           "description": "Format used when displaying time if the time is less than 24 hours ago.\nUses Go's time format syntax: https://pkg.go.dev/time#Time.Format",
           "default": "3:04PM"
         },
+        "colorScheme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "dark",
+            "light"
+          ],
+          "description": "Whether the terminal has a dark or a light background. This decides whether 'darkTheme' or 'lightTheme' applies, and the colors of authors are picked to stand out against it.\nOne of: 'auto' (default) | 'dark' | 'light'\nWith 'auto', lazygit asks the terminal, and assumes a dark background if the terminal doesn't tell.",
+          "default": "auto"
+        },
         "theme": {
-          "$ref": "#/$defs/ThemeConfig",
+          "properties": {
+            "activeBorderColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Border color of focused window",
+              "default": [
+                "green",
+                "bold"
+              ]
+            },
+            "inactiveBorderColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Border color of non-focused windows",
+              "default": [
+                "default"
+              ]
+            },
+            "searchingActiveBorderColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Border color of focused window when searching in that window",
+              "default": [
+                "cyan",
+                "bold"
+              ]
+            },
+            "optionsTextColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Color of keybindings help text in the bottom line",
+              "default": [
+                "blue"
+              ]
+            },
+            "selectedLineFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Color and attributes of the text of the selected line. The attributes are added to those of the text, and a color replaces the colors of the text.\nSet it to 'default' to leave the text as it is, e.g. if you don't want the selected line in bold.",
+              "default": [
+                "bold"
+              ]
+            },
+            "selectedLineBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Background color of selected line.\nDefault: 'blue' if the terminal has a dark background, or a suitable RGB blue computed from the background color if it is light.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#highlighting-the-selected-line"
+            },
+            "inactiveViewSelectedLineBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Background color of selected line when view doesn't have focus.\nDefault: a suitable RGB grey computed from the terminal's background color."
+            },
+            "cherryPickedCommitFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Foreground color of copied commit",
+              "default": [
+                "blue"
+              ]
+            },
+            "cherryPickedCommitBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Background color of copied commit",
+              "default": [
+                "cyan"
+              ]
+            },
+            "markedBaseCommitFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "Foreground color of marked base commit (for rebase)",
+              "default": [
+                "blue"
+              ]
+            },
+            "markedBaseCommitBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "Background color of marked base commit (for rebase)",
+              "default": [
+                "yellow"
+              ]
+            },
+            "unstagedChangesColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Color for file with unstaged changes",
+              "default": [
+                "red"
+              ]
+            },
+            "defaultFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Default text color",
+              "default": [
+                "default"
+              ]
+            },
+            "authorColors": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object",
+              "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-author-color"
+            },
+            "branchColorPatterns": {
+              "$ref": "#/$defs/ColorPatterns",
+              "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-branch-color"
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
           "description": "Config relating to colors and styles.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#color-attributes"
+        },
+        "darkTheme": {
+          "properties": {
+            "activeBorderColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Border color of focused window"
+            },
+            "inactiveBorderColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Border color of non-focused windows"
+            },
+            "searchingActiveBorderColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Border color of focused window when searching in that window"
+            },
+            "optionsTextColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Color of keybindings help text in the bottom line"
+            },
+            "selectedLineFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Color and attributes of the text of the selected line. The attributes are added to those of the text, and a color replaces the colors of the text.\nSet it to 'default' to leave the text as it is, e.g. if you don't want the selected line in bold."
+            },
+            "selectedLineBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Background color of selected line.\nDefault: 'blue' if the terminal has a dark background, or a suitable RGB blue computed from the background color if it is light.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#highlighting-the-selected-line"
+            },
+            "inactiveViewSelectedLineBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Background color of selected line when view doesn't have focus.\nDefault: a suitable RGB grey computed from the terminal's background color."
+            },
+            "cherryPickedCommitFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Foreground color of copied commit"
+            },
+            "cherryPickedCommitBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Background color of copied commit"
+            },
+            "markedBaseCommitFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "Foreground color of marked base commit (for rebase)"
+            },
+            "markedBaseCommitBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "Background color of marked base commit (for rebase)"
+            },
+            "unstagedChangesColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Color for file with unstaged changes"
+            },
+            "defaultFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Default text color"
+            },
+            "authorColors": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object",
+              "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-author-color"
+            },
+            "branchColorPatterns": {
+              "$ref": "#/$defs/ColorPatterns",
+              "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-branch-color"
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "description": "Colors and styles that override those in 'theme' when the terminal has a dark background. It has the same fields as 'theme'.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#themes-for-dark-and-light-backgrounds"
+        },
+        "lightTheme": {
+          "properties": {
+            "activeBorderColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Border color of focused window"
+            },
+            "inactiveBorderColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Border color of non-focused windows"
+            },
+            "searchingActiveBorderColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Border color of focused window when searching in that window"
+            },
+            "optionsTextColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Color of keybindings help text in the bottom line"
+            },
+            "selectedLineFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Color and attributes of the text of the selected line. The attributes are added to those of the text, and a color replaces the colors of the text.\nSet it to 'default' to leave the text as it is, e.g. if you don't want the selected line in bold."
+            },
+            "selectedLineBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Background color of selected line.\nDefault: 'blue' if the terminal has a dark background, or a suitable RGB blue computed from the background color if it is light.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#highlighting-the-selected-line"
+            },
+            "inactiveViewSelectedLineBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Background color of selected line when view doesn't have focus.\nDefault: a suitable RGB grey computed from the terminal's background color."
+            },
+            "cherryPickedCommitFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Foreground color of copied commit"
+            },
+            "cherryPickedCommitBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Background color of copied commit"
+            },
+            "markedBaseCommitFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "Foreground color of marked base commit (for rebase)"
+            },
+            "markedBaseCommitBgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "Background color of marked base commit (for rebase)"
+            },
+            "unstagedChangesColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Color for file with unstaged changes"
+            },
+            "defaultFgColor": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Default text color"
+            },
+            "authorColors": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object",
+              "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-author-color"
+            },
+            "branchColorPatterns": {
+              "$ref": "#/$defs/ColorPatterns",
+              "description": "See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-branch-color"
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "description": "Colors and styles that override those in 'theme' when the terminal has a light background. It has the same fields as 'theme'.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#themes-for-dark-and-light-backgrounds"
         },
         "commitLength": {
           "$ref": "#/$defs/CommitLengthConfig",
@@ -718,6 +1222,11 @@
           "description": "If true, show the number of lines changed per file in the Files view",
           "default": false
         },
+        "separateStagedAndUnstagedFiles": {
+          "type": "boolean",
+          "description": "If true, the Files view shows the files with unstaged changes and the files with staged changes in two separate sections. A file that has both appears in both sections.\nThe main view then shows only the changes of the selected row's section, so 'splitDiff' doesn't apply to the Files view.",
+          "default": true
+        },
         "showRandomTip": {
           "type": "boolean",
           "description": "If true, show a random tip in the command log when Lazygit starts",
@@ -756,6 +1265,16 @@
           "type": "boolean",
           "description": "If true (default), file icons are shown in the file views. Only relevant if NerdFontsVersion is not empty.",
           "default": true
+        },
+        "commitGraphStyle": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "classic",
+            "detailed"
+          ],
+          "description": "How the commit graph is drawn.\nOne of: 'auto' (default) | 'classic' | 'detailed'\n'detailed' connects the lines to the commit circles, and shows exactly where branches fork off and merge. It draws the graph with the git branch drawing symbols (U+F5D0 to U+F60D), so it needs a terminal that draws these itself: kitty, Ghostty, Rex, WezTerm (nightly builds), Contour, or VS Code's terminal with GPU acceleration. Other terminals need a font that contains them, such as https://github.com/rbong/flog-symbols.\n'auto' uses 'detailed' if lazygit recognizes the terminal as one that draws these symbols (kitty, Ghostty and Rex), and 'classic' otherwise.",
+          "default": "auto"
         },
         "commitAuthorShortLength": {
           "type": "integer",
@@ -1214,6 +1733,20 @@
             }
           ],
           "default": "s"
+        },
+        "toggleShowInGraph": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "e"
         }
       },
       "additionalProperties": false,
@@ -1997,6 +2530,34 @@
             "l"
           ]
         },
+        "prevFile": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "N"
+        },
+        "nextFile": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "n"
+        },
         "toggleSelectHunk": {
           "oneOf": [
             {
@@ -2038,6 +2599,34 @@
             }
           ],
           "default": "E"
+        },
+        "showOriginOfLine": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003center\u003e"
+        },
+        "findMatchingDiffLine": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "M"
         }
       },
       "additionalProperties": false,
@@ -2206,21 +2795,6 @@
             "\u003cctrl+c\u003e"
           ]
         },
-        "quit-alt1": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `quit` instead.",
-          "default": "\u003cctrl+c\u003e"
-        },
         "suspendApp": {
           "oneOf": [
             {
@@ -2310,36 +2884,6 @@
             "\u003cdown\u003e",
             "j"
           ]
-        },
-        "prevItem-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `prevItem` instead.",
-          "default": "k"
-        },
-        "nextItem-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `nextItem` instead.",
-          "default": "j"
         },
         "prevPage": {
           "oneOf": [
@@ -2431,36 +2975,6 @@
             "\u003cend\u003e"
           ]
         },
-        "gotoTop-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `gotoTop` instead.",
-          "default": "\u003chome\u003e"
-        },
-        "gotoBottom-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `gotoBottom` instead.",
-          "default": "\u003cend\u003e"
-        },
         "toggleRangeSelect": {
           "oneOf": [
             {
@@ -2539,66 +3053,6 @@
             "\u003ctab\u003e"
           ]
         },
-        "prevBlock-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `prevBlock` instead.",
-          "default": "h"
-        },
-        "nextBlock-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `nextBlock` instead.",
-          "default": "l"
-        },
-        "nextBlock-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `nextBlock` instead.",
-          "default": "\u003ctab\u003e"
-        },
-        "prevBlock-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `prevBlock` instead.",
-          "default": "\u003cbacktab\u003e"
-        },
         "jumpToBlock": {
           "items": {
             "oneOf": [
@@ -2635,6 +3089,54 @@
             }
           ],
           "default": "0"
+        },
+        "jumpToFile": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u003cctrl+g\u003e"
+        },
+        "jumpBack": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": [
+            "\u003calt+left\u003e",
+            "\u003calt+b\u003e"
+          ]
+        },
+        "jumpForward": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": [
+            "\u003calt+right\u003e",
+            "\u003calt+f\u003e"
+          ]
         },
         "nextMatch": {
           "oneOf": [
@@ -2840,21 +3342,6 @@
             "\u003cctrl+s\u003e"
           ]
         },
-        "confirmInEditor-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `confirmInEditor` instead.",
-          "default": "\u003cctrl+s\u003e"
-        },
         "remove": {
           "oneOf": [
             {
@@ -2960,66 +3447,6 @@
             "J",
             "\u003cctrl+d\u003e"
           ]
-        },
-        "scrollUpMain-alt1": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollUpMain` instead.",
-          "default": "K"
-        },
-        "scrollDownMain-alt1": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollDownMain` instead.",
-          "default": "J"
-        },
-        "scrollUpMain-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollUpMain` instead.",
-          "default": "\u003cctrl+u\u003e"
-        },
-        "scrollDownMain-alt2": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `scrollDownMain` instead.",
-          "default": "\u003cctrl+d\u003e"
         },
         "executeShellCommand": {
           "oneOf": [
@@ -3163,7 +3590,7 @@
           ],
           "default": "_"
         },
-        "cyclePagers": {
+        "cycleDiffRenderers": {
           "oneOf": [
             {
               "type": "string"
@@ -3177,7 +3604,7 @@
           ],
           "default": "|"
         },
-        "cyclePagersReverse": {
+        "cycleDiffRenderersReverse": {
           "oneOf": [
             {
               "type": "string"
@@ -3249,21 +3676,6 @@
             "W",
             "\u003cctrl+e\u003e"
           ]
-        },
-        "diffingMenu-alt": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Deprecated: add the key to `diffingMenu` instead.",
-          "default": "\u003cctrl+e\u003e"
         },
         "copyToClipboard": {
           "oneOf": [
@@ -3363,6 +3775,20 @@
           ],
           "default": "{"
         },
+        "toggleWholeFileInDiffView": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "\u0026"
+        },
         "increaseRenameSimilarityThreshold": {
           "oneOf": [
             {
@@ -3418,6 +3844,20 @@
             }
           ],
           "default": "\u003calt+shift+c\u003e"
+        },
+        "showCommitMessage": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "u"
         }
       },
       "additionalProperties": false,
@@ -3430,10 +3870,9 @@
           "enum": [
             "date-order",
             "author-date-order",
-            "topo-order",
-            "default"
+            "topo-order"
           ],
-          "description": "One of: 'date-order' | 'author-date-order' | 'topo-order' | 'default'\n'topo-order' makes it easier to read the git log graph, but commits may not appear chronologically. See https://git-scm.com/docs/\n\nCan be changed from within Lazygit with `Log menu -\u003e Commit sort order` (`\u003cctrl+l\u003e` in the commits window by default).",
+          "description": "One of: 'date-order' | 'author-date-order' | 'topo-order'\n'topo-order' makes it easier to read the git log graph, but commits may not appear chronologically. See https://git-scm.com/docs/\n\nCan be changed from within Lazygit with `Log menu -\u003e Commit sort order` (`\u003cctrl+l\u003e` in the commits window by default).",
           "default": "topo-order"
         },
         "showGraph": {
@@ -3448,8 +3887,20 @@
         },
         "showWholeGraph": {
           "type": "boolean",
-          "description": "displays the whole git graph by default in the commits view (equivalent to passing the `--all` argument to `git log`)",
+          "description": "Displays the whole git graph by default in the commits view: the commits of the branches that 'wholeGraphBranches' names, not only those of the checked-out branch\n\nCan be toggled from within lazygit with `Log menu -\u003e Show other branches` (`\u003cctrl+l\u003e` in the commits window by default).",
           "default": false
+        },
+        "wholeGraphBranches": {
+          "type": "string",
+          "enum": [
+            "upstream",
+            "local",
+            "localAndUpstreams",
+            "localAndRemote",
+            "all"
+          ],
+          "description": "Which branches the whole git graph shows besides the checked-out branch.\nOne of: 'upstream' | 'local' | 'localAndUpstreams' | 'localAndRemote' | 'all'\n'upstream' is the upstream of the checked-out branch, 'localAndUpstreams' the local branches and their upstreams, and 'all' the local and remote branches and the tags.\n\nCan be changed from within Lazygit with `Log menu -\u003e Which other branches to show` (`\u003cctrl+l\u003e` in the commits window by default).",
+          "default": "localAndUpstreams"
         }
       },
       "additionalProperties": false,
@@ -3472,7 +3923,7 @@
         },
         "squashMergeMessage": {
           "type": "string",
-          "description": "The commit message to use for a squash merge commit. Can contain \"{{selectedRef}}\" and \"{{currentBranch}}\" placeholders.",
+          "description": "The commit message to use for a squash merge commit. Can contain \"{{selectedRef}}\" and \"{{currentBranch}}\" placeholders.\nIf HEAD is detached, \"{{currentBranch}}\" is the branch being rebased, or \"HEAD\" if no rebase is in progress.",
           "default": "Squash merge {{selectedRef}} into {{currentBranch}}"
         }
       },
@@ -3544,41 +3995,6 @@
       "type": "object",
       "description": "Config relating to things outside of Lazygit like how files are opened, copying to clipboard, etc"
     },
-    "PagingConfig": {
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "A name for the pager, shown in the notification when cycling pagers. If not set, the name is derived from the first word of the pager command (or of the external diff command)."
-        },
-        "colorArg": {
-          "type": "string",
-          "enum": [
-            "always",
-            "never"
-          ],
-          "description": "Value of the --color arg in the git diff command. Some pagers want this to be set to 'always' and some want it set to 'never'"
-        },
-        "pager": {
-          "type": "string",
-          "description": "e.g.\ndiff-so-fancy\ndelta --dark --paging=never\nydiff -p cat -s --wrap --width={{columnWidth}}",
-          "examples": [
-            "delta --dark --paging=never",
-            "diff-so-fancy",
-            "ydiff -p cat -s --wrap --width={{columnWidth}}"
-          ]
-        },
-        "externalDiffCommand": {
-          "type": "string",
-          "description": "e.g. 'difft --color=always'"
-        },
-        "useExternalDiffGitConfig": {
-          "type": "boolean",
-          "description": "If true, Lazygit will use git's `diff.external` config for paging. The advantage over `externalDiffCommand` is that this can be configured per file type in .gitattributes; see https://git-scm.com/docs/gitattributes#_defining_an_external_diff_driver."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
-    },
     "RefresherConfig": {
       "properties": {
         "refreshInterval": {
@@ -3631,171 +4047,22 @@
           "type": "array",
           "description": "The frames of the spinner animation.",
           "default": [
-            "|",
-            "/",
-            "-",
-            "\\"
+            "●∙∙",
+            "∙●∙",
+            "∙∙●",
+            "∙●∙"
           ]
         },
         "rate": {
           "type": "integer",
           "minimum": 1,
           "description": "The \"speed\" of the spinner in milliseconds.",
-          "default": 50
+          "default": 180
         }
       },
       "additionalProperties": false,
       "type": "object",
       "description": "Config relating to the spinner."
-    },
-    "ThemeConfig": {
-      "properties": {
-        "activeBorderColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Border color of focused window",
-          "default": [
-            "green",
-            "bold"
-          ]
-        },
-        "inactiveBorderColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Border color of non-focused windows",
-          "default": [
-            "default"
-          ]
-        },
-        "searchingActiveBorderColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Border color of focused window when searching in that window",
-          "default": [
-            "cyan",
-            "bold"
-          ]
-        },
-        "optionsTextColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Color of keybindings help text in the bottom line",
-          "default": [
-            "blue"
-          ]
-        },
-        "selectedLineBgColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Background color of selected line.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#highlighting-the-selected-line",
-          "default": [
-            "blue"
-          ]
-        },
-        "inactiveViewSelectedLineBgColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Background color of selected line when view doesn't have focus.",
-          "default": [
-            "bold"
-          ]
-        },
-        "cherryPickedCommitFgColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Foreground color of copied commit",
-          "default": [
-            "blue"
-          ]
-        },
-        "cherryPickedCommitBgColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Background color of copied commit",
-          "default": [
-            "cyan"
-          ]
-        },
-        "markedBaseCommitFgColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Foreground color of marked base commit (for rebase)",
-          "default": [
-            "blue"
-          ]
-        },
-        "markedBaseCommitBgColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Background color of marked base commit (for rebase)",
-          "default": [
-            "yellow"
-          ]
-        },
-        "unstagedChangesColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Color for file with unstaged changes",
-          "default": [
-            "red"
-          ]
-        },
-        "defaultFgColor": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Default text color",
-          "default": [
-            "default"
-          ]
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "Config relating to colors and styles.\nSee https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#color-attributes"
     },
     "UpdateConfig": {
       "properties": {
@@ -3806,14 +4073,14 @@
             "background",
             "never"
           ],
-          "description": "One of: 'prompt' (default) | 'background' | 'never'",
+          "description": "One of: 'prompt' (default) | 'background' | 'never'\n'prompt': check for updates regularly, and remind you when there is one.\n'background': like 'prompt', but if lazygit was installed from one of our release archives, install updates without asking.\n'never': check for updates, and show a note in the bottom-right corner when there is one, but don't remind you of it. To turn off the checks, set 'days' to 0.",
           "default": "prompt"
         },
         "days": {
           "type": "integer",
           "minimum": 0,
-          "description": "Period in days between update checks",
-          "default": 14
+          "description": "Period in days between update checks. Set it to 0 to turn off the checks; you can still check for an update with 'u' in the status panel.",
+          "default": 1
         }
       },
       "additionalProperties": false,

@@ -16,7 +16,7 @@ var CheckForConflicts = NewIntegrationTest(NewIntegrationTestArgs{
 	SetupConfig: func(cfg *config.AppConfig) {
 		cfg.GetUserConfig().CustomCommands = []config.CustomCommand{
 			{
-				Key:     config.Keybinding{"m"},
+				Key:     config.NewKeybinding("m"),
 				Context: "localBranches",
 				Command: "git merge {{ .SelectedLocalBranch.Name | quote }}",
 				After: &config.CustomCommandAfterHook{
@@ -35,7 +35,7 @@ var CheckForConflicts = NewIntegrationTest(NewIntegrationTestArgs{
 				Contains("second-change-branch"),
 			).
 			NavigateToLine(Contains("second-change-branch")).
-			Press(config.Keybinding{"m"})
+			Press(config.NewKeybinding("m"))
 
 		t.Common().AcknowledgeConflicts()
 	},

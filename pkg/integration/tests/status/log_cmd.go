@@ -9,8 +9,11 @@ var LogCmd = NewIntegrationTest(NewIntegrationTestArgs{
 	Description:  "Cycle between two different log commands in the Status view",
 	ExtraCmdArgs: []string{},
 	Skip:         false,
-	SetupConfig: func(config *config.AppConfig) {
-		config.GetUserConfig().Git.AllBranchesLogCmds = []string{`echo "view1"`, `echo "view2"`}
+	SetupConfig: func(cfg *config.AppConfig) {
+		cfg.GetUserConfig().Git.AllBranchesLogs = []config.BranchLogConfig{
+			{CustomLogCommand: `echo "view1"`},
+			{CustomLogCommand: `echo "view2"`},
+		}
 	},
 	SetupRepo: func(shell *Shell) {},
 	Run: func(t *TestDriver, keys config.KeybindingConfig) {

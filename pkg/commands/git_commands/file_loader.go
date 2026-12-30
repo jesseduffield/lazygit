@@ -8,6 +8,8 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/samber/lo"
 )
 
 type FileLoaderConfig interface {
@@ -16,17 +18,19 @@ type FileLoaderConfig interface {
 
 type FileLoader struct {
 	*GitCommon
-	cmd         oscommands.ICmdObjBuilder
-	config      FileLoaderConfig
-	getFileType func(string) string
+	cmd              oscommands.ICmdObjBuilder
+	config           FileLoaderConfig
+	getFileType      func(string) string
+	getDirectoryKind func(dirPath string, worktreeGitDirPath string) models.DirectoryKind
 }
 
 func NewFileLoader(gitCommon *GitCommon, cmd oscommands.ICmdObjBuilder, config FileLoaderConfig) *FileLoader {
 	return &FileLoader{
-		GitCommon:   gitCommon,
-		cmd:         cmd,
-		getFileType: oscommands.FileType,
-		config:      config,
+		GitCommon:        gitCommon,
+		cmd:              cmd,
+		getFileType:      oscommands.FileType,
+		getDirectoryKind: directoryKind,
+		config:           config,
 	}
 }
 
@@ -73,10 +77,25 @@ func (self *FileLoader) GetStatusFiles(opts GetStatusFileOptions) []*models.File
 			continue
 		}
 
+		// git status reports a directory that it doesn't descend into with a
+		// trailing slash. This is the case for a nested repository, and for
+		// any untracked directory if status.showUntrackedFiles is "normal". We
+		// take the slash off so that the file tree shows the directory as a
+		// single entry; it would otherwise split the path into a directory and
+		// a file without a name.
+		path, isDirectory := strings.CutSuffix(status.Path, "/")
+
 		file := &models.File{
-			Path:          status.Path,
+			Path:          path,
 			PreviousPath:  status.PreviousPath,
 			DisplayString: status.StatusString,
+		}
+
+		if isDirectory {
+			file.DirectoryKind = self.getDirectoryKind(
+				filepath.Join(self.repoPaths.WorktreePath(), path),
+				self.repoPaths.WorktreeGitDirPath(),
+			)
 		}
 
 		if diff, ok := fileDiffs[status.Path]; ok {
@@ -88,27 +107,86 @@ func (self *FileLoader) GetStatusFiles(opts GetStatusFileOptions) []*models.File
 		files = append(files, file)
 	}
 
-	// Go through the files to see if any of these files are actually worktrees
-	// so that we can render them correctly
-	worktreePaths := linkedWortkreePaths(self.Fs, self.repoPaths.RepoGitDirPath())
-	for _, file := range files {
-		for _, worktreePath := range worktreePaths {
-			absFilePath, err := filepath.Abs(file.Path)
-			if err != nil {
-				self.Log.Error(err)
-				continue
-			}
-			if absFilePath == worktreePath {
-				file.IsWorktree = true
-				// `git status` renders this worktree as a folder with a trailing slash but we'll represent it as a singular worktree
-				// If we include the slash, it will be rendered as a folder with a null file inside.
-				file.Path = strings.TrimSuffix(file.Path, "/")
-				break
-			}
+	self.setConflictMarkerSizes(files)
+
+	return files
+}
+
+// directoryKind tells what kind of directory git status reported as a whole.
+// dirPath is the directory's absolute path, and worktreeGitDirPath is the git
+// dir of the worktree that we're in.
+func directoryKind(dirPath string, worktreeGitDirPath string) models.DirectoryKind {
+	gitDir, ok := GitDirOfRepo(dirPath)
+	if !ok {
+		return models.PlainDirectory
+	}
+
+	// git keeps the git dir of a submodule in the "modules" directory of the
+	// git dir of the worktree that it is checked out in, and puts a .git file
+	// into the submodule's directory that points there. That .git file stays
+	// when a commit removes the submodule.
+	if relPath, ok := utils.RelPathInside(filepath.Join(worktreeGitDirPath, "modules"), gitDir); ok && relPath != "." {
+		return models.RemovedSubmodule
+	}
+
+	return models.NestedRepository
+}
+
+// Looks up how long the conflict markers in the conflicted files are. We ask
+// git for all of them at once, because spawning a process per file would be
+// painfully slow when hundreds of files are conflicted (especially on Windows).
+func (self *FileLoader) setConflictMarkerSizes(files []*models.File) {
+	conflictedFiles := lo.Filter(files, func(file *models.File, _ int) bool {
+		return file.HasInlineMergeConflicts
+	})
+	if len(conflictedFiles) == 0 {
+		return
+	}
+
+	paths := lo.Map(conflictedFiles, func(file *models.File, _ int) string {
+		return file.Path
+	})
+
+	markerSizes, err := self.getConflictMarkerSizes(paths)
+	if err != nil {
+		self.Log.Error(err)
+		return
+	}
+
+	for _, file := range conflictedFiles {
+		file.ConflictMarkerSize = markerSizes[file.Path]
+	}
+}
+
+func (self *FileLoader) getConflictMarkerSizes(paths []string) (map[string]int, error) {
+	cmdArgs := NewGitCmd("check-attr").
+		Arg("-z").
+		Arg("--stdin").
+		Arg("conflict-marker-size").
+		ToArgv()
+
+	// -z makes git both read the paths and write its output NUL-separated, so
+	// that paths containing newlines don't throw us off.
+	output, _, err := self.cmd.New(cmdArgs).
+		SetStdin(strings.Join(paths, "\x00")).
+		DontLog().
+		RunWithOutputs()
+	if err != nil {
+		return nil, err
+	}
+
+	markerSizes := map[string]int{}
+	fields := strings.Split(output, "\x00")
+	// Each path yields a path/attribute/value triple; the value is either a
+	// number or something like "unspecified", in which case we leave the marker
+	// size at 0 to say that git's default applies.
+	for i := 0; i+2 < len(fields); i += 3 {
+		if markerSize, err := strconv.Atoi(fields[i+2]); err == nil && markerSize > 0 {
+			markerSizes[fields[i]] = markerSize
 		}
 	}
 
-	return files
+	return markerSizes, nil
 }
 
 type FileDiff struct {
@@ -182,7 +260,7 @@ func (self *FileLoader) gitStatus(opts GitStatusOptions) ([]FileStatus, error) {
 		ArgIfElse(
 			opts.NoRenames,
 			"--no-renames",
-			fmt.Sprintf("--find-renames=%d%%", self.UserConfig().Git.RenameSimilarityThreshold),
+			fmt.Sprintf("--find-renames=%d%%", self.diffOptionsManager.RenameSimilarityThreshold()),
 		).
 		ToArgv()
 

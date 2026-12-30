@@ -3,7 +3,13 @@ package git_commands
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+
+	"github.com/jesseduffield/generics/set"
+	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/utils"
+	"github.com/samber/lo"
 )
 
 type BisectCommands struct {
@@ -19,10 +25,7 @@ func NewBisectCommands(gitCommon *GitCommon) *BisectCommands {
 // This command is pretty cheap to run so we're not storing the result anywhere.
 // But if it becomes problematic we can chang that.
 func (self *BisectCommands) GetInfo() *BisectInfo {
-	return self.GetInfoForGitDir(self.repoPaths.WorktreeGitDirPath())
-}
-
-func (self *BisectCommands) GetInfoForGitDir(gitDir string) *BisectInfo {
+	gitDir := self.repoPaths.WorktreeGitDirPath()
 	var err error
 	info := &BisectInfo{started: false, log: self.Log, newTerm: "bad", oldTerm: "good"}
 	// we return nil if we're not in a git bisect session.
@@ -57,26 +60,20 @@ func (self *BisectCommands) GetInfoForGitDir(gitDir string) *BisectInfo {
 		info.oldTerm = splitContent[1]
 	}
 
-	bisectRefsDir := filepath.Join(gitDir, "refs", "bisect")
-	files, err := os.ReadDir(bisectRefsDir)
+	refsArgs := NewGitCmd("for-each-ref").
+		Arg("--format=%(objectname) %(refname:lstrip=2)").
+		Arg("refs/bisect").
+		ToArgv()
+	refs, _, err := self.cmd.New(refsArgs).DontLog().RunWithOutputs()
 	if err != nil {
 		self.Log.Infof("error getting git bisect info: %s", err.Error())
 		return info
 	}
 
 	info.statusMap = make(map[string]BisectStatus)
-	for _, file := range files {
+	for _, line := range utils.SplitLines(refs) {
 		status := BisectStatusSkipped
-		name := file.Name()
-		path := filepath.Join(bisectRefsDir, name)
-
-		fileContent, err := os.ReadFile(path)
-		if err != nil {
-			self.Log.Infof("error getting git bisect info: %s", err.Error())
-			return info
-		}
-
-		hash := strings.TrimSpace(string(fileContent))
+		hash, name, _ := strings.Cut(line, " ")
 
 		if name == info.newTerm {
 			status = BisectStatusNew
@@ -89,13 +86,7 @@ func (self *BisectCommands) GetInfoForGitDir(gitDir string) *BisectInfo {
 		info.statusMap[hash] = status
 	}
 
-	currentContent, err := os.ReadFile(filepath.Join(gitDir, "BISECT_EXPECTED_REV"))
-	if err != nil {
-		self.Log.Infof("error getting git bisect info: %s", err.Error())
-		return info
-	}
-	currentHash := strings.TrimSpace(string(currentContent))
-	info.current = currentHash
+	info.current = readRootRef(self.cmd, gitDir, "BISECT_EXPECTED_REV")
 
 	return info
 }
@@ -180,6 +171,40 @@ func (self *BisectCommands) IsDone() (bool, []string, error) {
 	return done, candidates, nil
 }
 
+// Asks git which of the given commits the bisect hasn't ruled out yet, and
+// stores them in the bisect info. Git may list many more commits than these,
+// so we don't keep the others.
+func (self *BisectCommands) LoadCandidates(info *BisectInfo, commits []*models.Commit) error {
+	if !info.Bisecting() {
+		return nil
+	}
+
+	oldHashes := lo.Keys(lo.PickBy(info.statusMap, func(_ string, status BisectStatus) bool {
+		return status == BisectStatusOld
+	}))
+	cmdArgs := NewGitCmd("rev-list").
+		Arg(info.GetNewHash(), "--not").
+		Arg(oldHashes...).
+		ToArgv()
+
+	loadedHashes := set.NewFromSlice(lo.Map(commits, func(commit *models.Commit, _ int) string {
+		return commit.Hash()
+	}))
+	candidates := set.New[string]()
+	err := self.cmd.New(cmdArgs).DontLog().RunAndProcessLines(func(line string) (bool, error) {
+		if hash := strings.TrimSpace(line); loadedHashes.Includes(hash) {
+			candidates.Add(hash)
+		}
+		return false, nil
+	})
+	if err != nil {
+		return err
+	}
+
+	info.candidates = candidates
+	return nil
+}
+
 // tells us whether the 'start' ref that we'll be sent back to after we're done
 // bisecting is actually a descendant of our current bisect commit. If it's not, we need to
 // render the commits from the bad commit.
@@ -191,4 +216,21 @@ func (self *BisectCommands) ReachableFromStart(bisectInfo *BisectInfo) bool {
 	err := self.cmd.New(cmdArgs).DontLog().Run()
 
 	return err == nil
+}
+
+// Returns the number of commits that are reachable from logRef but not from
+// the given commit. In a log of logRef, parents come after their children
+// (unless the log uses git's default order and commit dates are skewed), so
+// the commit is at most this many commits down from the top.
+func (self *BisectCommands) CountCommitsAbove(hash string, logRef string) (int, error) {
+	cmdArgs := NewGitCmd("rev-list").
+		Arg("--count", hash+".."+logRef).
+		ToArgv()
+
+	output, err := self.cmd.New(cmdArgs).DontLog().RunWithOutput()
+	if err != nil {
+		return 0, err
+	}
+
+	return strconv.Atoi(strings.TrimSpace(output))
 }

@@ -8,11 +8,20 @@ gui:
     activeBorderColor:
     - green
     - bold
+    # Not the "black" of the terminal palette: that is a real black in an
+    # ordinary terminal, which makes the frames all but invisible when you run
+    # a test with `just e2e-cli`.
     inactiveBorderColor:
-    - black
+    - '#999999'
   # Not important in tests but it creates clutter in demos
   showRandomTip: false
+  # The expected output of the tests draws the commit graph with box drawing
+  # characters, whichever terminal a test runs in
+  commitGraphStyle: classic
   animateExplosion: false # takes too long
+  # Most tests were written before the files panel had separate sections for
+  # staged and unstaged files; the tests of the sections turn them on
+  separateStagedAndUnstagedFiles: false
 git:
   # We don't want to run any periodic background git commands because it'll introduce race conditions and flakiness.
   # If we need to refresh something from within the test (which should only really happen if we've invoked a
@@ -21,3 +30,7 @@ git:
   autoRefresh: false
   autoFetch: false
   autoDetectExternalChanges: false
+  # Most tests expect the diffs as git outputs them; the tests of the builtin
+  # renderer turn it on
+  diffRenderers:
+    - type: rawGit

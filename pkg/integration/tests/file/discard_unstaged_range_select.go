@@ -55,7 +55,7 @@ var DiscardUnstagedRangeSelect = NewIntegrationTest(NewIntegrationTestArgs{
 			Tap(func() {
 				t.ExpectPopup().Menu().
 					Title(Equals("Discard changes")).
-					Select(Contains("Discard unstaged changes")).
+					Select(Contains("Discard only unstaged changes")).
 					Confirm()
 			}).
 			// file-b is gone because it was selected and contained no staged changes.

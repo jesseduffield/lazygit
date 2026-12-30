@@ -14,7 +14,6 @@ import (
 type commonDeps struct {
 	runner     *oscommands.FakeCmdObjRunner
 	userConfig *config.UserConfig
-	appState   *config.AppState
 	gitVersion *GitVersion
 	gitConfig  *git_config.FakeGitConfig
 	getenv     func(string) string
@@ -32,7 +31,7 @@ func buildGitCommon(deps commonDeps) *GitCommon {
 
 	gitCommon.Common = deps.common
 	if gitCommon.Common == nil {
-		gitCommon.Common = common.NewDummyCommonWithUserConfigAndAppState(deps.userConfig, deps.appState)
+		gitCommon.Common = common.NewDummyCommonWithUserConfig(deps.userConfig)
 	}
 
 	if deps.fs != nil {
@@ -61,10 +60,16 @@ func buildGitCommon(deps commonDeps) *GitCommon {
 	if gitCommon.Common.UserConfig() == nil {
 		gitCommon.Common.SetUserConfig(config.GetDefaultConfig())
 	}
+	// Most tests expect the arguments of a git command without the ones that the
+	// builtin diff renderer, which is the default, adds to them
+	if userConfig := gitCommon.Common.UserConfig(); len(userConfig.Git.DiffRenderers) == 0 {
+		userConfig.Git.DiffRenderers = []config.DiffRendererConfig{{Type: "rawGit"}}
+	}
 
-	gitCommon.pagerConfig = config.NewPagerConfig(func() *config.UserConfig {
+	gitCommon.diffRendererConfigManager = config.NewDiffRendererConfigManager(func() *config.UserConfig {
 		return gitCommon.Common.UserConfig()
 	})
+	gitCommon.diffOptionsManager = config.NewDiffOptionsManager(gitCommon.Common.UserConfig())
 
 	gitCommon.version = deps.gitVersion
 	if gitCommon.version == nil {
