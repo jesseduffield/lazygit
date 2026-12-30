@@ -11,6 +11,7 @@ package mergo
 import (
 	"fmt"
 	"reflect"
+	"unsafe"
 )
 
 func hasMergeableFields(dst reflect.Value) (exported bool) {
@@ -18,23 +19,11 @@ func hasMergeableFields(dst reflect.Value) (exported bool) {
 		field := dst.Type().Field(i)
 		if field.Anonymous && dst.Field(i).Kind() == reflect.Struct {
 			exported = exported || hasMergeableFields(dst.Field(i))
-		} else if isExportedComponent(&field) {
-			exported = exported || len(field.PkgPath) == 0
+		} else if field.IsExported() {
+			exported = true
 		}
 	}
 	return
-}
-
-func isExportedComponent(field *reflect.StructField) bool {
-	pkgPath := field.PkgPath
-	if len(pkgPath) > 0 {
-		return false
-	}
-	c := field.Name[0]
-	if 'a' <= c && c <= 'z' || c == '_' {
-		return false
-	}
-	return true
 }
 
 type Config struct {
@@ -46,17 +35,114 @@ type Config struct {
 	overwriteWithEmptyValue      bool
 	overwriteSliceWithEmptyValue bool
 	sliceDeepCopy                bool
-	debug                        bool
+	preserveMissingMapKeys       bool
 }
 
 type Transformers interface {
 	Transformer(reflect.Type) func(dst, src reflect.Value) error
 }
 
+type mapPointers struct {
+	dst, src unsafe.Pointer
+}
+
+type mapPair struct {
+	dst, src         unsafe.Pointer
+	dstType, srcType reflect.Type
+}
+
+// A destination address can identify both a struct and its first field.
+type addressVisit struct {
+	ptr uintptr
+	typ reflect.Type
+}
+
+// The zero value tracks one merge. Keep common visits inline and hash
+// only the overflow so the linear scans stay bounded on large graphs.
+type mergeVisits struct {
+	smallAddresses [8]addressVisit
+	addressCount   int
+	addresses      map[addressVisit]struct{}
+
+	smallMaps [24]mapPair
+	mapCount  int
+
+	overflowDst, overflowSrc reflect.Type
+	overflow                 map[mapPointers]struct{}
+	other                    map[mapPair]struct{}
+}
+
+func (v *mergeVisits) seenAddress(dst reflect.Value) bool {
+	key := addressVisit{dst.UnsafeAddr(), dst.Type()}
+	for i := 0; i < v.addressCount; i++ {
+		if v.smallAddresses[i] == key {
+			return true
+		}
+	}
+	if v.addressCount < len(v.smallAddresses) {
+		v.smallAddresses[v.addressCount] = key
+		v.addressCount++
+		return false
+	}
+	if _, ok := v.addresses[key]; ok {
+		return true
+	}
+	if v.addresses == nil {
+		v.addresses = make(map[addressVisit]struct{})
+	}
+	v.addresses[key] = struct{}{}
+	return false
+}
+
+// Map entries may be unaddressable. Compare the underlying pointers first,
+// then distinguish different typed views of the same pair of maps.
+func (v *mergeVisits) seenMap(dst, src reflect.Value) bool {
+	d, s := dst.UnsafePointer(), src.UnsafePointer()
+	if d == nil || s == nil {
+		return false
+	}
+	for i := 0; i < v.mapCount; i++ {
+		prev := &v.smallMaps[i]
+		if prev.dst == d && prev.src == s && prev.dstType == dst.Type() && prev.srcType == src.Type() {
+			return true
+		}
+	}
+	if v.mapCount < len(v.smallMaps) {
+		slot := &v.smallMaps[v.mapCount]
+		slot.dst, slot.src = d, s
+		slot.dstType, slot.srcType = dst.Type(), src.Type()
+		v.mapCount++
+		return false
+	}
+	// Sibling maps usually share both types. Store those types once
+	// instead of hashing two reflect.Type values on every insertion.
+	if v.overflow == nil {
+		v.overflowDst, v.overflowSrc = dst.Type(), src.Type()
+		v.overflow = make(map[mapPointers]struct{}, len(v.smallMaps))
+	}
+	if v.overflowDst == dst.Type() && v.overflowSrc == src.Type() {
+		// Inserting an existing pair leaves the set size unchanged.
+		n := len(v.overflow)
+		v.overflow[mapPointers{d, s}] = struct{}{}
+		return len(v.overflow) == n
+	}
+	if v.other == nil {
+		v.other = make(map[mapPair]struct{})
+	}
+	n := len(v.other)
+	v.other[mapPair{d, s, dst.Type(), src.Type()}] = struct{}{}
+	return len(v.other) == n
+}
+
 // Traverses recursively both values, assigning src's fields values to dst.
-// The map argument tracks comparisons that have already been seen, which allows
-// short circuiting on recursive types.
-func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, config *Config) (err error) {
+// visited tracks addresses and map pairs to short circuit repeated work.
+func deepMerge(dst, src reflect.Value, visited *mergeVisits, depth int, config *Config) error {
+	return deepMergeValue(dst, src, visited, depth, config, "")
+}
+
+// mappedField is set only for a direct map-to-struct field. Recursive merges
+// use deepMerge so adaptation does not leak into unrelated slice operations.
+func deepMergeValue(dst, src reflect.Value, visited *mergeVisits, depth int, config *Config, mappedField string) (err error) {
 	overwrite := config.Overwrite
 	typeCheck := config.TypeCheck
 	overwriteWithEmptySrc := config.overwriteWithEmptyValue
@@ -66,18 +152,8 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 	if !src.IsValid() {
 		return
 	}
-	if dst.CanAddr() {
-		addr := dst.UnsafeAddr()
-		h := 17 * addr
-		seen := visited[h]
-		typ := dst.Type()
-		for p := seen; p != nil; p = p.next {
-			if p.ptr == addr && p.typ == typ {
-				return nil
-			}
-		}
-		// Remember, remember...
-		visited[h] = &visit{typ, seen, addr}
+	if dst.CanAddr() && visited.seenAddress(dst) {
+		return nil
 	}
 
 	if config.Transformers != nil && !isReflectNil(dst) && dst.IsValid() {
@@ -101,24 +177,55 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 			}
 		}
 	case reflect.Map:
-		if dst.IsNil() && !src.IsNil() {
-			if dst.CanSet() {
-				dst.Set(reflect.MakeMap(dst.Type()))
-			} else {
-				dst = src
-				return
-			}
-		}
-
 		if src.Kind() != reflect.Map {
 			if overwrite && dst.CanSet() {
-				dst.Set(src)
+				return ErrDifferentArgumentsTypes
 			}
 			return
 		}
 
-		for _, key := range src.MapKeys() {
-			srcElement := src.MapIndex(key)
+		if dst.IsNil() && !src.IsNil() {
+			if dst.CanSet() {
+				dst.Set(reflect.MakeMap(dst.Type()))
+			} else {
+				return
+			}
+		}
+
+		// Map entries need not be addressable. Track the underlying maps
+		// before descending so both cycles and shared subgraphs stop here.
+		// An unexported field cannot supply entries. Recording it would
+		// prevent a later exported alias from merging the same pair.
+		if src.CanInterface() && visited.seenMap(dst, src) {
+			return nil
+		}
+
+		var single [1]reflect.Value
+		var keys []reflect.Value
+		var entry reflect.Value
+		if src.Len() == 1 {
+			// A single entry needs no key snapshot across recursive calls.
+			iter := src.MapRange()
+			iter.Next()
+			single[0] = iter.Key()
+			keys = single[:]
+			// Only reuse the value for keys guaranteed to equal themselves.
+			// Other kinds can contain NaN and need the usual MapIndex lookup.
+			switch single[0].Kind() {
+			case reflect.Bool, reflect.String, reflect.Chan, reflect.Pointer, reflect.UnsafePointer,
+				reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+				reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+				entry = iter.Value()
+			}
+		} else {
+			// An aliased source can change while merging earlier entries.
+			keys = src.MapKeys()
+		}
+		for _, key := range keys {
+			srcElement := entry
+			if !srcElement.IsValid() {
+				srcElement = src.MapIndex(key)
+			}
 			if !srcElement.IsValid() {
 				continue
 			}
@@ -139,7 +246,7 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 				switch reflect.TypeOf(srcElement.Interface()).Kind() {
 				case reflect.Struct:
 					fallthrough
-				case reflect.Ptr:
+				case reflect.Pointer:
 					fallthrough
 				case reflect.Map:
 					srcMapElm := srcElement
@@ -163,9 +270,28 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 						dstSlice = reflect.ValueOf(dstElement.Interface())
 					}
 
+					if config.Transformers != nil && dstElement.IsValid() && !dstElement.IsNil() && !isReflectNil(dstSlice) && dstSlice.Type() == srcSlice.Type() {
+						if fn := config.Transformers.Transformer(dstSlice.Type()); fn != nil {
+							// Map values cannot be set directly. Transform a settable copy
+							// and store the result back under the same key.
+							transformed := reflect.New(dstSlice.Type()).Elem()
+							transformed.Set(dstSlice)
+							if err = fn(transformed, srcSlice); err != nil {
+								return
+							}
+							dst.SetMapIndex(key, transformed)
+							continue
+						}
+					}
+
 					if (!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc || overwriteSliceWithEmptySrc) && (overwrite || isEmptyValue(dst, !config.ShouldNotDereference)) && !config.AppendSlice && !sliceDeepCopy {
 						if typeCheck && srcSlice.Type() != dstSlice.Type() {
 							return fmt.Errorf("cannot override two slices with different type (%s, %s)", srcSlice.Type(), dstSlice.Type())
+						}
+						// Skip both map assignments when an empty source would discard elements.
+						if srcSlice.Len() == 0 && dstSlice.Kind() == reflect.Slice && dstSlice.Len() > 0 &&
+							!overwriteWithEmptySrc && !overwriteSliceWithEmptySrc {
+							continue
 						}
 						dstSlice = srcSlice
 					} else if config.AppendSlice {
@@ -205,7 +331,7 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 				}
 			}
 
-			if srcElement.IsValid() && ((srcElement.Kind() != reflect.Ptr && overwrite) || !dstElement.IsValid() || isEmptyValue(dstElement, !config.ShouldNotDereference)) {
+			if srcElement.IsValid() && ((srcElement.Kind() != reflect.Pointer && overwrite) || !dstElement.IsValid() || isEmptyValue(dstElement, !config.ShouldNotDereference)) {
 				if dst.IsNil() {
 					dst.Set(reflect.MakeMap(dst.Type()))
 				}
@@ -213,8 +339,8 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 			}
 		}
 
-		// Ensure that all keys in dst are deleted if they are not in src.
-		if overwriteWithEmptySrc {
+		// Prune destination-only keys unless the caller opted out.
+		if overwriteWithEmptySrc && !config.preserveMissingMapKeys {
 			for _, key := range dst.MapKeys() {
 				srcElement := src.MapIndex(key)
 				if !srcElement.IsValid() {
@@ -226,7 +352,19 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 		if !dst.CanSet() {
 			break
 		}
-		if (!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc || overwriteSliceWithEmptySrc) && (overwrite || isEmptyValue(dst, !config.ShouldNotDereference)) && !config.AppendSlice && !sliceDeepCopy {
+		replace := !config.AppendSlice && !sliceDeepCopy &&
+			(!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc || overwriteSliceWithEmptySrc) &&
+			(overwrite || isEmptyValue(dst, !config.ShouldNotDereference))
+		// Transformers have already seen the original source. Only operations
+		// that consume the whole slice need to validate every element.
+		if mappedField != "" && (replace || config.AppendSlice) &&
+			src.Type() == reflect.TypeOf([]any(nil)) && !src.Type().AssignableTo(dst.Type()) {
+			src, err = mapSliceElements(dst.Type(), src)
+			if err != nil {
+				return fmt.Errorf("field %s: %w", mappedField, err)
+			}
+		}
+		if replace {
 			dst.Set(src)
 		} else if config.AppendSlice {
 			if src.Type() != dst.Type() {
@@ -249,7 +387,7 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 				}
 			}
 		}
-	case reflect.Ptr:
+	case reflect.Pointer:
 		fallthrough
 	case reflect.Interface:
 		if isReflectNil(src) {
@@ -260,11 +398,11 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 		}
 
 		if src.Kind() != reflect.Interface {
-			if dst.IsNil() || (src.Kind() != reflect.Ptr && overwrite) {
+			if dst.IsNil() || (src.Kind() != reflect.Pointer && overwrite) {
 				if dst.CanSet() && (overwrite || isEmptyValue(dst, !config.ShouldNotDereference)) {
 					dst.Set(src)
 				}
-			} else if src.Kind() == reflect.Ptr {
+			} else if src.Kind() == reflect.Pointer {
 				if !config.ShouldNotDereference {
 					if err = deepMerge(dst.Elem(), src.Elem(), visited, depth+1, config); err != nil {
 						return
@@ -298,13 +436,9 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 			break
 		}
 	default:
-		mustSet := (isEmptyValue(dst, !config.ShouldNotDereference) || overwrite) && (!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc)
-		if mustSet {
-			if dst.CanSet() {
-				dst.Set(src)
-			} else {
-				dst = src
-			}
+		if dst.CanSet() && (isEmptyValue(dst, !config.ShouldNotDereference) || overwrite) &&
+			(!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc) {
+			dst.Set(src)
 		}
 	}
 
@@ -344,6 +478,14 @@ func WithOverwriteWithEmptyValue(config *Config) {
 	config.overwriteWithEmptyValue = true
 }
 
+// WithPreserveMissingMapKeys keeps destination-only keys in recursively
+// merged maps, including map fields populated by Map. It takes precedence
+// over WithOverwriteWithEmptyValue regardless of option order. It does
+// not enable override or protect values at keys present in the source.
+func WithPreserveMissingMapKeys(config *Config) {
+	config.preserveMissingMapKeys = true
+}
+
 // WithOverrideEmptySlice will make merge override empty dst slice with empty src slice.
 func WithOverrideEmptySlice(config *Config) {
 	config.overwriteSliceWithEmptyValue = true
@@ -372,7 +514,7 @@ func WithSliceDeepCopy(config *Config) {
 }
 
 func merge(dst, src interface{}, opts ...func(*Config)) error {
-	if dst != nil && reflect.ValueOf(dst).Kind() != reflect.Ptr {
+	if dst != nil && reflect.ValueOf(dst).Kind() != reflect.Pointer {
 		return ErrNonPointerArgument
 	}
 	var (
@@ -380,7 +522,7 @@ func merge(dst, src interface{}, opts ...func(*Config)) error {
 		err        error
 	)
 
-	config := &Config{}
+	config := &Config{} // First allocation
 
 	for _, opt := range opts {
 		opt(config)
@@ -392,14 +534,14 @@ func merge(dst, src interface{}, opts ...func(*Config)) error {
 	if vDst.Type() != vSrc.Type() {
 		return ErrDifferentArgumentsTypes
 	}
-	return deepMerge(vDst, vSrc, make(map[uintptr]*visit), 0, config)
+	return deepMerge(vDst, vSrc, &mergeVisits{}, 0, config)
 }
 
 // IsReflectNil is the reflect value provided nil
 func isReflectNil(v reflect.Value) bool {
 	k := v.Kind()
 	switch k {
-	case reflect.Interface, reflect.Slice, reflect.Chan, reflect.Func, reflect.Map, reflect.Ptr:
+	case reflect.Interface, reflect.Slice, reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer:
 		// Both interface and slice are nil if first word is 0.
 		// Both are always bigger than a word; assume flagIndir.
 		return v.IsNil()

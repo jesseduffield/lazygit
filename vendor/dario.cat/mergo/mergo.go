@@ -23,18 +23,40 @@ var (
 	ErrNonPointerArgument          = errors.New("dst must be a pointer")
 )
 
-// During deepMerge, must keep track of checks that are
-// in progress.  The comparison algorithm assumes that all
-// checks in progress are true when it reencounters them.
-// Visited are stored in a map indexed by 17 * a1 + a2;
-type visit struct {
-	typ  reflect.Type
-	next *visit
-	ptr  uintptr
-}
-
 // From src/pkg/encoding/json/encode.go.
 func isEmptyValue(v reflect.Value, shouldDereference bool) bool {
+	type pointerIdentity struct {
+		typ  reflect.Type
+		addr uintptr
+	}
+	var seen map[pointerIdentity]struct{}
+	var passedPointer bool
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return true
+		}
+		if !shouldDereference {
+			return false
+		}
+		// A dereference cycle must revisit a pointer: an interface cannot
+		// directly contain another interface. Treat a cycle as non-empty.
+		if v.Kind() == reflect.Pointer && !passedPointer {
+			// Skip tracking the first pointer. Any cycle will revisit a
+			// pointer again, and a single indirection needs no map.
+			passedPointer = true
+		} else if v.Kind() == reflect.Pointer {
+			if seen == nil {
+				seen = make(map[pointerIdentity]struct{})
+			}
+			id := pointerIdentity{v.Type(), v.Pointer()}
+			if _, ok := seen[id]; ok {
+				return false
+			}
+			seen[id] = struct{}{}
+		}
+		v = v.Elem()
+	}
+
 	switch v.Kind() {
 	case reflect.Array, reflect.Map, reflect.Slice, reflect.String:
 		return v.Len() == 0
@@ -46,14 +68,6 @@ func isEmptyValue(v reflect.Value, shouldDereference bool) bool {
 		return v.Uint() == 0
 	case reflect.Float32, reflect.Float64:
 		return v.Float() == 0
-	case reflect.Interface, reflect.Ptr:
-		if v.IsNil() {
-			return true
-		}
-		if shouldDereference {
-			return isEmptyValue(v.Elem(), shouldDereference)
-		}
-		return false
 	case reflect.Func:
 		return v.IsNil()
 	case reflect.Invalid:
@@ -67,14 +81,23 @@ func resolveValues(dst, src interface{}) (vDst, vSrc reflect.Value, err error) {
 		err = ErrNilArguments
 		return
 	}
-	vDst = reflect.ValueOf(dst).Elem()
+	dstValue := reflect.ValueOf(dst)
+	if dstValue.Kind() == reflect.Pointer && dstValue.IsNil() {
+		err = ErrNilArguments
+		return
+	}
+	vDst = dstValue.Elem()
 	if vDst.Kind() != reflect.Struct && vDst.Kind() != reflect.Map && vDst.Kind() != reflect.Slice {
 		err = ErrNotSupported
 		return
 	}
 	vSrc = reflect.ValueOf(src)
 	// We check if vSrc is a pointer to dereference it.
-	if vSrc.Kind() == reflect.Ptr {
+	if vSrc.Kind() == reflect.Pointer {
+		if vSrc.IsNil() {
+			err = ErrNilArguments
+			return
+		}
 		vSrc = vSrc.Elem()
 	}
 	return

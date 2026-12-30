@@ -1,5 +1,5 @@
-# dario.cat/mergo v1.0.2
-## explicit; go 1.13
+# dario.cat/mergo v1.1.0
+## explicit; go 1.18
 dario.cat/mergo
 # github.com/adrg/xdg v0.5.3
 ## explicit; go 1.19
