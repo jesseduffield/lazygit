@@ -3,9 +3,18 @@
 `terminfo` reads the terminfo database in pure Go. `AGENTS.md` holds the full
 rules for a coding agent. This file is the short form for a person.
 
+## Reporting a problem
+
+`terminfo` takes no pull requests, issues or discussions on GitHub (D30 in
+[docs/PLAN.md](docs/PLAN.md)). To report a problem or to ask for a change,
+start a discussion in the Discussions of `rline`, at
+https://github.com/xo/rline/discussions. Name `terminfo` and its version in
+the title. If you can, give the terminal name, the output of `infocmp -1 -x`
+for it, and a short Go program that shows the problem.
+
 ## What a change must do
 
-The system `infocmp` is the reference (D3 in [docs/PLAN.md](docs/PLAN.md)).
+The system `infocmp` is the reference (D3).
 If the package decodes a value differently from `infocmp`, the package is
 wrong. A fix comes with a test that fails before the fix.
 
@@ -14,9 +23,9 @@ Do not edit `capvals.go` by hand. `gen.go` writes it from the `Caps` file of
 `gen.go` and run `go generate`.
 
 `terminfo` makes no promise of backward compatibility (D21). If a change
-renames or removes an exported identifier, name it in the pull request.
+renames or removes an exported identifier, name it in the release notes.
 
-## Before you open a pull request
+## Before you commit
 
 The tests read the terminfo database on your machine, and they run
 `/usr/bin/infocmp`. On Debian and Ubuntu, install `ncurses-bin` and

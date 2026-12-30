@@ -23,6 +23,10 @@ These rules hold in every `xo` repository, for every coding agent (D22).
 `CLAUDE.md` holds one line that imports this file, so that Claude Code and
 every other agent read the same rules. Edit this file, not that one.
 
+On GitHub, `terminfo` has pull requests, issues and Discussions turned off
+(D30). A report about `terminfo` comes from the Discussions of `xo/rline`.
+Do not open a pull request, an issue or a discussion on `xo/terminfo`.
+
 ## Which document to read
 
 | If you are | Read |
