@@ -21,6 +21,8 @@ type parametizer struct {
 	s stack
 	// skipElse keeps the state of skipping else.
 	skipElse bool
+	// incremented is set after the first %i.
+	incremented bool
 	// buf is the result buffer.
 	buf *bytes.Buffer
 	// params are the parameters to interpolate.
@@ -53,7 +55,7 @@ func newParametizer(z []byte) *parametizer {
 
 // reset resets the parametizer.
 func (p *parametizer) reset() {
-	p.pos, p.nest = 0, 0
+	p.pos, p.nest, p.skipElse, p.incremented = 0, 0, false, false
 	p.s.reset()
 	p.buf.Reset()
 	p.params, p.vars = [9]any{}, [26]any{}
@@ -116,13 +118,13 @@ func (p *parametizer) scanCodeFn() stateFn { //nolint:gocyclo // one case for ea
 	case ':', '#', ' ', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.':
 		return p.scanFormatFn
 	case 'o':
-		p.buf.WriteString(strconv.FormatInt(int64(p.s.popInt()), 8))
+		p.buf.WriteString(strconv.FormatUint(uint64(p.s.popUint()), 8))
 	case 'd':
 		p.buf.WriteString(strconv.Itoa(p.s.popInt()))
 	case 'x':
-		p.buf.WriteString(strconv.FormatInt(int64(p.s.popInt()), 16))
+		p.buf.WriteString(strconv.FormatUint(uint64(p.s.popUint()), 16))
 	case 'X':
-		p.buf.WriteString(strings.ToUpper(strconv.FormatInt(int64(p.s.popInt()), 16)))
+		p.buf.WriteString(strings.ToUpper(strconv.FormatUint(uint64(p.s.popUint()), 16)))
 	case 's':
 		p.buf.WriteString(p.s.popString())
 	case 'c':
@@ -142,7 +144,7 @@ func (p *parametizer) scanCodeFn() stateFn { //nolint:gocyclo // one case for ea
 		if err != nil {
 			return nil
 		}
-		p.s.push(ch)
+		p.s.push(int(ch))
 		// skip the '\''
 		p.pos++
 	case '{':
@@ -202,11 +204,13 @@ func (p *parametizer) scanCodeFn() stateFn { //nolint:gocyclo // one case for ea
 	case '~':
 		p.s.push(^p.s.popInt())
 	case 'i':
+		// as in ncurses, only the first %i counts
 		for i := range p.params[:2] {
-			if n, ok := p.params[i].(int); ok {
+			if n, ok := p.params[i].(int); ok && !p.incremented {
 				p.params[i] = n + 1
 			}
 		}
+		p.incremented = true
 	case '?', ';':
 	case 't':
 		return p.scanThenFn
@@ -271,8 +275,16 @@ func (p *parametizer) writeFormat(f []byte) {
 		p.buf.WriteByte(p.s.popByte())
 	case 's':
 		fmt.Fprintf(p.buf, string(f), p.s.popString())
-	default:
+	case 'd':
 		fmt.Fprintf(p.buf, string(f), p.s.popInt())
+	default:
+		n := p.s.popUint()
+		// in C, ' ' does nothing here, and '#' does nothing for 0
+		f = bytes.ReplaceAll(f, []byte{' '}, nil)
+		if n == 0 {
+			f = bytes.ReplaceAll(f, []byte{'#'}, nil)
+		}
+		fmt.Fprintf(p.buf, string(f), n)
 	}
 }
 
@@ -405,7 +417,9 @@ func (p *parametizer) skipElseFn() stateFn {
 	return p.skipTextFn
 }
 
-// Printf evaluates a parameterized terminfo value z, interpolating params.
+// Printf evaluates a parameterized terminfo value z, interpolating params, as
+// tparm in ncurses does. A parameter is a string, or a number of the type int,
+// int32 or byte. A bool counts as 1 or 0, and any other type as 0.
 func Printf(z []byte, params ...any) string {
 	p := newParametizer(z)
 	defer p.reset()

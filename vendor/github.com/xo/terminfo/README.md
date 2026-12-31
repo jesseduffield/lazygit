@@ -4,6 +4,7 @@
   <a href="#the-example" title="The example">Example</a> |
   <a href="#infocmp" title="infocmp">infocmp</a> |
   <a href="https://pkg.go.dev/github.com/xo/terminfo" title="Go Reference">Reference</a> |
+  <a href="#reporting-a-problem" title="Reporting a problem">Reporting a problem</a> |
   <a href="#documents" title="Documents">Documents</a> |
   <a href="#about" title="About">About</a>
 </div>
@@ -119,10 +120,17 @@ go install github.com/xo/terminfo/cmd/infocmp@latest
 TERM=xterm-256color infocmp -x
 ```
 
+## Reporting a problem
+
+`terminfo` takes no pull requests, issues or discussions on GitHub. To
+report a problem or to ask for a change, start a discussion in the
+[Discussions of rline][rline-discussions]. Name `terminfo` and its version
+in the title. [CONTRIBUTING.md](CONTRIBUTING.md) says what to include.
+
 ## Documents
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): how to change the project, the checks
-  to run, and how to install the agent skills.
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to report a problem, how to change
+  the project, the checks to run, and how to install the agent skills.
 - [AGENTS.md](AGENTS.md): the rules for a coding agent. `CLAUDE.md` imports
   it.
 - [docs/PLAN.md](docs/PLAN.md): the plan, every decision, and the open
@@ -150,4 +158,5 @@ TERM=xterm-256color infocmp -x
 
 [go-project]: https://go.dev/project
 [rline]: https://github.com/xo/rline
+[rline-discussions]: https://github.com/xo/rline/discussions
 [usql]: https://github.com/xo/usql
