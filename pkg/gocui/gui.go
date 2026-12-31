@@ -832,6 +832,11 @@ func (g *Gui) SetPointerShape(shape string) {
 	g.screen.SetPointerShape(shape)
 }
 
+// SetTitle sets the terminal window title.
+func (g *Gui) SetTitle(title string) {
+	g.screen.SetTitle(title)
+}
+
 // SetColorSchemeChangeHandler sets a function to call on the UI thread whenever
 // the terminal's colors change after startup.
 func (g *Gui) SetColorSchemeChangeHandler(handler func(DetectedColorScheme) error) {
