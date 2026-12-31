@@ -79,13 +79,22 @@ func allToAllDistancesCIEDE2000(cs []Color) edgeDistance {
 }
 
 // sortEdges sorts all edges in a distance map by increasing vertex distance.
+// Edges of equal distance are ordered by their vertices, so that the result does
+// not depend on the map's iteration order.
 func sortEdges(m edgeDistance) []edgeIdxs {
 	es := make([]edgeIdxs, 0, len(m))
 	for uv := range m {
 		es = append(es, uv)
 	}
 	sort.Slice(es, func(i, j int) bool {
-		return m[es[i]] < m[es[j]]
+		a, b := es[i], es[j]
+		if m[a] != m[b] {
+			return m[a] < m[b]
+		}
+		if a[0] != b[0] {
+			return a[0] < b[0]
+		}
+		return a[1] < b[1]
 	})
 	return es
 }
@@ -149,7 +158,8 @@ func traverseMST(mst map[edgeIdxs]struct{}, root int) []int {
 
 // Sorted sorts a list of Color values.  Sorting is not a well-defined operation
 // for colors so the intention here primarily is to order colors so that the
-// transition from one to the next is fairly smooth.
+// transition from one to the next is fairly smooth. It returns a new slice and
+// leaves cs unchanged.
 func Sorted(cs []Color) []Color {
 	// Do nothing in trivial cases.
 	newCs := make([]Color, len(cs))
@@ -183,7 +193,7 @@ func Sorted(cs []Color) []Color {
 	// Traverse the tree starting from the darkest color.
 	idxs := traverseMST(mst, dIdx)
 
-	// Convert the index list to a list of colors, overwriting the input.
+	// Convert the index list to a list of colors.
 	for i, idx := range idxs {
 		newCs[i] = cs[idx]
 	}

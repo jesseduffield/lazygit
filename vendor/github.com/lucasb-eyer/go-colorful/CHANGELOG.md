@@ -8,6 +8,46 @@ but only releases after v1.0.3 properly adhere to it.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-21
+### Added
+- Constructors and decomposers for the `Okhsl` and `Okhsv` color spaces (#56)
+- `DistanceOkLab`, using the ΔEOKr2 formula of CSS Color 4
+### Changed
+- `BlendHcl` and `BlendOkLch` no longer clamp their result, matching the other blend functions. Use `IsValid` and `Clamped` to handle colors outside the sRGB gamut.
+- Only the two most recent major Go releases are supported.
+- `Rec2020` colors now use a 2.4 gamma instead of the BT.2020 camera curve, following a change in CSS Color 4. This changes all Rec2020 values except 0 and 1. For example, `Rec2020(0.5, 0.5, 0.5)` is now `#787878` instead of `#8b8b8b`.
+- `IsValid` now allows for rounding error of up to 1e-12, so blends and conversions of valid colors stay valid.
+- `HexColor.Value` now has a value receiver, so a `HexColor` can be passed to `database/sql` without a pointer (#95).
+- `HexColor.Scan` now also accepts `[]byte` (#96).
+- `AlmostEqualRgb` now requires each channel to be within 1/255. Before, it compared the sum of the differences with 3/255, so one channel could be off by almost 3/255.
+- `Hsv` and `Hsl` now accept any hue and wrap it around. Before, `Hsv` returned a gray or black for hues outside [0..360).
+### Deprecated
+- `LAB_DELTA`, which is no longer used (#97).
+### Removed
+- `HexColor`'s `Scan` and `Value` methods on TinyGo and js/wasm, to avoid importing `database/sql/driver` there (#100).
+### Fixed
+- OkLab and OkLch conversions now use the CSS Color 4 matrices, which shifts values by up to about 0.0001. White and grays now have zero chroma (#88).
+- `XyzD50`, `D50ToD65` and `D65ToD50` now use the current CSS Color 4 matrices, which shifts values very slightly.
+- Blends between opposite hues now give the same midpoint in both directions, as in CSS Color 4. Before, red to cyan in HSV passed through purple, but cyan to red through green.
+- `MakeColor` no longer rounds down translucent colors. Before, some were one 8-bit step too dark.
+- Colors that are gray up to a small loss of precision now have saturation 0 in HSL, HSV, HSLuv, HPLuv, Okhsl and Okhsv. Before, it could be any value for near-whites and near-blacks.
+- The soft palette generator now also samples black, white and the most saturated blues.
+- `SoftPaletteEx` with a `CheckColor` constraint now moves a mean whose average falls outside the constraint to the closest sample in its cluster, and reseeds empty clusters. Before, both were silently skipped and the mean stayed where it was (#97).
+- `D65` and `D50` now use the CSS Color 4 / sRGB chromaticities, matching the sRGB and Bradford matrices. Grays now have zero chroma in Lab, Luv, Hcl and LuvLCh, and all Lab/Luv values shift slightly.
+- The `Color` `LabWhiteRef`, `LuvWhiteRef`, `HclWhiteRef` and `LuvLChWhiteRef` methods and constructors now apply Bradford chromatic adaptation between D65 and the given white. Previously they did not, so for example white was bluish in `LabWhiteRef(D50)`. Results with D50 now match CSS `lab()`.
+- `Hcl` and `LuvLCh` no longer return hue 0 for colors at 45°, 90°, 225° or 270° (#91). Grays now always have hue 0 in `Hcl`, `LuvLCh` and `OkLch`. Before, `OkLch` gave grays an arbitrary hue.
+- `BlendLuvLCh` now keeps the other color's hue when blending with a gray, like `BlendHcl` and `BlendOkLch` already did. Before, it swept through hue 0, so white to blue passed through pink.
+- `FastLinearRgb` (both the method and the constructor) is now exact near black and off by at most 0.04/255 elsewhere, down from 1.24/255.
+- `Hex`, `RGB255` and `RGBA` now clamp components outside [0..1]. Before, they wrapped around, so for example a blue of 1.008 became `01`, and `RGBA` could return values above 0xffff.
+- `Color.Hsv` and `Color.Hsl` no longer return a hue of exactly 360 for some reds. Before, `Hsv` turned those into black or gray.
+- `BlendHsv` now ignores the hue of grays that lost a little precision, for example from a Lab conversion. `BlendHcl`, `BlendLuvLCh` and `BlendOkLch` now use the CSS Color 4 cutoffs for this.
+- `DistanceCIE94` no longer returns NaN for some nearly identical colors.
+- `DistanceHSLuv` and `DistanceHPLuv` now use the shorter way around the hue circle. Before, similar reds on either side of hue 0 were far apart.
+- `DistanceHSLuv` and `DistanceHPLuv` now scale the hue difference by saturation, which changes most distances. Before, nearly identical grays could be far apart.
+- Negative RGB components, from colors outside the gamut, now mirror the sRGB and ProPhoto transfer functions as in CSS Color 4. Before, for example, `DisplayP3(0, 1, 0)` had a red of -2.91 instead of -0.51.
+- `ProPhotoRgb` conversions now use the current CSS Color 4 matrices, which shifts values very slightly.
+- `Sorted` now always returns the same order for the same input.
+
 ## [1.4.1] - 2026-08-02
 ### Fixed
 - Corrected `D50ToD65` to use the CSS Color 4 matrix inverse of `D65ToD50` (#85).
