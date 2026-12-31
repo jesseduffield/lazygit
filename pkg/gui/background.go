@@ -145,13 +145,25 @@ func (self *BackgroundRoutineMgr) startBackgroundFetch(fetchAtStartup bool) {
 			return err
 		}
 
+		runFetch := func() error {
+			err := self.backgroundFetch(git, branchesHelper, fetchGeneration)
+			// The goEvery loop drops fetch errors; surface credential expiry
+			// once as a toast so a background auto-fetch doesn't fail silently.
+			if err != nil && git.Sync.IsGitSvnRepo && git.Svn.ShouldNotifyAuthFailure(err) {
+				self.gui.c.OnUIThread(func() error {
+					self.gui.c.Toast(self.gui.Tr.SvnAuthFailedHint)
+					return nil
+				})
+			}
+			return err
+		}
 		if self.gui.UserConfig().Gui.ShowBottomLine || firstTimeOrRetriggered {
 			return appStatusHelper.WithWaitingStatusImpl(self.gui.Tr.FetchingStatus, true, func(gocui.Task) error {
-				return self.backgroundFetch(git, branchesHelper, fetchGeneration)
+				return runFetch()
 			}, nil)
 		}
 
-		return self.backgroundFetch(git, branchesHelper, fetchGeneration)
+		return runFetch()
 	}
 
 	// We want an immediate fetch at startup, and since goEvery starts by
