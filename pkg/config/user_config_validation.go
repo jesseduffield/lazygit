@@ -22,6 +22,21 @@ func (config *UserConfig) Validate() error {
 		[]string{"auto", "dark", "light"}); err != nil {
 		return err
 	}
+	diffColorSchemes := []string{"coloredBackground", "coloredText"}
+	if err := validateEnum("gui.theme.diffColors.scheme", config.Gui.Theme.DiffColors.Scheme, diffColorSchemes); err != nil {
+		return err
+	}
+	// The overrides for dark and light backgrounds don't have to set it
+	if scheme := config.Gui.DarkTheme.DiffColors.Scheme; scheme != "" {
+		if err := validateEnum("gui.darkTheme.diffColors.scheme", scheme, diffColorSchemes); err != nil {
+			return err
+		}
+	}
+	if scheme := config.Gui.LightTheme.DiffColors.Scheme; scheme != "" {
+		if err := validateEnum("gui.lightTheme.diffColors.scheme", scheme, diffColorSchemes); err != nil {
+			return err
+		}
+	}
 	if err := validateEnum("gui.showDivergenceFromBaseBranch", config.Gui.ShowDivergenceFromBaseBranch,
 		[]string{"none", "onlyArrow", "arrowAndNumber"}); err != nil {
 		return err

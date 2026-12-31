@@ -32,6 +32,42 @@ func TestUserConfigValidate_enums(t *testing.T) {
 			},
 		},
 		{
+			name: "Gui.Theme.DiffColors.Scheme",
+			setup: func(config *UserConfig, value string) {
+				config.Gui.Theme.DiffColors.Scheme = value
+			},
+			testCases: []testCase{
+				{value: "coloredBackground", valid: true},
+				{value: "coloredText", valid: true},
+				{value: "", valid: false},
+				{value: "invalid_value", valid: false},
+			},
+		},
+		{
+			name: "Gui.DarkTheme.DiffColors.Scheme",
+			setup: func(config *UserConfig, value string) {
+				config.Gui.DarkTheme.DiffColors.Scheme = value
+			},
+			testCases: []testCase{
+				{value: "coloredBackground", valid: true},
+				{value: "coloredText", valid: true},
+				{value: "", valid: true},
+				{value: "invalid_value", valid: false},
+			},
+		},
+		{
+			name: "Gui.LightTheme.DiffColors.Scheme",
+			setup: func(config *UserConfig, value string) {
+				config.Gui.LightTheme.DiffColors.Scheme = value
+			},
+			testCases: []testCase{
+				{value: "coloredBackground", valid: true},
+				{value: "coloredText", valid: true},
+				{value: "", valid: true},
+				{value: "invalid_value", valid: false},
+			},
+		},
+		{
 			name: "Gui.ShowDivergenceFromBaseBranch",
 			setup: func(config *UserConfig, value string) {
 				config.Gui.ShowDivergenceFromBaseBranch = value

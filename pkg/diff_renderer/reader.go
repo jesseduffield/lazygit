@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"io"
 
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/i18n"
 )
 
@@ -27,7 +28,10 @@ type Options struct {
 	BackgroundColor string
 	// The number of colors that the terminal can show
 	Colors int
-	Tr     *i18n.TranslationSet
+	// The scheme that the user has configured, and the colors that replace the ones of
+	// that scheme
+	CustomColors config.DiffColorsConfig
+	Tr           *i18n.TranslationSet
 }
 
 // Reader reads a diff from the output of a git command, and returns the rendered

@@ -275,6 +275,63 @@ type ThemeConfig struct {
 	AuthorColors map[string]string `yaml:"authorColors"`
 	// See https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md#custom-branch-color
 	BranchColorPatterns ColorPatterns `yaml:"branchColorPatterns"`
+	// Colors of the builtin diff renderer, and whether deleted and added lines have a colored background or colored text.
+	// See https://github.com/jesseduffield/lazygit/blob/master/docs/Custom_DiffRenderers.md#colors
+	DiffColors DiffColorsConfig `yaml:"diffColors"`
+}
+
+// The colors of the builtin diff renderer. What is not set gets its default from
+// the renderer.
+type DiffColorsConfig struct {
+	// How deleted and added lines are shown.
+	// One of: 'coloredBackground' (default) | 'coloredText'
+	// 'coloredText' is similar to git's own diffs. It uses the red and green of the terminal's palette, and shows - and + signs in front of the lines.
+	Scheme string `yaml:"scheme" jsonschema:"enum=coloredBackground,enum=coloredText"`
+	// Deleted lines
+	DeletedLine StyleConfig `yaml:"deletedLine"`
+	// The words that changed within a deleted line
+	DeletedWords StyleConfig `yaml:"deletedWords"`
+	// Deleted lines that were moved elsewhere. Git only looks for these if its diff.colorMoved config is set.
+	MovedFrom StyleConfig `yaml:"movedFrom"`
+	// Like movedFrom, for every other one of several moved blocks that follow each other
+	MovedFromAlternative StyleConfig `yaml:"movedFromAlternative"`
+	// Added lines
+	AddedLine StyleConfig `yaml:"addedLine"`
+	// The words that changed within an added line
+	AddedWords StyleConfig `yaml:"addedWords"`
+	// Added lines that were moved from elsewhere. Git only looks for these if its diff.colorMoved config is set.
+	MovedTo StyleConfig `yaml:"movedTo"`
+	// Like movedTo, for every other one of several moved blocks that follow each other
+	MovedToAlternative StyleConfig `yaml:"movedToAlternative"`
+	// Whitespace errors, such as trailing spaces
+	WhitespaceError StyleConfig `yaml:"whitespaceError"`
+	// The bar above each side of a merge conflict
+	ConflictHeader StyleConfig `yaml:"conflictHeader"`
+	// The name of the branch or commit in that bar
+	ConflictHeaderNote StyleConfig `yaml:"conflictHeaderNote"`
+	// The line at the end of a merge conflict
+	ConflictEnd StyleConfig `yaml:"conflictEnd"`
+	// The name of a file
+	FileHeader StyleConfig `yaml:"fileHeader"`
+	// The text next to the name of a file, e.g. its old name if it was renamed
+	FileHeaderNote StyleConfig `yaml:"fileHeaderNote"`
+	// The line after the name of a file
+	FileHeaderRule StyleConfig `yaml:"fileHeaderRule"`
+	// The position of a hunk
+	HunkHeader StyleConfig `yaml:"hunkHeader"`
+	// The name of the function that a hunk is in
+	HunkHeaderNote StyleConfig `yaml:"hunkHeaderNote"`
+	// Text that matters less than the diff itself, such as line numbers
+	Faint StyleConfig `yaml:"faint"`
+}
+
+// The style of some text. A field that is not set keeps its default, so it is
+// possible to change only one of them.
+type StyleConfig struct {
+	// Color of the text, and attributes such as 'bold'
+	Fg []string `yaml:"fg" jsonschema:"minItems=1,uniqueItems=true"`
+	// Background color
+	Bg string `yaml:"bg"`
 }
 
 type CommitLengthConfig struct {
@@ -932,6 +989,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
 				MarkedBaseCommitFgColor:    []string{"blue"},
 				UnstagedChangesColor:       []string{"red"},
 				DefaultFgColor:             []string{"default"},
+				DiffColors:                 DiffColorsConfig{Scheme: "coloredBackground"},
 			},
 			CommitLength:                        CommitLengthConfig{Show: true},
 			SkipNoStagedFilesWarning:            false,

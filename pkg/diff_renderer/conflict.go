@@ -104,7 +104,7 @@ func (self *renderer) writeConflict(conflict *conflict) {
 		if conflict.ancestor.exists {
 			self.writeDiffWithAncestor(conflict.ancestor.lines, side.lines)
 		} else {
-			self.writeContentLines(shownAs(side.lines, addedLine), nil)
+			self.writeContentLines(self.shownAs(side.lines, addedLine), nil)
 		}
 	}
 	writeSide(self.options.Tr.MergeConflictCurrentDiff, conflict.ours)
@@ -141,11 +141,11 @@ func (self *renderer) writeDiffWithAncestor(ancestor, side []contentLine) {
 
 	for _, run := range align(idsOfLines(ancestor), idsOfLines(side)) {
 		if run.equal {
-			self.writeContentLines(shownAs(side[run.bStart:run.bEnd], contextLine), nil)
+			self.writeContentLines(self.shownAs(side[run.bStart:run.bEnd], contextLine), nil)
 			continue
 		}
-		deleted := shownAs(ancestor[run.aStart:run.aEnd], deletedLine)
-		added := shownAs(side[run.bStart:run.bEnd], addedLine)
+		deleted := self.shownAs(ancestor[run.aStart:run.aEnd], deletedLine)
+		added := self.shownAs(side[run.bStart:run.bEnd], addedLine)
 		inDeleted, inAdded := compareLines(deleted, added)
 		self.writeContentLines(deleted, inDeleted)
 		self.writeContentLines(added, inAdded)
@@ -153,11 +153,12 @@ func (self *renderer) writeDiffWithAncestor(ancestor, side []contentLine) {
 }
 
 // shownAs returns copies of the given lines that are shown as the given kind of
-// line. The + and - signs are left out, because they don't go with that.
-func shownAs(lines []contentLine, kind lineKind) []contentLine {
+// line. Their + and - signs don't go with that, so they are replaced.
+func (self *renderer) shownAs(lines []contentLine, kind lineKind) []contentLine {
+	sign := lo.Ternary(self.palette.showSigns, signOfKind[kind], " ")
 	return lo.Map(lines, func(line contentLine, _ int) contentLine {
 		line.shownAs = kind
-		line.signs = strings.Repeat(" ", len(line.signs))
+		line.signs = sign + strings.Repeat(" ", len(line.signs)-1)
 		return line
 	})
 }

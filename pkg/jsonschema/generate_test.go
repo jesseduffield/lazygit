@@ -46,6 +46,29 @@ func TestInlineSharedStructDefinitions(t *testing.T) {
 	assert.Nil(t, getSubSchema(schema, otherTheme, "border").Default)
 }
 
+type testStyle struct {
+	Bold bool `yaml:"bold"`
+}
+
+type testStyles struct {
+	Header testStyle `yaml:"header"`
+}
+
+type testNestedConfig struct {
+	Dark  testStyles `yaml:"dark"`
+	Light testStyles `yaml:"light"`
+}
+
+func TestInlineNestedSharedStructDefinitions(t *testing.T) {
+	r := &jsonschema.Reflector{FieldNameTag: "yaml"}
+	// The order in which the definitions are visited is random
+	for range 100 {
+		schema := r.Reflect(&testNestedConfig{})
+		inlineSharedStructDefinitions(schema, "testNestedConfig")
+		assert.Equal(t, []string{"testNestedConfig"}, lo.Keys(schema.Definitions))
+	}
+}
+
 func TestLanguagesMatchTranslations(t *testing.T) {
 	translationSets, err := i18n.GetTranslationSets()
 	assert.NoError(t, err)

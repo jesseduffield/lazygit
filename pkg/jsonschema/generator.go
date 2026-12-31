@@ -10,6 +10,6 @@ import (
 
 func main() {
 	fmt.Printf("Generating jsonschema in %s...\n", jsonschema.GetSchemaDir())
-	schema, repeatedStructs := jsonschema.GenerateSchema()
-	jsonschema.GenerateConfigDocs(schema, repeatedStructs)
+	schema, collapsedStructs := jsonschema.GenerateSchema()
+	jsonschema.GenerateConfigDocs(schema, collapsedStructs)
 }

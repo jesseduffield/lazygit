@@ -33,37 +33,37 @@ var StageUnderBuiltinDiffRenderer = NewIntegrationTest(NewIntegrationTestArgs{
 				Equals(""),
 				Equals("file1@1"),
 				Equals(""),
-				Equals("one"),
-				Equals("two"),
-				Equals("three").IsSelected(),
-				Equals("THREE"),
-				Equals("four"),
-				Equals("five"),
-				Equals("six"),
-				Equals("seven"),
-				Equals("eight"),
-				Equals("nine"),
-				Equals("NINE"),
-				Equals("ten"),
+				Equals(" one"),
+				Equals(" two"),
+				Equals("-three").IsSelected(),
+				Equals("+THREE"),
+				Equals(" four"),
+				Equals(" five"),
+				Equals(" six"),
+				Equals(" seven"),
+				Equals(" eight"),
+				Equals("-nine"),
+				Equals("+NINE"),
+				Equals(" ten"),
 			).
 			Press(keys.Main.ToggleSelectHunk).
 			SelectedLines(
-				Equals("three"),
-				Equals("THREE"),
+				Equals("-three"),
+				Equals("+THREE"),
 			).
 			PressPrimaryAction()
 
 		t.Views().Secondary().ContainsLines(
-			Equals("two"),
-			Equals("three"),
-			Equals("THREE"),
-			Equals("four"),
+			Equals(" two"),
+			Equals("-three"),
+			Equals("+THREE"),
+			Equals(" four"),
 		)
 		t.Views().Main().
 			Content(DoesNotContain("three")).
 			SelectedLines(
-				Equals("nine"),
-				Equals("NINE"),
+				Equals("-nine"),
+				Equals("+NINE"),
 			)
 	},
 })

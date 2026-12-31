@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/gittest"
 	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/i18n"
@@ -22,18 +23,22 @@ import (
 // they can be read in the expected output of the tests. The parentheses tell them
 // apart from the text that follows.
 var namedPalette = palette{
-	deleted:            changeStyles{normal: "(del)", emphasized: "(DEL)", moved: "(moved-from)", movedAlternative: "(moved-from-2)"},
-	added:              changeStyles{normal: "(add)", emphasized: "(ADD)", moved: "(moved-to)", movedAlternative: "(moved-to-2)"},
-	whitespaceError:    "(error)",
-	faint:              "(faint)",
-	fileHeader:         "(file)",
-	fileHeaderNote:     "(file-note)",
-	fileHeaderRule:     "(rule)",
-	hunkHeader:         "(hunk)",
-	hunkHeaderNote:     "(hunk-note)",
-	conflictHeader:     "(conflict)",
-	conflictHeaderNote: "(conflict-note)",
-	conflictEnd:        "(conflict-end)",
+	deleted:            changeStyles{normal: named("(del)"), emphasized: named("(DEL)"), moved: named("(moved-from)"), movedAlternative: named("(moved-from-2)")},
+	added:              changeStyles{normal: named("(add)"), emphasized: named("(ADD)"), moved: named("(moved-to)"), movedAlternative: named("(moved-to-2)")},
+	whitespaceError:    named("(error)"),
+	faint:              named("(faint)"),
+	fileHeader:         named("(file)"),
+	fileHeaderNote:     named("(file-note)"),
+	fileHeaderRule:     named("(rule)"),
+	hunkHeader:         named("(hunk)"),
+	hunkHeaderNote:     named("(hunk-note)"),
+	conflictHeader:     named("(conflict)"),
+	conflictHeaderNote: named("(conflict-note)"),
+	conflictEnd:        named("(conflict-end)"),
+}
+
+func named(name string) style {
+	return style{text: name}
 }
 
 // render renders a diff, and makes the escape sequences of the result readable.
@@ -62,6 +67,17 @@ func renderWithLineNumbers(diff string) string {
 	return withoutRecords(makeReadable(result))
 }
 
+// renderAsPlainText leaves out all styles, records and links
+func renderAsPlainText(diff string, options Options) string {
+	options.Width = 20
+	options.Tr = i18n.EnglishTranslationSet()
+	output, err := io.ReadAll(NewReader(strings.NewReader(diff), options))
+	if err != nil {
+		panic(err)
+	}
+	return regexp.MustCompile(`\x1b\[[\d;]*[mK]|\x1b\].*?\x1b\\`).ReplaceAllString(string(output), "")
+}
+
 func renderWithNamedPalette(diff string, options Options) string {
 	reader := NewReader(strings.NewReader(diff), options)
 	reader.renderer.palette = namedPalette
@@ -86,6 +102,89 @@ func makeReadable(output string) string {
 		output = regexp.MustCompile(replacement.pattern).ReplaceAllString(output, replacement.with)
 	}
 	return output
+}
+
+func TestBlankChangedLinesAreVisibleWithoutBackground(t *testing.T) {
+	scenarios := []struct {
+		name     string
+		diff     string
+		expected []string
+	}{
+		{
+			name: "changed file",
+			diff: `diff --git a/file b/file
+index 1111111..2222222 100644
+--- a/file
++++ b/file
+@@ -1,3 +1,4 @@
+ one
+-old
++
++new
+ two
+`,
+			expected: []string{
+				"file ───────────────",
+				"",
+				"file@1",
+				"",
+				" one",
+				"-old",
+				"+",
+				"+new",
+				" two",
+				"",
+			},
+		},
+		{
+			name: "conflict with the common ancestor",
+			diff: `diff --cc file
+index 1111111,2222222..0000000
+--- a/file
++++ b/file
+@@@ -1,3 -1,2 +1,10 @@@
+++<<<<<<< HEAD
+ +same
+ +
+ +ours
+++||||||| 1234567
+++same
+++=======
++ theirs
+++>>>>>>> other
+  two
+`,
+			expected: []string{
+				"file ───────────────",
+				"",
+				"file@1",
+				"",
+				" Current changes: HEAD",
+				"  same",
+				"+ ",
+				"+ ours",
+				" Incoming changes: other",
+				"- same",
+				"+ theirs",
+				"────────────────────",
+				"  two",
+				"",
+			},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			for _, options := range []Options{
+				{Colors: 8},
+				{Colors: 256, CustomColors: config.DiffColorsConfig{Scheme: "coloredText"}},
+				{Colors: 1 << 24, CustomColors: config.DiffColorsConfig{Scheme: "coloredText"}},
+			} {
+				output := renderAsPlainText(s.diff, options)
+				assert.Equal(t, s.expected, strings.Split(output, "\n"))
+			}
+		})
+	}
 }
 
 func TestRenderFiles(t *testing.T) {
