@@ -11,7 +11,7 @@ ignore ./.worktrees
 retract v0.66.4 // Snapshot of a development branch, published by mistake.
 
 require (
-	dario.cat/mergo v1.0.2
+	dario.cat/mergo v1.1.0
 	github.com/adrg/xdg v0.5.3
 	github.com/atotto/clipboard v0.1.4
 	github.com/aybabtme/humanlog v0.4.1
