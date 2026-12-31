@@ -430,6 +430,7 @@ var tests = []*components.IntegrationTest{
 	file.SectionsDiscardUnstagedChanges,
 	file.SectionsGotoTopAndBottom,
 	file.SectionsHideHeadersWithoutFiles,
+	file.SectionsKeepCollapsedStateWhenStaging,
 	file.SectionsKeepSelectionInSection,
 	file.SectionsRangeSelectionStaysInSection,
 	file.SectionsShowStagedAndUnstagedFiles,

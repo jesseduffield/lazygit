@@ -2,6 +2,7 @@ package filetree
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
@@ -171,6 +172,127 @@ func TestSectionedFileTreeCollapsesDirectoriesPerSection(t *testing.T) {
 		"unstaged dir/file2",
 		"staged dir",
 	}, describeItems(tree))
+}
+
+func TestSectionedFileTreeSharesCollapsedStateOfDirectoriesInOneSection(t *testing.T) {
+	// The returned function rebuilds the tree with two files in "dir" that both
+	// have the given status, or with no files if the status is empty.
+	newTree := func(common *common.Common) (*SectionedFileTree, func(shortStatus string)) {
+		var files []*models.File
+		tree := NewSectionedFileTree(func() []*models.File { return files }, common, true)
+		return tree, func(shortStatus string) {
+			files = nil
+			if shortStatus != "" {
+				files = []*models.File{
+					fileWithStatus("dir/file1", shortStatus),
+					fileWithStatus("dir/file2", shortStatus),
+				}
+			}
+			tree.SetTree()
+		}
+	}
+
+	unstagedCollapsed := []string{"unstaged dir"}
+	unstagedExpanded := []string{"unstaged dir", "unstaged dir/file1", "unstaged dir/file2"}
+	stagedCollapsed := []string{"staged dir"}
+	stagedExpanded := []string{"staged dir", "staged dir/file1", "staged dir/file2"}
+
+	t.Run("directory moves to the other section and back", func(t *testing.T) {
+		tree, setStatus := newTree(commonWithSections(true))
+		setStatus(" M")
+		tree.ToggleCollapsed("dir", UnstagedSection)
+
+		setStatus("M ")
+		assert.Equal(t, stagedCollapsed, describeItems(tree))
+
+		tree.ToggleCollapsed("dir", StagedSection)
+		setStatus(" M")
+		assert.Equal(t, unstagedExpanded, describeItems(tree))
+	})
+
+	t.Run("directory appears in the other section too", func(t *testing.T) {
+		tree, setStatus := newTree(commonWithSections(true))
+		setStatus(" M")
+		tree.ToggleCollapsed("dir", UnstagedSection)
+
+		setStatus("MM")
+		assert.Equal(t, slices.Concat(unstagedCollapsed, stagedCollapsed), describeItems(tree))
+
+		// From here on, the states are independent
+		tree.ToggleCollapsed("dir", StagedSection)
+		setStatus("MM")
+		assert.Equal(t, slices.Concat(unstagedCollapsed, stagedExpanded), describeItems(tree))
+	})
+
+	t.Run("directory with different states leaves one of the sections", func(t *testing.T) {
+		tree, setStatus := newTree(commonWithSections(true))
+		setStatus("MM")
+		tree.ToggleCollapsed("dir", UnstagedSection)
+
+		setStatus(" M")
+		setStatus("MM")
+		assert.Equal(t, slices.Concat(unstagedCollapsed, stagedCollapsed), describeItems(tree))
+	})
+
+	t.Run("directory with different states leaves both sections at once", func(t *testing.T) {
+		tree, setStatus := newTree(commonWithSections(true))
+		setStatus("MM")
+		tree.ToggleCollapsed("dir", UnstagedSection)
+
+		setStatus("")
+		setStatus("MM")
+		assert.Equal(t, slices.Concat(unstagedCollapsed, stagedExpanded), describeItems(tree))
+	})
+
+	t.Run("directory is changed again after a commit", func(t *testing.T) {
+		tree, setStatus := newTree(commonWithSections(true))
+		setStatus("M ")
+		tree.ToggleCollapsed("dir", StagedSection)
+
+		setStatus("")
+		setStatus(" M")
+		assert.Equal(t, unstagedCollapsed, describeItems(tree))
+
+		tree.ToggleCollapsed("dir", UnstagedSection)
+		setStatus("M ")
+		assert.Equal(t, stagedExpanded, describeItems(tree))
+	})
+
+	t.Run("filter hides one of the sections", func(t *testing.T) {
+		tree, setStatus := newTree(commonWithSections(true))
+		setStatus("MM")
+		tree.ToggleCollapsed("dir", UnstagedSection)
+
+		tree.SetStatusFilter(DisplayStaged)
+		// Refresh twice, because the first refresh still uses the directories
+		// that were found before the filter was set
+		setStatus("MM")
+		setStatus("MM")
+		tree.SetStatusFilter(DisplayAll)
+		assert.Equal(t, slices.Concat(unstagedCollapsed, stagedExpanded), describeItems(tree))
+	})
+
+	t.Run("files are staged in the flat list", func(t *testing.T) {
+		tree, setStatus := newTree(commonWithSections(true))
+		setStatus(" M")
+		tree.ToggleCollapsed("dir", UnstagedSection)
+
+		tree.ToggleShowTree()
+		setStatus("M ")
+		tree.ToggleShowTree()
+		assert.Equal(t, stagedCollapsed, describeItems(tree))
+	})
+
+	t.Run("sections are turned on", func(t *testing.T) {
+		common := commonWithSections(false)
+		tree, setStatus := newTree(common)
+		setStatus("MM")
+		tree.ToggleCollapsed("dir", NoSection)
+
+		common.UserConfig().Gui.SeparateStagedAndUnstagedFiles = true
+		setStatus("MM")
+		assert.Equal(t, slices.Concat(unstagedCollapsed, stagedCollapsed), describeItems(tree))
+	})
 }
 
 func TestSectionedFileTreeShowsConflictedFilesInUnstagedSectionOnly(t *testing.T) {
