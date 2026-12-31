@@ -58,6 +58,18 @@ var ResolveConflictRewoundSide = NewIntegrationTest(NewIntegrationTestArgs{
 					Contains("Current changes:").Contains("first commit").
 						Contains("Incoming changes:").Contains("s1").Contains("s2"),
 				)
-			})
+			}).
+			PressPrimaryAction().
+			Tap(func() {
+				t.ExpectPopup().Menu().
+					Title(Equals("Merge conflicts")).
+					Select(Contains("Take current commit")).
+					Confirm()
+			}).
+			IsEmpty()
+
+		// Verify that the submodule does not have a detached HEAD.
+		t.Shell().Chdir("sub_path")
+		t.Git().CurrentBranchName("initial")
 	},
 })

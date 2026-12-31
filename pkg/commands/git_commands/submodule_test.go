@@ -270,6 +270,7 @@ func TestSubmoduleGetCommitSummary(t *testing.T) {
 
 func TestSubmoduleCheckoutConflictCommit(t *testing.T) {
 	runner := oscommands.NewFakeRunner(t).
+		ExpectGitArgs([]string{"-C", "mysub", "rev-parse", "--path-format=absolute", "--verify", "HEAD"}, "aaaaaaa\n", nil).
 		ExpectGitArgs([]string{"-C", "mysub", "checkout", "bbbbbbb"}, "", nil)
 	instance := buildSubmoduleCommands(commonDeps{runner: runner})
 
