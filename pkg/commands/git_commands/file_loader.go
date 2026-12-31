@@ -296,8 +296,11 @@ func (self *FileLoader) gitStatus(opts GitStatusOptions) ([]FileStatus, error) {
 			PreviousPath: "",
 		}
 
-		if strings.HasPrefix(status.Change, "R") || strings.HasPrefix(status.Change, "C") {
-			// if a line starts with 'R' (rename) or 'C' (copy) then the next line is the original file.
+		if strings.ContainsAny(status.Change, "RC") {
+			// If either column is 'R' (rename) or 'C' (copy) then the next
+			// NUL-separated field is the original path. Git reports the rename
+			// on the index side ("R ") for a staged rename and on the worktree
+			// side (" R") for an unstaged one, so both columns count.
 			status.PreviousPath = splitLines[i+1]
 			status.StatusString = fmt.Sprintf("%s %s -> %s", status.Change, status.PreviousPath, status.Path)
 			i++
