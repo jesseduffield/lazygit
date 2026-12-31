@@ -87,6 +87,8 @@ const (
 	MouseWheelDown  = KeyName(tcell.KeyF58)
 	MouseWheelLeft  = KeyName(tcell.KeyF57)
 	MouseWheelRight = KeyName(tcell.KeyF56)
+	MouseBack       = KeyName(tcell.KeyF55)
+	MouseForward    = KeyName(tcell.KeyF54)
 )
 
 // Modifiers.
