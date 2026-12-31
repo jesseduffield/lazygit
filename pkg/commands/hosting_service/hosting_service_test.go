@@ -639,6 +639,50 @@ func TestGetServiceInfo(t *testing.T) {
 			},
 		},
 		{
+			name:      "github.com HTTPS with trailing slash",
+			remoteURL: "https://github.com/routatic/proxy/",
+			expected: ServiceInfo{
+				Provider:   "github",
+				WebDomain:  "github.com",
+				Owner:      "routatic",
+				Repository: "proxy",
+				RepoName:   "routatic/proxy",
+			},
+		},
+		{
+			name:      "github.com SSH with trailing slash",
+			remoteURL: "git@github.com:routatic/proxy/",
+			expected: ServiceInfo{
+				Provider:   "github",
+				WebDomain:  "github.com",
+				Owner:      "routatic",
+				Repository: "proxy",
+				RepoName:   "routatic/proxy",
+			},
+		},
+		{
+			name:      "github.com HTTPS with .git suffix and trailing slash",
+			remoteURL: "https://github.com/routatic/proxy.git/",
+			expected: ServiceInfo{
+				Provider:   "github",
+				WebDomain:  "github.com",
+				Owner:      "routatic",
+				Repository: "proxy",
+				RepoName:   "routatic/proxy",
+			},
+		},
+		{
+			name:      "gitlab.com SSH with nested group and trailing slash",
+			remoteURL: "git@gitlab.com:peter/public/calculator/",
+			expected: ServiceInfo{
+				Provider:   "gitlab",
+				WebDomain:  "gitlab.com",
+				Owner:      "peter/public",
+				Repository: "calculator",
+				RepoName:   "peter/public/calculator",
+			},
+		},
+		{
 			// azuredevops uses org/project/repo named captures rather than
 			// owner/repo, so Owner is unpopulated and RepoName has three
 			// segments rather than the usual two.

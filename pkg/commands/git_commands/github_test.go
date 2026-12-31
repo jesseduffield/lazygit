@@ -46,6 +46,30 @@ func TestGetRepoInfoFromURL(t *testing.T) {
 				Repository: "lazygit",
 			},
 		},
+		{
+			name: "HTTPS URL with trailing slash",
+			url:  "https://github.com/routatic/proxy/",
+			expected: hosting_service.RepoInformation{
+				Owner:      "routatic",
+				Repository: "proxy",
+			},
+		},
+		{
+			name: "SSH URL with trailing slash",
+			url:  "git@github.com:routatic/proxy/",
+			expected: hosting_service.RepoInformation{
+				Owner:      "routatic",
+				Repository: "proxy",
+			},
+		},
+		{
+			name: "SSH URL with org nesting and trailing slash",
+			url:  "git@github.com:my-org/sub-group/lazygit/",
+			expected: hosting_service.RepoInformation{
+				Owner:      "my-org/sub-group",
+				Repository: "lazygit",
+			},
+		},
 	}
 
 	for _, c := range cases {
