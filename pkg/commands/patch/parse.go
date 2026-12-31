@@ -24,9 +24,7 @@ func Parse(patchStr string) *Patch {
 
 	var currentHunk *Hunk
 	for _, line := range lines {
-		if strings.HasPrefix(line, "@@ ") {
-			oldStart, oldLength, newStart, newLength, headerContext := headerInfo(line)
-
+		if oldStart, oldLength, newStart, newLength, headerContext, ok := headerInfo(line); ok {
 			currentHunk = &Hunk{
 				oldStart:          oldStart,
 				newStart:          newStart,
@@ -49,8 +47,15 @@ func Parse(patchStr string) *Patch {
 	}
 }
 
-func headerInfo(header string) (oldStart int, oldLength int, newStart int, newLength int, headerContext string) {
+func headerInfo(header string) (oldStart int, oldLength int, newStart int, newLength int, headerContext string, ok bool) {
+	if !strings.HasPrefix(header, "@@ ") {
+		return 0, 0, 0, 0, "", false
+	}
+
 	match := hunkHeaderRegexp.FindStringSubmatch(header)
+	if match == nil {
+		return 0, 0, 0, 0, "", false
+	}
 
 	oldStart = utils.MustConvertToInt(match[1])
 	oldLength = declaredLength(match[2])
@@ -58,7 +63,7 @@ func headerInfo(header string) (oldStart int, oldLength int, newStart int, newLe
 	newLength = declaredLength(match[4])
 	headerContext = match[5]
 
-	return oldStart, oldLength, newStart, newLength, headerContext
+	return oldStart, oldLength, newStart, newLength, headerContext, true
 }
 
 // NewLinesOfHunkHeader returns the first line and the number of lines of the

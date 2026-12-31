@@ -1299,3 +1299,12 @@ func TestLinesDeletedAfter(t *testing.T) {
 	assert.Empty(t, p.LinesDeletedAfter(14))
 	assert.Empty(t, p.LinesDeletedAfter(15))
 }
+
+func TestParseInvalidHunkHeader(t *testing.T) {
+diff := "diff --git a/file.txt b/file.txt\n@@ invalid hunk header\n"
+assert.NotPanics(t, func() {
+p := Parse(diff)
+assert.Empty(t, p.hunks)
+assert.Equal(t, []string{"diff --git a/file.txt b/file.txt", "@@ invalid hunk header"}, p.header)
+})
+}
