@@ -125,7 +125,7 @@ func quit(g *gocui.Gui, v *gocui.View) error {
 * [domainr](https://github.com/MichaelThessel/domainr): Tool that checks the availability of domains based on keywords.
 * [gotime](https://github.com/nanohard/gotime): Time tracker for projects and tasks.
 * [claws](https://github.com/thehowl/claws): Interactive command line client for testing websockets.
-* [terminews](http://github.com/antavelos/terminews): Terminal based RSS reader.
+* [terminews](https://github.com/antavelos/terminews): Terminal based RSS reader.
 * [diagram](https://github.com/esimov/diagram): Tool to convert ascii arts into hand drawn diagrams.
 * [pody](https://github.com/JulienBreux/pody): CLI app to manage Pods in a Kubernetes cluster.
 * [kubexp](https://github.com/alitari/kubexp): Kubernetes client.
