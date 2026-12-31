@@ -1,6 +1,9 @@
 package filetree
 
 import (
+	"strings"
+
+	"github.com/jesseduffield/generics/set"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 	"github.com/jesseduffield/lazygit/pkg/common"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -38,8 +41,10 @@ func FileIsInSection(file *models.File, section FileTreeSection) bool {
 // one after the other: one of the files that have unstaged changes, and one of
 // the files that have staged changes. A file that has both is in both trees.
 //
-// The two trees have their own collapsed directories and their own compression
-// of single-child directories.
+// The two trees have their own compression of single-child directories. A
+// directory that is in both trees can be collapsed in one and expanded in the
+// other. As long as it is in only one of them, the trees share its state, so
+// that it stays the same when the directory moves to the other tree.
 //
 // Since a path can be in both sections, every method that looks up a path takes
 // the section to look in. NoSection stands for the first tree, which is the
@@ -55,10 +60,20 @@ type SectionedFileTree struct {
 	// when the trees are built, so that the trees and everything that reads them
 	// agree about it until the next build.
 	sectioned bool
+
+	// The internal paths of the directories that contain files of each tree as of
+	// the last call to SetTree. They include directories that the trees don't show
+	// because of a filter, or because they show a flat list.
+	firstDirectories  *set.Set[string]
+	secondDirectories *set.Set[string]
 }
 
 func NewSectionedFileTree(getFiles func() []*models.File, common *common.Common, showTree bool) *SectionedFileTree {
-	self := &SectionedFileTree{common: common}
+	self := &SectionedFileTree{
+		common:            common,
+		firstDirectories:  set.New[string](),
+		secondDirectories: set.New[string](),
+	}
 	self.first = NewFileTree(getFiles, common, showTree)
 	// Without sections, the second tree is empty. Giving it no files at all,
 	// rather than filtering all of them out, saves copying the list of files
@@ -155,6 +170,10 @@ func (self *SectionedFileTree) GetItem(index int) types.HasUrn {
 }
 
 func (self *SectionedFileTree) SetTree() {
+	// This must come first, because it needs to know which directories were in
+	// each tree while the user collapsed and expanded them.
+	self.shareCollapsedStates()
+
 	self.sectioned = self.common.UserConfig().Gui.SeparateStagedAndUnstagedFiles
 	self.first.sectionFilter = nil
 	if self.sectioned {
@@ -164,6 +183,48 @@ func (self *SectionedFileTree) SetTree() {
 	}
 	self.first.SetTree()
 	self.second.SetTree()
+
+	self.firstDirectories = self.directoriesInSection(self.sectionOfFirstTree())
+	self.secondDirectories = self.directoriesInSection(StagedSection)
+}
+
+// shareCollapsedStates copies the state of every directory that is in only one
+// of the trees to the other tree.
+func (self *SectionedFileTree) shareCollapsedStates() {
+	first := self.first.CollapsedPaths()
+	second := self.second.CollapsedPaths()
+	for _, path := range lo.Union(first.ToSlice(), second.ToSlice()) {
+		inFirst := self.firstDirectories.Includes(path)
+		inSecond := self.secondDirectories.Includes(path)
+		if inFirst && !inSecond {
+			second.CopyStateFrom(first, path)
+		} else if inSecond && !inFirst {
+			first.CopyStateFrom(second, path)
+		}
+	}
+}
+
+// directoriesInSection returns the internal paths of all directories that
+// contain files of the given section, regardless of any filters.
+func (self *SectionedFileTree) directoriesInSection(section FileTreeSection) *set.Set[string] {
+	directories := set.New[string]()
+	showRootItem := self.common.UserConfig().Gui.ShowRootItemInFileTree
+	for _, file := range self.treeForSection(section).GetAllFiles() {
+		if !FileIsInSection(file, section) {
+			continue
+		}
+
+		path := InternalTreePathForFilePath(file.Path, showRootItem)
+		for i := strings.LastIndexByte(path, '/'); i != -1; i = strings.LastIndexByte(path, '/') {
+			path = path[:i]
+			if directories.Includes(path) {
+				// The directories above it have been added along with it.
+				break
+			}
+			directories.Add(path)
+		}
+	}
+	return directories
 }
 
 func (self *SectionedFileTree) ToggleCollapsed(path string, section FileTreeSection) {

@@ -37,6 +37,20 @@ func (self *CollapsedPaths) ToggleCollapsed(path string) {
 	}
 }
 
+// CopyStateFrom collapses or expands the given path, depending on whether it is
+// collapsed in other.
+func (self *CollapsedPaths) CopyStateFrom(other *CollapsedPaths, path string) {
+	if other.IsCollapsed(path) {
+		self.collapsedPaths.Add(path)
+	} else {
+		self.collapsedPaths.Remove(path)
+	}
+}
+
+func (self *CollapsedPaths) ToSlice() []string {
+	return self.collapsedPaths.ToSlice()
+}
+
 func (self *CollapsedPaths) ExpandAll() {
 	// Could be cleaner if Set had a Clear() method...
 	self.collapsedPaths.RemoveSlice(self.collapsedPaths.ToSlice())
