@@ -160,6 +160,30 @@ func TestKeybindingIsUserAssigned(t *testing.T) {
 	assert.True(t, isUserAssigned(NewKeybinding("x"), "x"))
 }
 
+func TestKeybindingIsSetInConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	globalPath := filepath.Join(dir, "global.yml")
+	repoPath := filepath.Join(dir, "repo.yml")
+	assert.NoError(t, os.WriteFile(globalPath, []byte("keybinding:\n"+
+		"  files:\n"+
+		"    commitChanges: c\n"), 0o644))
+	assert.NoError(t, os.WriteFile(repoPath, []byte("keybinding:\n"+
+		"  files:\n"+
+		"    stashAllChanges: x\n"), 0o644))
+
+	userConfig, err := loadUserConfigWithDefaults([]*ConfigFile{
+		{Path: globalPath, Policy: ConfigFilePolicyErrorIfMissing},
+		{Path: repoPath, Policy: ConfigFilePolicyErrorIfMissing},
+	}, true)
+	assert.NoError(t, err)
+
+	files := userConfig.Keybinding.Files
+	// The default key, and the file that is loaded last doesn't mention it
+	assert.True(t, files.CommitChanges.IsSetInConfigFile())
+	assert.True(t, files.StashAllChanges.IsSetInConfigFile())
+	assert.False(t, files.ToggleStagedAll.IsSetInConfigFile())
+}
+
 func TestKeybindingYAMLRoundTrip(t *testing.T) {
 	scenarios := []Keybinding{
 		NewKeybinding("q"),

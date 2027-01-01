@@ -21,9 +21,13 @@ type Keybinding struct {
 	Keys []string
 
 	// The keys that the keybinding has in the default config. Decoding a config
-	// file sets only Keys, so the keys in Keys that aren't among these are the
-	// ones that the user assigned.
+	// file doesn't change them, so the keys in Keys that aren't among these are
+	// the ones that the user assigned.
 	defaultKeys []string
+
+	// True if a config file sets the keybinding, even if it sets it to its
+	// default keys
+	isSetInConfigFile bool
 }
 
 func NewKeybinding(keys ...string) Keybinding {
@@ -44,6 +48,12 @@ func (k Keybinding) IsUserAssigned(key gocui.Key) bool {
 		defaultKey, ok := KeyFromLabel(label)
 		return ok && defaultKey.Equals(key)
 	})
+}
+
+// IsSetInConfigFile reports whether a config file sets the keybinding. This is
+// also true if it sets it to its default keys.
+func (k Keybinding) IsSetInConfigFile() bool {
+	return k.isSetInConfigFile
 }
 
 func (k *Keybinding) UnmarshalYAML(node *yaml.Node) error {
@@ -68,6 +78,7 @@ func (k *Keybinding) UnmarshalYAML(node *yaml.Node) error {
 	k.Keys = lo.Filter(ss, func(s string, _ int) bool {
 		return s != "" && s != "<disabled>"
 	})
+	k.isSetInConfigFile = true
 	return nil
 }
 
