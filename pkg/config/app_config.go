@@ -1229,14 +1229,25 @@ func stateFilePath(filename string) (string, error) {
 	return xdg.StateFile(filepath.Join("lazygit", filename))
 }
 
-// SaveGlobalUserConfig saves the UserConfig back to disk. This is only used in
-// integration tests, so we are a bit sloppy with error handling.
+// SaveGlobalUserConfig saves the settings of the UserConfig that differ from
+// the default config to disk, like the config file of a user who changed these
+// settings. This is only used in integration tests, so we are a bit sloppy with
+// error handling.
 func (c *AppConfig) SaveGlobalUserConfig() {
 	if len(c.globalUserConfigFiles) != 1 {
 		panic("expected exactly one global user config file")
 	}
 
-	yamlContent, err := yaml.Marshal(c.userConfig)
+	var configNode, defaultConfigNode yaml.Node
+	if err := configNode.Encode(c.userConfig); err != nil {
+		log.Fatalf("error marshalling user config: %v", err)
+	}
+	if err := defaultConfigNode.Encode(GetDefaultConfigForPlatform(KeybindingPlatform())); err != nil {
+		log.Fatalf("error marshalling default config: %v", err)
+	}
+	removeDefaultSettings(&configNode, &defaultConfigNode)
+
+	yamlContent, err := yaml_utils.YamlMarshal(&configNode)
 	if err != nil {
 		log.Fatalf("error marshalling user config: %v", err)
 	}
@@ -1245,6 +1256,24 @@ func (c *AppConfig) SaveGlobalUserConfig() {
 	if err != nil {
 		log.Fatalf("error saving user config: %v", err)
 	}
+}
+
+// Removes the keys from a mapping node that have the same value in the default
+// node, including those of nested mappings
+func removeDefaultSettings(node *yaml.Node, defaultNode *yaml.Node) {
+	content := make([]*yaml.Node, 0, len(node.Content))
+	for i := 0; i < len(node.Content)-1; i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		_, defaultValue := yaml_utils.LookupKey(defaultNode, key.Value)
+		if reflect.DeepEqual(value, defaultValue) {
+			continue
+		}
+		if value.Kind == yaml.MappingNode && defaultValue != nil && defaultValue.Kind == yaml.MappingNode {
+			removeDefaultSettings(value, defaultValue)
+		}
+		content = append(content, key, value)
+	}
+	node.Content = content
 }
 
 func LogPath() (string, error) {
