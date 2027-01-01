@@ -294,6 +294,7 @@ var tests = []*components.IntegrationTest{
 	config.CustomCommandsInPerRepoConfig,
 	config.IgnoreTrackedConfigInParentDir,
 	config.IgnoreTrackedConfigInParentDirOnReload,
+	config.LocalKeySetInConfigWinsOverGlobalUserKey,
 	config.NegativeRefspec,
 	config.RelativeConfigDir,
 	config.RelativeConfigFilePath,
