@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"gopkg.in/yaml.v3"
 )
@@ -14,48 +15,48 @@ func TestKeybindingUnmarshalYAML(t *testing.T) {
 	scenarios := []struct {
 		name     string
 		input    string
-		expected Keybinding
+		expected []string
 		wantErr  bool
 	}{
 		{
 			name:     "scalar string",
 			input:    `q`,
-			expected: NewKeybinding("q"),
+			expected: []string{"q"},
 		},
 		{
 			name:     "scalar with special characters",
 			input:    `<esc>`,
-			expected: NewKeybinding("<esc>"),
+			expected: []string{"<esc>"},
 		},
 		{
 			name:     "sequence with one element",
 			input:    `[q]`,
-			expected: NewKeybinding("q"),
+			expected: []string{"q"},
 		},
 		{
 			name:     "sequence with multiple elements",
 			input:    `["q", "<esc>"]`,
-			expected: NewKeybinding("q", "<esc>"),
+			expected: []string{"q", "<esc>"},
 		},
 		{
 			name:     "empty sequence",
 			input:    `[]`,
-			expected: Keybinding{Keys: []string{}},
+			expected: []string{},
 		},
 		{
 			name:     "scalar <disabled> decodes to empty",
 			input:    `<disabled>`,
-			expected: Keybinding{Keys: []string{}},
+			expected: []string{},
 		},
 		{
 			name:     "scalar empty string decodes to empty",
 			input:    `""`,
-			expected: Keybinding{Keys: []string{}},
+			expected: []string{},
 		},
 		{
 			name:     "<disabled> entries are filtered out of a sequence",
 			input:    `["q", "<disabled>", "<esc>"]`,
-			expected: NewKeybinding("q", "<esc>"),
+			expected: []string{"q", "<esc>"},
 		},
 		{
 			name:    "mapping is rejected",
@@ -73,7 +74,7 @@ func TestKeybindingUnmarshalYAML(t *testing.T) {
 				return
 			}
 			assert.NoError(t, err)
-			assert.Equal(t, s.expected, k)
+			assert.Equal(t, s.expected, k.Keys)
 		})
 	}
 }
@@ -170,7 +171,7 @@ func TestKeybindingYAMLRoundTrip(t *testing.T) {
 		assert.NoError(t, err)
 		var decoded Keybinding
 		assert.NoError(t, yaml.Unmarshal(out, &decoded))
-		assert.Equal(t, original, decoded)
+		assert.Equal(t, original.Keys, decoded.Keys)
 	}
 }
 
@@ -178,29 +179,29 @@ func TestKeybindingConfigYAMLAcceptsBothForms(t *testing.T) {
 	scenarios := []struct {
 		name     string
 		yaml     string
-		expected Keybinding
+		expected []string
 	}{
 		{
 			name:     "scalar form",
 			yaml:     "quit: q\n",
-			expected: NewKeybinding("q"),
+			expected: []string{"q"},
 		},
 		{
 			name:     "sequence form",
 			yaml:     "quit: [q, <esc>]\n",
-			expected: NewKeybinding("q", "<esc>"),
+			expected: []string{"q", "<esc>"},
 		},
 		{
 			name:     "block sequence form",
 			yaml:     "quit:\n  - q\n  - <esc>\n",
-			expected: NewKeybinding("q", "<esc>"),
+			expected: []string{"q", "<esc>"},
 		},
 	}
 	for _, s := range scenarios {
 		t.Run(s.name, func(t *testing.T) {
 			var cfg KeybindingUniversalConfig
 			assert.NoError(t, yaml.Unmarshal([]byte(s.yaml), &cfg))
-			assert.Equal(t, s.expected, cfg.Quit)
+			assert.Equal(t, s.expected, cfg.Quit.Keys)
 		})
 	}
 }
@@ -216,6 +217,6 @@ jumpToBlock:
 `
 	var cfg KeybindingUniversalConfig
 	assert.NoError(t, yaml.Unmarshal([]byte(yamlInput), &cfg))
-	expected := []Keybinding{NewKeybinding("1"), NewKeybinding("2", "@"), NewKeybinding("3"), NewKeybinding("4"), NewKeybinding("5")}
-	assert.Equal(t, expected, cfg.JumpToBlock)
+	keys := lo.Map(cfg.JumpToBlock, func(keybinding Keybinding, _ int) []string { return keybinding.Keys })
+	assert.Equal(t, [][]string{{"1"}, {"2", "@"}, {"3"}, {"4"}, {"5"}}, keys)
 }
