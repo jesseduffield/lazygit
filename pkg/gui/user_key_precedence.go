@@ -11,8 +11,12 @@ import (
 // with a custom command, take precedence over the same key in another binding
 // that has it by default. The other binding loses the key if
 //   - both bindings are for the same view, or both are global, or
-//   - the user's binding is global, and the other one is for a side panel, a
-//     main view or the command log.
+//   - the user's binding is global, the other one is for a side panel, a main
+//     view or the command log, and no config file sets the other one to the key.
+//
+// If a config file does set the other binding to the key, the user wants the key
+// for both. Then the other binding keeps it, so that it wins while its view is
+// focused, and the global one works everywhere else.
 //
 // A global binding doesn't take keys away from popups, so that confirmations,
 // prompts and the commit message panel keep their keys. Menus keep all their
@@ -62,18 +66,22 @@ func (gui *Gui) newUserKeyPrecedence(bindings []*types.Binding) *userKeyPreceden
 func (self *userKeyPrecedence) removeKeysTakenByUser(bindings []*types.Binding) {
 	for _, binding := range bindings {
 		binding.Keys = lo.Reject(binding.Keys, func(key types.BindingKey, _ int) bool {
-			return !key.IsUserAssigned && self.isTaken(binding.ViewName, key.Key)
+			return !key.IsUserAssigned && self.isTaken(binding.ViewName, key)
 		})
 	}
 }
 
-func (self *userKeyPrecedence) isTaken(viewName string, key gocui.Key) bool {
+func (self *userKeyPrecedence) isTaken(viewName string, key types.BindingKey) bool {
 	if viewName == self.menuViewName {
 		return false
 	}
 
-	if self.isUserAssigned(viewName, key) {
+	if self.isUserAssigned(viewName, key.Key) {
 		return true
+	}
+
+	if key.IsSetInConfigFile {
+		return false
 	}
 
 	kind, ok := self.contextKinds[viewName]
@@ -82,7 +90,7 @@ func (self *userKeyPrecedence) isTaken(viewName string, key gocui.Key) bool {
 	}
 	switch kind {
 	case types.SIDE_CONTEXT, types.MAIN_CONTEXT, types.EXTRAS_CONTEXT:
-		return self.isUserAssigned("", key)
+		return self.isUserAssigned("", key.Key)
 	default:
 		return false
 	}

@@ -22,7 +22,8 @@ func TestUserKeyPrecedence(t *testing.T) {
 		"menu":          types.TEMPORARY_POPUP,
 	}
 
-	// A key with a "*" suffix is one that the user assigned
+	// A key with a "*" suffix is one that the user assigned, and a key with a "+"
+	// suffix is a default key that a config file sets
 	type binding struct {
 		viewName string
 		keys     []string
@@ -52,6 +53,21 @@ func TestUserKeyPrecedence(t *testing.T) {
 				{"", []string{"a*"}},
 			},
 			expectedKeys: [][]string{{}, {}, {}, {"a*"}},
+		},
+		{
+			name:         "A global user key doesn't take a key of a view that a config file sets",
+			bindings:     []binding{{"files", []string{"a+"}}, {"", []string{"a*"}}},
+			expectedKeys: [][]string{{"a+"}, {"a*"}},
+		},
+		{
+			name:         "A user key takes a key of the same view even if a config file sets it",
+			bindings:     []binding{{"files", []string{"a+"}}, {"files", []string{"a*"}}},
+			expectedKeys: [][]string{{}, {"a*"}},
+		},
+		{
+			name:         "A global user key takes a global key even if a config file sets it",
+			bindings:     []binding{{"", []string{"a+"}}, {"", []string{"a*"}}},
+			expectedKeys: [][]string{{}, {"a*"}},
 		},
 		{
 			name: "A global user key doesn't take the key of popups",
@@ -115,15 +131,18 @@ func TestUserKeyPrecedence(t *testing.T) {
 	}
 
 	toBindingKey := func(label string) types.BindingKey {
-		isUserAssigned := strings.HasSuffix(label, "*")
 		return types.BindingKey{
-			Key:            gocui.NewKeyRune([]rune(strings.TrimSuffix(label, "*"))[0]),
-			IsUserAssigned: isUserAssigned,
+			Key:               gocui.NewKeyRune([]rune(label)[0]),
+			IsUserAssigned:    strings.HasSuffix(label, "*"),
+			IsSetInConfigFile: strings.HasSuffix(label, "+"),
 		}
 	}
 	toLabel := func(key types.BindingKey, _ int) string {
 		if key.IsUserAssigned {
 			return key.Str() + "*"
+		}
+		if key.IsSetInConfigFile {
+			return key.Str() + "+"
 		}
 		return key.Str()
 	}

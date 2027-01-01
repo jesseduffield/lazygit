@@ -1290,6 +1290,41 @@ func TestBaseAndOverrideConfigFiles(t *testing.T) {
 	assert.Equal(t, []string{"base", "user", "repo", "changed"}, osSettings())
 }
 
+func TestSaveGlobalUserConfig(t *testing.T) {
+	configDir := useTempConfigDir(t)
+	appConfig, err := newAppConfig(t)
+	assert.NoError(t, err)
+
+	savedConfig := func() string {
+		t.Helper()
+		appConfig.SaveGlobalUserConfig()
+		content, err := os.ReadFile(filepath.Join(configDir, ConfigFilename))
+		assert.NoError(t, err)
+		return string(content)
+	}
+
+	assert.Equal(t, "{}\n", savedConfig())
+
+	userConfig := appConfig.GetUserConfig()
+	userConfig.Gui.Theme.ActiveBorderColor = []string{"red", "bold", "underline"}
+	userConfig.Gui.Theme.AuthorColors = map[string]string{"John Smith": "blue"}
+	userConfig.Git.AutoFetch = false
+	userConfig.Keybinding.Universal.Quit = NewKeybinding("x", "z")
+	assert.Equal(t, "gui:\n"+
+		"  theme:\n"+
+		"    activeBorderColor:\n"+
+		"      - red\n"+
+		"      - bold\n"+
+		"      - underline\n"+
+		"    authorColors:\n"+
+		"      John Smith: blue\n"+
+		"git:\n"+
+		"  autoFetch: false\n"+
+		"keybinding:\n"+
+		"  universal:\n"+
+		"    quit: [x, z]\n", savedConfig())
+}
+
 func TestSkipHookPrefixMigration(t *testing.T) {
 	converted := "Converted 'git.skipHookPrefix' to 'git.skipHookPrefixes'"
 

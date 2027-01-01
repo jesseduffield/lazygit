@@ -62,12 +62,20 @@ type BindingKey struct {
 	// True if the user's config assigned the key to the binding, as opposed to
 	// it being one of the binding's default keys
 	IsUserAssigned bool
+
+	// True if a config file sets the key, even if it is one of the binding's
+	// default keys
+	IsSetInConfigFile bool
 }
 
 // The keys of a keybinding in the config, for a binding
 func BindingKeysFromConfig(keybinding config.Keybinding) []BindingKey {
 	return lo.Map(config.GetValidatedKeyBindingKeys(keybinding), func(key gocui.Key, _ int) BindingKey {
-		return BindingKey{Key: key, IsUserAssigned: keybinding.IsUserAssigned(key)}
+		return BindingKey{
+			Key:               key,
+			IsUserAssigned:    keybinding.IsUserAssigned(key),
+			IsSetInConfigFile: keybinding.IsSetInConfigFile(),
+		}
 	})
 }
 
