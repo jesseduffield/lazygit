@@ -33,9 +33,6 @@ keybinding:
 			IsFocused().
 			Press(config.NewKeybinding("c"))
 
-		/* EXPECTED:
 		t.ExpectPopup().CommitMessagePanel()
-		ACTUAL: */
-		t.Views().Files().IsFocused()
 	},
 })
